@@ -35,12 +35,14 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 3. Fahren und fliegen, danach überlappende Einheiten auseinanderschieben
 4. Bauen und reparieren, Nachschub laden und abliefern, Fahrzeuge herstellen
 5. Türme und bewaffnete Gebäude richten und feuern
-6. Geschosse bewegen, Treffer auswerten
-7. Zerstörte Einheiten und Gebäude entfernen
-8. Sicht aller Spieler neu berechnen
+6. Geschosse der Schläge starten und abfangen
+7. Geschosse bewegen, Treffer auswerten
+8. Zerstörte Einheiten und Gebäude entfernen, Punkte vergeben
+9. Instandsetzung
+10. Sicht aller Spieler neu berechnen
 
 Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base`,
-`supply` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+`supply`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Basisbau und Wirtschaft
@@ -75,6 +77,20 @@ Panzer schlagen Schützenpanzer und Schützen, Panzerabwehrtrupps und Hubschraub
 schlagen Panzerabwehrtrupps, Flugabwehr schlägt Hubschrauber und ist am Boden wehrlos.
 
 Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Höhe gibt es nur in der Anzeige.
+
+## Entwicklung und Schläge
+
+- **Punkte** bekommt, wer zuletzt getroffen hat: einen je 100 Nachschub, die das Zerstörte gekostet hat. Dafür merkt
+  sich jede Einheit und jedes Gebäude die letzte Verwundung (`Wound`).
+- **Wege** stehen in `upgrades.ron`, ihre Stufen folgen aufeinander. Ab der zweiten Stufe verschließt ein Weg die unter
+  `closes` genannten. `Player::barrier` prüft einen Kauf und nennt den Grund einer Ablehnung.
+- **Stufen** geben Einheiten frei (`unlocks`), verbessern Rollen um Prozentwerte (`boosts`) oder erlauben einen Schlag
+  (`strike`). Zuschläge stehen fertig zusammengerechnet in `Player::bonuses`.
+- **Schläge** sind Waffen ohne Schützen. Ihre Geschosse starten 70 m hinter der eigenen Basis. Jede Flugabwehr, an der
+  sie vorbeikommen, hat je Schuss eine Chance von `interception` Prozent. Ziele müssen erkundet sein.
+
+Die Stufen kosten 60, 130 und 220 Punkte. Zwischen Computern kommen nach fünf Minuten im Mittel 140 Punkte zusammen,
+nach zehn 390. Eine gewöhnliche Partie reicht also für etwa einen ganzen Weg.
 
 ## Nebel des Krieges
 
@@ -116,6 +132,8 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
   laufen und zeigt so viele, wie der Trupp noch Kraft hat. Alle Soldaten eines Typs sind Kopien eines Modells,
   die Beine bewegt `soldier.gdshader`.
+- **Schläge:** `MissileFactory` baut ihre Geschosse und legt fest, ob sie flach, steil oder dicht über dem Boden
+  anfliegen. Der Kern kennt nur ihren Ort auf der Karte.
 - **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`.
 - **Effekte:** `Effects` übersetzt Ereignisse und Fahrverhalten in Teilchen. Jede Teilchenart ist ein `Swarm`, ein
   Ringpuffer in einem Zeichenaufruf. Der Shader rechnet Bewegung und Verblassen aus dem Startzustand, deshalb
@@ -129,7 +147,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   über Einheiten wird das Laub durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
-  also nie nachgezogen werden. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
   Grafikkarte beginnt das Spiel mit „Mittel“.
 
@@ -153,6 +171,9 @@ nachgesehen hat.
 Jede Partie bekommt er zufällig einen Schwerpunkt (`Focus`): Panzer, Infanterie oder Luft. Davon hängt ab, welche
 Gebäude er nach dem ersten Werk baut und wie er seine Truppe mischt. Sieht er gegnerische Fluggeräte, stellt er mehr
 Flugabwehr auf.
+
+Vom Schwerpunkt hängt auch ab, welchen Entwicklungsweg er zuerst geht. Schläge führt er dorthin, wo sie nach
+seiner Kenntnis am meisten zerstören.
 
 Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
 ohne dass seine Befehle übertragen werden.
@@ -184,6 +205,7 @@ Was dabei zählt, von stark nach schwach:
 | Europa | schnelle, genaue Kanone, weitreichender und teurer Schützenpanzer, längste Bauzeit |
 | China | die schnellsten Fahrzeuge |
 | Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
+| Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
 ## Vergleich mit dem Original
 

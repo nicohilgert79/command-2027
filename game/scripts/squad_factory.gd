@@ -10,6 +10,7 @@ const UNIFORMS: Array[Dictionary] = [
 	{base = Color(0.3, 0.35, 0.2), second = Color(0.2, 0.24, 0.13), third = Color(0.24, 0.16, 0.09), gear = Color(0.22, 0.24, 0.16)},
 	{base = Color(0.38, 0.41, 0.26), second = Color(0.24, 0.3, 0.17), third = Color(0.42, 0.36, 0.24), gear = Color(0.27, 0.29, 0.18)},
 	{base = Color(0.29, 0.34, 0.2), second = Color(0.18, 0.23, 0.13), third = Color(0.33, 0.29, 0.2), gear = Color(0.21, 0.23, 0.16)},
+	{base = Color(0.42, 0.43, 0.32), second = Color(0.26, 0.3, 0.19), third = Color(0.52, 0.48, 0.37), gear = Color(0.27, 0.3, 0.2)},
 ]
 ## Plätze im Trupp, x nach vorne, y nach rechts, in Metern.
 const SQUAD: Array[Vector2] = [
@@ -135,7 +136,7 @@ static func _launcher(kit: MeshKit, id: String) -> void:
 	_arm(kit, Vector3(0.0, 1.42, -0.21), Vector3(0.24, 1.26, -0.16), Vector3(0.42, 1.46, 0.06))
 	var axis := Vector3(0.05, 1.56, 0.2)
 	match id:
-		"javelin_team":
+		"javelin_team", "ua_javelin_team":
 			kit.tube(&"tube", 0.075, 1.15, axis, Vector3.RIGHT, -1.0, 12)
 			for x: float in [-0.56, 0.56]:
 				kit.tube(&"black", 0.11, 0.14, axis + Vector3(x, 0.0, 0.0), Vector3.RIGHT, -1.0, 12)
@@ -153,6 +154,14 @@ static func _launcher(kit: MeshKit, id: String) -> void:
 				kit.tube(&"gear", 0.112, 0.09, axis + Vector3(x, 0.0, 0.0), Vector3.RIGHT, -1.0, 8)
 			kit.box(&"black", Vector3(0.34, 0.24, 0.22), axis + Vector3(0.24, -0.06, -0.19), Vector3.ZERO, 0.03)
 			kit.tube(&"glass", 0.065, 0.03, axis + Vector3(0.42, -0.04, -0.19), Vector3.RIGHT, -1.0, 12)
+		"konkurs_team":
+			# Kurzes dickes Rohr mit Wülsten an den Enden, daneben das Periskop
+			kit.tube(&"tube", 0.085, 1.1, axis, Vector3.RIGHT, -1.0, 14)
+			for x: float in [-0.52, 0.52]:
+				kit.tube(&"tube", 0.105, 0.1, axis + Vector3(x, 0.0, 0.0), Vector3.RIGHT, -1.0, 14)
+			kit.tube(&"black", 0.09, 0.04, axis + Vector3(0.58, 0.0, 0.0), Vector3.RIGHT, -1.0, 14)
+			kit.box(&"gear", Vector3(0.18, 0.3, 0.14), axis + Vector3(0.12, 0.06, -0.17), Vector3.ZERO, 0.025)
+			kit.tube(&"glass", 0.05, 0.03, axis + Vector3(0.22, 0.15, -0.17), Vector3.RIGHT, -1.0, 12)
 		_:
 			# Kornet: langes glattes Rohr, darunter das Zielgerät
 			kit.tube(&"tube", 0.082, 1.35, axis, Vector3.RIGHT, -1.0, 14)

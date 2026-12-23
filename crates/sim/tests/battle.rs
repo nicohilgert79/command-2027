@@ -31,7 +31,8 @@ fn every_faction_has_every_role() {
     let rules = rules();
     for faction in Faction::ALL {
         for role in Role::ALL {
-            assert!(rules.find(faction, role).is_some(), "{faction:?} {role:?}");
+            let unit = rules.find(faction, role);
+            assert!(unit.is_some() || role.is_optional(), "{faction:?} {role:?}");
         }
     }
 }
@@ -49,7 +50,7 @@ fn every_tank_takes_the_same_number_of_tank_shells() {
         for target in units(role) {
             for shooter in units(Role::MainBattleTank) {
                 let weapon = &rules.weapons[shooter.weapon.unwrap()];
-                let damage = rules.damage_against(weapon, target.armor, 0);
+                let damage = rules.damage_against(weapon, target.armor, 100, 0);
                 let shells = (target.hit_points + damage - 1) / damage;
                 assert_eq!(shells, expected, "{} gegen {}", shooter.id, target.id);
             }

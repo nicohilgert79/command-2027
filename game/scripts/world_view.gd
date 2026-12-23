@@ -18,6 +18,7 @@ var depots: Dictionary[int, DepotView] = {}
 
 var _factions: Array[int] = []
 var _vehicle_models: Dictionary[int, Dictionary] = {}
+var _missile_models: Dictionary[int, Dictionary] = {}
 ## Nach Gebäudetyp und Fraktion.
 var _structure_models: Dictionary[Vector2i, Dictionary] = {}
 
@@ -40,6 +41,8 @@ func prepare_models() -> void:
 	for kind in structure_types.size():
 		for player in _factions.size():
 			structure_model(kind, player)
+	for weapon in weapon_types.size():
+		missile_model(weapon)
 
 
 ## `delta` ist die Zeit seit dem letzten Aufruf, 0 beim Aufstellen.
@@ -47,7 +50,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
-	effects.show_shells(simulation.projectiles(), weapon_types, delta)
+	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, delta)
 	var grounded: Array[Vector3] = []
 	for vehicle: VehicleView in vehicles.values():
 		if not vehicle.type.flies:
@@ -68,6 +71,8 @@ func show_event(event: Dictionary) -> void:
 				effects.muzzle_flash(post.muzzle_position(), post.muzzle_direction(), weapon_types[event.weapon])
 		"impact":
 			_show_impact(event)
+		"intercepted":
+			effects.intercept(_on_ground(event.position), event.airborne, missile_model(event.weapon))
 		"destroyed":
 			if vehicles.has(event.id):
 				vehicles[event.id].perish(effects)
@@ -93,6 +98,15 @@ func unit_model(kind: int) -> Dictionary:
 	return _vehicle_models[kind]
 
 
+## Modell des Geschosses eines Schlags, bei allen anderen Waffen leer.
+func missile_model(weapon: int) -> Dictionary:
+	if not MissileFactory.has(weapon_types[weapon].id):
+		return {}
+	if not _missile_models.has(weapon):
+		_missile_models[weapon] = MissileFactory.build(weapon_types[weapon].id)
+	return _missile_models[weapon]
+
+
 func structure_model(kind: int, player: int) -> Dictionary:
 	var key := Vector2i(kind, _factions[player])
 	if not _structure_models.has(key):
@@ -104,7 +118,7 @@ func structure_model(kind: int, player: int) -> Dictionary:
 ## Einheit, deren Waffe auf einem bewaffneten Gebäude steht, sonst leer.
 func _weapon_carrier(type: Dictionary, faction: int) -> String:
 	for unit in unit_types:
-		if type.armed and unit.faction == faction and unit.role == type.armament:
+		if type.armed and unit.faction == faction and unit.role == type.armament and unit.unlocked_by < 0:
 			return unit.id
 	return ""
 

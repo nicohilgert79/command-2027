@@ -19,6 +19,21 @@ float height(vec2 at) {
 	return textureLod(heights, ((at + margin) / height_step + 0.5) / vec2(textureSize(heights, 0)), 0.0).r;
 }
 
+// Höhe auf den Dreiecken des Bodens. Was flach darauf liegt, taucht damit nirgends ein.
+float surface(vec2 at) {
+	vec2 place = clamp((at + margin) / height_step, vec2(0.0), vec2(textureSize(heights, 0)) - 1.001);
+	ivec2 cell = ivec2(place);
+	vec2 part = place - vec2(cell);
+	float near_z = texelFetch(heights, cell + ivec2(1, 0), 0).r;
+	float near_x = texelFetch(heights, cell + ivec2(0, 1), 0).r;
+	if (part.x + part.y < 1.0) {
+		float corner = texelFetch(heights, cell, 0).r;
+		return corner + part.x * (near_z - corner) + part.y * (near_x - corner);
+	}
+	float corner = texelFetch(heights, cell + ivec2(1, 1), 0).r;
+	return corner + (1.0 - part.x) * (near_x - corner) + (1.0 - part.y) * (near_z - corner);
+}
+
 vec3 relief(vec2 at) {
 	return normalize(vec3(
 		height(at - vec2(height_step, 0.0)) - height(at + vec2(height_step, 0.0)),

@@ -1,4 +1,4 @@
-[gd_scene load_steps=15 format=3]
+[gd_scene load_steps=17 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/command_panel.gd" id="2"]
@@ -11,6 +11,8 @@
 [ext_resource type="Texture2D" path="res://assets/icons/time.svg" id="9"]
 [ext_resource type="Texture2D" path="res://assets/icons/settings.svg" id="10"]
 [ext_resource type="Texture2D" path="res://assets/icons/work.svg" id="11"]
+[ext_resource type="Script" path="res://scripts/development.gd" id="12"]
+[ext_resource type="Texture2D" path="res://assets/icons/star.svg" id="13"]
 
 [sub_resource type="StyleBoxFlat" id="map_frame"]
 content_margin_left = 5.0
@@ -236,6 +238,23 @@ show_percentage = false
 [node name="Second" type="VSeparator" parent="Status/Line"]
 layout_mode = 2
 
+[node name="Points" type="Button" parent="Status/Line"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(82, 38)
+layout_mode = 2
+focus_mode = 0
+theme_override_colors/font_color = Color(1, 0.84, 0.42, 1)
+theme_override_colors/icon_normal_color = Color(1, 0.84, 0.42, 1)
+theme_override_constants/icon_max_width = 22
+theme_override_fonts/font = ExtResource("5")
+theme_override_font_sizes/font_size = 19
+theme_override_styles/normal = SubResource("icon_button")
+text = "0"
+icon = ExtResource("13")
+
+[node name="Third" type="VSeparator" parent="Status/Line"]
+layout_mode = 2
+
 [node name="UnitsIcon" type="TextureRect" parent="Status/Line"]
 self_modulate = Color(0.8, 0.86, 0.78, 1)
 custom_minimum_size = Vector2(24, 24)
@@ -298,6 +317,19 @@ theme_override_colors/icon_normal_color = Color(1, 0.82, 0.42, 1)
 theme_override_constants/icon_max_width = 22
 icon = ExtResource("11")
 
+[node name="Strikes" type="VBoxContainer" parent="."]
+unique_name_in_owner = true
+layout_mode = 1
+anchors_preset = 1
+anchor_left = 1.0
+anchor_right = 1.0
+offset_left = -16.0
+offset_top = 128.0
+offset_right = -16.0
+grow_horizontal = 0
+mouse_filter = 2
+theme_override_constants/separation = 6
+
 [node name="Feed" type="VBoxContainer" parent="."]
 unique_name_in_owner = true
 layout_mode = 0
@@ -335,6 +367,16 @@ anchors_preset = 15
 anchor_right = 1.0
 anchor_bottom = 1.0
 mouse_filter = 2
+
+[node name="Development" type="PanelContainer" parent="."]
+visible = false
+layout_mode = 1
+anchors_preset = 5
+anchor_left = 0.5
+anchor_right = 0.5
+offset_top = 124.0
+grow_horizontal = 2
+script = ExtResource("12")
 
 [node name="Notice" type="Label" parent="."]
 modulate = Color(1, 1, 1, 0)
@@ -494,5 +536,6 @@ Rechtsklick: bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren
 Bauen: Pionierfahrzeug wählen, unten Gebäude anklicken, Platz bestimmen (mit Umschalt mehrere)
 Bestellen: Umschalt bestellt fünf, Rechtsklick auf das Bild streicht eine · Rechtsklick ins Gelände: Sammelpunkt
 F, dann Klick: Angriffsmarsch · X: Halt · Strg+1–9: Gruppe merken · 1–9: Gruppe wählen
+R: Entwicklung mit den Punkten für zerstörte Gegner · Knöpfe rechts: Schlag auslösen, dann Ziel anklicken
 WASD, Pfeile oder Bildschirmrand: Kamera · Q/E oder mittlere Maustaste: drehen · Mausrad: Zoom
 Übersichtskarte: Linksklick springt hin, Rechtsklick befiehlt · Leertaste: letzter Angriff · Esc: Pause"

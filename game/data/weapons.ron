@@ -1,7 +1,8 @@
 // Waffen. Namen und Kaliber sind real, die übrigen Zahlen sind Spielwerte. Der Schaden der
 // Panzerkanonen entspricht dem Kaliber in Millimetern.
 // `targets` ist Ground (Vorgabe), Air oder Any, `flight` ist Direct (Vorgabe), Guided oder
-// Ballistic. Nur ballistische Waffen dürfen weiter reichen, als die Einheit sieht.
+// Ballistic. Nur ballistische Waffen dürfen weiter reichen, als die Einheit sieht. `interception` ist
+// die Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
 [
     (
         id: "m256", name: "120-mm-Kanone M256",
@@ -174,5 +175,106 @@
         damage: 130, damage_kind: ShapedCharge, flight: Guided,
         range_m: 68, scatter_cm: 60, projectile_speed_m_s: 105,
         turret_turn_deg_s: 90, reload_ms: 5200, burst: 2, burst_interval_ms: 500,
+    ),
+    // --- Ukraine ---
+    (
+        id: "2a46m1", name: "125-mm-Kanone 2A46M-1",
+        damage: 125, damage_kind: Penetrator,
+        range_m: 62, scatter_cm: 260, projectile_speed_m_s: 175,
+        turret_turn_deg_s: 65, reload_ms: 3300, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "2a42", name: "30-mm-Maschinenkanone 2A42",
+        damage: 19, damage_kind: Autocannon,
+        targets: Any,
+        range_m: 48, scatter_cm: 230, projectile_speed_m_s: 145,
+        turret_turn_deg_s: 95, reload_ms: 1450, burst: 4, burst_interval_ms: 134,
+    ),
+    (
+        id: "d22", name: "152-mm-Haubitze 2A33",
+        damage: 145, damage_kind: HighExplosive,
+        flight: Ballistic, min_range_m: 45, splash_cm: 900,
+        range_m: 142, scatter_cm: 780, projectile_speed_m_s: 73,
+        turret_turn_deg_s: 35, reload_ms: 6700, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "9m33", name: "9M33",
+        damage: 68, damage_kind: AntiAir,
+        targets: Air, flight: Guided,
+        range_m: 84, scatter_cm: 70, projectile_speed_m_s: 160,
+        turret_turn_deg_s: 130, reload_ms: 2900, burst: 2, burst_interval_ms: 400,
+    ),
+    (
+        id: "ak_74", name: "5,45-mm-Gewehr AK-74",
+        damage: 9, damage_kind: SmallArms,
+        targets: Any,
+        range_m: 40, scatter_cm: 180, projectile_speed_m_s: 220,
+        turret_turn_deg_s: 240, reload_ms: 1350, burst: 7, burst_interval_ms: 100,
+    ),
+    (
+        id: "konkurs", name: "9M113 Konkurs",
+        damage: 205, damage_kind: ShapedCharge,
+        flight: Guided,
+        range_m: 68, scatter_cm: 70, projectile_speed_m_s: 80,
+        turret_turn_deg_s: 60, reload_ms: 7200, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "shturm", name: "9M114 Schturm",
+        damage: 122, damage_kind: ShapedCharge,
+        flight: Guided,
+        range_m: 66, scatter_cm: 60, projectile_speed_m_s: 110,
+        turret_turn_deg_s: 90, reload_ms: 5200, burst: 2, burst_interval_ms: 500,
+    ),
+    (
+        id: "l55", name: "120-mm-Kanone Rh 120 L/55",
+        damage: 120, damage_kind: Penetrator,
+        range_m: 64, scatter_cm: 180, projectile_speed_m_s: 190,
+        turret_turn_deg_s: 70, reload_ms: 3100, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "bofors_40", name: "40-mm-Kanone Bofors L/70",
+        damage: 32, damage_kind: Autocannon,
+        targets: Any,
+        range_m: 50, scatter_cm: 170, projectile_speed_m_s: 150,
+        turret_turn_deg_s: 95, reload_ms: 1800, burst: 3, burst_interval_ms: 200,
+    ),
+    // --- Kampfdrohnen ---
+    (
+        id: "mam_l", name: "MAM-L",
+        damage: 140, damage_kind: ShapedCharge,
+        flight: Guided,
+        range_m: 60, scatter_cm: 80, projectile_speed_m_s: 60,
+        turret_turn_deg_s: 120, reload_ms: 4600, burst: 1, burst_interval_ms: 0,
+    ),
+    // --- Schläge aus der Ferne, siehe upgrades.ron ---
+    // `reload_ms` ist die Pause zwischen zwei Schlägen, `burst` die Zahl der Geschosse, `scatter_cm`
+    // die Streuung um das Ziel. Gelenkte suchen sich das wertvollste Ziel am gewählten Punkt.
+    (
+        id: "fpv", name: "FPV-Drohnen",
+        damage: 170, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 30,
+        range_m: 400, scatter_cm: 300, projectile_speed_m_s: 34,
+        turret_turn_deg_s: 360, reload_ms: 60000, burst: 2, burst_interval_ms: 900,
+    ),
+    (
+        id: "himars", name: "GMLRS-Salve",
+        damage: 200, damage_kind: HighExplosive,
+        flight: Ballistic, splash_cm: 900, interception: 10,
+        range_m: 400, scatter_cm: 500, projectile_speed_m_s: 95,
+        turret_turn_deg_s: 360, reload_ms: 150000, burst: 6, burst_interval_ms: 500,
+    ),
+    (
+        id: "storm_shadow", name: "Storm Shadow",
+        damage: 1150, damage_kind: HighExplosive,
+        splash_cm: 900, interception: 26,
+        range_m: 400, scatter_cm: 100, projectile_speed_m_s: 62,
+        turret_turn_deg_s: 360, reload_ms: 210000, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "flamingo", name: "FP-5 Flamingo",
+        damage: 1600, damage_kind: HighExplosive,
+        splash_cm: 1700, interception: 34,
+        range_m: 400, scatter_cm: 250, projectile_speed_m_s: 52,
+        turret_turn_deg_s: 360, reload_ms: 270000, burst: 1, burst_interval_ms: 0,
     ),
 ]

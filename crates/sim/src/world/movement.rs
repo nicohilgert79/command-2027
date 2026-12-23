@@ -2,9 +2,9 @@
 //! Fahren: Aufträge, Wege, Ausweichen.
 
 use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
-use super::{Place, base, supply};
+use super::{Place, base, progress, supply};
 use crate::map::{Map, PARKING_DISTANCE};
-use crate::num::{Angle, Fx, Vec2};
+use crate::num::{Angle, Fx, Vec2, percent};
 use crate::rules::{Rules, UnitType};
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
@@ -146,6 +146,7 @@ impl World {
             map,
             rules,
             sights,
+            players,
             ..
         } = self;
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
@@ -155,6 +156,8 @@ impl World {
             let others = || taken.iter().flatten().copied();
             let kind = &rules.units[unit.kind];
             let sight = &sights[usize::from(unit.owner.0)];
+            let bonus = progress::bonus_of(rules, players, unit);
+            unit.pace = 100 + bonus.speed;
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
                 Order::Idle if !kind.fits(map, unit.pos) => {
@@ -182,7 +185,7 @@ impl World {
                     }
                 }
                 Order::Attack { target, mut route } => {
-                    let range = rules.range_of(unit) * CHASE_RANGE;
+                    let range = rules.range_of(unit, bonus) * CHASE_RANGE;
                     let goal = sight.place_of(contacts, target);
                     unit.approach(kind, map, &mut route, goal, range, std::iter::empty());
                     Order::Attack { target, route }
@@ -376,9 +379,10 @@ impl Unit {
         }
 
         let off = self.heading.turn_towards(delta.angle(), kind.turn);
+        let top = percent(kind.speed, self.pace);
         let mut wanted = match off {
-            0..FULL_SPEED_ANGLE => kind.speed,
-            FULL_SPEED_ANGLE..HALF_SPEED_ANGLE => kind.speed / 2,
+            0..FULL_SPEED_ANGLE => top,
+            FULL_SPEED_ANGLE..HALF_SPEED_ANGLE => top / 2,
             _ => Fx::ZERO,
         };
         if last_leg {
@@ -442,6 +446,7 @@ mod tests {
         weapons: include_str!("../../../../game/data/weapons.ron"),
         damage: include_str!("../../../../game/data/damage.ron"),
         structures: include_str!("../../../../game/data/structures.ron"),
+        upgrades: include_str!("../../../../game/data/upgrades.ron"),
     };
     const MAP: &str = include_str!("testdata/engstelle.txt");
 
@@ -453,6 +458,7 @@ mod tests {
         let mut rows: Vec<String> = MAP.replace('1', ".").lines().map(String::from).collect();
         rows[14].replace_range(46..47, "1");
         let scenario = Scenario {
+            points: 0,
             name: "Stau".into(),
             seed: 1,
             players: vec![Faction::Russia],

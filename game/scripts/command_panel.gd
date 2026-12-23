@@ -13,8 +13,8 @@ signal stop_requested
 ## Nur noch Einheiten dieses Typs auswählen.
 signal narrow_requested(kind: int)
 
-## Zwei Reihen wie auf der Tastatur
-const ACTION_KEYS: Array[Key] = [KEY_C, KEY_V, KEY_B, KEY_N, KEY_G, KEY_H, KEY_J, KEY_K]
+## Zwei Reihen wie auf der Tastatur, je nach Zahl der Knöpfe mit vier oder fünf Spalten
+const ACTION_KEYS: Array = [[KEY_C, KEY_V, KEY_B, KEY_N, KEY_M], [KEY_G, KEY_H, KEY_J, KEY_K, KEY_L]]
 const QUEUE_SIZE := Vector2(58, 44)
 
 var unit_types: Array[Dictionary] = []
@@ -84,6 +84,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 			_add_order(preload("res://assets/icons/attack.svg"), KEY_F, "[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.", attack_move_requested.emit)
 		_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab.", stop_requested.emit)
 		if units.any(func(v: VehicleView) -> bool: return v.type.builds):
+			_set_columns(structure_types.size())
 			for kind in structure_types.size():
 				var type := structure_types[kind]
 				_add_action(type, portraits.structure(kind), Briefing.of_structure(type), type.requires, build_requested.emit.bind(kind))
@@ -103,6 +104,7 @@ func _show_structure(structure: StructureView) -> void:
 		if complete and structure.type.power:
 			note = "%s %d Strom" % ["Erzeugt" if structure.type.power > 0 else "Braucht", absi(structure.type.power)]
 		_introduce(portraits.structure(structure.kind), structure.type.name, note, 1)
+		_set_columns(structure.state.products.size())
 		for kind: int in structure.state.products:
 			var type := unit_types[kind]
 			var hint := Briefing.of_unit(type) + "\n\n[color=#a9b5a6]Umschalt: fünf bestellen · Rechtsklick: einen streichen[/color]"
@@ -141,6 +143,10 @@ func _begin(description: String) -> bool:
 	return true
 
 
+func _set_columns(count: int) -> void:
+	_buttons.columns = 4 if count <= 8 else 5
+
+
 func _introduce(picture: Texture2D, title: String, details: String, count: int) -> void:
 	_portrait.texture = picture
 	_summary.text = title
@@ -155,8 +161,10 @@ func _add_action(type: Dictionary, picture: Texture2D, hint: String, requires: i
 	button.title = type.name
 	button.cost = type.cost
 	button.pressed.connect(pressed)
-	if _actions.size() < ACTION_KEYS.size():
-		button.set_key(ACTION_KEYS[_actions.size()])
+	@warning_ignore("integer_division")
+	var row := _actions.size() / _buttons.columns
+	if row < ACTION_KEYS.size():
+		button.set_key(ACTION_KEYS[row][_actions.size() % _buttons.columns])
 	_buttons.add_child(button)
 	_actions.append({button = button, cost = type.cost, requires = requires, hint = hint})
 	return button

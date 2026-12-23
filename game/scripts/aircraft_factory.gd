@@ -9,21 +9,25 @@ const PAINT: Array[Dictionary] = [
 	{base = Color(0.24, 0.29, 0.2), second = Color(0.16, 0.19, 0.14), third = Color(0.1, 0.105, 0.1), pattern = 1},
 	{base = Color(0.23, 0.26, 0.2), second = Color(0.23, 0.26, 0.2), third = Color(0.23, 0.26, 0.2), pattern = 0},
 	{base = Color(0.27, 0.29, 0.27), second = Color(0.19, 0.21, 0.19), third = Color(0.13, 0.14, 0.14), pattern = 1},
+	{base = Color(0.33, 0.35, 0.28), second = Color(0.2, 0.24, 0.17), third = Color(0.42, 0.4, 0.31), pattern = 1},
 ]
-## Drohnen sind in Wirklichkeit nur drei bis vier Meter breit. So vergrößert sieht man sie noch.
+## Große Drohnen sind überall grau.
+const DRONE_PAINT := {base = Color(0.5, 0.52, 0.53), second = Color(0.5, 0.52, 0.53), third = Color(0.5, 0.52, 0.53), pattern = 0}
+const COMBAT_DRONES: Array[String] = ["ua_tb2"]
+## Kleine Drohnen sind in Wirklichkeit nur drei bis vier Meter breit. So vergrößert sieht man sie noch.
 const DRONE_SCALE := 1.7
 
-const HELICOPTERS: Array[String] = ["ah_64e", "tiger", "z_10", "ka_52m"]
+const HELICOPTERS: Array[String] = ["ah_64e", "tiger", "z_10", "ka_52m", "mi_24"]
 
 
 static func has(id: String) -> bool:
-	return id in HELICOPTERS or id in ["rq_20b", "luna", "ch_802", "orlan_10"]
+	return id in HELICOPTERS or id in COMBAT_DRONES or id in ["rq_20b", "luna", "ch_802", "orlan_10", "leleka_100"]
 
 
 ## Modell eines Typs: `hull`, dazu `rotors` mit `mesh`, Lage `at`, Drehachse `axis` und
 ## Umdrehungen je Sekunde `rate`, sowie bei Bewaffneten `muzzles`, die abwechselnd feuern.
 static func build(id: String, faction: int) -> Dictionary:
-	var materials := VehicleFactory.paints(faction, PAINT[faction])
+	var materials := VehicleFactory.paints(faction, DRONE_PAINT if id in COMBAT_DRONES else PAINT[faction])
 	var kit := MeshKit.new()
 	kit.mud_height = 0.0
 	var model := {rotors = []}
@@ -36,6 +40,10 @@ static func build(id: String, faction: int) -> Dictionary:
 			_z10(kit, model, materials)
 		"ka_52m":
 			_ka52(kit, model, materials)
+		"mi_24":
+			_mi24(kit, model, materials)
+		"ua_tb2":
+			_tb2(kit, model, materials)
 		_:
 			_drone(kit, model, materials, id)
 	model.hull = kit.finish(materials)
@@ -159,6 +167,100 @@ static func _ka52(kit: MeshKit, model: Dictionary, materials: Dictionary[StringN
 	_rotor(model, materials, Vector3(0.0, 3.35, 0.0), 7.2, 3, 0.52)
 	model.rotors[1].rate = -model.rotors[1].rate
 	_stripe(kit, -4.2, 0.9, 0.36)
+
+
+## Zwei runde Kuppeln hintereinander, breiter Rumpf mit Kabine, stark hängende Flügel.
+static func _mi24(kit: MeshKit, model: Dictionary, materials: Dictionary[StringName, Material]) -> void:
+	kit.spine(&"paint", [
+		[6.6, -0.75, 0.26, 0.24, 2.6], [6.0, -0.62, 0.5, 0.5, 2.8], [4.6, -0.42, 0.66, 0.78, 3.0], [2.8, -0.12, 0.84, 1.08, 3.2],
+		[0.4, 0.0, 0.9, 1.15, 3.4], [-2.2, 0.08, 0.82, 1.0, 3.2], [-3.6, 0.35, 0.5, 0.66, 2.8], [-5.4, 0.55, 0.34, 0.42, 2.4], [-9.0, 0.85, 0.2, 0.26, 2.4],
+	])
+	for bubble: Array in [[5.35, 0.12, 0.72, 0.62, 0.54], [3.75, 0.72, 0.86, 0.72, 0.6]]:
+		kit.ball(&"glass", Vector3(bubble[2], bubble[3], bubble[4]), Vector3(bubble[0], bubble[1], 0.0), 18)
+		kit.pipe(&"paint", 0.04, [Vector3(bubble[0] - 0.1, bubble[1] - 0.1, bubble[4] * 1.0), Vector3(bubble[0] - 0.1, bubble[1] + bubble[3] * 0.72, bubble[4] * 0.72),
+			Vector3(bubble[0] - 0.1, bubble[1] + bubble[3] * 1.0, 0.0), Vector3(bubble[0] - 0.1, bubble[1] + bubble[3] * 0.72, -bubble[4] * 0.72), Vector3(bubble[0] - 0.1, bubble[1] - 0.1, -bubble[4])], 6)
+	# Triebwerke nebeneinander über der Kabine, Staubabscheider davor, Abgas zur Seite
+	kit.box(&"paint", Vector3(4.6, 0.7, 1.5), Vector3(0.1, 1.35, 0.0), Vector3.ZERO, 0.25)
+	for flank: float in [-1.0, 1.0]:
+		kit.ball(&"shade", Vector3(0.36, 0.34, 0.34), Vector3(2.6, 1.42, 0.42 * flank), 16)
+		kit.tube(&"dark", 0.3, 0.12, Vector3(2.36, 1.42, 0.42 * flank), Vector3.RIGHT, -1.0, 16)
+		kit.tube(&"metal", 0.27, 0.45, Vector3(-0.5, 1.38, 0.88 * flank), Vector3(-0.35, 0.1, flank), 0.25, 14)
+		kit.tube(&"dark", 0.22, 0.04, Vector3(-0.58, 1.4, 1.1 * flank), Vector3(-0.35, 0.1, flank), -1.0, 14)
+		# Kabinentür mit Fenstern
+		for i in 3:
+			kit.box(&"glass", Vector3(0.42, 0.36, 0.03), Vector3(1.75 - i * 0.7, 0.32, 0.9 * flank), Vector3.ZERO, 0.015)
+		kit.box(&"dark", Vector3(0.02, 1.35, 0.02), Vector3(2.15, -0.1, 0.895 * flank), Vector3.ZERO, 0.004)
+	# Flügel mit deutlicher V-Stellung nach unten
+	model.muzzles = []
+	for flank: float in [-1.0, 1.0]:
+		kit.wing(&"paint", [Vector3(0.9, 0.35, 0.8 * flank), Vector3(0.35, -0.35, 3.1 * flank), Vector3(-0.65, -0.35, 3.1 * flank), Vector3(-0.85, 0.35, 0.8 * flank)], 0.17)
+		kit.box(&"shade", Vector3(1.5, 0.75, 0.07), Vector3(-0.1, -0.68, 3.12 * flank), Vector3.ZERO, 0.02)
+		for i in 2:
+			kit.tube(&"light", 0.1, 1.85, Vector3(0.0, -0.85 - i * 0.24, 3.12 * flank), Vector3.RIGHT, -1.0, 14)
+			kit.tube(&"dark", 0.08, 0.03, Vector3(0.94, -0.85 - i * 0.24, 3.12 * flank), Vector3.RIGHT, -1.0, 12)
+		for z: float in [1.55, 2.4]:
+			var pod := Vector3(0.0, -0.62 - (z - 1.55) * 0.18, z * flank)
+			kit.box(&"shade", Vector3(0.7, 0.4, 0.09), pod + Vector3.UP * 0.38, Vector3.ZERO, 0.02)
+			kit.tube(&"shade", 0.26, 1.7, pod, Vector3.RIGHT, -1.0, 18)
+			kit.tube(&"shade", 0.26, 0.4, pod - Vector3(1.05, 0.0, 0.0), Vector3.LEFT, 0.1, 18)
+			for i in 9:
+				var out := Vector3.ZERO if i == 8 else Vector3(0.0, sin(i * TAU / 8.0), cos(i * TAU / 8.0)) * 0.17
+				kit.tube(&"dark", 0.042, 0.02, pod + Vector3(0.855, 0.0, 0.0) + out, Vector3.RIGHT, -1.0, 8)
+		model.muzzles.append(Vector3(1.0, -0.9, 3.12 * flank))
+	kit.box(&"shade", Vector3(2.4, 0.55, 0.9), Vector3(0.0, 1.9, 0.0), Vector3.ZERO, 0.18)
+	kit.tube(&"metal", 0.2, 0.7, Vector3(0.0, 2.3, 0.0), Vector3.UP, 0.15, 12)
+	# Bugturm mit vierläufigem Maschinengewehr, Optik links und rechts darunter
+	kit.ball(&"shade", Vector3(0.3, 0.26, 0.3), Vector3(5.9, -1.15, 0.0), 14)
+	for i in 4:
+		kit.tube(&"metal", 0.022, 0.95, Vector3(6.55, -1.18 + (0.045 if i < 2 else -0.045), 0.045 if i % 2 else -0.045), Vector3.RIGHT, -1.0, 7)
+	kit.box(&"shade", Vector3(0.75, 0.36, 0.34), Vector3(4.6, -1.3, 0.42), Vector3.ZERO, 0.08)
+	kit.box(&"glass", Vector3(0.03, 0.22, 0.22), Vector3(4.99, -1.3, 0.42), Vector3.ZERO, 0.01)
+	kit.tube(&"shade", 0.13, 0.7, Vector3(4.6, -1.22, -0.45), Vector3.RIGHT, 0.09, 12)
+	_tail(kit, -8.8, 0.95, 2.2, -0.75)
+	kit.box(&"paint", Vector3(0.85, 0.08, 3.4), Vector3(-7.9, 0.85, 0.0), Vector3.ZERO, 0.02)
+	_rotor(model, materials, Vector3(0.0, 2.6, 0.0), 8.1, 5, 0.56)
+	_tail_rotor(model, materials, Vector3(-9.5, 2.55, -0.4), 1.75, 3)
+	_stripe(kit, -5.9, 1.08, 0.34)
+
+
+## Schlanke Kampfdrohne mit zwei Leitwerksträgern, umgekehrtem V und Druckpropeller.
+static func _tb2(kit: MeshKit, model: Dictionary, materials: Dictionary[StringName, Material]) -> void:
+	kit.spine(&"light", [[3.0, 0.0, 0.06, 0.06], [2.7, 0.02, 0.26, 0.24], [1.8, 0.04, 0.36, 0.36, 2.6], [0.2, 0.08, 0.42, 0.4, 2.8], [-1.2, 0.1, 0.36, 0.34, 2.6], [-1.9, 0.1, 0.22, 0.22]], 0.0, 20)
+	for flank: float in [-1.0, 1.0]:
+		kit.wing(&"light", [Vector3(0.75, 0.12, 0.3 * flank), Vector3(0.5, 0.18, 1.5 * flank), Vector3(-0.55, 0.18, 1.5 * flank), Vector3(-0.75, 0.12, 0.3 * flank)], 0.14)
+		kit.wing(&"light", [Vector3(0.5, 0.18, 1.5 * flank), Vector3(0.28, 0.34, 6.0 * flank), Vector3(-0.22, 0.34, 6.0 * flank), Vector3(-0.55, 0.18, 1.5 * flank)], 0.09)
+		# Leitwerksträger, das umgekehrte V verbindet sie oben
+		kit.tube(&"light", 0.075, 3.5, Vector3(-2.0, 0.16, 1.2 * flank), Vector3.RIGHT, -1.0, 10)
+		kit.wing(&"light", [Vector3(-3.0, 0.16, 1.2 * flank), Vector3(-3.35, 1.25, 0.0), Vector3(-3.95, 1.25, 0.0), Vector3(-3.75, 0.16, 1.2 * flank)], 0.06)
+		# Zwei Gleitbomben je Flügel
+		for z: float in [1.75, 2.5]:
+			kit.box(&"metal", Vector3(0.45, 0.12, 0.06), Vector3(0.05, 0.08, z * flank), Vector3.ZERO, 0.01)
+			kit.tube(&"shade", 0.08, 0.75, Vector3(0.05, -0.05, z * flank), Vector3.RIGHT, -1.0, 12)
+			kit.ball(&"glass", Vector3(0.1, 0.078, 0.078), Vector3(0.43, -0.05, z * flank), 10)
+			for turn: float in [0.785, 2.356]:
+				kit.box(&"shade", Vector3(0.16, 0.01, 0.34), Vector3(-0.27, -0.05, z * flank), Vector3(turn, 0.0, 0.0), 0.002)
+		kit.pipe(&"metal", 0.03, [Vector3(0.0, -0.2, 0.3 * flank), Vector3(-0.1, -0.75, 0.75 * flank)], 6)
+		kit.tube(&"rubber", 0.15, 0.09, Vector3(-0.1, -0.78, 0.8 * flank), Vector3.BACK, -1.0, 14)
+	kit.pipe(&"metal", 0.03, [Vector3(2.2, -0.2, 0.0), Vector3(2.15, -0.78, 0.0)], 6)
+	kit.tube(&"rubber", 0.12, 0.08, Vector3(2.15, -0.8, 0.0), Vector3.BACK, -1.0, 14)
+	# Kamerakugel unter dem Bug
+	kit.tube(&"shade", 0.17, 0.12, Vector3(1.35, -0.36, 0.0), Vector3.UP, -1.0, 14)
+	kit.ball(&"dark", Vector3.ONE * 0.2, Vector3(1.35, -0.52, 0.0), 14)
+	kit.box(&"team", Vector3(0.45, 0.02, 0.9), Vector3(0.0, 0.5, 0.0), Vector3.ZERO, 0.005)
+	for flank: float in [-1.0, 1.0]:
+		kit.box(&"team", Vector3(0.42, 0.02, 0.5), Vector3(0.02, 0.36, 5.0 * flank), Vector3(0.036 * flank, 0.0, 0.0), 0.004)
+	model.muzzles = [Vector3(0.4, -0.1, -1.75), Vector3(0.4, -0.1, 1.75)]
+	_propeller(model, materials, Vector3(-2.0, 0.1, 0.0), 0.85)
+	model.drone = true
+
+
+static func _propeller(model: Dictionary, materials: Dictionary[StringName, Material], at: Vector3, reach: float) -> void:
+	var kit := MeshKit.new()
+	kit.mud_height = 0.0
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"dark", Vector3(0.03, reach, reach * 0.16), Vector3(0.0, reach * 0.5 * side, 0.0), Vector3(0.0, 0.4 * side, 0.0), 0.006)
+	kit.tube(&"dark", reach * 0.12, reach * 0.3, Vector3.ZERO, Vector3.LEFT, reach * 0.03, 12)
+	model.rotors.append({mesh = kit.finish(materials), at = at, axis = Vector3.RIGHT, rate = 9.3, reach = reach})
 
 
 ## Zwei Sitze hintereinander unter eckiger Verglasung, der hintere höher.
@@ -296,6 +398,17 @@ static func _drone(kit: MeshKit, model: Dictionary, materials: Dictionary[String
 			_drone_wing(kit, 0.15, 0.13, span, 0.3, 0.18, 0.04)
 			kit.box(&"light", Vector3(0.2, 0.02, 0.8), Vector3(-1.15, 0.34, 0.0), Vector3.ZERO, 0.005)
 			kit.wing(&"light", [Vector3(-0.95, 0.05, 0.0), Vector3(-1.08, 0.34, 0.0), Vector3(-1.26, 0.34, 0.0), Vector3(-1.24, 0.05, 0.0)], 0.02)
+		"leleka_100":
+			# Dicker Rumpf mit der Kamera im Bug, gepfeilte Flügel, V-Leitwerk mit Druckpropeller
+			span = 1.15
+			pusher = true
+			nose = -0.74
+			kit.spine(&"light", [[0.62, -0.01, 0.05, 0.05], [0.5, 0.0, 0.1, 0.1], [0.25, 0.01, 0.12, 0.12], [-0.2, 0.03, 0.1, 0.1], [-0.68, 0.05, 0.035, 0.035]], 0.0, 16)
+			kit.ball(&"dark", Vector3(0.07, 0.05, 0.075), Vector3(0.58, -0.03, 0.0), 12)
+			_drone_wing(kit, 0.05, 0.08, span, 0.42, 0.17, 0.05)
+			for flank: float in [-1.0, 1.0]:
+				kit.wing(&"light", [Vector3(-0.42, 0.06, 0.03 * flank), Vector3(-0.62, 0.36, 0.34 * flank), Vector3(-0.76, 0.36, 0.34 * flank), Vector3(-0.64, 0.06, 0.03 * flank)], 0.02)
+			kit.tube(&"dark", 0.008, 0.22, Vector3(0.1, 0.2, 0.0), Vector3.UP, -1.0, 6)
 		"orlan_10":
 			# Tiefer, kantiger Rumpf mit runder Motorhaube
 			span = 1.55

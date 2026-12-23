@@ -4,10 +4,11 @@ extends RefCounted
 ## Baut Flugabwehrpanzer und Startfahrzeuge: Radfahrgestelle und alle Türme, die auch auf der
 ## Flugabwehrstellung stehen.
 
-const TURRETS: Array[String] = ["sgt_stout", "iris_t_slm", "pgz_09", "pantsir_s1"]
+const TURRETS: Array[String] = ["sgt_stout", "iris_t_slm", "pgz_09", "pantsir_s1", "osa_akm"]
 ## Lastwagen wie in `VehicleFactory.WHEELED`. Der Radpanzer hat eine eigene Wanne.
 const WHEELED: Dictionary[String, Dictionary] = {
 	"sgt_stout": {},
+	"osa_akm": {},
 	"iris_t_slm": {length = 9.4, width = 2.55, cab = Vector2(2.0, 2.0), slope = 0.18, axles = [0.72, 0.38, -0.42, -0.74]},
 	"pantsir_s1": {length = 9.8, width = 2.65, cab = Vector2(2.1, 1.95), slope = 0.3, axles = [0.72, 0.38, -0.38, -0.7]},
 }
@@ -19,6 +20,9 @@ static func build(id: String, materials: Dictionary[StringName, Material]) -> Di
 	if id == "sgt_stout":
 		_wheeled_armour(kit)
 		model.merge({exhaust = [Vector3(1.2, 1.75, 1.42)], gauge = 2.45, track = 0.35, mount = Vector3(-0.5, 2.02, 0.0)})
+	elif id == "osa_akm":
+		_boat(kit)
+		model.merge({exhaust = [Vector3(-2.6, 1.95, -1.3)], gauge = 2.45, track = 0.42, mount = Vector3(-0.55, 1.95, 0.0)})
 	else:
 		var shape := WHEELED[id]
 		var rear := VehicleFactory.truck_chassis(kit, shape)
@@ -63,6 +67,8 @@ static func turret(id: String, materials: Dictionary[StringName, Material]) -> D
 			model = _twin_guns(kit)
 		"pantsir_s1":
 			model = _pantsir(kit)
+		"osa_akm":
+			model = _osa(kit)
 	model.turret = kit.finish(materials)
 	return model
 
@@ -102,6 +108,69 @@ static func _wheeled_armour(kit: MeshKit) -> void:
 		kit.box(&"dark", Vector3(0.06, 0.03, 0.8), Vector3(front - 2.75 + i * 0.12, TOP + 0.02, 0.6), Vector3.ZERO, 0.005)
 	kit.box(&"metal", Vector3(0.6, 0.18, 0.1), Vector3(1.2, 1.75, WIDTH / 2.0 + 0.02))
 	kit.box(&"team", Vector3(0.22, 0.02, 1.4), Vector3(-front + 0.6, TOP + 0.012, 0.0), Vector3.ZERO, 0.005)
+
+
+## Schwimmfähiges Fahrgestell der Osa mit drei Achsen und bootsförmiger Wanne.
+static func _boat(kit: MeshKit) -> void:
+	const LENGTH := 9.1
+	const WIDTH := 2.75
+	const TOP := 1.95
+	var front := LENGTH / 2.0
+	kit.side_profile(&"paint", [
+		Vector2(-front, 1.05), Vector2(-front + 0.5, 0.62), Vector2(front - 1.5, 0.62), Vector2(front - 0.05, 1.25),
+		Vector2(front, 1.45), Vector2(front - 0.55, TOP), Vector2(-front, TOP),
+	], WIDTH - 0.8, 0.0, 0.06)
+	for flank: float in [-1.0, 1.0]:
+		kit.side_profile(&"paint", [
+			Vector2(-front, 1.32), Vector2(front - 0.25, 1.32), Vector2(front - 0.6, TOP - 0.04), Vector2(-front, TOP - 0.04),
+		], 0.42, (WIDTH / 2.0 - 0.21) * flank, 0.05)
+		for x: float in [2.75, -0.35, -2.75]:
+			VehicleFactory.wheel(kit, Vector3(x, 0.66, (WIDTH / 2.0 - 0.22) * flank), 0.66, 0.44, flank)
+			kit.box(&"shade", Vector3(1.55, 0.05, 0.46), Vector3(x, 1.36, (WIDTH / 2.0 - 0.22) * flank), Vector3.ZERO, 0.01)
+		for i in 4:
+			kit.box(&"shade", Vector3(0.75, 0.36, 0.05), Vector3(1.55 - i * 1.35, 1.66, (WIDTH / 2.0 + 0.01) * flank), Vector3.ZERO, 0.012)
+		# Scheiben vorne, Scheinwerfer
+		kit.box(&"glass", Vector3(0.03, 0.3, 0.72), Vector3(front - 0.24, 1.7, 0.5 * flank), Vector3(0.0, 0.0, 0.83), 0.01)
+		kit.box(&"glass", Vector3(0.6, 0.24, 0.03), Vector3(front - 1.1, 1.72, (WIDTH / 2.0 + 0.012) * flank), Vector3.ZERO, 0.01)
+		var lamp := Vector3(front - 0.08, 1.32, 1.0 * flank)
+		kit.tube(&"shade", 0.13, 0.16, lamp, Vector3.RIGHT, 0.14, 14)
+		kit.tube(&"lamp", 0.115, 0.02, lamp + Vector3(0.09, 0.0, 0.0), Vector3.RIGHT, -1.0, 14)
+		kit.box(&"red", Vector3(0.03, 0.1, 0.16), Vector3(-front - 0.01, 1.6, 1.05 * flank), Vector3.ZERO, 0.01)
+		kit.tube(&"paint", 0.3, 0.07, Vector3(front - 1.2, TOP + 0.02, 0.55 * flank), Vector3.UP, 0.28, 16)
+	for i in 9:
+		kit.box(&"dark", Vector3(0.07, 0.03, 1.5), Vector3(-front + 0.5 + i * 0.14, TOP + 0.01, 0.0), Vector3.ZERO, 0.005)
+	kit.box(&"metal", Vector3(0.7, 0.2, 0.12), Vector3(-2.6, 1.85, -WIDTH / 2.0 - 0.02))
+	kit.box(&"team", Vector3(0.22, 0.02, 1.3), Vector3(front - 1.75, TOP + 0.012, 0.0), Vector3.ZERO, 0.005)
+
+
+## Turm der Osa: sechs Startbehälter in zwei Gruppen, vorne das Zielradar mit zwei kleinen
+## Lenkradaren, oben das Suchradar.
+static func _osa(kit: MeshKit) -> Dictionary:
+	kit.tube(&"shade", 1.0, 0.14, Vector3(0.0, 0.05, 0.0), Vector3.UP, -1.0, 24)
+	kit.box(&"paint", Vector3(1.5, 0.85, 1.25), Vector3(0.05, 0.52, 0.0), Vector3.ZERO, 0.1)
+	kit.box(&"paint", Vector3(0.9, 0.5, 0.95), Vector3(-0.1, 1.15, 0.0), Vector3.ZERO, 0.08)
+	var pods := Transform3D(Basis(Vector3.BACK, 0.3), Vector3(-0.55, 1.2, 0.0))
+	kit.place(pods)
+	for flank: float in [-1.0, 1.0]:
+		kit.box(&"metal", Vector3(0.5, 0.3, 0.45), Vector3(0.0, -0.1, 0.6 * flank))
+		for i in 3:
+			var at := Vector3(0.0, 0.0, (0.66 + i * 0.32) * flank)
+			kit.box(&"paint", Vector3(3.15, 0.46, 0.3), at, Vector3.ZERO, 0.03)
+			kit.box(&"light", Vector3(0.05, 0.4, 0.25), at + Vector3(1.59, 0.0, 0.0), Vector3.ZERO, 0.02)
+			kit.box(&"shade", Vector3(0.05, 0.38, 0.24), at - Vector3(1.59, 0.0, 0.0), Vector3.ZERO, 0.02)
+			for x: float in [-1.0, 0.0, 1.0]:
+				kit.box(&"shade", Vector3(0.09, 0.5, 0.33), at + Vector3(x, 0.0, 0.0), Vector3.ZERO, 0.015)
+	kit.place()
+	# Zielradar, davor die Schüsseln der Lenkradare
+	kit.tube(&"light", 0.58, 0.14, Vector3(0.98, 0.85, 0.0), Vector3(1.0, 0.12, 0.0), 0.5, 26)
+	kit.tube(&"shade", 0.1, 0.35, Vector3(1.18, 0.88, 0.0), Vector3(1.0, 0.12, 0.0), 0.05, 12)
+	for flank: float in [-1.0, 1.0]:
+		kit.tube(&"light", 0.24, 0.1, Vector3(0.9, 0.42, 0.66 * flank), Vector3(1.0, 0.12, 0.0), 0.2, 18)
+		kit.tube(&"shade", 0.05, 0.14, Vector3(1.0, 0.43, 0.66 * flank), Vector3(1.0, 0.12, 0.0), 0.03, 10)
+	kit.tube(&"metal", 0.13, 0.6, Vector3(-0.15, 1.65, 0.0), Vector3.UP, 0.1, 12)
+	_radar(kit, Vector3(-0.1, 2.2, 0.0), Vector2(1.55, 0.6))
+	kit.box(&"team", Vector3(0.4, 0.02, 0.6), Vector3(0.4, 0.955, 0.0), Vector3.ZERO, 0.005)
+	return {muzzle = pods * Vector3(1.7, 0.0, 0.98), aim = pods.basis.x}
 
 
 ## Turm des SGT Stout: 30-mm-Kanone in der Mitte, Startbehälter für vier Stinger an der Seite.

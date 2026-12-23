@@ -20,6 +20,7 @@ pub mod num;
 pub mod rng;
 pub mod rules;
 pub mod scenario;
+pub mod upgrades;
 pub mod world;
 
 pub use computer::{Computer, Difficulty, Focus};
@@ -27,4 +28,5 @@ pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;
 pub use scenario::Scenario;
+pub use upgrades::Bonus;
 pub use world::{Command, EntityId, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, View, World};

@@ -35,7 +35,8 @@ func _ready() -> void:
 		FileAccess.get_file_as_string("res://data/units.ron"),
 		FileAccess.get_file_as_string("res://data/weapons.ron"),
 		FileAccess.get_file_as_string("res://data/damage.ron"),
-		FileAccess.get_file_as_string("res://data/structures.ron")
+		FileAccess.get_file_as_string("res://data/structures.ron"),
+		FileAccess.get_file_as_string("res://data/upgrades.ron")
 	)
 	if error:
 		_hud.show_menu(error)
@@ -63,6 +64,7 @@ func _ready() -> void:
 	_hud.pause_requested.connect(_toggle_pause)
 	_hud.idle_requested.connect(_next_idle)
 	_hud.jump_requested.connect(_jump)
+	_hud.strike_requested.connect(_commander.aim)
 	_hud.set_settings(_settings)
 	_hud.settings_changed.connect(_apply_settings)
 	_apply_settings()
@@ -79,6 +81,11 @@ func _connect_panel() -> void:
 	panel.structure_types = _world.structure_types
 	panel.portraits = _portraits
 	_portraits.world = _world
+	_hud.development.paths = _simulation.paths()
+	_hud.development.upgrades = _simulation.upgrade_types()
+	_hud.development.weapon_types = _world.weapon_types
+	_hud.development.portraits = _portraits
+	_hud.development.research_requested.connect(func(upgrade: int) -> void: _simulation.order_research(PLAYER, upgrade))
 	panel.attack_move_requested.connect(_commander.prepare_attack_move)
 	panel.stop_requested.connect(_commander.stop)
 	panel.narrow_requested.connect(_commander.narrow)
@@ -97,7 +104,7 @@ func _faction_pictures() -> Array[Texture2D]:
 	for faction in _simulation.faction_names().size():
 		for kind in _world.unit_types.size():
 			var type := _world.unit_types[kind]
-			if type.faction == faction and type.category == "main_battle_tank":
+			if type.faction == faction and type.category == "main_battle_tank" and type.unlocked_by < 0:
 				pictures.append(_portraits.unit(kind))
 	return pictures
 
@@ -117,7 +124,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_world.reset([own_faction, enemy_faction])
 	_world.prepare_models()
 	_commander.reset()
-	_hud.reset()
+	_hud.reset(own_faction)
 	_next_alarm = 0
 	_battlefield.build(cells)
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
@@ -150,10 +157,16 @@ func _process(delta: float) -> void:
 				_announce(event.structure)
 			"impact":
 				_warn(event.hit)
+				if _world.missile_model(event.weapon):
+					_commander.landed(event.position)
 			"destroyed":
 				_mourn(event.id)
 			"produced":
 				produced.append(event.unit)
+			"researched":
+				_celebrate(event.upgrade)
+			"strike":
+				_announce_strike(event)
 			"delivered":
 				if _world.vehicles.has(event.unit) and _world.vehicles[event.unit].player == PLAYER:
 					_hud.add_income(event.supplies, _seconds())
@@ -186,8 +199,13 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("next_idle") and _running:
 		_next_idle()
 		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("development") and _running:
+		_hud.toggle_development()
 	if event.is_action_pressed("menu"):
-		_toggle_pause()
+		if _running and _hud.development.visible:
+			_hud.development.hide()
+		else:
+			_toggle_pause()
 
 
 func _toggle_pause() -> void:
@@ -226,6 +244,7 @@ func _set_running(value: bool) -> void:
 		_hud.hide_menu()
 	else:
 		_hud.panel.hide()
+		_hud.development.hide()
 
 
 func _update_interface() -> void:
@@ -239,8 +258,32 @@ func _update_interface() -> void:
 	if power.x < power.y and not _power_short:
 		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehrstellungen schweigen.")
 	_power_short = power.x < power.y
+	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
+	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	_hud.panel.show_selection(_commander.selection(), _commander.selected_structure())
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
+
+
+func _celebrate(index: int) -> void:
+	var upgrade := _hud.development.upgrades[index]
+	_hud.notify("Entwickelt: %s" % upgrade.name)
+	for structure: StructureView in _world.structures.values():
+		if structure.player == PLAYER:
+			_hud.report(UpgradeCard.STAR, "%s entwickelt" % upgrade.name, Vector2(structure.position.x, structure.position.z), UpgradeCard.GOLD)
+			return
+
+
+## Vor Schlägen werden beide Seiten gewarnt.
+func _announce_strike(event: Dictionary) -> void:
+	var weapon := _world.weapon_types[event.weapon]
+	var own: bool = event.player == PLAYER
+	_commander.warn(event.position, event.weapon, own)
+	if own:
+		_hud.report(preload("res://assets/icons/attack.svg"), "%s unterwegs" % weapon.name, event.position)
+	else:
+		_hud.notify("Achtung, Beschuss: %s!" % weapon.name)
+		_hud.minimap.alarm(event.position)
+		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss: %s" % weapon.name, event.position, Hud.BAD)
 
 
 func _announce(id: int) -> void:

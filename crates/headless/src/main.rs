@@ -126,6 +126,7 @@ impl Setup {
                 weapons: &read(data, "weapons.ron")?,
                 damage: &read(data, "damage.ron")?,
                 structures: &read(data, "structures.ron")?,
+                upgrades: &read(data, "upgrades.ron")?,
             })?),
             maps: read_maps(options)?,
             scenario,

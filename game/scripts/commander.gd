@@ -17,33 +17,52 @@ var enabled := false:
 	set(value):
 		enabled = value
 		if not value:
-			placing = -1
+			cancel()
 
 ## Der nächste Linksklick ist ein Angriffsmarsch.
 var attack_move := false:
 	set(value):
 		attack_move = value
-		mouse_default_cursor_shape = CURSOR_CROSS if value else CURSOR_ARROW
+		_update_cursor()
 
 ## Gebäudetyp, für den gerade ein Bauplatz gesucht wird, sonst -1.
 var placing := -1:
 	set(value):
 		placing = value
 		attack_move = false
+		if value >= 0:
+			aiming = -1
 		if ghost and value < 0:
 			ghost.hide()
+
+## Waffe eines Schlags, für den gerade ein Ziel gesucht wird, sonst -1.
+var aiming := -1:
+	set(value):
+		aiming = value
+		if value >= 0:
+			placing = -1
+		_update_cursor()
 
 ## Bauplatz unter der Maus: `position` und `problem`.
 var _spot := {}
 var _drag_start := Vector2.ZERO
 var _dragging := false
 var _groups: Dictionary[int, PackedInt32Array] = {}
+## Angekündigte Schläge: `at`, `radius`, `color` und die Restzeit `left` in Sekunden.
+var _warnings: Array[Dictionary] = []
 
 
 func reset() -> void:
 	_groups.clear()
+	_warnings.clear()
 	_dragging = false
+	cancel()
+
+
+## Bricht die Suche nach einem Bauplatz oder Ziel ab.
+func cancel() -> void:
 	placing = -1
+	aiming = -1
 
 
 func selection() -> Array[VehicleView]:
@@ -65,10 +84,29 @@ func place(kind: int) -> void:
 	_update_ghost()
 
 
+## Beginnt die Suche nach dem Ziel eines Schlags, ein zweites Mal bricht sie ab.
+func aim(weapon: int) -> void:
+	aiming = weapon if weapon != aiming else -1
+
+
+## Zeigt am Boden, wo ein Schlag einschlagen wird.
+func warn(at: Vector2, weapon: int, own: bool) -> void:
+	_warnings.append({at = at, radius = _reach(weapon), color = LINE_COLOR if own else Color(1.0, 0.35, 0.25), left = 8.0})
+
+
+## Ein Geschoss ist eingeschlagen, die Ankündigung dort hat sich erledigt.
+func landed(at: Vector2) -> void:
+	for warning in _warnings:
+		if at.distance_to(warning.at) <= warning.radius:
+			warning.left = minf(warning.left, 0.5)
+
+
 ## Befehl an die Auswahl für einen Punkt am Boden: Sammelpunkt, Angriffsmarsch oder Fahrt.
 func order_to(to: Vector2) -> void:
 	var own := selected_structure()
-	if own:
+	if aiming >= 0:
+		_strike(to)
+	elif own:
 		simulation.order_rally(player, own.id, to)
 	else:
 		simulation.order_move(player, _ids(selection()), to, attack_move)
@@ -94,7 +132,11 @@ func pick(unit: VehicleView) -> void:
 	_select([unit], false)
 
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
+	if enabled:
+		for warning in _warnings:
+			warning.left -= delta
+		_warnings = _warnings.filter(func(warning: Dictionary) -> bool: return warning.left > 0.0)
 	if enabled and placing >= 0:
 		if _ids(selection(), "builds").is_empty():
 			placing = -1
@@ -110,8 +152,8 @@ func _gui_input(event: InputEvent) -> void:
 			_left_button(button)
 			accept_event()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
-			if attack_move or placing >= 0:
-				placing = -1
+			if attack_move or placing >= 0 or aiming >= 0:
+				cancel()
 			else:
 				_order_at(button.position)
 			accept_event()
@@ -126,8 +168,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		stop()
 	elif event.is_action("select_all"):
 		_select(_armed(_mine()), false)
-	elif event.is_action("menu") and placing >= 0:
-		placing = -1
+	elif event.is_action("menu") and (placing >= 0 or aiming >= 0):
+		cancel()
 		get_viewport().set_input_as_handled()
 	else:
 		_group_key(event as InputEventKey)
@@ -137,6 +179,9 @@ func _left_button(button: InputEventMouseButton) -> void:
 	if button.pressed:
 		if placing >= 0:
 			_build(button.position, button.shift_pressed)
+			return
+		if aiming >= 0:
+			_strike(_ground(button.position))
 			return
 		if attack_move:
 			attack_move = false
@@ -207,6 +252,21 @@ func _build(at: Vector2, again: bool) -> void:
 	simulation.order_build(player, _ids(selection(), "builds"), placing, _ground(at))
 	if not again:
 		placing = -1
+
+
+func _strike(at: Vector2) -> void:
+	if not simulation.strike_problem(player, aiming, at):
+		simulation.order_strike(player, aiming, at)
+		aiming = -1
+
+
+## So weit um das Ziel herum kann ein Schlag treffen.
+func _reach(weapon: int) -> float:
+	return world.weapon_types[weapon].splash + world.weapon_types[weapon].scatter
+
+
+func _update_cursor() -> void:
+	mouse_default_cursor_shape = CURSOR_CROSS if attack_move or aiming >= 0 else CURSOR_ARROW
 
 
 func _update_ghost() -> void:
@@ -316,6 +376,15 @@ func _draw() -> void:
 			_draw_structure(structure)
 	if placing >= 0 and _spot.problem:
 		_draw_text(get_local_mouse_position() + Vector2(18, -10), _spot.problem, Color(1.0, 0.55, 0.45))
+	for warning in _warnings:
+		var pulse := 0.6 + 0.4 * sin(warning.left * 9.0)
+		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
+	if aiming >= 0:
+		var at := _ground(get_local_mouse_position())
+		var problem := simulation.strike_problem(player, aiming, at)
+		_draw_circle_on_ground(at, _reach(aiming), Color(1.0, 0.5, 0.4) if problem else Color(1.0, 0.86, 0.4))
+		if problem:
+			_draw_text(get_local_mouse_position() + Vector2(18, -10), problem, Color(1.0, 0.55, 0.45))
 	if _dragging:
 		var area := Rect2(_drag_start, get_local_mouse_position() - _drag_start).abs()
 		draw_rect(area, Color(LINE_COLOR, 0.12))
@@ -337,6 +406,27 @@ func _draw_structure(structure: StructureView) -> void:
 			var end := camera.camera.unproject_position(rally)
 			draw_dashed_line(camera.camera.unproject_position(gate), end, LINE_COLOR, 2.0, 8.0)
 			draw_circle(end, 6.0, LINE_COLOR)
+
+
+## Kreis und Fadenkreuz, die dem Gelände folgen.
+func _draw_circle_on_ground(at: Vector2, radius: float, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in 49:
+		var spot := at + Vector2.from_angle(i * TAU / 48.0) * radius
+		var ground := world.battlefield.ground(spot.x, spot.y) + Vector3.UP * 0.3
+		if not _in_front(ground):
+			return
+		points.append(camera.camera.unproject_position(ground))
+	draw_colored_polygon(points.slice(1), Color(color, color.a * 0.12))
+	draw_polyline(points, Color(0, 0, 0, color.a * 0.5), 5.0, true)
+	draw_polyline(points, color, 2.5, true)
+	for i in 4:
+		var way := Vector2.from_angle(i * TAU / 4.0) * radius
+		var ends := PackedVector2Array()
+		for share: float in [0.72, 1.18]:
+			var spot := at + way * share
+			ends.append(camera.camera.unproject_position(world.battlefield.ground(spot.x, spot.y) + Vector3.UP * 0.3))
+		draw_line(ends[0], ends[1], color, 2.5, true)
 
 
 func _in_front(point: Vector3) -> bool:

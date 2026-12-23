@@ -14,6 +14,7 @@ const PAINT: Array[Dictionary] = [
 	{base = Color(0.29, 0.34, 0.23), second = Color(0.33, 0.25, 0.18), third = Color(0.1, 0.105, 0.1), pattern = 1},
 	{base = Color(0.42, 0.42, 0.27), second = Color(0.27, 0.32, 0.18), third = Color(0.6, 0.55, 0.38), pattern = 2},
 	{base = Color(0.29, 0.33, 0.22), second = Color(0.46, 0.41, 0.27), third = Color(0.17, 0.2, 0.14), pattern = 1},
+	{base = Color(0.32, 0.36, 0.25), second = Color(0.2, 0.245, 0.17), third = Color(0.47, 0.46, 0.35), pattern = 2},
 ]
 
 ## Kettenfahrzeuge. `size` ist Länge, Höhe der Wanne und Breite in Metern. `turret` sind Lagen
@@ -100,6 +101,46 @@ const TRACKED: Dictionary[String, Dictionary] = {
 		gun = 3.2, calibre = 0.1, twin = true, smoke = [0.2, 3], sight = [0.0, 0.4], searchlight = [0.35, -0.7],
 		grille = "rear", bow_guns = true,
 	},
+	"t_64bv": {
+		size = Vector3(6.55, 1.2, 3.45), wheels = 6, wheel = 0.29, skirt = "panels", turret_x = 0.25,
+		turret = [
+			[[Vector2(1.25, 0.0), Vector2(1.1, 0.75), Vector2(0.4, 1.3), Vector2(-0.8, 1.3), Vector2(-1.5, 0.85), Vector2(-1.75, 0.0)], 0.03],
+			[[Vector2(1.5, 0.0), Vector2(1.3, 0.85), Vector2(0.5, 1.45), Vector2(-0.8, 1.4), Vector2(-1.55, 0.95), Vector2(-1.85, 0.0)], 0.3],
+			[[Vector2(0.7, 0.0), Vector2(0.65, 0.5), Vector2(0.2, 0.95), Vector2(-0.6, 0.98), Vector2(-1.1, 0.65), Vector2(-1.3, 0.0)], 0.8],
+		],
+		gun = 5.1, calibre = 0.125, smoke = [0.1, 4], bricks = true, sight = [0.2, 0.5], searchlight = [1.0, -0.55],
+		machine_gun = [-0.5, 0.42], drums = true, log = true, cage = 2.3, grille = "rear",
+	},
+	"bmp_2": {
+		size = Vector3(6.75, 1.45, 3.15), wheels = 6, wheel = 0.3, skirt = "none", turret_x = -0.1,
+		turret = [
+			[[Vector2(1.05, 0.0), Vector2(0.95, 0.5), Vector2(0.45, 1.0), Vector2(-0.7, 1.02), Vector2(-1.15, 0.55), Vector2(-1.25, 0.0)], 0.03],
+			[[Vector2(1.05, 0.0), Vector2(0.95, 0.5), Vector2(0.45, 1.0), Vector2(-0.7, 1.02), Vector2(-1.15, 0.55), Vector2(-1.25, 0.0)], 0.1],
+			[[Vector2(0.55, 0.0), Vector2(0.5, 0.4), Vector2(0.2, 0.72), Vector2(-0.55, 0.75), Vector2(-0.85, 0.4), Vector2(-0.95, 0.0)], 0.5],
+		],
+		gun = 2.7, calibre = 0.045, smoke = [0.1, 3], sight = [0.1, 0.42], searchlight = [0.25, -0.55], tube = -0.05,
+		grille = "side", ramp = true,
+	},
+	"cv9040c": {
+		size = Vector3(6.6, 1.8, 3.15), wheels = 7, wheel = 0.3, skirt = "panels", turret_x = -0.2,
+		turret = [
+			[[Vector2(1.5, 0.0), Vector2(1.3, 0.75), Vector2(0.4, 1.2), Vector2(-1.4, 1.2), Vector2(-1.7, 0.0)], 0.03],
+			[[Vector2(1.75, 0.0), Vector2(1.5, 0.8), Vector2(0.5, 1.3), Vector2(-1.45, 1.28), Vector2(-1.8, 0.0)], 0.26],
+			[[Vector2(0.8, 0.0), Vector2(0.75, 0.55), Vector2(0.3, 0.98), Vector2(-1.3, 1.0), Vector2(-1.6, 0.0)], 0.74],
+		],
+		gun = 3.4, calibre = 0.075, smoke = [0.2, 6], sight = [0.3, 0.5], panorama = [-0.45, -0.35], rack = 0.4,
+		machine_gun = [-0.75, 0.5], grille = "side", ramp = true,
+	},
+	"2s3": {
+		size = Vector3(7.0, 1.6, 3.25), wheels = 6, wheel = 0.33, skirt = "none", turret_x = -0.9,
+		turret = [
+			[[Vector2(1.6, 0.0), Vector2(1.45, 0.8), Vector2(0.9, 1.35), Vector2(-1.4, 1.35), Vector2(-1.95, 0.9), Vector2(-2.1, 0.0)], 0.03],
+			[[Vector2(1.75, 0.0), Vector2(1.6, 0.85), Vector2(1.0, 1.42), Vector2(-1.45, 1.42), Vector2(-2.05, 0.95), Vector2(-2.2, 0.0)], 0.35],
+			[[Vector2(1.0, 0.0), Vector2(0.9, 0.7), Vector2(0.55, 1.15), Vector2(-1.35, 1.2), Vector2(-1.8, 0.8), Vector2(-1.95, 0.0)], 1.15],
+		],
+		gun = 5.6, calibre = 0.152, raise = 0.2, brake = true, sight = [0.35, 0.7], searchlight = [0.75, 0.35],
+		machine_gun = [-0.4, -0.55], grille = "side",
+	},
 	# Panzerhaubitzen: großer Turm weit hinten, das Rohr leicht angehoben (`raise`)
 	"m109a7": {
 		size = Vector3(6.6, 1.85, 3.5), wheels = 7, wheel = 0.3, skirt = "none", turret_x = -1.0,
@@ -160,6 +201,21 @@ const TRACKED: Dictionary[String, Dictionary] = {
 		size = Vector3(6.8, 1.3, 3.7), wheels = 6, wheel = 0.375, skirt = "panels", blade = 1.25, arm = true, grille = "rear",
 		cabin = Vector3(1.8, 1.2, 1.9), cabin_at = Vector2(1.2, -0.7),
 	},
+	"imr_2": {
+		size = Vector3(6.8, 1.2, 3.55), wheels = 6, wheel = 0.375, skirt = "none", blade = 1.35, arm = true, drums = true, grille = "rear",
+		cabin = Vector3(1.5, 1.05, 1.5), cabin_at = Vector2(1.45, -0.75),
+	},
+}
+
+## Gerät, das die Ukraine von anderen bekommt: Modell mit den Anbauten der dort gefahrenen
+## Ausführung. Über den Türmen tragen die Panzer Käfige gegen Drohnen.
+const VARIANTS: Dictionary[String, Dictionary] = {
+	"ua_bradley": {of = "m2a4", bricks = true},
+	"ua_abrams": {of = "m1a2_sepv3", without = ["launchers", "station", "panorama"], machine_gun = [-0.6, 0.5], bricks = true, cage = 2.7},
+	"ua_m109a6": {of = "m109a7"},
+	"ua_leopard": {of = "leopard_2a7v", without = ["station"], machine_gun = [-0.7, -0.6], skirt = "panels", cage = 2.6},
+	"ua_pzh_2000": {of = "pzh_2000"},
+	"ua_iris_t": {of = "iris_t_slm"},
 }
 
 ## Lastwagen: `cab` ist Länge und Höhe des Fahrerhauses, `slope` die Neigung der Scheibe, `axles`
@@ -169,6 +225,8 @@ const WHEELED: Dictionary[String, Dictionary] = {
 	"hx2": {length = 8.8, width = 2.55, cab = Vector2(2.0, 2.15), slope = 0.15, axles = [0.72, 0.36, -0.42, -0.76]},
 	"sx2306": {length = 8.8, width = 2.55, cab = Vector2(2.2, 2.0), slope = 0.4, axles = [0.72, 0.36, -0.42, -0.76]},
 	"kamaz_6350": {length = 8.6, width = 2.5, cab = Vector2(1.9, 1.9), slope = 0.25, axles = [0.74, 0.36, -0.42, -0.76]},
+	# Haubenwagen mit drei Achsen
+	"kraz_6322": {length = 8.9, width = 2.6, cab = Vector2(1.55, 1.95), slope = 0.12, hood = 1.6, axles = [0.72, -0.4, -0.72]},
 }
 
 
@@ -179,11 +237,15 @@ const WHEELED: Dictionary[String, Dictionary] = {
 ## dieser still, weil die Raketen senkrecht starten.
 static func build(id: String, faction: int) -> Dictionary:
 	var materials := paints(faction)
+	var variant: Dictionary = VARIANTS.get(id, {})
+	id = variant.get("of", id)
 	if AirDefenceFactory.WHEELED.has(id):
 		return AirDefenceFactory.build(id, materials)
 	if WHEELED.has(id):
 		return _truck(WHEELED[id], materials)
-	var shape := TRACKED[id]
+	var shape := TRACKED[id].merged(variant, true)
+	for part: String in variant.get("without", []):
+		shape.erase(part)
 	var size: Vector3 = shape.size
 	var kit := MeshKit.new()
 	_hull(kit, shape)
@@ -557,11 +619,67 @@ static func _turret(shape: Dictionary) -> MeshKit:
 		for offset: float in [-0.095, 0.095]:
 			kit.tube(&"dark", 0.075, 0.03, Vector3(0.58, height * 0.74, z + offset), Vector3.RIGHT, -1.0, 12)
 		kit.box(&"metal", Vector3(0.3, 0.12, 0.3), Vector3(-0.1, height * 0.5, z * 0.86))
+	if shape.has("tube"):
+		# Startrohr der Lenkrakete auf dem Turmdach
+		var at := Vector3(0.0, height + 0.34, shape.tube)
+		kit.tube(&"shade", 0.09, 0.3, at + Vector3.DOWN * 0.18, Vector3.UP, 0.05, 10)
+		kit.tube(&"light", 0.1, 1.25, at, Vector3.RIGHT, -1.0, 14)
+		kit.tube(&"dark", 0.085, 0.03, at + Vector3(0.63, 0.0, 0.0), Vector3.RIGHT, -1.0, 12)
+	if shape.get("bricks", false):
+		_bricks(kit, layers, height)
+	if shape.has("cage"):
+		_cage(kit, shape, height, width)
 	for z: float in [-width * 0.62, width * 0.62]:
 		kit.tube(&"metal", 0.035, 0.14, Vector3(back * 0.8, height + 0.05, z), Vector3.UP, 0.025, 8)
 		kit.tube(&"dark", 0.011, 2.1, Vector3(back * 0.8 - 0.12, height + 1.1, z), Vector3(-0.12, 1.0, 0.0), 0.005, 4)
 	kit.box(&"team", Vector3(0.2, 0.02, roof_width * 1.1), Vector3(back * 0.6, height + 0.012, 0.0), Vector3.ZERO, 0.005)
 	return kit
+
+
+## Kleine Kacheln Reaktivpanzerung in zwei Reihen auf der Turmfront.
+static func _bricks(kit: MeshKit, layers: Array, height: float) -> void:
+	var belly: Array = layers[1][0]
+	var roof: Array = layers[-1][0]
+	for flank: float in [-1.0, 1.0]:
+		for part: Vector2i in [Vector2i(0, 3), Vector2i(1, 4)]:
+			var from := part.x
+			var low := [_corner(belly[from], layers[1][1], flank), _corner(belly[from + 1], layers[1][1], flank)]
+			var high := [_corner(roof[from], height, flank), _corner(roof[from + 1], height, flank)]
+			var along: Vector3 = (low[1] - low[0]).normalized()
+			var out := along.cross((high[0] - low[0]).normalized()).normalized() * -flank
+			for i in part.y:
+				for row in 2:
+					var share := (i + 0.5) / part.y
+					# Neben der Kanone bleibt Platz für die Blende.
+					if from == 0 and i == 0:
+						continue
+					var foot: Vector3 = low[0].lerp(low[1], share)
+					var top: Vector3 = high[0].lerp(high[1], share)
+					kit.place(Transform3D(Basis(along, out, along.cross(out)), foot.lerp(top, 0.25 + row * 0.42) + out * 0.06))
+					kit.box(&"light" if (i + row) % 2 else &"paint",
+						Vector3(low[0].distance_to(low[1]) / part.y - 0.05, 0.11, foot.distance_to(top) * 0.36), Vector3.ZERO, Vector3.ZERO, 0.02)
+	kit.place()
+
+
+## Gitterdach auf Stützen, an dem Drohnen vor dem Turm zünden. `shape.cage` ist die Länge.
+static func _cage(kit: MeshKit, shape: Dictionary, height: float, width: float) -> void:
+	var half: float = shape.cage / 2.0
+	var side := width * 0.92
+	var top := height + 1.12
+	var middle := -0.45
+	for flank: float in [-1.0, 1.0]:
+		for x: float in [-half * 0.8, half * 0.8]:
+			kit.pipe(&"metal", 0.025, [Vector3(middle + x * 0.8, height * 0.8, side * 0.8 * flank), Vector3(middle + x, top, side * flank)], 5)
+	kit.pipe(&"metal", 0.03, [Vector3(middle - half, top, -side), Vector3(middle + half, top, -side), Vector3(middle + half, top, side),
+		Vector3(middle - half, top, side), Vector3(middle - half, top, -side)], 5)
+	for i in 9:
+		var z := lerpf(-side, side, (i + 1) / 10.0)
+		kit.box(&"metal", Vector3(half * 2.0, 0.016, 0.02), Vector3(middle, top, z), Vector3.ZERO, 0.003)
+	for i in 7:
+		var x := lerpf(-half, half, (i + 1) / 8.0)
+		kit.box(&"metal", Vector3(0.02, 0.016, side * 2.0), Vector3(middle + x, top + 0.01, 0.0), Vector3.ZERO, 0.003)
+	# Ein Stück Tarnnetz darüber
+	kit.box(&"cloth", Vector3(half * 0.8, 0.02, side * 0.9), Vector3(middle - half * 0.5, top + 0.03, side * 0.4), Vector3(0.0, 0.1, 0.02), 0.004)
 
 
 static func _corner(point: Vector2, height: float, flank: float) -> Vector3:
@@ -691,27 +809,39 @@ static func truck_chassis(kit: MeshKit, shape: Dictionary) -> float:
 		for flank: float in [-1.0, 1.0]:
 			wheel(kit, Vector3(front * axle, 0.6, flank * (width / 2.0 - 0.21)), 0.6, 0.4, flank)
 			kit.box(&"shade", Vector3(1.3, 0.05, 0.46), Vector3(front * axle, 1.27, flank * (width / 2.0 - 0.23)), Vector3.ZERO, 0.01)
-	var rear := front - cab.x
+	# Bei Haubenwagen steht das Fahrerhaus hinter dem Motor.
+	var hood: float = shape.get("hood", 0.0)
+	var face := front - hood
+	var rear := face - cab.x
 	var roof := 0.85 + cab.y
 	var glass := 0.85 + cab.y * 0.47
-	kit.side_profile(&"paint", [
-		Vector2(rear, 0.95), Vector2(front - 0.95, 0.95), Vector2(front - 0.75, 0.72), Vector2(front, 0.72), Vector2(front + 0.03, glass),
-		Vector2(front - shape.slope, roof), Vector2(rear, roof),
-	], width, 0.0, 0.07)
+	if hood > 0.0:
+		kit.side_profile(&"paint", [Vector2(rear, 0.95), Vector2(face + 0.03, 0.95), Vector2(face + 0.03, glass), Vector2(face - shape.slope, roof), Vector2(rear, roof)], width * 0.94, 0.0, 0.07)
+		kit.side_profile(&"paint", [Vector2(face - 0.1, 0.95), Vector2(front, 0.95), Vector2(front, glass - 0.12), Vector2(face - 0.1, glass + 0.06)], width * 0.56, 0.0, 0.1)
+		for flank: float in [-1.0, 1.0]:
+			# Kotflügel mit Trittbrett
+			kit.side_profile(&"paint", [Vector2(face - 0.2, 0.95), Vector2(face + 0.05, 1.32), Vector2(front - 0.25, 1.32), Vector2(front, 1.12), Vector2(front, 0.95), Vector2(front - 0.2, 1.2), Vector2(face + 0.12, 1.2)], width * 0.24, width * 0.37 * flank, 0.03)
+			for i in 5:
+				kit.box(&"dark", Vector3(0.05, 0.24, 0.02), Vector3(face + 0.45 + i * 0.14, glass - 0.28, width * 0.281 * flank), Vector3.ZERO, 0.004)
+	else:
+		kit.side_profile(&"paint", [
+			Vector2(rear, 0.95), Vector2(front - 0.95, 0.95), Vector2(front - 0.75, 0.72), Vector2(front, 0.72), Vector2(front + 0.03, glass),
+			Vector2(front - shape.slope, roof), Vector2(rear, roof),
+		], width, 0.0, 0.07)
 	var lean := atan2(float(shape.slope), roof - glass)
 	for flank: float in [-1.0, 1.0]:
 		kit.box(&"glass", Vector3(0.03, (roof - glass) * 0.8 / cos(lean), width * 0.43),
-			Vector3(front + 0.03 - shape.slope * 0.5, (glass + roof) / 2.0, width * 0.225 * flank), Vector3(0.0, 0.0, lean), 0.01)
+			Vector3(face + 0.035 - shape.slope * 0.5, (glass + roof) / 2.0, width * 0.225 * flank), Vector3(0.0, 0.0, lean), 0.01)
 		kit.box(&"glass", Vector3(cab.x * 0.38, cab.y * 0.3, 0.03), Vector3(rear + cab.x * 0.42, 0.85 + cab.y * 0.7, (width / 2.0 + 0.002) * flank), Vector3.ZERO, 0.01)
 		# Türfuge, Griff, Trittstufen, Spiegel, Scheinwerfer
 		kit.box(&"dark", Vector3(0.02, cab.y * 0.72, 0.012), Vector3(rear + cab.x * 0.2, 0.9 + cab.y * 0.45, (width / 2.0 + 0.001) * flank), Vector3.ZERO, 0.002)
 		kit.box(&"metal", Vector3(0.16, 0.03, 0.04), Vector3(rear + cab.x * 0.32, 0.85 + cab.y * 0.42, (width / 2.0 + 0.02) * flank), Vector3.ZERO, 0.008)
 		kit.box(&"metal", Vector3(0.5, 0.05, 0.2), Vector3(rear + cab.x * 0.4, 0.62, (width / 2.0 - 0.1) * flank))
-		kit.box(&"dark", Vector3(0.06, 0.42, 0.24), Vector3(front - shape.slope * 0.6 - 0.1, glass + 0.36, (width / 2.0 + 0.24) * flank), Vector3.ZERO, 0.015)
-		kit.pipe(&"metal", 0.014, [Vector3(front - 0.3, glass + 0.1, width / 2.0 * flank), Vector3(front - shape.slope * 0.6 - 0.1, glass + 0.2, (width / 2.0 + 0.24) * flank)], 4)
+		kit.box(&"dark", Vector3(0.06, 0.42, 0.24), Vector3(face - shape.slope * 0.6 - 0.1, glass + 0.36, (width / 2.0 + 0.24) * flank), Vector3.ZERO, 0.015)
+		kit.pipe(&"metal", 0.014, [Vector3(face - 0.3, glass + 0.1, width / 2.0 * flank), Vector3(face - shape.slope * 0.6 - 0.1, glass + 0.2, (width / 2.0 + 0.24) * flank)], 4)
 		kit.box(&"shade", Vector3(0.06, 0.26, 0.42), Vector3(front + 0.03, 1.02, width * 0.35 * flank), Vector3.ZERO, 0.02)
 		kit.box(&"lamp", Vector3(0.03, 0.15, 0.17), Vector3(front + 0.06, 1.03, width * 0.38 * flank), Vector3.ZERO, 0.01)
-	kit.box(&"shade", Vector3(0.28, 0.32, width), Vector3(front + 0.06, 0.62, 0.0), Vector3.ZERO, 0.05)
+	kit.box(&"shade", Vector3(0.28, 0.32, width), Vector3(front + 0.06, 0.62 if hood == 0.0 else 0.8, 0.0), Vector3.ZERO, 0.05)
 	for i in 5:
 		kit.box(&"dark", Vector3(0.03, 0.035, width * 0.42), Vector3(front + 0.035, 0.95 + i * 0.075, 0.0), Vector3.ZERO, 0.005)
 	kit.tube(&"shade", 0.3, 0.08, Vector3(rear + cab.x * 0.55, roof + 0.03, width * 0.2), Vector3.UP, 0.28, 16)

@@ -4,15 +4,18 @@
 mod base;
 mod combat;
 mod movement;
+mod progress;
 mod sight;
 mod supply;
 
+use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub use base::{Power, Refusal, Structure};
 pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
+pub use progress::{Barrier, Hold, Strike, Wound};
 pub use sight::View;
 pub use supply::{BOX_VALUE, Depot};
 
@@ -22,6 +25,7 @@ use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
 use crate::rules::{Armor, DataError, Faction, Role, Rules};
 use crate::scenario::Scenario;
+use crate::upgrades::Bonus;
 use sight::Sight;
 
 pub const TICKS_PER_SECOND: u32 = 30;
@@ -90,6 +94,17 @@ pub enum Command {
     Sell {
         structure: EntityId,
     },
+    /// Stufe eines Entwicklungswegs mit Punkten erwerben.
+    Research {
+        /// Index in [`Rules::upgrades`].
+        upgrade: usize,
+    },
+    /// Schlag aus der Ferne auf einen erkundeten Ort.
+    Strike {
+        /// Index in [`Rules::weapons`].
+        weapon: usize,
+        at: Vec2,
+    },
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -126,12 +141,37 @@ pub enum Event {
     Produced { unit: EntityId, owner: PlayerId },
     /// Kisten abgeliefert.
     Delivered { unit: EntityId, supplies: u32 },
+    /// Stufe eines Entwicklungswegs erworben.
+    Researched { player: PlayerId, upgrade: usize },
+    /// Schlag aus der Ferne ausgelöst.
+    Strike {
+        player: PlayerId,
+        weapon: usize,
+        at: Vec2,
+    },
+    /// Geschoss vor dem Ziel abgeschossen.
+    Intercepted {
+        /// Wem das Geschoss gehörte.
+        owner: PlayerId,
+        pos: Vec2,
+        weapon: usize,
+        /// Hoch über dem Boden statt kurz vor dem Ziel.
+        airborne: bool,
+    },
 }
 
 #[derive(Clone, Debug, Hash)]
 pub struct Player {
     pub faction: Faction,
     pub supplies: u32,
+    /// Lohn für zerstörte Gegner, der Preis für Erweiterungen.
+    pub points: u32,
+    /// Erworbene Stufen als Index in [`Rules::upgrades`].
+    pub upgrades: BTreeSet<usize>,
+    /// Schläge, die der Spieler anfordern kann.
+    pub strikes: Vec<Strike>,
+    /// Zuschläge aus den erworbenen Stufen, je Rolle.
+    bonuses: [Bonus; Role::ALL.len()],
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -150,7 +190,11 @@ pub struct Unit {
     pub order: Order,
     /// Geladene Kisten.
     pub cargo: u32,
+    /// Letzter Treffer.
+    pub wound: Option<Wound>,
     speed: Fx,
+    /// Mögliches Tempo in Prozent des Normalen.
+    pace: i32,
     stuck: u32,
     /// So viele Ticks lang schiebt sich die Einheit an eigenen Fahrzeugen vorbei.
     squeeze: u32,
@@ -250,6 +294,10 @@ impl World {
             world.players.push(Player {
                 faction: *faction,
                 supplies: scenario.supplies,
+                points: scenario.points,
+                upgrades: BTreeSet::new(),
+                strikes: Vec::new(),
+                bonuses: Default::default(),
             });
             let area = Area::around(start, world.rules.structures[base].size);
             if !world.map.is_buildable(area) {
@@ -296,7 +344,9 @@ impl World {
             hit_points: self.rules.units[kind].hit_points,
             order: Order::Idle,
             cargo: 0,
+            wound: None,
             speed: Fx::ZERO,
+            pace: 100,
             stuck: 0,
             squeeze: 0,
         };
@@ -407,8 +457,11 @@ impl World {
         self.haul();
         self.produce();
         self.fire();
+        self.launch();
+        self.intercept();
         self.fly();
         self.remove_destroyed();
+        self.maintain();
         self.look_around();
         self.tick += 1;
     }
@@ -461,6 +514,8 @@ impl World {
                 }
             }
             Command::Sell { structure } => self.sell(player, *structure),
+            Command::Research { upgrade } => self.research(player, *upgrade),
+            Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
         }
     }
 

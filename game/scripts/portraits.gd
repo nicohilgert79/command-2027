@@ -89,6 +89,23 @@ func structure(kind: int, player := 0) -> Texture2D:
 		return view)
 
 
+## Bild des Geschosses, mit dem ein Schlag geführt wird.
+func missile(weapon: int) -> Texture2D:
+	return _picture(Vector3i(-1, weapon, 0), func() -> Node3D:
+		var view := MeshInstance3D.new()
+		view.mesh = world.missile_model(weapon).mesh
+		view.rotation = Vector3(0.0, FACING, 0.12)
+		view.set_meta("aloft", true)
+		return view)
+
+
+## Bild einer Stufe aus `RtsSimulation.upgrade_types`: die freigegebene Einheit oder das Geschoss.
+func upgrade(of: Dictionary) -> Texture2D:
+	if of.strike >= 0:
+		return missile(of.strike)
+	return unit(of.unlocks[0])
+
+
 func _picture(key: Vector3i, view: Callable) -> Texture2D:
 	if not _pictures.has(key):
 		var blank := Image.create_empty(PICTURE.x, PICTURE.y, true, Image.FORMAT_RGBA8)
@@ -121,14 +138,14 @@ func _work() -> void:
 ## Stellt die Kamera so, dass das Modell das Bild füllt.
 func _aim_at(view: Node3D) -> void:
 	var bounds := AABB()
-	for mesh: VisualInstance3D in view.find_children("*", "VisualInstance3D", true, false):
+	for mesh: VisualInstance3D in [view] if view is VisualInstance3D else view.find_children("*", "VisualInstance3D", true, false):
 		if mesh.visible and not mesh is MultiMeshInstance3D:
 			var box := mesh.global_transform * mesh.get_aabb()
 			bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
 	if bounds.size == Vector3.ZERO:
 		# Trupps bestehen nur aus MultiMeshes, deren Grenzen zu großzügig sind.
 		bounds = AABB(view.position + Vector3(-1.9, 0.0, -1.9), Vector3(3.8, 2.1, 3.8))
-	var flies := view is AircraftView
+	var flies := view is AircraftView or view.has_meta("aloft")
 	_ground.visible = not flies
 	var pitch := 0.12 if flies else PITCH
 	var middle := bounds.get_center()

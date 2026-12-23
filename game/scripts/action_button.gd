@@ -29,6 +29,18 @@ var progress := 0.0:
 		if value != progress:
 			progress = value
 			queue_redraw()
+## Großer Text in der Mitte, etwa die Restzeit bis zum nächsten Schlag.
+var note := "":
+	set(value):
+		if value != note:
+			note = value
+			queue_redraw()
+## Der Befehl dieses Knopfs wartet auf ein Ziel.
+var active := false:
+	set(value):
+		if value != active:
+			active = value
+			queue_redraw()
 ## Zustand von 0 bis 1 als Balken am unteren Rand, -1: keiner.
 var health := -1.0:
 	set(value):
@@ -57,7 +69,14 @@ func set_key(key: Key) -> void:
 	shortcut = Shortcut.new()
 	shortcut.events = [event]
 	shortcut_in_tooltip = false
-	_key_text = "Entf" if key == KEY_DELETE else OS.get_keycode_string(key)
+	_key_text = "Entf" if key == KEY_DELETE else key_name(key)
+
+
+## Beschriftung einer Taste auf der Tastatur des Spielers. Befehle hängen an der Lage der Taste.
+static func key_name(key: Key) -> String:
+	# Ohne Fenster, etwa bei den Tests, gibt es keine Tastatur.
+	var label := KEY_NONE if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(key)
+	return OS.get_keycode_string(label if label else key)
 
 
 ## Sperrt den Knopf, wenn ein Gebäude fehlt oder der Nachschub nicht reicht.
@@ -78,6 +97,10 @@ func _gui_input(event: InputEvent) -> void:
 
 ## Hinweise dürfen BBCode enthalten.
 func _make_custom_tooltip(for_text: String) -> Object:
+	return make_tooltip(for_text)
+
+
+static func make_tooltip(for_text: String) -> RichTextLabel:
 	var label := RichTextLabel.new()
 	label.bbcode_enabled = true
 	label.fit_content = true
@@ -123,11 +146,15 @@ func _draw() -> void:
 		draw_texture_rect(LOCK, Rect2(area.get_center() - Vector2(13, 20), Vector2(26, 26)), false, Color(0.95, 0.95, 0.95, 0.85))
 	if count > 0:
 		_write(str(count), area.position + Vector2(5.0, 40.0), 24, Color.WHITE)
+	if note:
+		_write(note, Vector2(area.position.x, area.get_center().y + (2.0 if title else 8.0)), 21, Color.WHITE, HORIZONTAL_ALIGNMENT_CENTER, area.size.x)
 	if health >= 0.0:
 		var bar := Rect2(area.position + Vector2(0.0, area.size.y - 4.0), Vector2(area.size.x, 4.0))
 		draw_rect(bar, Color(0, 0, 0, 0.7))
 		draw_rect(Rect2(bar.position, Vector2(bar.size.x * health, 4.0)), Commander.health_color(health))
-	if is_active:
+	if active:
+		draw_rect(area.grow(1.0), Color(1.0, 0.5, 0.3), false, 3.0)
+	elif is_active:
 		draw_rect(area.grow(1.0), Color(0.75, 1.0, 0.7, 0.9), false, 2.0)
 
 

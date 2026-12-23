@@ -4,15 +4,18 @@
 //! Er sieht die Welt nur durch den Nebel des Krieges ([`View`]) und gibt dieselben Befehle wie ein
 //! Mensch, ohne Sondervorteile bei Nachschub, Bauzeit oder Schaden. Die Schwierigkeitsgrade
 //! unterscheiden sich nur darin, wie schnell er entscheidet, wie viel er ausbaut und wann er
-//! angreift. Worauf er dabei setzt, bestimmt der Schwerpunkt ([`Focus`]). Er rechnet nach denselben Regeln wie der übrige Kern, deshalb kann er im
-//! Mehrspielermodus auf jedem Rechner mitlaufen.
+//! angreift. Worauf er dabei setzt, bestimmt der Schwerpunkt ([`Focus`]). Er rechnet nach
+//! denselben Regeln wie der übrige Kern, deshalb kann er im Mehrspielermodus auf jedem Rechner
+//! mitlaufen.
+
+mod progress;
 
 use crate::map::{Area, CELL_SIZE};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 use crate::world::{
-    Command, Depot, EntityId, Order, PlayerCommand, PlayerId, Refusal, Structure, TICKS_PER_SECOND,
-    Unit, View, World,
+    Command, Depot, EntityId, Event, Order, PlayerCommand, PlayerId, Refusal, Structure,
+    TICKS_PER_SECOND, Unit, View, World,
 };
 
 /// Feindliche Fahrzeuge in diesem Umkreis um ein eigenes Gebäude werden abgewehrt.
@@ -37,7 +40,7 @@ const RICH: u32 = 3000;
 /// So lange wartet er, bis er nach einem verlorenen Kundschafter den nächsten losschickt.
 const SCOUT_PAUSE: u32 = 60 * TICKS_PER_SECOND;
 /// Rollen, aus denen er seine Truppe zusammenstellt.
-const ARMY: [Role; 7] = [
+const ARMY: [Role; 8] = [
     Role::MainBattleTank,
     Role::InfantryFightingVehicle,
     Role::Infantry,
@@ -45,6 +48,7 @@ const ARMY: [Role; 7] = [
     Role::Artillery,
     Role::AttackHelicopter,
     Role::AirDefence,
+    Role::CombatDrone,
 ];
 /// Ab dieser Stärke der Truppe kommt der erste Ausbau, für jeden weiteren braucht es mehr.
 const FIRST_EXPANSION: usize = 2;
@@ -88,6 +92,7 @@ impl Difficulty {
                 first_wave: 4,
                 wave_growth: 1,
                 peace: seconds(6 * 60),
+                upgrades: 2,
             },
             Self::Medium => Style {
                 interval: seconds(1),
@@ -100,6 +105,7 @@ impl Difficulty {
                 first_wave: 6,
                 wave_growth: 2,
                 peace: seconds(4 * 60),
+                upgrades: 5,
             },
             Self::Hard => Style {
                 interval: seconds(1) / 2,
@@ -112,6 +118,7 @@ impl Difficulty {
                 first_wave: 8,
                 wave_growth: 3,
                 peace: seconds(2 * 60),
+                upgrades: usize::MAX,
             },
         }
     }
@@ -153,12 +160,13 @@ impl Focus {
         }
     }
 
-    /// Anteil jeder Rolle an der Truppe. Flugabwehr kommt nur dazu, wenn der Gegner fliegt.
-    fn mix(self) -> [(Role, usize); 7] {
+    /// Anteil jeder Rolle an der Truppe. Flugabwehr kommt nur dazu, wenn der Gegner fliegt,
+    /// Kampfdrohnen erst, wenn es sie gibt.
+    fn mix(self) -> [(Role, usize); 8] {
         let shares = match self {
-            Self::Armour => [6, 3, 2, 2, 2, 1, 3],
-            Self::Infantry => [4, 3, 4, 4, 2, 1, 3],
-            Self::Air => [4, 2, 1, 1, 1, 5, 3],
+            Self::Armour => [6, 3, 2, 2, 2, 1, 3, 1],
+            Self::Infantry => [4, 3, 4, 4, 2, 1, 3, 1],
+            Self::Air => [4, 2, 1, 1, 1, 4, 3, 3],
         };
         let mut shares = shares.into_iter();
         ARMY.map(|role| (role, shares.next().unwrap_or(0)))
@@ -185,6 +193,8 @@ struct Style {
     wave_growth: usize,
     /// Vorher greift er nicht an.
     peace: u32,
+    /// So viele Stufen von Entwicklungswegen erwirbt er höchstens.
+    upgrades: usize,
 }
 
 /// Ort auf der Karte, an dem der Computer nachsehen kann.
@@ -212,7 +222,7 @@ pub struct Computer {
     /// Kampffahrzeuge, die gerade angreifen. Alle anderen schützen die Basis.
     attackers: Vec<EntityId>,
     waves: usize,
-    /// Hat er schon ein bewaffnetes Fluggerät des Gegners gesehen?
+    /// Hat er schon ein bewaffnetes Fluggerät des Gegners gesehen oder einen Schlag erlebt?
     air_threat: bool,
 }
 
@@ -234,6 +244,10 @@ impl Computer {
 
     /// Befehle für den nächsten Tick, meistens keine.
     pub fn commands(&mut self, world: &World) -> Vec<PlayerCommand> {
+        // Vor einem Schlag wird jeder gewarnt. Auch dagegen hilft Flugabwehr.
+        let is_foreign_strike =
+            |e: &Event| matches!(e, Event::Strike { player, .. } if *player != self.player);
+        self.air_threat |= world.events().iter().any(is_foreign_strike);
         // Mehrere Computergegner entscheiden in verschiedenen Ticks.
         let shifted = world.tick() + u32::from(self.player.0);
         if !shifted.is_multiple_of(self.style.interval) {
@@ -269,6 +283,8 @@ impl Computer {
         let mut turn = Turn::new(view, self.player, self.style, home, lookouts);
         turn.focus = self.focus;
         turn.air_threat = self.air_threat;
+        turn.research();
+        turn.strike();
         turn.employ_engineers();
         turn.employ_trucks();
         turn.raise_supplies();
@@ -581,9 +597,19 @@ impl<'a> Turn<'a> {
             && !self.structures(|t| t.takes_supplies).is_empty()
     }
 
-    /// Preis des eigenen Fahrzeugs mit dieser Rolle.
+    /// Beste eigene Einheit mit dieser Rolle, die es schon gibt. Als Maß gilt der Preis.
+    fn best(&self, role: Role) -> Option<usize> {
+        let player = self.view.player();
+        let units = self.rules.units.iter().enumerate();
+        units
+            .filter(|(index, u)| u.role == role && player.may_build(self.rules, *index))
+            .max_by_key(|(index, u)| (u.cost, std::cmp::Reverse(*index)))
+            .map(|(index, _)| index)
+    }
+
+    /// Preis der besten eigenen Einheit mit dieser Rolle.
     fn price(&self, role: Role) -> u32 {
-        let kind = self.rules.find(self.view.player().faction, role);
+        let kind = self.best(role);
         kind.map_or(0, |kind| self.rules.units[kind].cost)
     }
 
@@ -774,12 +800,10 @@ impl<'a> Turn<'a> {
         let Some(structure) = producer else {
             return Some(());
         };
-        let units = &self.rules.units;
-        let kind = self
-            .view
-            .products(structure)
-            .find(|k| units[*k].role == role)?;
-        if self.pay(units[kind].cost)? {
+        let Some(kind) = self.best(role) else {
+            return Some(());
+        };
+        if self.pay(self.rules.units[kind].cost)? {
             self.commands.push(Command::Produce {
                 structure: structure.id,
                 kind,
@@ -802,6 +826,7 @@ impl<'a> Turn<'a> {
     fn produce_army(&mut self) -> Option<()> {
         let mix = self.focus.mix().map(|(role, share)| match role {
             Role::AirDefence if !self.air_threat => (role, 0),
+            _ if self.best(role).is_none() => (role, 0),
             _ => (role, share),
         });
         let mut counts =

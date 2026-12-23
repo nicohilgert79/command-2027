@@ -21,6 +21,8 @@ var _shells: MultiMesh
 var _tracers: MultiMesh
 var _missiles: MultiMesh
 var _rounds: MultiMesh
+## Geschosse der Schläge nach Waffe.
+var _strikes: Dictionary[int, MultiMesh] = {}
 var _fire: Swarm
 var _flash: Swarm
 var _smoke: Swarm
@@ -29,6 +31,8 @@ var _flame: Swarm
 var _shards: Swarm
 var _sparks: Swarm
 var _marks: Swarm
+## Große Trichter. Sie brauchen ein feineres Netz, um dem Relief zu folgen.
+var _craters: Swarm
 var _lights: Array[OmniLight3D] = []
 ## Kraft und Restzeit jedes Lichts.
 var _glow: Array[Vector3] = []
@@ -56,12 +60,10 @@ func _ready() -> void:
 	add_child(_shards)
 	_sparks = Swarm.new(QuadMesh.new(), _material(preload("res://scripts/spark.gdshader")), 900)
 	add_child(_sparks)
-	var ground := PlaneMesh.new()
-	ground.size = Vector2.ONE
-	ground.subdivide_width = 3
-	ground.subdivide_depth = 3
-	_marks = Swarm.new(ground, _material(preload("res://scripts/mark.gdshader")), 9000)
+	_marks = Swarm.new(_sheet(3), _material(preload("res://scripts/mark.gdshader")), 9000)
 	add_child(_marks)
+	_craters = Swarm.new(_sheet(31), _material(preload("res://scripts/mark.gdshader")), 60)
+	add_child(_craters)
 
 	for i in LIGHTS:
 		var light := OmniLight3D.new()
@@ -72,21 +74,26 @@ func _ready() -> void:
 		_glow.append(Vector3.ZERO)
 
 
+func _swarms() -> Array[Swarm]:
+	return [_dust, _flame, _smoke, _flash, _fire, _shards, _sparks, _marks, _craters]
+
+
 ## Räumt für eine neue Partie auf. Vorher muss das Schlachtfeld stehen.
 func reset() -> void:
-	for swarm: Swarm in [_dust, _flame, _smoke, _flash, _fire, _shards, _sparks, _marks]:
+	for swarm: Swarm in _swarms():
 		swarm.clear()
 	_sources.clear()
-	_marks.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
-	(_marks.material_override as ShaderMaterial).render_priority = -1
-	for kind: MultiMesh in [_shells, _tracers, _missiles, _rounds]:
+	for swarm: Swarm in [_marks, _craters]:
+		swarm.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
+		(swarm.material_override as ShaderMaterial).render_priority = -1
+	for kind: MultiMesh in [_shells, _tracers, _missiles, _rounds] + _strikes.values():
 		kind.visible_instance_count = 0
 
 
 ## Lässt die Zeit für alle Effekte vergehen. In der Pause steht sie still.
 func advance(delta: float) -> void:
 	_now += delta
-	for swarm: Swarm in [_dust, _flame, _smoke, _flash, _fire, _shards, _sparks, _marks]:
+	for swarm: Swarm in _swarms():
 		swarm.show_time(_now)
 	for i in LIGHTS:
 		if _lights[i].visible:
@@ -102,14 +109,25 @@ func advance(delta: float) -> void:
 
 
 ## Geschosse aus `RtsSimulation.projectiles`. Die Flughöhe gibt es nur hier: Granaten der
-## Artillerie fliegen im Bogen, Lenkwaffen ziehen Rauch hinter sich her.
-func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], delta: float) -> void:
+## Artillerie fliegen im Bogen, Lenkwaffen ziehen Rauch hinter sich her. `strikes` sind die
+## Modelle der Geschosse, mit denen Schläge geführt werden, nach Waffe.
+func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes: Dictionary[int, Dictionary], delta: float) -> void:
 	var counts: Dictionary[MultiMesh, int] = {_shells: 0, _tracers: 0, _missiles: 0, _rounds: 0}
+	for kind: MultiMesh in _strikes.values():
+		counts[kind] = 0
 	@warning_ignore("integer_division")
 	for i in values.size() / 8:
 		var weapon := weapons[int(values[i * 8 + 3])]
 		var share := values[i * 8 + 4]
 		var length := maxf(values[i * 8 + 5], 1.0)
+		if strikes.has(int(values[i * 8 + 3])):
+			var number := int(values[i * 8 + 3])
+			if not _strikes.has(number):
+				_strikes[number] = _swarm_of(strikes[number].mesh, true)
+			var place := _strike_place(Vector2(values[i * 8], values[i * 8 + 1]), values[i * 8 + 2], share, length, strikes[number].course)
+			_draw_exhaust(place, strikes[number], weapon.speed * delta)
+			_put(_strikes[number], counts, place)
+			continue
 		var from := AircraftView.ALTITUDE - 0.6 if values[i * 8 + 6] > 0.5 else SHELL_HEIGHT
 		var to := AircraftView.ALTITUDE if values[i * 8 + 7] > 0.5 else SHELL_HEIGHT
 		var rise := length * (0.24 if weapon.ballistic else (0.035 if weapon.guided else 0.0))
@@ -125,12 +143,61 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], delta: 
 			kind = _rounds
 		elif not weapon.heavy:
 			kind = _tracers
-		if kind.instance_count <= counts[kind]:
-			kind.instance_count = counts[kind] * 2 + 16
-		kind.set_instance_transform(counts[kind], Transform3D(Basis(Quaternion(Vector3.UP, way)), at))
-		counts[kind] += 1
+		_put(kind, counts, Transform3D(Basis(Quaternion(Vector3.UP, way)), at))
 	for kind in counts:
 		kind.visible_instance_count = counts[kind]
+
+
+static func _put(kind: MultiMesh, counts: Dictionary[MultiMesh, int], place: Transform3D) -> void:
+	var count: int = counts.get(kind, 0)
+	if kind.instance_count <= count:
+		kind.instance_count = count * 2 + 16
+	kind.set_instance_transform(count, place)
+	counts[kind] = count + 1
+
+
+## Lage eines Geschosses, das einen Schlag führt, nach `share` seines `length` Meter langen Wegs.
+func _strike_place(at: Vector2, turn: float, share: float, length: float, course: MissileFactory.Course) -> Transform3D:
+	var left := (1.0 - share) * length
+	var height := _strike_height(left, course)
+	var slope := height - _strike_height(maxf(left - 1.0, 0.0), course)
+	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
+	var way := (flat + Vector3.DOWN * slope).normalized()
+	var aside := way.cross(Vector3.UP).normalized()
+	var ground := battlefield.ground(at.x, at.y)
+	return Transform3D(Basis(way, aside.cross(way), aside), ground + Vector3.UP * height)
+
+
+## Flughöhe, wenn es bis zum Ziel noch `left` Meter sind.
+static func _strike_height(left: float, course: MissileFactory.Course) -> float:
+	match course:
+		MissileFactory.Course.ROCKET:
+			# Steil von oben, der Aufstieg liegt weit hinter der Karte.
+			return left * 1.15 + 1.0
+		MissileFactory.Course.DRONE:
+			return 1.4 + 9.0 * smoothstep(0.0, 26.0, left) + sin(left * 0.35) * 0.35
+	return 2.0 + 24.0 * smoothstep(0.0, 62.0, left)
+
+
+func _draw_exhaust(place: Transform3D, strike: Dictionary, length: float) -> void:
+	var way := place.basis.x
+	var tail: Vector3 = place.origin - way * strike.tail
+	match strike.course:
+		MissileFactory.Course.ROCKET:
+			_draw_trail(tail, way, length)
+		MissileFactory.Course.CRUISE:
+			if length > 0.0:
+				_puff(_smoke, tail, way * -3.0 + _any(0.3), Vector2(0.5, 1.9), randf_range(0.5, 0.9), 2.0, 0.2, Color(0.5, 0.5, 0.5, 0.12))
+
+
+## Ein Geschoss wird abgefangen: `airborne` in der Luft durch die Flugabwehr, sonst kurz vor dem
+## Ziel durch ein Schutzsystem. `strike` ist sein Modell oder leer.
+func intercept(at: Vector3, airborne: bool, strike: Dictionary) -> void:
+	if not airborne:
+		burst(at + Vector3.UP * 3.0, 0.3)
+		return
+	var height := 9.0 if strike.get("course") == MissileFactory.Course.DRONE else 26.0
+	burst(at + Vector3.UP * height, 0.45 if strike.get("course") == MissileFactory.Course.DRONE else 1.15)
 
 
 ## Rauch und Feuerschein hinter einer Rakete auf dem letzten Stück ihres Wegs.
@@ -445,7 +512,8 @@ func _scatter_shards(at: Vector3, count: int, speed: float, color: Color, size: 
 
 func _scar(at: Vector3, radius: float, kind: float, strength: float) -> void:
 	var turn := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU) * radius * 2.0
-	_marks.add(turn, Vector3(_now, SCAR_SECONDS, kind), Vector3(-turn.z, 0.0, turn.x), at, Color(0, 0, 0, strength))
+	var swarm := _craters if radius > 5.0 else _marks
+	swarm.add(turn, Vector3(_now, SCAR_SECONDS, kind), Vector3(-turn.z, 0.0, turn.x), at, Color(0, 0, 0, strength))
 
 
 func _spark(at: Vector3, speed: Vector3, size: float, life: float) -> void:
@@ -491,6 +559,15 @@ func _puffs(sheet: String, capacity: int, priority: int, settings: Dictionary) -
 	return swarm
 
 
+## Ebene mit `cuts` Unterteilungen je Seite.
+static func _sheet(cuts: int) -> PlaneMesh:
+	var mesh := PlaneMesh.new()
+	mesh.size = Vector2.ONE
+	mesh.subdivide_width = cuts
+	mesh.subdivide_depth = cuts
+	return mesh
+
+
 ## Leuchtender oder dunkler Strich entlang +y.
 static func _streak(radius: float, length: float, color: Color) -> Mesh:
 	var mesh := CapsuleMesh.new()
@@ -523,13 +600,14 @@ static func _missile() -> Mesh:
 	return kit.finish(materials)
 
 
-func _swarm_of(mesh: Mesh) -> MultiMesh:
+func _swarm_of(mesh: Mesh, shadows := false) -> MultiMesh:
 	var multimesh := MultiMesh.new()
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = multimesh
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	if not shadows:
+		instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
 	return multimesh
 

@@ -1,0 +1,121 @@
+// Entwicklungswege. Jede Stufe kostet Punkte, die es für zerstörte Gegner gibt: einen je 100
+// Nachschub ihres Preises. Die Stufen eines Wegs folgen aufeinander. Ab der zweiten legt man sich
+// fest und verschließt die Wege in `closes`.
+//
+// Eine Stufe bewirkt mindestens eines davon: `unlocks` gibt Einheiten frei, `boosts` verbessert
+// Rollen um Prozentwerte, `strike` erlaubt einen Schlag mit dieser Waffe. Wie bei den Einheiten
+// braucht jede einen Beleg, dass es das Gerät bei der Truppe gibt.
+[
+    // --- Ukraine ---
+    (
+        id: "ua_usa", name: "Lieferungen aus den USA", faction: Ukraine,
+        text: "Amerikanische Panzer und Raketenartillerie",
+        closes: ["ua_europe"],
+        steps: [
+            (
+                id: "ua_usa_1", name: "Bradley und Javelin", cost: 60,
+                text: "Gibt den Schützenpanzer M2A2 Bradley und Trupps mit Javelin frei.",
+                unlocks: ["ua_bradley", "ua_javelin_team"],
+                reality: (
+                    status: InService,
+                    armament: "M2A2 Bradley ODS-SA mit 25-mm-Maschinenkanone, FGM-148 Javelin",
+                    source: "https://en.wikipedia.org/wiki/M2_Bradley",
+                ),
+            ),
+            (
+                id: "ua_usa_2", name: "Abrams und Paladin", cost: 130,
+                text: "Gibt den Kampfpanzer M1A1 SA Abrams und die Panzerhaubitze M109A6 frei.",
+                unlocks: ["ua_abrams", "ua_m109a6"],
+                reality: (
+                    status: InService,
+                    armament: "M1A1 SA mit 120-mm-Kanone, M109A6 mit 155-mm-Haubitze",
+                    source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_Ukrainian_Ground_Forces",
+                ),
+            ),
+            (
+                id: "ua_usa_3", name: "HIMARS", cost: 220,
+                text: "Sechs gelenkte Raketen auf einen Ort deiner Wahl.",
+                strike: "himars",
+                reality: (
+                    status: InService,
+                    armament: "sechs gelenkte Raketen GMLRS je Behälter",
+                    source: "https://en.wikipedia.org/wiki/M142_HIMARS",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "ua_own", name: "Eigene Entwicklungen", faction: Ukraine,
+        text: "Drohnen und Marschflugkörper aus dem eigenen Land",
+        steps: [
+            (
+                id: "ua_own_1", name: "FPV-Drohnen", cost: 60,
+                text: "Zwei Drohnen mit Hohlladung stürzen sich auf die wertvollsten Ziele an einem Ort.",
+                strike: "fpv",
+                reality: (
+                    status: InService,
+                    armament: "Drohne mit Hohlladung, vom Piloten mit Videobrille gesteuert",
+                    source: "https://en.wikipedia.org/wiki/Unmanned_Systems_Forces_(Ukraine)",
+                ),
+            ),
+            (
+                id: "ua_own_2", name: "Bayraktar TB2", cost: 130,
+                text: "Gibt die Kampfdrohne Bayraktar TB2 frei. Aufklärungsdrohnen sehen weiter.",
+                unlocks: ["ua_tb2"],
+                boosts: [([ReconDrone], (sight: 20))],
+                reality: (
+                    status: InService,
+                    armament: "vier Gleitbomben MAM-L",
+                    source: "https://en.wikipedia.org/wiki/Bayraktar_TB2",
+                ),
+            ),
+            (
+                id: "ua_own_3", name: "FP-5 Flamingo", cost: 220,
+                text: "Schwerer Marschflugkörper mit gewaltiger Sprengkraft. Flugabwehr kann ihn abfangen.",
+                strike: "flamingo",
+                reality: (
+                    status: InService,
+                    armament: "Gefechtskopf mit 1150 kg",
+                    source: "https://en.wikipedia.org/wiki/FP-5_Flamingo",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "ua_europe", name: "Lieferungen aus Europa", faction: Ukraine,
+        text: "Europäische Panzer, Flugabwehr und Marschflugkörper",
+        closes: ["ua_usa"],
+        steps: [
+            (
+                id: "ua_europe_1", name: "CV9040C und IRIS-T", cost: 60,
+                text: "Gibt den Schützenpanzer CV9040C und die Flugabwehr IRIS-T SLM frei.",
+                unlocks: ["cv9040c", "ua_iris_t"],
+                reality: (
+                    status: InService,
+                    armament: "CV9040C mit 40-mm-Kanone, IRIS-T SLM",
+                    source: "https://en.wikipedia.org/wiki/Combat_Vehicle_90",
+                ),
+            ),
+            (
+                id: "ua_europe_2", name: "Leopard und PzH 2000", cost: 130,
+                text: "Gibt den Kampfpanzer Leopard 2A6 und die Panzerhaubitze 2000 frei.",
+                unlocks: ["ua_leopard", "ua_pzh_2000"],
+                reality: (
+                    status: InService,
+                    armament: "Leopard 2A6 mit 120-mm-Kanone, Panzerhaubitze 2000 mit 155-mm-Haubitze",
+                    source: "https://en.wikipedia.org/wiki/Panzerhaubitze_2000",
+                ),
+            ),
+            (
+                id: "ua_europe_3", name: "Storm Shadow", cost: 220,
+                text: "Marschflugkörper gegen Gebäude, schwer abzufangen.",
+                strike: "storm_shadow",
+                reality: (
+                    status: InService,
+                    armament: "Gefechtskopf BROACH mit 450 kg",
+                    source: "https://en.wikipedia.org/wiki/Storm_Shadow",
+                ),
+            ),
+        ],
+    ),
+]

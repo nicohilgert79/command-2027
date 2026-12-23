@@ -1,13 +1,14 @@
 # Command 2000 (Arbeitstitel)
 
-Echtzeitstrategie im Stil von Command & Conquer: Generals mit vier Fraktionen: USA, Europa,
-China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
+Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: USA, Europa,
+China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft.
 Es gibt acht Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
-und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer.
+und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
+altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
 
 ## Starten
 
@@ -50,6 +51,14 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 
 Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer muss das Ziel für sie im Blick haben.
 
+**Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
+Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
+Lieferungen aus den USA und aus Europa: Ab der zweiten Stufe des einen Wegs ist der andere verschlossen. Ihre eigenen
+Drohnen und Marschflugkörper passen zu beiden.
+
+**Schläge** löst du mit den Knöpfen rechts oben aus und klickst dann auf das Ziel. Es muss erkundet sein. Beide Seiten
+werden gewarnt, und Flugabwehr in der Nähe der Flugbahn kann die Geschosse abfangen.
+
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
 aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
 
@@ -68,7 +77,9 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
-| C, V, B, N, G, H, J, K | Gebäude oder Einheit aus der Leiste unten bauen |
+| C, V, B, N, M, G, H, J, K, L | Gebäude oder Einheit aus der Leiste unten bauen |
+| R | Entwicklung öffnen und schließen |
+| Z, U, I, O (die Reihe über dem Bauen) | Schlag auslösen, dann Linksklick auf das Ziel |
 | Umschalt + Klick auf das Bild, Rechtsklick darauf | fünf bestellen, eine Bestellung streichen |
 | Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
 | F, dann Linksklick | Angriffsmarsch |
@@ -100,6 +111,9 @@ Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md)
 Einheiten stehen in `game/data/units.ron`, Waffen in `weapons.ron`. Jede Einheit braucht unter
 `reality` ihre echte Bewaffnung und eine Quelle dafür, dass sie bei der Truppe eingeführt ist.
 Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legen die Dateien `game/scripts/*_factory.gd` fest.
+
+Entwicklungswege stehen in `game/data/upgrades.ron`, auch jede Stufe braucht einen Beleg. Schläge sind gewöhnliche
+Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
 

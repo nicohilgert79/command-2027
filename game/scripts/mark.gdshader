@@ -29,7 +29,7 @@ void vertex() {
 	world = at.xz;
 	length_m = length(MODEL_MATRIX[0].xyz);
 	along = MODEL_MATRIX[0].xyz / max(length_m, 0.001);
-	at.y = height(world) + 0.05;
+	at.y = surface(world) + 0.05;
 	vec3 view = (VIEW_MATRIX * vec4(at, 1.0)).xyz * 0.9982;
 	POSITION = fade > 0.0 ? PROJECTION_MATRIX * vec4(view, 1.0) : vec4(3.0, 3.0, 3.0, 1.0);
 	NORMAL = vec3(0.0, 1.0, 0.0);
@@ -63,6 +63,10 @@ void fragment() {
 		cover *= smoothstep(0.0, 0.06, UV.x) * smoothstep(1.0, 0.94, UV.x);
 	} else {
 		vec2 out_from = UV * 2.0 - 1.0;
+		// Bei großen Trichtern ist auch der Rand gröber gezackt, sonst wiederholt sich das Muster.
+		float wide = max(length_m / 8.0, 1.0);
+		grain = texture(noise_map, world / (5.3 * wide));
+		fine = mix(fine, texture(noise_map, world / (2.3 * wide) + 0.3), clamp(wide - 1.0, 0.0, 0.75));
 		float away = length(out_from) + (grain.r - 0.5) * 0.7 + (fine.g - 0.5) * 0.35;
 		if (kind < 2.5) {
 			cover = smoothstep(0.95, 0.15, away);

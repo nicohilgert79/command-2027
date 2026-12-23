@@ -227,7 +227,9 @@ fn a_player_without_buildings_cannot_hide() {
 #[test]
 fn buildings_see_everyone_who_can_shoot_at_them() {
     let rules = rules();
-    let weapons = rules.weapons.iter();
+    // Schläge aus der Ferne kommen von außerhalb der Karte.
+    let weapons = rules.units.iter().filter_map(|u| u.weapon);
+    let weapons = weapons.map(|w| &rules.weapons[w]);
     // Gegen Artillerie hilft nur Aufklärung, gegen Flugabwehrwaffen muss sich kein Gebäude wehren.
     let direct = weapons.filter(|w| w.flight != Flight::Ballistic && w.can_hit(false));
     let range = direct.map(|w| w.range).max().unwrap();

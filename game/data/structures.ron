@@ -36,7 +36,7 @@
         id: "airfield", name: "Heeresflugplatz",
         size: (7, 6), hit_points: 1900, sight_m: 92, cost: 2200, build_s: 26, power: -4,
         requires: "vehicle_factory",
-        produces: [AttackHelicopter, ReconDrone],
+        produces: [AttackHelicopter, ReconDrone, CombatDrone],
     ),
     (
         id: "anti_tank_post", name: "Panzerabwehrstellung",

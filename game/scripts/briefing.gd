@@ -14,6 +14,7 @@ const ROLES: Dictionary[String, Dictionary] = {
 	"infantry": {good = "Andere Trupps. Billig und schnell ausgebildet.", bad = "Panzer aller Art, Artillerie."},
 	"anti_tank_team": {good = "Panzer aller Art, auch auf große Entfernung.", bad = "Schützengruppen, Hubschrauber."},
 	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
+	"combat_drone": {good = "Fahrzeuge und Gebäude. Sieht weit und fliegt lange.", bad = "Flugabwehr aller Art, langsam und verletzlich."},
 	"recon_drone": {good = "Sieht am weitesten und lenkt die Artillerie.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
 }
 
@@ -24,7 +25,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
 	"vehicle_factory": "Stellt Panzer, Haubitzen und Flugabwehr her.",
 	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus.",
-	"airfield": "Stellt Kampfhubschrauber und Aufklärungsdrohnen bereit.",
+	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
 	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
 	"air_defence_post": "Schützt vor Hubschraubern und Drohnen. Schweigt bei Strommangel.",
 }
@@ -35,6 +36,7 @@ const FACTIONS: Array[Dictionary] = [
 	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Schnelle, genaue Kanonen, dafür lange Bauzeiten."},
 	{flag = preload("res://assets/icons/flag_china.svg"), text = "Die schnellsten Fahrzeuge."},
 	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Billig und schnell gebaut, lädt langsamer nach."},
+	{flag = preload("res://assets/icons/flag_ukraine.svg"), text = "Beginnt mit altem Gerät und rüstet auf westliches um."},
 ]
 
 
@@ -47,6 +49,13 @@ static func of_unit(type: Dictionary) -> String:
 	if type.armed:
 		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
 	return text + "\n[color=#a9b5a6]Vorbild: %s[/color]" % type.armament
+
+
+## Hinweis zu einem Schlag aus der Ferne in BBCode.
+static func of_strike(weapon: Dictionary) -> String:
+	var shots := "%d Geschosse" % weapon.burst if weapon.burst > 1 else "Ein Geschoss"
+	@warning_ignore("integer_division")
+	return "%s, Wirkung im Umkreis von %d m, alle %d:%02d min" % [shots, maxi(roundi(weapon.splash), 1), weapon.seconds / 60, weapon.seconds % 60]
 
 
 ## Hinweis zu einem Gebäude in BBCode.

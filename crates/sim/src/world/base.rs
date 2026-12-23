@@ -6,6 +6,7 @@ use std::collections::VecDeque;
 
 use super::{
     Depot, EntityId, Event, Gun, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, World,
+    Wound,
 };
 use crate::map::{Area, CELL_SIZE, CLEARANCE};
 use crate::num::{Angle, Fx, Vec2};
@@ -44,6 +45,8 @@ pub struct Structure {
     pub rally: Option<Vec2>,
     /// Nur bei bewaffneten Gebäuden von Bedeutung.
     pub gun: Gun,
+    /// Letzter Treffer.
+    pub wound: Option<Wound>,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -91,6 +94,7 @@ impl Structure {
             production: 0,
             rally: None,
             gun: Gun::pointing(self.gun.direction),
+            wound: None,
             ..self.clone()
         }
     }
@@ -232,6 +236,7 @@ impl World {
             production: 0,
             rally: None,
             gun: Gun::pointing(Angle::from_degrees(90)),
+            wound: None,
         });
         self.structures.len() - 1
     }
@@ -293,11 +298,12 @@ impl World {
     /// Fahrzeuge, die das Gebäude bauen kann, als Index in [`Rules::units`].
     pub fn products(&self, structure: &Structure) -> impl Iterator<Item = usize> {
         let roles = &self.rules.structures[structure.kind].produces;
-        let faction = self.players[usize::from(structure.owner.0)].faction;
+        let player = &self.players[usize::from(structure.owner.0)];
         let complete = structure.is_complete(&self.rules);
         let units = self.rules.units.iter().enumerate();
         units
-            .filter(move |(_, u)| complete && u.faction == faction && roles.contains(&u.role))
+            .filter(move |(_, u)| complete && roles.contains(&u.role))
+            .filter(|(index, _)| player.may_build(&self.rules, *index))
             .map(|(index, _)| index)
     }
 

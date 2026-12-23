@@ -11,6 +11,7 @@ use serde::de::DeserializeOwned;
 
 use crate::map::CELL_SIZE;
 use crate::num::{Angle, Fx};
+use crate::upgrades::{self, Path, Upgrade};
 use crate::world::TICKS_PER_SECOND;
 
 #[derive(Debug)]
@@ -38,10 +39,17 @@ pub enum Faction {
     Europe,
     China,
     Russia,
+    Ukraine,
 }
 
 impl Faction {
-    pub const ALL: [Self; 4] = [Self::Usa, Self::Europe, Self::China, Self::Russia];
+    pub const ALL: [Self; 5] = [
+        Self::Usa,
+        Self::Europe,
+        Self::China,
+        Self::Russia,
+        Self::Ukraine,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
@@ -49,6 +57,7 @@ impl Faction {
             Self::Europe => "Europa",
             Self::China => "China",
             Self::Russia => "Russland",
+            Self::Ukraine => "Ukraine",
         }
     }
 }
@@ -70,10 +79,12 @@ pub enum Role {
     AttackHelicopter,
     /// Unbewaffnet, sieht aber sehr weit.
     ReconDrone,
+    /// Große Drohne mit Lenkwaffen, die lange über dem Gefecht bleibt.
+    CombatDrone,
 }
 
 impl Role {
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
@@ -84,7 +95,13 @@ impl Role {
         Self::AntiTankTeam,
         Self::AttackHelicopter,
         Self::ReconDrone,
+        Self::CombatDrone,
     ];
+
+    /// Muss nicht jede Nation von Anfang an haben.
+    pub fn is_optional(self) -> bool {
+        self == Self::CombatDrone
+    }
 
     pub fn name(self) -> &'static str {
         match self {
@@ -98,6 +115,7 @@ impl Role {
             Self::AntiTankTeam => "Panzerabwehrtrupp",
             Self::AttackHelicopter => "Kampfhubschrauber",
             Self::ReconDrone => "Aufklärungsdrohne",
+            Self::CombatDrone => "Kampfdrohne",
         }
     }
 }
@@ -173,6 +191,17 @@ pub struct Reality {
     pub status: ServiceStatus,
     pub armament: String,
     pub source: String,
+}
+
+impl Reality {
+    pub(crate) fn check(&self, owner: &str) -> Result<(), DataError> {
+        if self.armament.trim().is_empty() || !self.source.starts_with("https://") {
+            return Err(DataError(format!(
+                "{owner}: Bewaffnung und Quelle müssen belegt sein"
+            )));
+        }
+        Ok(())
+    }
 }
 
 #[derive(Deserialize)]
@@ -253,6 +282,9 @@ struct WeaponFile {
     reload_ms: u32,
     burst: u32,
     burst_interval_ms: u32,
+    /// Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
+    #[serde(default)]
+    interception: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -279,6 +311,8 @@ pub struct UnitType {
     pub weapon: Option<usize>,
     /// Kisten, die das Fahrzeug fasst. Nur bei Transportern größer als 0.
     pub cargo: u32,
+    /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
+    pub unlocked_by: Option<usize>,
     pub reality: Reality,
 }
 
@@ -334,6 +368,8 @@ pub struct WeaponType {
     pub reload: u32,
     pub burst: u32,
     pub burst_interval: u32,
+    /// Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
+    pub interception: u32,
 }
 
 impl WeaponType {
@@ -354,6 +390,7 @@ pub struct RuleFiles<'a> {
     pub weapons: &'a str,
     pub damage: &'a str,
     pub structures: &'a str,
+    pub upgrades: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -361,6 +398,8 @@ pub struct Rules {
     pub units: Vec<UnitType>,
     pub structures: Vec<StructureType>,
     pub weapons: Vec<WeaponType>,
+    pub paths: Vec<Path>,
+    pub upgrades: Vec<Upgrade>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -378,11 +417,12 @@ impl Rules {
             .collect::<Result<_, _>>()?;
         require_unique("weapons.ron", weapons.iter().map(|w| w.id.as_str()))?;
 
-        let units: Vec<UnitType> = units
+        let mut units: Vec<UnitType> = units
             .into_iter()
             .map(|u| u.check(&weapons))
             .collect::<Result<_, _>>()?;
         require_unique("units.ron", units.iter().map(|u| u.id.as_str()))?;
+        let (paths, upgrades) = upgrades::load(files.upgrades, &mut units, &weapons)?;
 
         for weapon in &weapons {
             for armor in units.iter().map(|u| u.armor).chain([Armor::Building]) {
@@ -408,12 +448,20 @@ impl Rules {
             units,
             structures,
             weapons,
+            paths,
+            upgrades,
             damage,
         };
         for structure in &rules.structures {
-            for role in structure.produces.iter().chain(&structure.comes_with) {
+            let roles = structure.produces.iter().chain(&structure.comes_with);
+            for role in roles.filter(|r| !r.is_optional()) {
                 for faction in Faction::ALL {
-                    rules.require(faction, *role)?;
+                    let unit = &rules.units[rules.require(faction, *role)?];
+                    if unit.unlocked_by.is_some() {
+                        let (id, faction) = (&unit.id, faction.name());
+                        let message = format!("upgrades.ron: {id} braucht {faction} von Anfang an");
+                        return Err(DataError(message));
+                    }
                 }
             }
             for faction in Faction::ALL
@@ -442,11 +490,11 @@ impl Rules {
         effect.copied().unwrap_or(0)
     }
 
-    /// Schaden eines Treffers. `luck` von 0 bis 99 entscheidet, ob ein Bruchteil auf- oder
-    /// abgerundet wird. So richten auch schwache Treffer im Mittel genau so viel an, wie die
-    /// Tabelle sagt.
-    pub fn damage_against(&self, weapon: &WeaponType, armor: Armor, luck: i32) -> i32 {
-        (weapon.damage * self.effect(weapon, armor) + luck) / 100
+    /// Schaden eines Treffers. `power` sind Zu- und Abschläge in Prozent, 100 ändert nichts. `luck`
+    /// von 0 bis 99 entscheidet, ob ein Bruchteil auf- oder abgerundet wird. So richten auch
+    /// schwache Treffer im Mittel genau so viel an, wie die Tabelle sagt.
+    pub fn damage_against(&self, weapon: &WeaponType, armor: Armor, power: i32, luck: i32) -> i32 {
+        (weapon.damage * self.effect(weapon, armor) * power / 100 + luck) / 100
     }
 
     /// Waffe auf einem Gebäude dieser Fraktion.
@@ -455,11 +503,14 @@ impl Rules {
         self.units[unit].weapon
     }
 
-    /// Index der ersten Einheit einer Fraktion mit dieser Rolle.
+    /// Index der ersten Einheit einer Fraktion mit dieser Rolle, möglichst eine, die es von Anfang
+    /// an gibt.
     pub fn find(&self, faction: Faction, role: Role) -> Option<usize> {
-        self.units
-            .iter()
-            .position(|u| u.faction == faction && u.role == role)
+        let units = self.units.iter().enumerate();
+        units
+            .filter(|(_, u)| u.faction == faction && u.role == role)
+            .min_by_key(|(index, u)| (u.unlocked_by.is_some(), *index))
+            .map(|(index, _)| index)
     }
 
     /// Wie [`Self::find`], aber eine fehlende Einheit ist ein Fehler in den Spieldaten.
@@ -544,6 +595,7 @@ impl WeaponFile {
             reload: ticks_from_ms(self.reload_ms),
             burst: self.burst,
             burst_interval: ticks_from_ms(self.burst_interval_ms),
+            interception: self.interception,
         })
     }
 }
@@ -580,11 +632,7 @@ impl UnitFile {
                 "{owner}: radius_cm ist größer als eine Zelle"
             )));
         }
-        if self.reality.armament.trim().is_empty() || !self.reality.source.starts_with("https://") {
-            return Err(DataError(format!(
-                "{owner}: Bewaffnung und Quelle müssen belegt sein"
-            )));
-        }
+        self.reality.check(&owner)?;
         let find_weapon = |id: &String| {
             let index = weapons.iter().position(|w| w.id == *id);
             index.ok_or_else(|| DataError(format!("{owner}: Waffe „{id}“ gibt es nicht")))
@@ -618,6 +666,7 @@ impl UnitFile {
             build_ticks: self.build_s * TICKS_PER_SECOND,
             weapon,
             cargo: self.cargo,
+            unlocked_by: None,
             reality: self.reality,
         })
     }

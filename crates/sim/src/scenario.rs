@@ -14,6 +14,9 @@ pub struct Scenario {
     pub players: Vec<Faction>,
     /// Nachschub, mit dem jeder Spieler beginnt.
     pub supplies: u32,
+    /// Punkte für Erweiterungen, mit denen jeder Spieler beginnt.
+    #[serde(default)]
+    pub points: u32,
     /// Kisten in jedem Lager der Karte.
     pub depot_boxes: u32,
     /// Kennung des Gebäudes, das am Startpunkt steht.

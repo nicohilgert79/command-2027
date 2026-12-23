@@ -6,6 +6,11 @@ use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 /// Festkommazahl mit 32 Bit vor und 32 Bit nach dem Komma.
 pub type Fx = fixed::types::I32F32;
 
+/// Dieser Anteil von `value`, in Prozent.
+pub fn percent(value: Fx, percent: i32) -> Fx {
+    value * i64::from(percent) / 100
+}
+
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
 pub struct Vec2 {
     pub x: Fx,

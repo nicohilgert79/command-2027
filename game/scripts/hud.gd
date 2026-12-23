@@ -8,7 +8,11 @@ signal pause_requested
 signal idle_requested
 signal jump_requested(at: Vector2)
 signal settings_changed
+## Ein Knopf für einen Schlag wurde gedrückt.
+signal strike_requested(weapon: int)
 
+## Tasten für Schläge, eine Reihe über den Tasten zum Bauen
+const STRIKE_KEYS: Array[Key] = [KEY_Y, KEY_U, KEY_I, KEY_O]
 const FEED_SECONDS := 7.0
 const FEED_LINES := 6
 const GOOD := Color(0.65, 0.88, 0.56)
@@ -20,9 +24,13 @@ var _faction_group := ButtonGroup.new()
 var _map_group := ButtonGroup.new()
 ## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
 var _deliveries: Array[Vector2i] = []
+## Knöpfe für Schläge nach Waffe.
+var _strike_buttons: Dictionary[int, ActionButton] = {}
+var _can_develop := false
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
+@onready var development: Development = $Development
 @onready var _menu: Control = $Menu
 @onready var _message: Label = %Message
 @onready var _factions: HBoxContainer = %Factions
@@ -38,6 +46,8 @@ var _deliveries: Array[Vector2i] = []
 @onready var _units: Label = %Units
 @onready var _clock: Label = %Clock
 @onready var _idle: Button = %Idle
+@onready var _points: Button = %Points
+@onready var _strikes: VBoxContainer = %Strikes
 @onready var _feed: VBoxContainer = %Feed
 @onready var _notice: Label = $Notice
 
@@ -50,6 +60,8 @@ func _ready() -> void:
 	(%ShowHelp as Button).toggled.connect(func(on: bool) -> void: (%Help as Label).visible = on)
 	(%ShowSettings as Button).toggled.connect(func(on: bool) -> void: (%Settings as Control).visible = on)
 	_idle.pressed.connect(idle_requested.emit)
+	_points.pressed.connect(toggle_development)
+	_points.tooltip_text = "Punkte für zerstörte Gegner. Öffnet die Entwicklung  [%s]" % ActionButton.key_name(KEY_R)
 
 
 ## Zahl mit Punkt als Tausendertrennung.
@@ -124,9 +136,14 @@ func hide_menu() -> void:
 	_menu.hide()
 
 
-## Vergisst alles aus der vorigen Partie.
-func reset() -> void:
+## Vergisst alles aus der vorigen Partie. `faction` ist die Fraktion des Spielers.
+func reset(faction: int) -> void:
 	_deliveries.clear()
+	_strike_buttons.clear()
+	_can_develop = false
+	development.reset(faction)
+	for button in _strikes.get_children():
+		button.queue_free()
 	for line in _feed.get_children():
 		line.queue_free()
 
@@ -163,6 +180,47 @@ func show_power(power: Vector2i) -> void:
 	_power.modulate = BAD if is_short else Color.WHITE
 	_load.value = power.y / maxf(power.x, 1.0)
 	_load.modulate = BAD if is_short else Color.WHITE
+
+
+func toggle_development() -> void:
+	development.visible = not development.visible
+
+
+## `states` stammt aus `RtsSimulation.upgrade_states`.
+func show_development(points: int, states: PackedStringArray) -> void:
+	_points.text = format_number(points)
+	var can_develop := states.has("available")
+	if can_develop != _can_develop:
+		_can_develop = can_develop
+		_points.modulate = Color(1.25, 1.2, 1.0) if can_develop else Color(0.82, 0.82, 0.82)
+		if can_develop:
+			notify("Neue Entwicklung möglich  [%s]" % ActionButton.key_name(KEY_R))
+	if development.visible:
+		development.update(points, states)
+
+
+## `strikes` stammt aus `RtsSimulation.strikes`, `aiming` ist die Waffe, für die gerade ein Ziel
+## gesucht wird.
+func show_strikes(strikes: Array[Dictionary], weapons: Array[Dictionary], aiming: int) -> void:
+	for strike in strikes:
+		var weapon := weapons[strike.weapon]
+		if not _strike_buttons.has(strike.weapon):
+			var fresh := ActionButton.new(Vector2(112, 84))
+			fresh.picture = panel.portraits.missile(strike.weapon)
+			fresh.title = weapon.name
+			fresh.tooltip_text = "[b]%s[/b]\n%s\n\nKlicke danach auf das Ziel." % [weapon.name, Briefing.of_strike(weapon)]
+			if _strike_buttons.size() < STRIKE_KEYS.size():
+				fresh.set_key(STRIKE_KEYS[_strike_buttons.size()])
+			fresh.pressed.connect(strike_requested.emit.bind(strike.weapon))
+			_strikes.add_child(fresh)
+			_strike_buttons[strike.weapon] = fresh
+		var button := _strike_buttons[strike.weapon]
+		var left := ceili(strike.seconds)
+		button.update(false, left == 0)
+		button.progress = 1.0 - strike.seconds / weapon.seconds if left else 0.0
+		@warning_ignore("integer_division")
+		button.note = "%d:%02d" % [left / 60, left % 60] if left else ""
+		button.active = strike.weapon == aiming
 
 
 ## Kurze Meldung in der Mitte, für alles, was sofort wichtig ist.

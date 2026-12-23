@@ -13,7 +13,7 @@ use std::sync::Arc;
 use godot::prelude::*;
 use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
-use rts_sim::world::{Depot, Order, Refusal, Structure, Unit, View};
+use rts_sim::world::{Barrier, Depot, Hold, Order, Refusal, Structure, Unit, View};
 use rts_sim::{
     Angle, Area, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map, PlayerCommand,
     PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
@@ -76,12 +76,14 @@ impl RtsSimulation {
         weapons: String,
         damage: String,
         structures: String,
+        upgrades: String,
     ) -> GString {
         match Rules::from_ron(&RuleFiles {
             units: &units,
             weapons: &weapons,
             damage: &damage,
             structures: &structures,
+            upgrades: &upgrades,
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -197,6 +199,65 @@ impl RtsSimulation {
                     "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
+                    // Stufe in `upgrade_types`, ohne die es die Einheit nicht gibt, oder -1
+                    "unlocked_by" => index(unit.unlocked_by),
+                }
+            })
+            .collect()
+    }
+
+    /// Entwicklungswege aller Fraktionen. `steps` sind Indizes in [`Self::upgrade_types`],
+    /// `closes` Indizes in diese Liste.
+    #[func]
+    fn paths(&self) -> Array<VarDictionary> {
+        let Some(rules) = &self.rules else {
+            return Array::new();
+        };
+        let paths = rules.paths.iter();
+        paths
+            .map(|path| {
+                vdict! {
+                    "id" => path.id.as_str(),
+                    "name" => path.name.as_str(),
+                    "text" => path.text.as_str(),
+                    "faction" => path.faction as i32,
+                    "steps" => &indices(path.steps.iter().copied()),
+                    "closes" => &indices(path.closes.iter().copied()),
+                }
+            })
+            .collect()
+    }
+
+    /// Stufen aller Entwicklungswege. `unlocks` sind Indizes in [`Self::unit_types`], `strike` ist
+    /// einer in [`Self::weapon_types`] oder -1, `effects` beschreibt die Zuschläge.
+    #[func]
+    fn upgrade_types(&self) -> Array<VarDictionary> {
+        let Some(rules) = &self.rules else {
+            return Array::new();
+        };
+        let upgrades = rules.upgrades.iter();
+        upgrades
+            .map(|upgrade| {
+                let boosts = upgrade.boosts.iter();
+                let effects: PackedStringArray = boosts
+                    .flat_map(|(role, bonus)| {
+                        let entries = bonus.entries();
+                        entries.map(|(name, value)| format!("{}: {name} +{value} %", role.name()))
+                    })
+                    .map(|line| GString::from(&line))
+                    .collect();
+                vdict! {
+                    "id" => upgrade.id.as_str(),
+                    "name" => upgrade.name.as_str(),
+                    "text" => upgrade.text.as_str(),
+                    "path" => upgrade.path as i64,
+                    "step" => upgrade.step as i64,
+                    "cost" => upgrade.cost,
+                    "unlocks" => &indices(upgrade.unlocks.iter().copied()),
+                    "effects" => &effects,
+                    "strike" => index(upgrade.strike),
+                    "armament" => upgrade.reality.armament.as_str(),
+                    "source" => upgrade.reality.source.as_str(),
                 }
             })
             .collect()
@@ -228,6 +289,9 @@ impl RtsSimulation {
                     // Meter je Sekunde
                     "speed" => weapon.projectile_speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
                     "splash" => weapon.splash.to_num::<f32>(),
+                    "scatter" => weapon.scatter.to_num::<f32>(),
+                    "burst" => weapon.burst,
+                    "seconds" => weapon.reload / TICKS_PER_SECOND,
                 }
             })
             .collect()
@@ -304,6 +368,74 @@ impl RtsSimulation {
         let game = self.game.as_ref();
         let player = game.and_then(|g| g.world.player(PlayerId(player)));
         player.map_or(0, |p| p.supplies.into())
+    }
+
+    /// Punkte eines Spielers für Erweiterungen.
+    #[func]
+    fn points(&self, player: u8) -> i64 {
+        let game = self.game.as_ref();
+        let player = game.and_then(|g| g.world.player(PlayerId(player)));
+        player.map_or(0, |p| p.points.into())
+    }
+
+    /// Stand jeder Stufe aus [`Self::upgrade_types`] für einen Spieler: `available`, `owned`,
+    /// `points` (es fehlen Punkte), `step` (erst die Stufe davor), `closed` (ein anderer Weg
+    /// verschließt sie) oder `foreign`.
+    #[func]
+    fn upgrade_states(&self, player: u8) -> PackedStringArray {
+        let game = self.game.as_ref();
+        let Some((world, state)) =
+            game.and_then(|g| Some((&g.world, g.world.player(PlayerId(player))?)))
+        else {
+            return PackedStringArray::new();
+        };
+        let upgrades = 0..world.rules().upgrades.len();
+        upgrades
+            .map(|upgrade| match state.barrier(world.rules(), upgrade) {
+                Ok(()) => "available",
+                Err(Barrier::Owned) => "owned",
+                Err(Barrier::Points) => "points",
+                Err(Barrier::Requires(_)) => "step",
+                Err(Barrier::Closed(_)) => "closed",
+                Err(Barrier::Foreign) => "foreign",
+            })
+            .map(GString::from)
+            .collect()
+    }
+
+    /// Schläge, die ein Spieler anfordern kann: `weapon` und `seconds`, bis sie bereit sind.
+    #[func]
+    fn strikes(&self, player: u8) -> Array<VarDictionary> {
+        let game = self.game.as_ref();
+        let Some(player) = game.and_then(|g| g.world.player(PlayerId(player))) else {
+            return Array::new();
+        };
+        let strikes = player.strikes.iter();
+        strikes
+            .map(|strike| {
+                vdict! {
+                    "weapon" => strike.weapon as i64,
+                    "seconds" => strike.reload as f32 / TICKS_PER_SECOND as f32,
+                }
+            })
+            .collect()
+    }
+
+    /// Grund, warum ein Schlag dort nicht möglich ist, oder leer.
+    #[func]
+    fn strike_problem(&self, player: u8, weapon: u32, at: Vector2) -> GString {
+        let (Some(game), Some(at)) = (&self.game, to_vec2(at)) else {
+            return "Hier nicht".into();
+        };
+        let check = game
+            .world
+            .check_strike(PlayerId(player), weapon as usize, at);
+        match check {
+            Ok(()) => GString::new(),
+            Err(Hold::Unavailable) => "Nicht verfügbar".into(),
+            Err(Hold::Reloading) => "Noch nicht bereit".into(),
+            Err(Hold::Unexplored) => "Noch nicht erkundet".into(),
+        }
     }
 
     /// Strom eines Spielers: erzeugt und verbraucht.
@@ -408,7 +540,7 @@ impl RtsSimulation {
         let view = game.view(self.viewer);
         let shells = game.world.projectiles().iter();
         shells
-            .filter(|shell| view.is_none_or(|v| v.sees(shell.pos)))
+            .filter(|shell| view.is_none_or(|v| v.sees(shell.pos) || shell.owner == v.id()))
             .flat_map(|shell| {
                 let old = shell.pos - shell.velocity;
                 [
@@ -508,6 +640,22 @@ impl RtsSimulation {
     fn order_sell(&mut self, player: u8, structure: u32) {
         let structure = EntityId(structure);
         self.order(player, Command::Sell { structure });
+    }
+
+    /// `upgrade` ist ein Index in [`Self::upgrade_types`].
+    #[func]
+    fn order_research(&mut self, player: u8, upgrade: u32) {
+        let upgrade = upgrade as usize;
+        self.order(player, Command::Research { upgrade });
+    }
+
+    /// `weapon` ist ein Index in [`Self::weapon_types`].
+    #[func]
+    fn order_strike(&mut self, player: u8, weapon: u32, at: Vector2) {
+        if let Some(at) = to_vec2(at) {
+            let weapon = weapon as usize;
+            self.order(player, Command::Strike { weapon, at });
+        }
     }
 
     #[func]
@@ -666,6 +814,10 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         }
         Event::Completed { structure } => is_own(*structure),
         Event::Produced { owner, .. } => *owner == view.id(),
+        Event::Researched { player, .. } => *player == view.id(),
+        // Vor Schlägen werden alle gewarnt.
+        Event::Strike { .. } => true,
+        Event::Intercepted { owner, pos, .. } => *owner == view.id() || view.sees(*pos),
     }
 }
 
@@ -674,9 +826,6 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
     let kind = &rules.structures[structure.kind];
     let share = |part: u32, whole: u32| part as f32 / whole as f32;
     let current = structure.queue.front().map(|unit| &rules.units[*unit]);
-    let kinds = |list: &mut dyn Iterator<Item = usize>| -> PackedInt32Array {
-        list.map(|kind| kind as i32).collect()
-    };
     vdict! {
         "id" => structure.id.0,
         "player" => i32::from(structure.owner.0),
@@ -687,8 +836,8 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "health" => structure.hit_points as f32 / kind.hit_points as f32,
         "built" => share(structure.built, kind.build_ticks),
         "progress" => current.map_or(0.0, |unit| share(structure.production, unit.build_ticks)),
-        "queue" => &kinds(&mut structure.queue.iter().copied()),
-        "products" => &kinds(&mut world.products(structure)),
+        "queue" => &indices(structure.queue.iter().copied()),
+        "products" => &indices(world.products(structure)),
         "gun" => rotation(structure.gun.direction),
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
@@ -716,6 +865,10 @@ fn identifier(variant: &impl std::fmt::Debug) -> String {
         name.extend(letter.to_lowercase());
     }
     name
+}
+
+fn indices(list: impl Iterator<Item = usize>) -> PackedInt32Array {
+    list.map(|index| index as i32).collect()
 }
 
 /// Index für GDScript, -1 steht für „keiner“.
@@ -802,6 +955,28 @@ fn event_to_dict(event: &Event) -> VarDictionary {
             "type" => "delivered",
             "unit" => unit.0,
             "supplies" => *supplies,
+        },
+        Event::Researched { upgrade, .. } => vdict! {
+            "type" => "researched",
+            "upgrade" => *upgrade as i64,
+        },
+        Event::Strike { player, weapon, at } => vdict! {
+            "type" => "strike",
+            "player" => i32::from(player.0),
+            "weapon" => *weapon as i64,
+            "position" => point(*at),
+        },
+        Event::Intercepted {
+            owner,
+            pos,
+            weapon,
+            airborne,
+        } => vdict! {
+            "type" => "intercepted",
+            "player" => i32::from(owner.0),
+            "weapon" => *weapon as i64,
+            "position" => point(*pos),
+            "airborne" => *airborne,
         },
     }
 }

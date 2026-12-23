@@ -2,7 +2,8 @@
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
 use super::{
-    Contact, Depot, EntityId, Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find,
+    Contact, Depot, EntityId, Hold, Place, Player, PlayerId, Power, Refusal, Structure, Unit,
+    World, find, progress,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, Map};
@@ -50,6 +51,10 @@ impl Sight {
         self.explored.covers(area)
     }
 
+    pub(super) fn knows_ground(&self, pos: Vec2) -> bool {
+        self.explored.contains(pos)
+    }
+
     pub(super) fn depots(&self) -> &[Depot] {
         &self.depots
     }
@@ -93,6 +98,7 @@ impl World {
             units,
             structures,
             depots,
+            players,
             sights,
             ..
         } = self;
@@ -101,7 +107,8 @@ impl World {
             sight.visible.clear();
             for unit in units.iter() {
                 let radius = if unit.owner == player {
-                    rules.units[unit.kind].sight
+                    let bonus = progress::bonus_of(rules, players, unit);
+                    rules.units[unit.kind].sight * (100 + bonus.sight) / 100
                 } else if structures.iter().any(|s| s.owner == unit.owner) {
                     continue;
                 } else {
@@ -246,6 +253,10 @@ impl<'a> View<'a> {
 
     pub fn placement(self, kind: usize, at: Vec2) -> Result<Area, Refusal> {
         self.world.placement(self.player, kind, at)
+    }
+
+    pub fn check_strike(self, weapon: usize, at: Vec2) -> Result<(), Hold> {
+        self.world.check_strike(self.player, weapon, at)
     }
 
     pub fn products(self, structure: &'a Structure) -> impl Iterator<Item = usize> {

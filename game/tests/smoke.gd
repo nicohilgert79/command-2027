@@ -39,6 +39,7 @@ func _run() -> void:
 	await _test_opponent()
 	await _test_fog()
 	await _test_arms()
+	await _test_development()
 	await _test_landscapes()
 
 	_main.queue_free()
@@ -77,9 +78,9 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	var menu: Control = _main.get_node("Interface/Hud/Menu")
 	_check(menu.visible, "das Spiel beginnt mit dem Menü")
 	_check(_simulation.tick() == 0, "vor dem Start steht die Zeit still")
-	for own in 4:
+	for own in _simulation.faction_names().size():
 		# Ohne Befehle des Computers, damit niemand die folgenden Prüfungen stört
-		_main.start(own, 3 - own, -1)
+		_main.start(own, (own + 2) % 5, -1)
 		await process_frame
 		_check(_world.vehicles.size() == 5 and _world.structures.size() == 1 and _world.depots.size() == 2,
 			"Partie mit Fraktion %d startet" % own)
@@ -273,8 +274,8 @@ func _test_arms() -> void:
 	for role in ["MainBattleTank", "Artillery", "AirDefence", "Infantry", "AntiTankTeam", "AttackHelicopter", "ReconDrone"]:
 		army += "(role: %s, count: 2)," % role
 	_main._scenario = original.left(original.find("army:")) + "army: [%s])" % army
-	for own in 4:
-		_main.start(own, 3 - own, -1)
+	for own in _simulation.faction_names().size():
+		_main.start(own, (own + 2) % 5, -1)
 		await process_frame
 		_check(_world.vehicles.size() == 14 and _own("infantry").size() == 4 and _own("flies").size() == 4,
 			"Fraktion %d stellt alle Waffengattungen auf" % own)
@@ -301,6 +302,48 @@ func _test_arms() -> void:
 	_check(fired.size() >= 10, "im Gefecht feuern alle Waffengattungen (%d Waffen)" % fired.size())
 	_check(_world.vehicles.size() < 28, "es gibt Verluste (%d von 28 übrig)" % _world.vehicles.size())
 	_main._scenario = original
+
+
+## Die Ukraine entwickelt sich weiter und führt einen Schlag.
+func _test_development() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.replace("supplies:", "points: 260, supplies:")
+	_main.start(4, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var hud: Hud = _main.get_node("Interface/Hud")
+	_check(hud.get_node("%Points").text == "260", "die Punkte stehen in der Kopfleiste")
+	await _press(KEY_R)
+	var window := hud.development
+	_check(window.visible and window._cards.size() == 9, "R öffnet die Entwicklung mit drei Wegen")
+	_check(root.get_visible_rect().encloses(window.get_global_rect()), "das Fenster passt auf den Bildschirm")
+	var own: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_own")[0].steps
+	var usa: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_usa")[0].steps
+	var europe: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_europe")[0].steps
+	_check(window._cards[usa[1]].disabled, "die zweite Stufe braucht zuerst die erste")
+	for step: int in [own[0], usa[0], usa[1]]:
+		await _click(window._cards[step].get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+		_advance(1)
+		await process_frame
+	var states := _simulation.upgrade_states(0)
+	_check(states[own[0]] == "owned" and states[usa[1]] == "owned" and _simulation.points(0) == 10, "drei Stufen sind gekauft")
+	_check(states[europe[1]] == "closed" and states[own[1]] == "points", "der andere Weg ist verschlossen")
+	await _press(KEY_ESCAPE)
+	_check(not window.visible and _main._running, "Esc schließt nur das Fenster")
+
+	_check(hud._strike_buttons.size() == 1, "ein Knopf für die Drohnen erscheint")
+	await _press(KEY_Y)
+	_check(_commander.aiming >= 0, "seine Taste sucht ein Ziel")
+	var target := _structure("headquarters").position + Vector3(20.0, 0.0, -20.0)
+	await _click_at(target, MOUSE_BUTTON_LEFT)
+	_check(_commander.aiming < 0, "ein Klick löst den Schlag aus")
+	var flying := 0
+	for i in 60:
+		_advance(1)
+		flying = maxi(flying, _world.effects._strikes.values().reduce(func(sum: int, kind: MultiMesh) -> int: return sum + kind.visible_instance_count, 0))
+	await process_frame
+	_check(flying == 2, "zwei Drohnen sind in der Luft zu sehen")
+	_check(hud._strike_buttons.values()[0].disabled, "danach lädt er nach")
 
 
 func _test_fog() -> void:
