@@ -198,8 +198,8 @@ impl Computer {
         // Wer noch unterwegs ist, zählt zur Obergrenze. Mehr Reserve kommt also nicht zusammen.
         let wave = wave.min(self.style.army.saturating_sub(self.attackers.len()));
         let peace_is_over = turn.world.tick() >= self.style.peace;
-        // Wer nichts mehr nachbauen kann, wartet nicht auf Verstärkung.
-        let ready = peace_is_over && reserve >= wave || turn.is_ruined();
+        // Wer keine Verstärkung mehr bekommt, wartet auch nicht darauf.
+        let ready = peace_is_over && reserve >= wave || !turn.can_grow();
         ready && reserve > 0
     }
 }
@@ -661,13 +661,21 @@ impl<'a> Turn<'a> {
             .or_else(|| nearest(&mut units))
     }
 
-    /// Weder Fahrzeuge noch Gebäude lassen sich ersetzen.
-    fn is_ruined(&self) -> bool {
-        let has_producer = !self.structures(|t| !t.produces.is_empty()).is_empty();
+    /// Kann noch etwas nachkommen? Erst aussagekräftig, wenn die Ausgaben der Runde feststehen.
+    fn can_grow(&self) -> bool {
         let has_engineer = self.with_role(Role::Engineer).next().is_some();
-        let is_broke =
-            !self.has_income() && self.supplies < self.price(Role::InfantryFightingVehicle);
-        !(has_producer || has_engineer) || is_broke
+        let mut structures = self.structures(|_| true).into_iter();
+        self.has_income()
+            || structures.any(|s| !s.queue.is_empty() || has_engineer && !s.is_complete(self.rules))
+            || self.commands.iter().any(|command| {
+                matches!(
+                    command,
+                    Command::Produce { .. }
+                        | Command::Build { .. }
+                        | Command::Sell { .. }
+                        | Command::Supply { .. }
+                )
+            })
     }
 
     /// Angriffsmarsch für alle, die gerade nicht kämpfen.

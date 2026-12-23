@@ -36,6 +36,27 @@ fn every_faction_has_every_role() {
     }
 }
 
+/// Ein Treffer mehr oder weniger verschiebt die Kräfte stärker als jeder andere Wert. Deshalb soll
+/// keine Fraktion durch Rundung einen geschenkt bekommen.
+#[test]
+fn every_tank_takes_the_same_number_of_tank_shells() {
+    let rules = rules();
+    let units = |role| rules.units.iter().filter(move |u| u.role == role);
+    for (role, expected) in [
+        (Role::MainBattleTank, 5),
+        (Role::InfantryFightingVehicle, 3),
+    ] {
+        for target in units(role) {
+            for shooter in units(Role::MainBattleTank) {
+                let weapon = &rules.weapons[shooter.weapon.unwrap()];
+                let damage = rules.damage_against(weapon, target.armor);
+                let shells = (target.hit_points + damage - 1) / damage;
+                assert_eq!(shells, expected, "{} gegen {}", shooter.id, target.id);
+            }
+        }
+    }
+}
+
 #[test]
 fn unproven_or_broken_units_are_rejected() {
     for (from, to) in [
@@ -43,7 +64,7 @@ fn unproven_or_broken_units_are_rejected() {
         ("source: \"https://", "source: \""),
         ("weapon: \"m256\"", "weapon: \"railgun\""),
         ("id: \"m2a4\"", "id: \"m1a2_sepv3\""),
-        ("hit_points: 520", "hit_points: 0"),
+        ("hit_points: 550", "hit_points: 0"),
         ("cargo: 4,", ""),
     ] {
         let broken = FILES.units.replacen(from, to, 1);

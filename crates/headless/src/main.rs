@@ -7,7 +7,8 @@
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
-use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
 use rts_sim::rng::Rng;
@@ -22,17 +23,19 @@ Aufruf: rts-headless <determinism|bench|duel> [Optionen]
 
   determinism     Prüfsummen für alle Fraktionspaarungen ausgeben
   bench           Rechenzeit pro Tick messen
-  duel            Computer gegen Computer, jede Fraktion gegen jede auf beiden Seiten
+  duel            Siegquoten der Fraktionen, wenn der Computer gegen sich selbst spielt
 
   --data PFAD     Verzeichnis mit den Spieldaten (Vorgabe: game/data)
   --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
-  --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)";
+  --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)
+  --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50)";
 
 struct Options {
     mode: String,
     data: PathBuf,
     ticks: u32,
     units: u32,
+    matches: u64,
 }
 
 fn main() -> ExitCode {
@@ -58,6 +61,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
         data: "game/data".into(),
         ticks: 6000,
         units: 3,
+        matches: 50,
     };
     while let Some(name) = args.next() {
         let value = args.next().ok_or(format!("{name}: Wert fehlt"))?;
@@ -65,6 +69,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
             "--data" => options.data = value.into(),
             "--ticks" => options.ticks = value.parse()?,
             "--units" => options.units = value.parse()?,
+            "--matches" => options.matches = value.parse::<u64>()?.max(1),
             _ => return Err(format!("unbekannte Option {name}\n\n{USAGE}").into()),
         }
     }
@@ -291,41 +296,94 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Lässt den Computer in allen Schwierigkeitsgraden gegen sich selbst spielen.
+/// Siegquoten, wenn der Computer gegen sich selbst spielt. Jede Paarung spielt gleich oft auf
+/// beiden Startplätzen.
 fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
     let mut setup = Setup::load(options)?;
     // Hier zählt die Startaufstellung des Szenarios, nicht `--units`.
     setup.scenario = Scenario::from_ron(&read(&options.data, "skirmish.ron")?)?;
+    let factions = 0..Faction::ALL.len();
+    let pairs: Vec<[usize; 2]> = factions
+        .clone()
+        .flat_map(|a| factions.clone().map(move |b| [a, b]))
+        .filter(|[a, b]| a != b)
+        .collect();
     for difficulty in Difficulty::ALL {
-        println!("# {}", difficulty.name());
-        for a in Faction::ALL {
-            for b in Faction::ALL {
-                let mut world = setup.world([a, b], 1)?;
-                let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), difficulty));
-                while world.winner().is_none() && world.tick() < options.ticks {
-                    let commands: Vec<PlayerCommand> = computers
-                        .iter_mut()
-                        .flat_map(|c| c.commands(&world))
-                        .collect();
-                    world.step(&commands);
+        let next = AtomicUsize::new(0);
+        // wins[a][b]: Siege von a gegen b
+        let wins = Mutex::new([[0; Faction::ALL.len()]; Faction::ALL.len()]);
+        let work = || {
+            loop {
+                let job = next.fetch_add(1, Ordering::Relaxed);
+                let seed = (job / pairs.len()) as u64;
+                if seed >= options.matches {
+                    return;
                 }
-                let winner = match world.winner() {
-                    Some(PlayerId(0)) => a.name(),
-                    Some(_) => b.name(),
-                    None => "unentschieden",
-                };
-                let seconds = world.tick() / TICKS_PER_SECOND;
-                println!(
-                    "{:9} {:9} {:3}:{:02} {winner}",
-                    a.name(),
-                    b.name(),
-                    seconds / 60,
-                    seconds % 60
-                );
+                let [a, b] = pairs[job % pairs.len()];
+                let world = setup.world([a, b].map(|f| Faction::ALL[f]), seed);
+                let world = world.expect("Szenario ist schon geprüft");
+                match play_out(world, difficulty, seed) {
+                    Some(PlayerId(0)) => wins.lock().unwrap()[a][b] += 1,
+                    Some(_) => wins.lock().unwrap()[b][a] += 1,
+                    None => {}
+                }
             }
+        };
+        std::thread::scope(|scope| {
+            for _ in 0..std::thread::available_parallelism().map_or(1, usize::from) {
+                scope.spawn(work);
+            }
+        });
+
+        let wins = wins.into_inner().unwrap();
+        print!("{:10}", difficulty.name());
+        for faction in Faction::ALL {
+            print!("{:>10}", faction.name());
         }
+        println!("{:>10}", "alle");
+        for (a, faction) in Faction::ALL.iter().enumerate() {
+            print!("{:10}", faction.name());
+            for (b, count) in wins[a].iter().enumerate() {
+                if a == b {
+                    print!("{:>10}", "–");
+                } else {
+                    print!("{:>8} %", 100 * count / (2 * options.matches));
+                }
+            }
+            let opponents = Faction::ALL.len() as u64 - 1;
+            let total: u64 = wins[a].iter().sum();
+            println!("{:>8} %", 100 * total / (2 * options.matches * opponents));
+        }
+        println!();
     }
     Ok(())
+}
+
+/// Spielt eine Partie zwischen zwei Computern zu Ende. Beide setzen zufällig, aber wiederholbar
+/// bis zu sechs Sekunden aus. Sonst liefe jede Partie fast gleich ab, und ein paar Ticks beim
+/// Aufbau entschieden darüber, wer immer gewinnt.
+fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> Option<PlayerId> {
+    const LIMIT: u32 = 40 * 60 * TICKS_PER_SECOND;
+    let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), difficulty));
+    let mut rng = Rng::new(seed);
+    let mut paused_until = [0; 2];
+    while world.winner().is_none() && world.tick() < LIMIT {
+        if world.tick().is_multiple_of(3 * TICKS_PER_SECOND) {
+            for until in &mut paused_until {
+                if rng.below(3) == 0 {
+                    *until = world.tick() + rng.below(6 * TICKS_PER_SECOND);
+                }
+            }
+        }
+        let mut commands = Vec::new();
+        for (computer, until) in computers.iter_mut().zip(paused_until) {
+            if world.tick() >= until {
+                commands.extend(computer.commands(&world));
+            }
+        }
+        world.step(&commands);
+    }
+    world.winner()
 }
 
 fn bench(options: &Options) -> Result<(), Box<dyn Error>> {

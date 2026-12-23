@@ -1,13 +1,15 @@
 // Einheiten. Jede braucht unter `reality` einen Beleg, dass sie heute bei der Truppe ist.
 // Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe. Ohne
 // `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt.
+// Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
+// docs/architektur.md.
 [
     // --- USA ---
     (
         id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
         faction: Usa, role: MainBattleTank, armor: Heavy,
-        hit_points: 520, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
-        cost: 1200, build_s: 15,
+        hit_points: 550, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
+        cost: 1150, build_s: 14,
         weapon: "m256",
         reality: (
             status: InService,
@@ -18,7 +20,7 @@
     (
         id: "m2a4", name: "M2A4 Bradley",
         faction: Usa, role: InfantryFightingVehicle, armor: Light,
-        hit_points: 280, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
+        hit_points: 300, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
         cost: 800, build_s: 11,
         weapon: "m242",
         reality: (
@@ -53,8 +55,8 @@
     (
         id: "leopard_2a7v", name: "Leopard 2A7V",
         faction: Europe, role: MainBattleTank, armor: Heavy,
-        hit_points: 500, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
-        cost: 1200, build_s: 15,
+        hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
+        cost: 1150, build_s: 14,
         weapon: "l55a1",
         reality: (
             status: InService,
@@ -65,8 +67,8 @@
     (
         id: "puma", name: "Puma",
         faction: Europe, role: InfantryFightingVehicle, armor: Light,
-        hit_points: 320, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
-        cost: 900, build_s: 12,
+        hit_points: 330, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
+        cost: 850, build_s: 12,
         weapon: "mk30_2",
         reality: (
             status: InService,
@@ -100,8 +102,8 @@
     (
         id: "type_99a", name: "Type 99A",
         faction: China, role: MainBattleTank, armor: Heavy,
-        hit_points: 480, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
-        cost: 1050, build_s: 13,
+        hit_points: 520, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
+        cost: 1150, build_s: 14,
         weapon: "zpt98",
         reality: (
             status: InService,
@@ -112,8 +114,8 @@
     (
         id: "zbd_04a", name: "ZBD-04A",
         faction: China, role: InfantryFightingVehicle, armor: Light,
-        hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        cost: 700, build_s: 10,
+        hit_points: 300, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        cost: 800, build_s: 11,
         weapon: "zbd04a_30mm",
         reality: (
             status: InService,
@@ -147,8 +149,8 @@
     (
         id: "t_90m", name: "T-90M Proryw",
         faction: Russia, role: MainBattleTank, armor: Heavy,
-        hit_points: 480, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
-        cost: 1050, build_s: 13,
+        hit_points: 510, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
+        cost: 1100, build_s: 12,
         weapon: "2a46m5",
         reality: (
             status: InService,
@@ -159,8 +161,8 @@
     (
         id: "bmp_3", name: "BMP-3",
         faction: Russia, role: InfantryFightingVehicle, armor: Light,
-        hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        cost: 700, build_s: 10,
+        hit_points: 290, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        cost: 750, build_s: 10,
         weapon: "2a72",
         reality: (
             status: InService,

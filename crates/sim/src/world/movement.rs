@@ -24,6 +24,9 @@ const HALF_SPEED_ANGLE: u32 = Angle::from_degrees(30).0;
 const RENEW_INTERVAL: u32 = TICKS_PER_SECOND;
 const STUCK_ARRIVED: u32 = 10;
 const STUCK_REPATH: u32 = 45;
+/// So lange darf sich ein festsitzendes Fahrzeug an eigenen vorbeischieben. Sonst blockieren sich
+/// Kolonnen, die sich an einer Engstelle begegnen, für immer.
+const SQUEEZE_TICKS: u32 = 3 * TICKS_PER_SECOND;
 
 /// Weg zu einem Ziel, das sich bewegen oder verschwinden kann. Er wird jede Sekunde erneuert.
 #[derive(Clone, Debug, Default, Hash)]
@@ -216,6 +219,9 @@ impl World {
             let (left, right) = self.units.split_at_mut(i);
             let b = &mut right[0];
             for a in left {
+                if a.owner == b.owner && (a.squeeze > 0 || b.squeeze > 0) {
+                    continue;
+                }
                 let gap = self.rules.units[a.kind].radius + self.rules.units[b.kind].radius;
                 let delta = b.pos - a.pos;
                 if delta.x.abs() >= gap || delta.y.abs() >= gap {
@@ -245,6 +251,7 @@ impl World {
     fn measure_movement(&mut self, before: &[Vec2]) {
         for (unit, old) in self.units.iter_mut().zip(before) {
             unit.velocity = unit.pos - *old;
+            unit.squeeze = unit.squeeze.saturating_sub(1);
             let driving = unit.speed > self.rules.units[unit.kind].speed / 4;
             if driving && unit.velocity.length() < unit.speed / 4 {
                 unit.stuck += 1;
@@ -326,6 +333,7 @@ impl Unit {
         if self.stuck >= STUCK_REPATH && !path.is_empty() {
             *path = map.find_path(self.pos, path[0]);
             self.stuck = 0;
+            self.squeeze = SQUEEZE_TICKS;
         }
         let Some(next) = path.last().copied() else {
             self.brake(kind);
@@ -374,5 +382,91 @@ fn slide(map: &Map, pos: &mut Vec2, step: Vec2) {
         .find(|s| inside || map.is_open(*pos + *s))
     {
         *pos += step;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Arc;
+
+    use super::*;
+    use crate::rules::{Faction, Role, RuleFiles, Rules};
+    use crate::scenario::Scenario;
+    use crate::world::Event;
+
+    const FILES: RuleFiles = RuleFiles {
+        units: include_str!("../../../../game/data/units.ron"),
+        weapons: include_str!("../../../../game/data/weapons.ron"),
+        damage: include_str!("../../../../game/data/damage.ron"),
+        structures: include_str!("../../../../game/data/structures.ron"),
+    };
+    const MAP: &str = include_str!("../../../../game/data/maps/flusstal.txt");
+
+    /// In dieser Stellung an der engsten Stelle der Karte standen in einer Partie zwischen
+    /// Transportern und Panzern alle für immer still.
+    #[test]
+    fn jam_in_a_narrow_gap_dissolves() {
+        // Das Nachschubzentrum steht jenseits der Engstelle.
+        let mut rows: Vec<String> = MAP.replace('1', ".").lines().map(String::from).collect();
+        rows[14].replace_range(46..47, "1");
+        let scenario = Scenario {
+            name: "Stau".into(),
+            map: String::new(),
+            seed: 1,
+            players: vec![Faction::Russia],
+            supplies: 0,
+            depot_boxes: 1000,
+            base: "supply_centre".into(),
+            army: Vec::new(),
+        };
+        let rules = Arc::new(Rules::from_ron(&FILES).unwrap());
+        let map = Map::from_text(&rows.join("\n")).unwrap();
+        let mut world = World::new(rules, map, &scenario).unwrap();
+        let near = |d: &&supply::Depot| d.area.is_within(Vec2::from_metres(122, 70), Fx::ONE);
+        let depot = world.depots.iter().find(near).unwrap().id;
+
+        // Ort in Dezimetern, Fahrtrichtung in Grad
+        let trucks = [
+            (1446, 952, 257, false),
+            (1520, 949, 206, false),
+            (1510, 1016, 241, false),
+            (1403, 956, 341, true),
+            (1441, 1018, 284, false),
+            (1479, 885, 162, false),
+            (1408, 888, 45, true),
+        ];
+        let tanks = [(1438, 828, 105), (1376, 834, 47), (1475, 903, 53)];
+        let place = |world: &mut World, role, (x, y): (i32, i32), degrees| {
+            let kind = world.rules.find(Faction::Russia, role).unwrap();
+            let pos = Vec2::new(Fx::from_num(x) / 10, Fx::from_num(y) / 10);
+            world.spawn(PlayerId(0), kind, pos, Angle::from_degrees(degrees));
+            world.units.len() - 1
+        };
+        for (x, y, degrees, returning) in trucks {
+            let index = place(&mut world, Role::SupplyTruck, (x, y), degrees);
+            let unit = &mut world.units[index];
+            unit.cargo = if returning { 4 } else { 0 };
+            unit.order = Order::Supply {
+                depot,
+                returning,
+                waited: 0,
+                route: Route::default(),
+            };
+        }
+        for (x, y, degrees) in tanks {
+            let index = place(&mut world, Role::MainBattleTank, (x, y), degrees);
+            world.units[index].drive_to(&world.map, Vec2::from_metres(290, 70), false);
+        }
+
+        let mut deliveries = 0;
+        for _ in 0..90 * TICKS_PER_SECOND {
+            world.step(&[]);
+            let is_delivery = |e: &&Event| matches!(e, Event::Delivered { .. });
+            deliveries += world.events().iter().filter(is_delivery).count();
+        }
+        assert!(deliveries >= 7, "nur {deliveries} Lieferungen");
+        for unit in world.units.iter().skip(trucks.len()) {
+            assert!(matches!(unit.order, Order::Idle), "{unit:?} fährt noch");
+        }
     }
 }

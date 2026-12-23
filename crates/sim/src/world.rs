@@ -142,6 +142,8 @@ pub struct Unit {
     reload: u32,
     burst_left: u32,
     stuck: u32,
+    /// So viele Ticks lang schiebt sich die Einheit an eigenen Fahrzeugen vorbei.
+    squeeze: u32,
 }
 
 #[derive(Clone, Debug, Hash)]
@@ -288,6 +290,7 @@ impl World {
             reload: 0,
             burst_left: 0,
             stuck: 0,
+            squeeze: 0,
         };
         self.units.push(unit);
     }

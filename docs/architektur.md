@@ -49,6 +49,8 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   einer Ablehnung, Vorschau und Baubefehl benutzen dieselbe Prüfung.
 - **Tor:** Fahrzeuge verlassen ein Gebäude immer nach unten, passend zum Modell. Wer in einem Gebäude
   steht, fährt zuerst hinaus, auch nach einem Haltbefehl oder während eines Angriffsmarsches.
+- **Stau:** Fahrzeuge schieben einander weg. Wer anderthalb Sekunden festsitzt, darf sich drei Sekunden
+  lang an eigenen Fahrzeugen vorbeischieben, sonst blockieren sich Kolonnen an Engstellen für immer.
 - **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
@@ -68,8 +70,33 @@ sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In
 Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
 ohne dass seine Befehle übertragen werden.
 
-`cargo run --release -p rts-headless -- duel --ticks 72000` lässt alle Fraktionen auf allen
-Schwierigkeitsgraden gegeneinander spielen. Das hilft beim Ausbalancieren.
+## Ausgleich der Fraktionen
+
+Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
+
+- **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
+  59 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
+  ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
+- **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
+  Unterschied bei höchstens 3 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
+  waren, Russland aber fast jede offene Schlacht gewann.
+
+Was dabei zählt, von stark nach schwach:
+
+1. **Treffer bis zur Zerstörung.** Jeder Kampfpanzer hält fünf Treffer einer Panzerkanone aus, jeder
+   Schützenpanzer drei. Ein Test achtet darauf, denn ein Treffer Unterschied entscheidet fast jede
+   Schlacht.
+2. **Reichweite.** Schon ein Meter ist zu spüren, deshalb liegen die Panzerkanonen bei 63 oder 64 m.
+3. **Preis** auf freiem Feld, **Nachladezeit** beim Computer.
+4. **Bauzeit** wirkt vor allem auf „Leicht“, wo es nur ein Werk gibt.
+
+| Fraktion | Charakter |
+|---|---|
+| USA | die meisten Trefferpunkte |
+| Europa | schnelle, genaue Kanone, weitreichender und teurer Schützenpanzer |
+| China | die schnellsten Fahrzeuge |
+| Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
 
 ## Vergleich mit dem Original
 
@@ -84,10 +111,12 @@ Schwierigkeitsgraden gegeneinander spielen. Das hilft beim Ausbalancieren.
 
 ## Bekannte Lücken
 
-- Kosten, Bauzeiten, Trefferpunkte und Schaden sind Schätzwerte und nicht ausbalanciert. Spielt der
-  Computer gegen sich selbst, gewinnt Europa die meisten Partien und Russland die wenigsten.
-- Die Startplätze sind nicht ganz gleichwertig, weil alle Tore nach unten zeigen. Zwei gleiche Computer
-  treffen immer im selben Moment aufeinander, dabei gewinnt unten links häufiger.
+- Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
+  Partien zwischen Menschen.
+- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt auf „Mittel“ meist unten
+  links (etwa 70 %), auf „Schwer“ meist oben rechts. Von unten links verliert „Schwer“ sogar oft gegen
+  „Mittel“. Auf „Schwer“ liegt es großenteils daran, dass alle Tore nach unten zeigen, auf „Mittel“ nicht;
+  dort ist die Ursache offen. Im Spiel sitzt der Computer immer oben rechts.
 - Der Computer sieht die ganze Karte. Mit dem Nebel des Krieges muss er sich auf das beschränken, was
   seine Einheiten sehen.
 - Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
