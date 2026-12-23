@@ -89,7 +89,8 @@ Sichtweite deiner Einheiten und Gebäude, entdeckte Gebäude bleiben stehen, wie
 Schützenpanzer sehen am weitesten. Der Gegner beginnt in der Ecke gegenüber.
 
 Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
-„Mittel“ nach vier, auf „Schwer“ nach zwei. Seine Angriffe werden mit der Zeit größer.
+„Mittel“ nach vier. Auf „Schwer“ sammelt er erst eine dreimal so starke Truppe und kommt damit nach etwa fünf
+Minuten. Seine Angriffe werden mit der Zeit größer.
 
 Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstärke und deine erfolgreichste Einheit.
 

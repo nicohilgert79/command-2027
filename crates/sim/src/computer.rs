@@ -115,7 +115,8 @@ impl Difficulty {
                 airfields: 1,
                 posts: 2,
                 army: 45,
-                first_wave: 8,
+                // Lieber spät und mit Übermacht: Kleinere Wellen verpuffen an der Verteidigung.
+                first_wave: 18,
                 wave_growth: 3,
                 peace: seconds(2 * 60),
                 upgrades: usize::MAX,

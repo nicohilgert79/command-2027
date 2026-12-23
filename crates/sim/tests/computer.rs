@@ -40,9 +40,16 @@ fn count(world: &World, player: u8, id: &str) -> usize {
         .count()
 }
 
+/// Preis aller bewaffneten Einheiten eines Spielers.
+fn strength(world: &World, player: u8) -> u32 {
+    let own = world.units().iter().filter(|u| u.owner == PlayerId(player));
+    let kinds = own.map(|u| &world.rules().units[u.kind]);
+    kinds.filter(|k| k.weapon.is_some()).map(|k| k.cost).sum()
+}
+
 #[test]
 fn every_difficulty_builds_up_and_beats_an_idle_player() {
-    let mut last = u32::MAX;
+    let mut last = 0;
     for difficulty in Difficulty::ALL {
         let mut world = world_with(|_| {});
         let mut computers = [computer(1, difficulty)];
@@ -51,11 +58,16 @@ fn every_difficulty_builds_up_and_beats_an_idle_player() {
                 && count(w, 1, "vehicle_factory") > 0
                 && with_role(w, 1, Role::SupplyTruck).len() >= 2
         });
+        let full = strength(&world, 0);
+        play_until(&mut world, &mut computers, 8 * MINUTE, |w| {
+            strength(w, 0) < full
+        });
+        let army = strength(&world, 1);
+        assert!(army > last, "{difficulty:?} kommt nicht mit mehr Truppen");
+        last = army;
         play_until(&mut world, &mut computers, 12 * MINUTE, |w| {
             w.winner() == Some(PlayerId(1))
         });
-        assert!(world.tick() < last, "{difficulty:?} ist nicht schneller");
-        last = world.tick();
     }
 }
 
@@ -78,14 +90,12 @@ fn easy_opponent_leaves_time_to_settle_in() {
 
 #[test]
 fn harder_opponent_wins() {
-    // Im Spiel sitzt der Computer am zweiten Startplatz. Am ersten verliert „Schwer“ oft gegen
-    // „Mittel“, siehe Bekannte Lücken in docs/architektur.md.
-    for (weak, strong, sides) in [
-        (Difficulty::Easy, Difficulty::Medium, &[0, 1][..]),
-        (Difficulty::Easy, Difficulty::Hard, &[0, 1]),
-        (Difficulty::Medium, Difficulty::Hard, &[1]),
+    for (weak, strong) in [
+        (Difficulty::Easy, Difficulty::Medium),
+        (Difficulty::Easy, Difficulty::Hard),
+        (Difficulty::Medium, Difficulty::Hard),
     ] {
-        for side in sides.iter().copied() {
+        for side in [0, 1] {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
             let mut world = world_with(|s| s.players[1] = s.players[0]);
             let mut computers = [computer(side, strong), computer(1 - side, weak)];

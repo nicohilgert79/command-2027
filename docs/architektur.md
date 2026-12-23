@@ -207,8 +207,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 40 bis
-  60 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 42 bis
+  62 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
   Unterschied bei höchstens 2 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
@@ -231,6 +231,10 @@ Was dabei zählt, von stark nach schwach:
 | Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
+Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ schlägt „Leicht“ praktisch immer, „Schwer“ gewinnt gegen
+„Mittel“ gut 80 % der Partien. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
+zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpufften.
+
 ## Vergleich mit dem Original
 
 | Thema | Generals | Hier |
@@ -244,12 +248,10 @@ Was dabei zählt, von stark nach schwach:
 
 ## Bekannte Lücken
 
-- „Schwer“ ist nur wenig stärker als „Mittel“.
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
-- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt unten links etwa 60 % der
-  Partien. „Schwer“ schlägt „Mittel“ von oben rechts fast immer, von unten links aber nur in gut der
-  Hälfte der Partien. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
+- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt oben rechts etwa 60 % der
+  Partien, im Flusstal sogar gut 70 %. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
 - Alle Fraktionen bauen dieselben Gebäude.
