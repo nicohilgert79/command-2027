@@ -6,147 +6,307 @@ extends Node3D
 ## Kantenlänge einer Zelle in Metern, wie `CELL_SIZE` im Simulationskern.
 const CELL := 4.0
 ## So weit reicht die Landschaft über die Karte hinaus.
-const MARGIN := 120.0
+const MARGIN := 160.0
+const WATER_LEVEL := -0.6
 
 const GROUND_SHADER := preload("res://scripts/ground.gdshader")
 const WATER_SHADER := preload("res://scripts/water.gdshader")
+const GRASS_SHADER := preload("res://scripts/grass.gdshader")
+const NOISE := preload("res://assets/textures/noise.webp")
 
 var size := Vector2.ZERO
 ## Farbe jeder Zelle für die Übersichtskarte.
 var overview: Image
+var terrain: Terrain
+var look: Dictionary
 
 var _random := RandomNumberGenerator.new()
+## Zellen, auf denen Gebäude stehen. Dort wächst kein Gras.
+var _built: Image
+var _built_texture: ImageTexture
+## Werte für alle Shader, die das Gelände kennen müssen.
+var _shared: Dictionary[String, Variant] = {}
 
 
 func build(map: String) -> void:
 	for child in get_children():
 		child.queue_free()
 	_random.seed = hash(map)
+	look = Landscapes.look("temperate")
+
+	RenderingServer.global_shader_parameter_set("mud_color", look.mud)
 
 	var rows := map.strip_edges().split("\n")
 	var cells := Vector2i(rows[0].length(), rows.size())
 	size = Vector2(cells) * CELL
-	# Rot: Wasser, Grün: Fels. Weich gefiltert entstehen daraus Ufer und Geröllränder.
-	var mask := Image.create(cells.x, cells.y, false, Image.FORMAT_RG8)
+	# Weich gefiltert entstehen daraus Ufer, Geröllränder und Waldsäume.
+	var mask := Image.create(cells.x, cells.y, false, Image.FORMAT_RGBA8)
+	mask.fill(Color(0, 0, 0, 0))
 	var rocks: Array[Vector2i] = []
 	overview = Image.create(cells.x, cells.y, false, Image.FORMAT_RGB8)
-	overview.fill(Color(0.36, 0.38, 0.22))
+	overview.fill(look.overview)
 	for y in cells.y:
 		for x in cells.x:
 			match rows[y][x]:
 				"~":
-					mask.set_pixel(x, y, Color(1, 0, 0))
-					overview.set_pixel(x, y, Color(0.13, 0.27, 0.33))
+					mask.set_pixel(x, y, Color(1, 0, 0, 0))
+					overview.set_pixel(x, y, look.water_shallow.lightened(0.1))
 				"#":
-					mask.set_pixel(x, y, Color(0, 1, 0))
+					mask.set_pixel(x, y, Color(0, 1, 0, 0))
 					overview.set_pixel(x, y, Color(0.5, 0.48, 0.45))
 					rocks.append(Vector2i(x, y))
-	var texture := ImageTexture.create_from_image(mask)
+	mask = _natural(mask)
+	terrain = Terrain.new(mask, size, MARGIN, look)
+	_built = Image.create(cells.x, cells.y, false, Image.FORMAT_R8)
+	_built_texture = ImageTexture.create_from_image(_built)
+	_shared = {
+		"map_size": size, "margin": MARGIN, "height_step": Terrain.STEP, "heights": terrain.texture,
+		"mask": ImageTexture.create_from_image(mask), "built": _built_texture, "noise_map": NOISE,
+	}
 
-	_add_plane("Boden", size + Vector2.ONE * MARGIN * 2.0, 0.0, 1.0, GROUND_SHADER, texture)
-	_add_plane("Wasser", size + Vector2(0.0, MARGIN * 2.0), -0.55, 8.0, WATER_SHADER, texture)
+	_add_ground()
+	_add_water()
 	_add_rocks(rocks)
-	_add_trees()
+	_add_trees(mask)
+	_add_grass()
+
+
+## Punkt auf dem Boden.
+func ground(x: float, z: float) -> Vector3:
+	return Vector3(x, terrain.at(x, z), z)
+
+
+## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht.
+func level(centre: Vector2, extent: Vector2) -> Vector3:
+	var area := Rect2i(((centre - extent / 2.0) / CELL).round(), (extent / CELL).round())
+	_built.fill_rect(area, Color.WHITE)
+	_built_texture.update(_built)
+	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
+
+
+## Macht aus den Zellen runde, unregelmäßige Umrisse. Vier Bildpunkte je Zelle.
+func _natural(cells: Image) -> Image:
+	var fine := cells.duplicate() as Image
+	fine.resize(cells.get_width() * 2, cells.get_height() * 2, Image.INTERPOLATE_NEAREST)
+	var extent := fine.get_size()
+	for way: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+		var source := fine.duplicate() as Image
+		for y in extent.y:
+			for x in extent.x:
+				var at := Vector2i(x, y)
+				var before := source.get_pixelv((at - way).max(Vector2i.ZERO))
+				var after := source.get_pixelv((at + way).min(extent - Vector2i.ONE))
+				var here := source.get_pixelv(at)
+				if before != here or after != here:
+					fine.set_pixelv(at, (before + here + after) / 3.0)
+	fine.resize(extent.x * 2, extent.y * 2, Image.INTERPOLATE_CUBIC)
+	extent = fine.get_size()
+	var noise := FastNoiseLite.new()
+	noise.seed = _random.randi()
+	noise.frequency = 0.11
+	var result := fine.duplicate() as Image
+	for y in extent.y:
+		for x in extent.x:
+			var bend := Vector2(noise.get_noise_2d(x, y), noise.get_noise_2d(x + 500.0, y)) * 3.6
+			var from := Vector2i((Vector2(x, y) + bend).round()).clamp(Vector2i.ZERO, extent - Vector2i.ONE)
+			if from.x != x or from.y != y:
+				result.set_pixel(x, y, fine.get_pixelv(from))
+	return result
+
+
+func _shaded(shader: Shader) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	for key: String in _shared:
+		material.set_shader_parameter(key, _shared[key])
+	return material
+
+
+func _add_ground() -> void:
+	var material := _shaded(GROUND_SHADER)
+	for i in look.layers.size():
+		material.set_shader_parameter("color_%d" % i, Landscapes.texture(look.layers[i], "c"))
+		material.set_shader_parameter("normal_%d" % i, Landscapes.texture(look.layers[i], "n"))
+		material.set_shader_parameter("tint_%d" % i, look.tints[i])
+	_add_plane("Boden", size + Vector2.ONE * MARGIN * 2.0, 0.0, Terrain.STEP, material)
+
+
+func _add_water() -> void:
+	var material := _shaded(WATER_SHADER)
+	material.set_shader_parameter("deep", look.water_deep)
+	material.set_shader_parameter("shallow", look.water_shallow)
+	material.set_shader_parameter("frozen", look.get("frozen", 0.0))
+	var plane := _add_plane("Wasser", size + Vector2(0.0, MARGIN * 2.0), WATER_LEVEL, 60.0, material)
+	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
 func _add_plane(
-	title: String, extent: Vector2, height: float, step: float, shader: Shader, mask: Texture2D
-) -> void:
+	title: String, extent: Vector2, height: float, step: float, material: ShaderMaterial
+) -> MeshInstance3D:
 	var plane := PlaneMesh.new()
 	plane.size = extent
-	plane.subdivide_width = int(extent.x / step)
-	plane.subdivide_depth = int(extent.y / step)
-	var material := ShaderMaterial.new()
-	material.shader = shader
-	material.set_shader_parameter("map_size", size)
-	material.set_shader_parameter("mask", mask)
+	plane.subdivide_width = int(extent.x / step) - 1
+	plane.subdivide_depth = int(extent.y / step) - 1
 	var instance := MeshInstance3D.new()
 	instance.name = title
 	instance.mesh = plane
 	instance.material_override = material
 	instance.position = Vector3(size.x / 2.0, height, size.y / 2.0)
+	# Der Shader hebt die Punkte an, davon weiß der Umriss der Ebene nichts.
+	instance.custom_aabb = AABB(Vector3(-extent.x / 2.0, -5.0, -extent.y / 2.0), Vector3(extent.x, 60.0, extent.y))
 	add_child(instance)
+	return instance
 
 
 func _add_rocks(cells: Array[Vector2i]) -> void:
-	var places: Array[Transform3D] = []
+	var material := Landscapes.surface(look.rock, look.rock_tint, 3.2, look.rock_cover)
+	material.set_shader_parameter("bump", 1.4)
+	var large_forms: Array[Mesh] = []
+	var small_forms: Array[Mesh] = []
+	for form in 5:
+		large_forms.append(_boulder(form, 34, material))
+		small_forms.append(_boulder(form + 5, 12, material))
+	var taken: Dictionary[Vector2i, bool] = {}
 	for cell in cells:
-		for i in 3:
+		taken[cell] = true
+	var places: Array[Transform3D] = []
+	var pebbles: Array[Transform3D] = []
+	for cell in cells:
+		# In der Mitte einer Felsgruppe liegen die größten Brocken.
+		var inside := 0
+		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			inside += int(taken.has(cell + side))
+		for i in 7:
 			var at := (Vector2(cell) + Vector2(_random.randf(), _random.randf())) * CELL
-			var scale_xz := _random.randf_range(1.5, 3.0) if i == 0 else _random.randf_range(0.5, 1.3)
-			var stretch := Vector3(scale_xz, scale_xz * _random.randf_range(0.7, 1.35), scale_xz)
-			var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(stretch)
-			places.append(Transform3D(turned, Vector3(at.x, scale_xz * 0.2, at.y)))
-	_scatter("Felsen", _boulder(), places)
+			var large := i == 0 and inside >= 2
+			var width := _random.randf_range(2.2, 3.4) * (1.0 + inside * 0.1) if large else _random.randf_range(0.25, 1.4)
+			var stretch := Vector3(width, width * _random.randf_range(0.65, 1.15), width * _random.randf_range(0.75, 1.2))
+			var turned := Basis(Vector3.UP, _random.randf() * TAU) * Basis.from_scale(stretch)
+			(places if large else pebbles).append(Transform3D(turned, ground(at.x, at.y) + Vector3.UP * stretch.y * 0.15))
+	_scatter("Felsen", large_forms, places)
+	_scatter("Steine", small_forms, pebbles)
 
 
-func _add_trees() -> void:
+func _add_trees(mask: Image) -> void:
 	var places: Array[Transform3D] = []
 	var area := Rect2(Vector2.ZERO, size).grow(5.0)
 	var forest := FastNoiseLite.new()
 	forest.seed = _random.randi()
 	forest.frequency = 0.02
-	while places.size() < 1400:
+	for attempt in 14000:
+		if places.size() >= look.tree_count:
+			break
 		var at := Vector2(
 			_random.randf_range(-MARGIN, size.x + MARGIN), _random.randf_range(-MARGIN, size.y + MARGIN)
 		)
-		if area.has_point(at) or forest.get_noise_2dv(at) < _random.randf_range(-0.25, 0.25):
+		if area.has_point(at) or forest.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
 			continue
-		var growth := _random.randf_range(0.7, 1.4)
-		var turned := Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * growth)
-		places.append(Transform3D(turned, Vector3(at.x, 0.0, at.y)))
-	_scatter("Wald", _conifer(), places)
+		var edge := Vector2i(at / size * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
+		if mask.get_pixelv(edge).r > 0.05:
+			continue
+		places.append(_tree_place(at))
+	_scatter("Wald", _tree_meshes(), places)
 
 
-func _scatter(title: String, mesh: Mesh, places: Array[Transform3D]) -> void:
-	var multimesh := MultiMesh.new()
-	multimesh.transform_format = MultiMesh.TRANSFORM_3D
-	multimesh.mesh = mesh
-	multimesh.instance_count = places.size()
-	for i in places.size():
-		multimesh.set_instance_transform(i, places[i])
-	var instance := MultiMeshInstance3D.new()
-	instance.name = title
-	instance.multimesh = multimesh
-	add_child(instance)
+func _tree_place(at: Vector2) -> Transform3D:
+	var growth := _random.randf_range(0.72, 1.25)
+	return Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * growth), ground(at.x, at.y) - Vector3.UP * 0.2)
 
 
-## Kantiger Findling: eine grobe Kugel mit verschobenen Ecken.
-func _boulder() -> ArrayMesh:
+func _tree_meshes() -> Array[Mesh]:
+	var meshes: Array[Mesh] = []
+	for kind: String in look.trees:
+		for form in 3:
+			meshes.append(Flora.tree(kind, form, look.snow))
+	return meshes
+
+
+func _add_grass() -> void:
+	if look.grass_count == 0:
+		return
+	var material := _shaded(GRASS_SHADER)
+	material.set_shader_parameter("blades", preload("res://assets/textures/tuft.webp"))
+	material.set_shader_parameter("fresh", look.grass_fresh)
+	material.set_shader_parameter("withered", look.grass_withered)
+	var mesh := Flora.tuft()
+	mesh.surface_set_material(0, material)
+	const TILE := 32.0
+	for y in range(-1, ceili(size.y / TILE) + 1):
+		for x in range(-1, ceili(size.x / TILE) + 1):
+			var multimesh := MultiMesh.new()
+			multimesh.transform_format = MultiMesh.TRANSFORM_3D
+			multimesh.use_custom_data = true
+			multimesh.mesh = mesh
+			multimesh.instance_count = look.grass_count
+			for i in multimesh.instance_count:
+				var at := Vector3(_random.randf(), 0.0, _random.randf()) * TILE
+				var growth := Vector3.ONE * _random.randf_range(0.28, 0.62)
+				growth.y *= _random.randf_range(0.6, 1.0)
+				multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(growth), at))
+				multimesh.set_instance_custom_data(i, Color(_random.randf(), 0, 0))
+			var instance := MultiMeshInstance3D.new()
+			instance.name = "Gras %d %d" % [x, y]
+			instance.multimesh = multimesh
+			instance.position = Vector3(x, 0.0, y) * TILE
+			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+			instance.custom_aabb = AABB(Vector3(-1.0, -4.0, -1.0), Vector3(TILE + 2.0, 20.0, TILE + 2.0))
+			instance.visibility_range_end = 190.0
+			add_child(instance)
+
+
+## Verteilt die Plätze auf die Formen und fasst sie in Kacheln zusammen, damit nicht immer alles
+## gezeichnet wird.
+func _scatter(title: String, meshes: Array[Mesh], places: Array[Transform3D]) -> void:
+	const TILE := 96.0
+	var groups: Dictionary[Vector3i, Array] = {}
+	for place in places:
+		var key := Vector3i(floori(place.origin.x / TILE), floori(place.origin.z / TILE), _random.randi() % meshes.size())
+		if not groups.has(key):
+			groups[key] = []
+		groups[key].append(place)
+	for key: Vector3i in groups:
+		var multimesh := MultiMesh.new()
+		multimesh.transform_format = MultiMesh.TRANSFORM_3D
+		multimesh.mesh = meshes[key.z]
+		multimesh.instance_count = groups[key].size()
+		for i in multimesh.instance_count:
+			multimesh.set_instance_transform(i, groups[key][i])
+		var instance := MultiMeshInstance3D.new()
+		instance.name = "%s %d %d %d" % [title, key.x, key.y, key.z]
+		instance.multimesh = multimesh
+		add_child(instance)
+
+
+## Findling: eine Kugel, von der ebene Stücke abgeschlagen sind und die Rauschen aufraut.
+func _boulder(form: int, sides: int, material: Material) -> ArrayMesh:
 	var sphere := SphereMesh.new()
-	sphere.radial_segments = 9
-	sphere.rings = 5
+	sphere.radial_segments = sides
+	@warning_ignore("integer_division")
+	sphere.rings = sides / 2
 	sphere.radius = 1.0
 	sphere.height = 2.0
 	var arrays := sphere.get_mesh_arrays()
 	var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
 	var noise := FastNoiseLite.new()
-	noise.frequency = 0.9
+	noise.seed = form
+	noise.frequency = 0.8
+	noise.fractal_octaves = 4
+	var random := RandomNumberGenerator.new()
+	random.seed = form
+	var cuts: Array[Plane] = []
+	for i in 16:
+		var normal := Vector3(random.randfn(), random.randfn(), random.randfn()).normalized()
+		cuts.append(Plane(normal, random.randf_range(0.62, 0.9)))
 	var tool := SurfaceTool.new()
 	tool.begin(Mesh.PRIMITIVE_TRIANGLES)
-	tool.set_smooth_group(-1)
+	tool.set_smooth_group(0)
 	for index: int in arrays[Mesh.ARRAY_INDEX]:
-		var vertex := vertices[index]
-		tool.add_vertex(vertex * (1.0 + noise.get_noise_3dv(vertex * 1.7) * 0.55))
+		var vertex := vertices[index].snapped(Vector3.ONE * 0.0001)
+		var rough := 1.0 + noise.get_noise_3dv(vertex) * 0.3 - absf(noise.get_noise_3dv(vertex * 3.1)) * 0.22
+		for cut in cuts:
+			vertex -= cut.normal * maxf(cut.distance_to(vertex), 0.0)
+		tool.add_vertex(vertex * rough)
 	tool.generate_normals()
 	var mesh := tool.commit()
-	mesh.surface_set_material(0, _plain(Color(0.42, 0.4, 0.37)))
+	mesh.surface_set_material(0, material)
 	return mesh
-
-
-func _conifer() -> ArrayMesh:
-	var kit := MeshKit.new()
-	kit.tube(&"trunk", 0.28, 1.6, Vector3(0, 0.8, 0), Vector3.UP, 0.2, 6)
-	kit.tube(&"needles", 2.1, 3.2, Vector3(0, 2.8, 0), Vector3.UP, 0.7, 7)
-	kit.tube(&"needles", 1.6, 2.8, Vector3(0, 4.7, 0), Vector3.UP, 0.4, 7)
-	kit.tube(&"needles", 1.05, 2.6, Vector3(0, 6.5, 0), Vector3.UP, 0.0, 7)
-	return kit.finish({
-		&"trunk": _plain(Color(0.24, 0.17, 0.11)), &"needles": _plain(Color(0.2, 0.32, 0.16))
-	})
-
-
-func _plain(color: Color) -> StandardMaterial3D:
-	var material := StandardMaterial3D.new()
-	material.albedo_color = color
-	material.roughness = 0.95
-	return material

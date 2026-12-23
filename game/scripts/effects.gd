@@ -5,6 +5,8 @@ extends Node3D
 
 const SHELL_HEIGHT := 1.7
 
+var battlefield: Battlefield
+
 var _shells := MultiMesh.new()
 var _puff := QuadMesh.new()
 
@@ -46,7 +48,7 @@ func show_shells(values: PackedFloat32Array) -> void:
 		_shells.instance_count = count * 2
 	_shells.visible_instance_count = count
 	for i in count:
-		var at := Vector3(values[i * 3], SHELL_HEIGHT, values[i * 3 + 1])
+		var at := battlefield.ground(values[i * 3], values[i * 3 + 1]) + Vector3.UP * SHELL_HEIGHT
 		_shells.set_instance_transform(i, Transform3D(Basis(Vector3.UP, values[i * 3 + 2]), at))
 
 

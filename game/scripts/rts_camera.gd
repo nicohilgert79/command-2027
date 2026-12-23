@@ -15,6 +15,8 @@ const EDGE := 6.0
 ## Bereich, in dem der Blickpunkt bleiben muss.
 var bounds := Rect2(0, 0, 100, 100)
 var enabled := false
+## Höhe des Bodens unter dem Blickpunkt und unter der Maus.
+var terrain: Terrain
 
 var _distance := 75.0
 var _wanted_distance := 75.0
@@ -40,6 +42,8 @@ func _process(delta: float) -> void:
 		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
 		rotation.y += Input.get_axis("camera_turn_right", "camera_turn_left") * 1.8 * delta
 	_distance = lerpf(_distance, _wanted_distance, 1.0 - exp(-12.0 * delta))
+	if terrain:
+		position.y = lerpf(position.y, terrain.at(position.x, position.z), 1.0 - exp(-6.0 * delta))
 	_place()
 
 
@@ -63,8 +67,15 @@ func _unhandled_input(event: InputEvent) -> void:
 ## Punkt am Boden unter einer Bildschirmposition.
 func ground_point(screen: Vector2) -> Vector3:
 	var origin := camera.project_ray_origin(screen)
-	var hit: Variant = Plane.PLANE_XZ.intersects_ray(origin, camera.project_ray_normal(screen))
-	return hit if hit != null else position
+	var direction := camera.project_ray_normal(screen)
+	var hit: Variant = Plane.PLANE_XZ.intersects_ray(origin, direction)
+	if hit == null:
+		return position
+	var point: Vector3 = hit
+	# Der Boden ist nicht eben: ein paar Mal mit der Höhe an der gefundenen Stelle nachbessern
+	for i in 4:
+		point = origin + direction * ((terrain.at(point.x, point.z) - origin.y) / direction.y)
+	return point
 
 
 func _edge_direction() -> Vector2:

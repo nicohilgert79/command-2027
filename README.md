@@ -4,8 +4,8 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit vier Fraktionen: U
 China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft, noch mit
-Platzhaltergrafik. Es gibt vier Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
+**Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft.
+Es gibt vier Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
 Kampf- und Schützenpanzer. Es herrscht Nebel des Krieges, auch für den Computer.
 
 ## Starten
@@ -72,6 +72,7 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
+| `game/assets`, `art` | Texturen und die Skripte, die sie aus freien Vorlagen erzeugen |
 
 Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md).
 
@@ -87,6 +88,9 @@ Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: 
 `#` Fels, `$` Nachschublager, `1` und `2` Startplätze.
 
 ## Lizenz und Herkunft
+
+Die Texturen beruhen auf Fotografien von ambientCG (CC0), siehe
+[game/assets/QUELLEN.md](game/assets/QUELLEN.md). Aus dem Original stammt keine Grafik.
 
 GPL-3.0-or-later, siehe [LICENSE](LICENSE).
 

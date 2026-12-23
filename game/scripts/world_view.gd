@@ -7,6 +7,7 @@ extends Node3D
 const WRECK_SECONDS := 25.0
 
 var effects: Effects
+var battlefield: Battlefield
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
 
@@ -84,9 +85,10 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
 			vehicles[id] = _create_vehicle(id, ids[i * 3 + 1], ids[i * 3 + 2])
 		var vehicle := vehicles[id]
 		var at := i * 6
-		vehicle.apply_pose(Vector3(poses[at], 0.0, poses[at + 1]), poses[at + 2], poses[at + 3])
+		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3])
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
+		vehicle.show_damage()
 		gone.erase(id)
 	# Zerstörte hat das Ereignis schon entfernt, die übrigen sind im Nebel verschwunden.
 	for id: int in gone:
@@ -117,6 +119,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.kind = state.kind
 			view.type = structure_types[state.kind]
 			view.setup(structure_model(state.kind, state.player))
+			view.position = battlefield.level(state.position, state.size)
 			add_child(view)
 			structures[state.id] = view
 		structures[state.id].apply(state)
@@ -145,6 +148,7 @@ func _sync_depots(states: Array[Dictionary]) -> void:
 			var view := DepotView.new()
 			view.id = state.id
 			view.setup(state)
+			view.position = battlefield.level(state.position, state.size)
 			add_child(view)
 			depots[state.id] = view
 		depots[state.id].apply(state)
@@ -161,7 +165,7 @@ func _leave_wreck(vehicle: VehicleView) -> void:
 	effects.add_smoke(vehicle)
 	var tween := vehicle.create_tween()
 	tween.tween_interval(WRECK_SECONDS)
-	tween.tween_property(vehicle, "position:y", -3.5, 4.0)
+	tween.tween_property(vehicle, "position:y", vehicle.position.y - 3.5, 4.0)
 	tween.tween_callback(vehicle.queue_free)
 
 
@@ -171,4 +175,4 @@ func _is_heavy_weapon(weapon: int) -> bool:
 
 
 func _on_ground(at: Vector2) -> Vector3:
-	return Vector3(at.x, 0.0, at.y)
+	return battlefield.ground(at.x, at.y)

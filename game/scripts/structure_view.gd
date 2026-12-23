@@ -24,7 +24,6 @@ func setup(model: Dictionary) -> void:
 
 func apply(value: Dictionary) -> void:
 	state = value
-	position = Vector3(state.position.x, 0.0, state.position.y)
 	health = state.health
 	_body.position.y = (state.built - 1.0) * _height
 	_scaffold.visible = state.built < 1.0

@@ -67,10 +67,9 @@ func _team_material() -> StandardMaterial3D:
 	return material
 
 
-func _burn(root: Node3D) -> void:
+## Schwärzt alles bis auf die Flächen in `keep`.
+func _burn(root: Node3D, keep: Array[StringName] = []) -> void:
 	for mesh: MeshInstance3D in root.find_children("*", "MeshInstance3D", true, false):
-		# Die Teamfarbe muss weg: Unter `material_override` bemerkt Godot nicht, wenn sie
-		# freigegeben wird, und meldet beim Entfernen „material is null“.
 		for i in mesh.get_surface_override_material_count():
-			mesh.set_surface_override_material(i, null)
-		mesh.material_override = _burnt
+			if mesh.mesh.surface_get_name(i) not in keep:
+				mesh.set_surface_override_material(i, _burnt)

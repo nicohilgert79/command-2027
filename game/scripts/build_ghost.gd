@@ -24,6 +24,6 @@ func show_model(model: Dictionary) -> void:
 	show()
 
 
-func place(at: Vector2, allowed: bool) -> void:
-	position = Vector3(at.x, 0.05, at.y)
+func place(at: Vector3, allowed: bool) -> void:
+	position = at + Vector3.UP * 0.05
 	_material.albedo_color = Color(0.4, 1.0, 0.45, 0.4) if allowed else Color(1.0, 0.25, 0.2, 0.4)

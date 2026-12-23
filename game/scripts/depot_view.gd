@@ -9,7 +9,6 @@ var _size: Vector2
 
 func setup(state: Dictionary) -> void:
 	_size = state.size
-	position = Vector3(state.position.x, 0.0, state.position.y)
 	add_child(_part(StructureFactory.depot_yard(_size)))
 
 	var places := _stacks()

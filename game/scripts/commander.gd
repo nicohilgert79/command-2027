@@ -192,7 +192,7 @@ func _build(at: Vector2, again: bool) -> void:
 
 func _update_ghost() -> void:
 	_spot = simulation.placement(player, placing, _ground(get_local_mouse_position()))
-	ghost.place(_spot.position, _spot.problem.is_empty())
+	ghost.place(world.battlefield.ground(_spot.position.x, _spot.position.y), _spot.problem.is_empty())
 
 
 ## Strg+1 bis 9 merkt sich die Auswahl, die Ziffer allein ruft sie ab.
@@ -312,7 +312,7 @@ func _draw_structure(structure: StructureView) -> void:
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
 	if structure.selected and structure.state.has_rally:
-		var rally := Vector3(structure.state.rally.x, 0.0, structure.state.rally.y)
+		var rally := world.battlefield.ground(structure.state.rally.x, structure.state.rally.y)
 		var gate := structure.global_position + Vector3(0.0, 0.0, structure.state.size.y / 2.0)
 		if _in_front(rally) and _in_front(gate):
 			var end := camera.camera.unproject_position(rally)

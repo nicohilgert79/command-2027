@@ -1,0 +1,63 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Fotografierte Oberfläche für Felsen, Stämme und Bauten, von drei Seiten aufgetragen. So brauchen
+// die erzeugten Körper keine Texturkoordinaten.
+shader_type spatial;
+
+uniform sampler2D color_map : source_color, filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D normal_map : filter_linear_mipmap_anisotropic, repeat_enable;
+uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
+uniform vec3 tint : source_color = vec3(1.0);
+// So stark ersetzt `tint` die Farbe der Vorlage: 0 multipliziert nur, 1 nimmt nur ihre Helligkeit.
+uniform float repaint = 0.0;
+uniform float size = 3.0;
+uniform float bump = 1.0;
+uniform float metal = 0.0;
+uniform float grime = 0.5;
+// Moos, Sand oder Schnee auf allem, was nach oben zeigt
+uniform vec4 cover : source_color = vec4(0.0);
+
+varying vec3 place;
+varying vec3 facing;
+varying vec3 world;
+
+void vertex() {
+	// Mit der Größe der Kopie, aber ohne ihre Drehung, damit nichts verzerrt.
+	vec3 stretch = vec3(length(MODEL_MATRIX[0].xyz), length(MODEL_MATRIX[1].xyz), length(MODEL_MATRIX[2].xyz));
+	place = VERTEX * stretch;
+	facing = NORMAL;
+	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+}
+
+void fragment() {
+	vec3 side = pow(abs(normalize(facing)), vec3(6.0));
+	side /= side.x + side.y + side.z;
+	vec3 at = place / size;
+	vec4 color = texture(color_map, at.zy) * side.x + texture(color_map, at.xz) * side.y
+		+ texture(color_map, at.xy) * side.z;
+	vec4 nx = texture(normal_map, at.zy);
+	vec4 ny = texture(normal_map, at.xz);
+	vec4 nz = texture(normal_map, at.xy);
+	vec4 detail = nx * side.x + ny * side.y + nz * side.z;
+	vec3 lean = vec3(0.0, nx.y * 2.0 - 1.0, nx.x * 2.0 - 1.0) * side.x
+		+ vec3(ny.x * 2.0 - 1.0, 0.0, 1.0 - ny.y * 2.0) * side.y
+		+ vec3(nz.xy * 2.0 - 1.0, 0.0) * side.z;
+	vec3 normal = normalize(facing + lean * bump);
+
+	float light = dot(color.rgb, vec3(0.3, 0.55, 0.15));
+	vec3 albedo = mix(color.rgb * tint, tint * (0.45 + light * 1.4), repaint);
+	// Schmutz läuft in Bahnen herunter und sammelt sich am Boden.
+	vec4 noise = texture(noise_map, vec2(world.x + world.z, world.y * 0.12) / 9.0);
+	float dirt = smoothstep(0.42, 0.75, noise.r) * 0.45 + smoothstep(1.6, 0.0, place.y) * 0.4;
+	albedo *= 1.0 - grime * dirt;
+	vec3 up = normalize(MODEL_NORMAL_MATRIX * normal);
+	float lying = cover.a * smoothstep(0.45, 0.8, up.y + (texture(noise_map, world.xz / 6.0).g - 0.5) * 0.9);
+	albedo = mix(albedo, cover.rgb * (0.7 + light * 0.6), lying);
+
+	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * normal, 0.0)).xyz);
+	ALBEDO = albedo;
+	ROUGHNESS = mix(detail.z, 0.95, lying);
+	METALLIC = metal * (1.0 - lying);
+	SPECULAR = 0.35;
+	AO = detail.a;
+	AO_LIGHT_AFFECT = 0.3;
+}

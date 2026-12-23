@@ -84,6 +84,18 @@ Tick dieselben Befehle gibt.
 Für die Anzeige liefert die Brücke eine Helligkeit je Zelle, `fog.gdshader` dunkelt damit das fertige
 Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 
+## Darstellung
+
+- **Gelände:** `Battlefield` baut die Landschaft aus derselben Textkarte wie der Kern. Der rechnet eben, das
+  Relief gibt es nur im Bild: `Terrain` berechnet Höhen, `terrain.gdshaderinc` verteilt daraus und aus
+  Rauschen fünf fotografierte Bodenschichten. Fahrzeuge neigen sich mit dem Hang, unter Gebäuden wird der
+  Boden eingeebnet.
+- **Modelle** entstehen im Code (`MeshKit`, `VehicleFactory`, `StructureFactory`, `Flora`). `MeshKit` schreibt in
+  die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
+  und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
+  kein Körper Texturkoordinaten.
+- **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser und Farbe des Schmutzes.
+
 ## Computergegner
 
 `crates/sim/src/computer.rs` sieht die Welt durch denselben Nebel wie ein Mensch und gibt dieselben
@@ -155,7 +167,7 @@ Was dabei zählt, von stark nach schwach:
 - Felsen und Wald verdecken die Sicht nicht.
 - Alle Fraktionen bauen dieselben Gebäude.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
-- Das Gelände ist eben, Hindernisse blockieren keine Schüsse.
+- Für die Simulation ist das Gelände eben, Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst
