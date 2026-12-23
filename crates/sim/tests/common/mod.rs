@@ -50,6 +50,24 @@ pub fn by(player: u8, command: Command) -> PlayerCommand {
     PlayerCommand { player, command }
 }
 
+/// Kennt der Spieler die Einheit oder das Gebäude gerade?
+pub fn knows(world: &World, player: u8, id: EntityId) -> bool {
+    let view = world.view(PlayerId(player)).unwrap();
+    view.structure(id).is_some() || view.units().any(|u| u.id == id)
+}
+
+/// Fährt mit einem Angriffsmarsch auf das Ziel zu, bis es in Sicht ist, und greift es dann an.
+pub fn find_and_attack(world: &mut World, player: u8, units: Vec<EntityId>, target: EntityId) {
+    let unit = world.unit(target).map(|u| u.pos);
+    let to = unit.unwrap_or_else(|| world.structure(target).unwrap().area.centre());
+    let (group, attack) = (units.clone(), true);
+    let units_move = Command::Move { units, to, attack };
+    world.step(&[by(player, units_move)]);
+    run_until(world, 3600, |w| knows(w, player, target));
+    let units = group;
+    world.step(&[by(player, Command::Attack { units, target })]);
+}
+
 /// Rechnet weiter, bis die Bedingung gilt. Liefert die Zahl der Ticks.
 pub fn run_until(world: &mut World, limit: u32, done: impl Fn(&World) -> bool) -> u32 {
     for ticks in 0..limit {

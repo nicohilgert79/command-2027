@@ -13,7 +13,7 @@ use std::sync::Arc;
 use godot::prelude::*;
 use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{DataError, Faction, Role, RuleFiles};
-use rts_sim::world::{Refusal, Structure};
+use rts_sim::world::{Depot, Refusal, Structure, Unit, View};
 use rts_sim::{
     Angle, Area, Command, Computer, Difficulty, EntityId, Event, Fx, Map, PlayerCommand, PlayerId,
     Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
@@ -27,6 +27,13 @@ unsafe impl ExtensionLibrary for RtsExtension {}
 /// So viele Ticks werden pro Bild höchstens nachgeholt. Danach läuft das Spiel langsamer,
 /// statt sich an einem Rückstand festzufressen.
 const MAX_CATCH_UP: f64 = 5.0;
+
+/// Helligkeit im Nebel von 0 bis 1: noch nie gesehen, erkundet, einsehbar.
+const UNEXPLORED: f32 = 0.0;
+const EXPLORED: f32 = 0.42;
+const VISIBLE: f32 = 1.0;
+/// So viel ändert sich die Helligkeit pro Sekunde.
+const FADE_SPEED: f32 = 1.6;
 
 /// Lage einer Einheit am Ende des vorigen Ticks, zum Überblenden zwischen zwei Ticks.
 struct Pose {
@@ -42,6 +49,8 @@ struct Game {
     computers: Vec<Computer>,
     commands: Vec<PlayerCommand>,
     events: Array<VarDictionary>,
+    /// Dargestellte Helligkeit jeder Zelle, nähert sich dem Stand der Simulation an.
+    fog: Vec<f32>,
     /// Vergangene, noch nicht simulierte Zeit in Ticks.
     clock: f64,
 }
@@ -51,6 +60,9 @@ struct Game {
 #[derive(GodotClass)]
 #[class(init, base=RefCounted)]
 struct RtsSimulation {
+    /// Spieler, dessen Sicht Einheiten, Ereignisse und Nebel zeigen. Bei -1 ist alles zu sehen.
+    #[var]
+    viewer: i32,
     rules: Option<Arc<Rules>>,
     game: Option<Game>,
 }
@@ -122,6 +134,7 @@ impl RtsSimulation {
     /// Lässt die Simulation um `delta` Sekunden weiterlaufen.
     #[func]
     fn advance(&mut self, delta: f64) {
+        let viewer = self.viewer;
         let Some(game) = &mut self.game else { return };
         game.clock = (game.clock + delta * f64::from(TICKS_PER_SECOND)).min(MAX_CATCH_UP);
         while game.clock >= 1.0 {
@@ -131,11 +144,34 @@ impl RtsSimulation {
             for computer in &mut game.computers {
                 commands.extend(computer.commands(&game.world));
             }
+            let known = game.known_structures(viewer);
             game.world.step(&commands);
-            for event in game.world.events() {
-                game.events.push(&event_to_dict(event));
-            }
+            let view = game.view(viewer);
+            let events = game.world.events().iter();
+            let noticed: Vec<VarDictionary> = events
+                .filter(|e| view.is_none_or(|v| notices(&game.world, v, &known, e)))
+                .map(event_to_dict)
+                .collect();
+            game.events.extend(noticed);
         }
+        let step = FADE_SPEED * delta as f32;
+        let wanted = game.brightness(viewer);
+        for (shown, wanted) in game.fog.iter_mut().zip(wanted) {
+            *shown += (wanted - *shown).clamp(-step, step);
+        }
+    }
+
+    /// Helligkeit jeder Zelle der Karte im Nebel von 0 bis 255, zeilenweise von oben links.
+    #[func]
+    fn fog(&self) -> PackedByteArray {
+        let Some(game) = &self.game else {
+            return PackedByteArray::new();
+        };
+        let shown = match self.viewer {
+            -1 => &game.brightness(-1),
+            _ => &game.fog,
+        };
+        shown.iter().map(|shown| (shown * 255.0) as u8).collect()
     }
 
     /// Eigenschaften aller Einheitentypen. Der Index entspricht `kind` in [`Self::unit_ids`].
@@ -194,26 +230,31 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Alle Gebäude. `size` ist die Fläche in Metern, `health`, `built` und `progress` gehen von
-    /// 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
+    /// Bekannte Gebäude. Was gerade nicht einsehbar ist (`visible`), steht so da, wie es zuletzt
+    /// aussah. `size` ist die Fläche in Metern, `health`, `built` und `progress` gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
     #[func]
     fn structures(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
             return Array::new();
         };
-        let structures = game.world.structures().iter();
+        let view = game.view(self.viewer);
+        let structures = game.structures(self.viewer).into_iter();
         structures
-            .map(|structure| structure_to_dict(&game.world, structure))
+            .map(|structure| {
+                let is_own = i32::from(structure.owner.0) == self.viewer;
+                let is_visible = is_own || view.is_none_or(|v| v.sees_part_of(structure.area));
+                structure_to_dict(&game.world, structure, is_visible)
+            })
             .collect()
     }
 
-    /// Alle Nachschublager. `filling` geht von 0 bis 1.
+    /// Entdeckte Nachschublager mit dem zuletzt gesehenen Bestand. `filling` geht von 0 bis 1.
     #[func]
     fn depots(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
             return Array::new();
         };
-        let depots = game.world.depots().iter();
+        let depots = game.depots(self.viewer).iter();
         depots
             .map(|depot| {
                 vdict! {
@@ -251,19 +292,20 @@ impl RtsSimulation {
             Ok(_) => String::new(),
             Err(Refusal::Requires(other)) => format!("Zuerst nötig: {}", types[other].name),
             Err(Refusal::Unaffordable) => "Zu wenig Nachschub".into(),
+            Err(Refusal::Unexplored) => "Noch nicht erkundet".into(),
             Err(Refusal::NearDepot) => "Zu nah am Nachschublager".into(),
             Err(Refusal::Blocked) => "Hier ist kein Platz".into(),
         };
         vdict! { "position" => point(snapped), "problem" => problem.as_str() }
     }
 
-    /// Je Einheit drei Zahlen: Kennung, Spieler, Typ.
+    /// Je sichtbarer Einheit drei Zahlen: Kennung, Spieler, Typ.
     #[func]
     fn unit_ids(&self) -> PackedInt32Array {
         let Some(game) = &self.game else {
             return PackedInt32Array::new();
         };
-        let units = game.world.units().iter();
+        let units = game.units(self.viewer).into_iter();
         units
             .flat_map(|u| [u.id.0 as i32, i32::from(u.owner.0), u.kind as i32])
             .collect()
@@ -276,8 +318,9 @@ impl RtsSimulation {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
             return PackedFloat32Array::new();
         };
-        let mut values = Vec::with_capacity(game.world.units().len() * 6);
-        for unit in game.world.units() {
+        let units = game.units(self.viewer);
+        let mut values = Vec::with_capacity(units.len() * 6);
+        for unit in units {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
             let (pos, heading, turret) = match old {
                 Ok(i) => {
@@ -299,14 +342,16 @@ impl RtsSimulation {
         values.into()
     }
 
-    /// Je Geschoss drei Zahlen: x, z, Drehung um die Hochachse.
+    /// Je sichtbarem Geschoss drei Zahlen: x, z, Drehung um die Hochachse.
     #[func]
     fn projectiles(&self) -> PackedFloat32Array {
         let Some(game) = &self.game else {
             return PackedFloat32Array::new();
         };
+        let view = game.view(self.viewer);
         let shells = game.world.projectiles().iter();
         shells
+            .filter(|shell| view.is_none_or(|v| v.sees(shell.pos)))
             .flat_map(|shell| {
                 let old = shell.pos - shell.velocity;
                 [
@@ -318,7 +363,7 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Alle Ereignisse seit dem letzten Aufruf.
+    /// Alle Ereignisse seit dem letzten Aufruf, soweit sie der Spieler bemerkt.
     #[func]
     fn take_events(&mut self) -> Array<VarDictionary> {
         match &mut self.game {
@@ -460,7 +505,7 @@ impl RtsSimulation {
         };
         let world = World::new(rules, Map::from_text(map)?, &scenario)?;
         let opponents = (1..scenario.players.len()).map(|p| PlayerId(p as u8));
-        self.game = Some(Game {
+        let mut game = Game {
             previous: poses(&world),
             computers: difficulty.map_or(Vec::new(), |difficulty| {
                 opponents.map(|p| Computer::new(p, difficulty)).collect()
@@ -468,8 +513,11 @@ impl RtsSimulation {
             world,
             commands: Vec::new(),
             events: Array::new(),
+            fog: Vec::new(),
             clock: 0.0,
-        });
+        };
+        game.fog = game.brightness(self.viewer);
+        self.game = Some(game);
         Ok(())
     }
 
@@ -481,7 +529,78 @@ impl RtsSimulation {
     }
 }
 
-fn structure_to_dict(world: &World, structure: &Structure) -> VarDictionary {
+impl Game {
+    /// Sicht des Spielers `viewer` oder `None`, wenn alles zu sehen ist.
+    fn view(&self, viewer: i32) -> Option<View<'_>> {
+        let player = u8::try_from(viewer).ok()?;
+        self.world.view(PlayerId(player))
+    }
+
+    fn units(&self, viewer: i32) -> Vec<&Unit> {
+        match self.view(viewer) {
+            Some(view) => view.units().collect(),
+            None => self.world.units().iter().collect(),
+        }
+    }
+
+    fn structures(&self, viewer: i32) -> Vec<&Structure> {
+        match self.view(viewer) {
+            Some(view) => view.structures().collect(),
+            None => self.world.structures().iter().collect(),
+        }
+    }
+
+    fn known_structures(&self, viewer: i32) -> Vec<EntityId> {
+        self.structures(viewer).iter().map(|s| s.id).collect()
+    }
+
+    fn depots(&self, viewer: i32) -> &[Depot] {
+        self.view(viewer)
+            .map_or(self.world.depots(), |view| view.depots())
+    }
+
+    /// Helligkeit jeder Zelle nach dem Stand der Simulation.
+    fn brightness(&self, viewer: i32) -> Vec<f32> {
+        let Some(view) = self.view(viewer) else {
+            let map = self.world.map();
+            return vec![VISIBLE; (map.width() * map.height()) as usize];
+        };
+        let cells = view.visible().as_slice().iter();
+        cells
+            .zip(view.explored().as_slice())
+            .map(|cell| match cell {
+                (true, _) => VISIBLE,
+                (_, true) => EXPLORED,
+                _ => UNEXPLORED,
+            })
+            .collect()
+    }
+}
+
+/// Bekommt der Spieler das Ereignis des letzten Ticks mit? `known` sind die Gebäude, die er davor
+/// kannte.
+fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool {
+    // `units` enthält eigene immer und fremde nur, wenn sie zu sehen sind.
+    let shows_unit = |id: EntityId| view.units().any(|u| u.id == id);
+    let is_own = |id: EntityId| {
+        let owner = world.unit(id).map(|u| u.owner);
+        owner.or(world.structure(id).map(|s| s.owner)) == Some(view.id())
+    };
+    match event {
+        Event::Fired { unit, .. } | Event::Delivered { unit, .. } => shows_unit(*unit),
+        Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
+        // Von einem Gebäude sieht man vielleicht nur eine Ecke. Dass er es danach nicht mehr
+        // kennt, heißt aber, dass er beim Einsturz zugesehen hat.
+        Event::Destroyed { id, owner, pos } => {
+            *owner == view.id()
+                || view.sees(*pos)
+                || known.contains(id) && view.structure(*id).is_none()
+        }
+        Event::Completed { structure } => is_own(*structure),
+    }
+}
+
+fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> VarDictionary {
     let rules = world.rules();
     let kind = &rules.structures[structure.kind];
     let share = |part: u32, whole: u32| part as f32 / whole as f32;
@@ -493,6 +612,7 @@ fn structure_to_dict(world: &World, structure: &Structure) -> VarDictionary {
         "id" => structure.id.0,
         "player" => i32::from(structure.owner.0),
         "kind" => structure.kind as i64,
+        "visible" => is_visible,
         "position" => point(structure.area.centre()),
         "size" => point(structure.area.size()),
         "health" => structure.hit_points as f32 / kind.hit_points as f32,
@@ -577,7 +697,7 @@ fn event_to_dict(event: &Event) -> VarDictionary {
             // Kennungen beginnen bei 1.
             "hit" => hit.map_or(0, |id| id.0),
         },
-        Event::Destroyed { id, pos } => vdict! {
+        Event::Destroyed { id, pos, .. } => vdict! {
             "type" => "destroyed",
             "id" => id.0,
             "position" => point(*pos),

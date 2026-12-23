@@ -9,6 +9,7 @@ use ron::extensions::Extensions;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::map::CELL_SIZE;
 use crate::num::{Angle, Fx};
 use crate::world::TICKS_PER_SECOND;
 
@@ -126,6 +127,7 @@ struct UnitFile {
     acceleration_cm_s2: u32,
     turn_deg_s: u32,
     radius_cm: u32,
+    sight_m: u32,
     cost: u32,
     build_s: u32,
     /// Fehlt bei unbewaffneten Fahrzeugen.
@@ -145,6 +147,7 @@ struct StructureFile {
     /// Breite und Tiefe in Zellen.
     size: (i32, i32),
     hit_points: i32,
+    sight_m: u32,
     cost: u32,
     build_s: u32,
     #[serde(default)]
@@ -189,6 +192,8 @@ pub struct UnitType {
     /// Drehung pro Tick in der Einheit von [`Angle`].
     pub turn: u32,
     pub radius: Fx,
+    /// Sichtweite in Zellen.
+    pub sight: i32,
     pub cost: u32,
     pub build_ticks: u32,
     /// Index in [`Rules::weapons`].
@@ -206,6 +211,8 @@ pub struct StructureType {
     /// Breite und Tiefe in Zellen.
     pub size: (i32, i32),
     pub hit_points: i32,
+    /// Sichtweite in Zellen, gemessen ab der Mitte.
+    pub sight: i32,
     pub cost: u32,
     pub build_ticks: u32,
     /// Index des Gebäudes, das vorher fertig sein muss.
@@ -350,6 +357,10 @@ fn metres_from_cm(cm: u32) -> Fx {
     Fx::from_num(cm) / 100
 }
 
+fn cells_from_metres(metres: u32) -> i32 {
+    metres as i32 / CELL_SIZE
+}
+
 fn ticks_from_ms(ms: u32) -> u32 {
     (ms * TICKS_PER_SECOND).div_ceil(1000)
 }
@@ -399,6 +410,7 @@ impl UnitFile {
                 ("acceleration_cm_s2", self.acceleration_cm_s2.into()),
                 ("turn_deg_s", self.turn_deg_s.into()),
                 ("radius_cm", self.radius_cm.into()),
+                ("sight_m", self.sight_m.into()),
                 ("cost", self.cost.into()),
                 ("build_s", self.build_s.into()),
             ],
@@ -409,7 +421,7 @@ impl UnitFile {
             )));
         }
         // Die Wegfindung hält genau eine Zelle Abstand zu Hindernissen.
-        if self.radius_cm > crate::map::CELL_SIZE as u32 * 100 {
+        if self.radius_cm > CELL_SIZE as u32 * 100 {
             return Err(DataError(format!(
                 "{owner}: radius_cm ist größer als eine Zelle"
             )));
@@ -424,6 +436,15 @@ impl UnitFile {
             index.ok_or_else(|| DataError(format!("{owner}: Waffe „{id}“ gibt es nicht")))
         };
         let weapon = self.weapon.as_ref().map(find_weapon).transpose()?;
+        // Wer in Reichweite hat, was er nicht sieht, schösse in den Nebel. Die Zugabe gleicht aus,
+        // dass die Sicht in ganzen Zellen rechnet.
+        let range = weapon.map_or(Fx::ZERO, |w| weapons[w].range);
+        if Fx::from_num(self.sight_m) < range + Fx::from_num(2 * CELL_SIZE) {
+            return Err(DataError(format!(
+                "{owner}: sight_m muss mindestens {} m größer sein als die Reichweite der Waffe",
+                2 * CELL_SIZE
+            )));
+        }
         let ticks = Fx::from_num(TICKS_PER_SECOND);
         Ok(UnitType {
             id: self.id,
@@ -436,6 +457,7 @@ impl UnitFile {
             acceleration: metres_from_cm(self.acceleration_cm_s2) / ticks / ticks,
             turn: turn_per_tick(self.turn_deg_s),
             radius: metres_from_cm(self.radius_cm),
+            sight: cells_from_metres(self.sight_m),
             cost: self.cost,
             build_ticks: self.build_s * TICKS_PER_SECOND,
             weapon,
@@ -454,6 +476,7 @@ impl StructureFile {
             &[
                 ("size", self.size.0.min(self.size.1).into()),
                 ("hit_points", self.hit_points.into()),
+                ("sight_m", self.sight_m.into()),
                 ("cost", self.cost.into()),
                 ("build_s", self.build_s.into()),
             ],
@@ -470,6 +493,7 @@ impl StructureFile {
             name: self.name,
             size: self.size,
             hit_points: self.hit_points,
+            sight: cells_from_metres(self.sight_m),
             cost: self.cost,
             build_ticks: self.build_s * TICKS_PER_SECOND,
             requires,

@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{by, run_until, set_count, units_of, with_role, world_with};
+use common::{by, find_and_attack, run_until, set_count, units_of, with_role, world_with};
 use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::Role;
 use rts_sim::world::{BOX_VALUE, Order, Refusal};
@@ -109,8 +109,10 @@ fn placement_explains_what_is_missing() {
     );
     let on_base = near_base(&world, 2, 0);
     assert_eq!(try_at(&world, centre, on_base), Some(Refusal::Blocked));
-    let on_depot = world.map().depots()[0];
+    let on_depot = world.view(ME).unwrap().depots()[0].area.centre();
     assert_eq!(try_at(&world, centre, on_depot), Some(Refusal::NearDepot));
+    let far_away = world.map().starts()[1];
+    assert_eq!(try_at(&world, centre, far_away), Some(Refusal::Unexplored));
 
     // Eine Baustelle erfüllt die Voraussetzung noch nicht.
     place(&mut world, "supply_centre", free);
@@ -363,15 +365,15 @@ fn buildings_can_be_destroyed_and_free_their_ground() {
     world.step(&[by(1, Command::Move { units, to, attack })]);
     let units = with_role(&world, 0, Role::MainBattleTank);
     let target = enemy_base.id;
-    world.step(&[by(0, Command::Attack { units, target })]);
+    find_and_attack(&mut world, 0, units, target);
     run_until(&mut world, 6000, |w| w.structure(target).is_none());
     assert!(world.map().is_open(enemy_base.area.centre()));
-    let pos = enemy_base.area.centre();
-    assert!(
-        world
-            .events()
-            .contains(&Event::Destroyed { id: target, pos })
-    );
+    let destroyed = Event::Destroyed {
+        id: target,
+        owner: enemy_base.owner,
+        pos: enemy_base.area.centre(),
+    };
+    assert!(world.events().contains(&destroyed));
 }
 
 #[test]

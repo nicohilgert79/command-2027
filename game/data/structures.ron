@@ -4,19 +4,19 @@
 [
     (
         id: "headquarters", name: "Kommandozentrale",
-        size: (5, 5), hit_points: 4000, cost: 4000, build_s: 45,
+        size: (5, 5), hit_points: 4000, sight_m: 100, cost: 4000, build_s: 45,
         produces: [Engineer],
     ),
     (
         id: "supply_centre", name: "Nachschubzentrum",
-        size: (5, 5), hit_points: 2200, cost: 1800, build_s: 20,
+        size: (5, 5), hit_points: 2200, sight_m: 88, cost: 1800, build_s: 20,
         requires: "headquarters",
         produces: [SupplyTruck], comes_with: SupplyTruck,
         takes_supplies: true,
     ),
     (
         id: "vehicle_factory", name: "Fahrzeugwerk",
-        size: (7, 5), hit_points: 2600, cost: 2000, build_s: 25,
+        size: (7, 5), hit_points: 2600, sight_m: 88, cost: 2000, build_s: 25,
         requires: "supply_centre",
         produces: [MainBattleTank, InfantryFightingVehicle],
     ),

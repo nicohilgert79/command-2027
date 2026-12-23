@@ -37,9 +37,10 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 5. Türme richten und feuern
 6. Geschosse bewegen, Treffer auswerten
 7. Zerstörte Einheiten und Gebäude entfernen
+8. Sicht aller Spieler neu berechnen
 
-Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base` und
-`supply`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base`,
+`supply` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Basisbau und Wirtschaft
@@ -55,17 +56,48 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
 
+## Nebel des Krieges
+
+Der Kern führt für jeden Spieler Buch, welche Zellen er gerade einsieht, welche er schon einmal gesehen
+hat und woran er sich erinnert (`crates/sim/src/world/sight.rs`). Die Sichtweiten stehen als `sight_m`
+bei den Einheiten und Gebäuden.
+
+- **Fahrzeuge** des Gegners sind nur zu sehen, solange sie in Sichtweite sind. Wer ein Ziel aus den Augen
+  verliert, fährt als Angriffsmarsch dorthin, wohin er zuletzt unterwegs war.
+- **Gebäude und Lager** bleiben im Gedächtnis, wie sie zuletzt aussahen. Dass eines nicht mehr steht,
+  zeigt sich erst, wenn wieder jemand hinsieht. Auch Transporter merken erst vor Ort, dass ein Lager
+  leer ist.
+- **Bauen** geht nur auf erkundetem Boden. Steht dort unbemerkt etwas im Weg, verrät die Vorschau das
+  nicht: Der Pionier fährt hin, und erst dann ist es zu sehen.
+- **Sichtweite über Schussweite:** Jede Einheit muss mindestens acht Meter weiter sehen als schießen, sonst
+  lädt das Spiel die Daten nicht. Gebäude sehen jeden, der auf sie schießen kann, das prüft ein Test.
+- **Ohne Gebäude kein Versteck:** Wer kein Gebäude mehr hat, wird überall gesehen. Sonst müsste man am
+  Ende einer Partie einzelne Fahrzeuge suchen.
+
+`World::view` liefert die Welt, wie ein Spieler sie kennt. Computergegner und Brücke benutzen für
+Einheiten, Gebäude und Lager nur diese Sicht, dadurch kann keiner von beiden etwas ausnutzen oder
+verraten. Ein Test lässt den Gegner im Verborgenen umherfahren und prüft, dass der Computer Tick für
+Tick dieselben Befehle gibt.
+
+Für die Anzeige liefert die Brücke eine Helligkeit je Zelle, `fog.gdshader` dunkelt damit das fertige
+Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
+
 ## Computergegner
 
-`crates/sim/src/computer.rs` liest den Spielzustand und gibt dieselben Befehle wie ein Mensch. Er
-bekommt keinen zusätzlichen Nachschub und baut nicht schneller. Die Schwierigkeitsgrade unterscheiden
+`crates/sim/src/computer.rs` sieht die Welt durch denselben Nebel wie ein Mensch und gibt dieselben
+Befehle. Er bekommt keinen zusätzlichen Nachschub und baut nicht schneller. Die Schwierigkeitsgrade unterscheiden
 sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In jeder Runde
 
 1. verteilt er Pioniere auf Baustellen und Schäden und untätige Transporter auf Lager,
 2. gibt er Nachschub nach Dringlichkeit aus und spart auf den wichtigsten offenen Posten, solange
    Einnahmen hereinkommen,
 3. wehrt er Fahrzeuge ab, die seinen Gebäuden zu nahe kommen, und schickt sonst eine Angriffswelle los,
-   sobald genug Reserve beisammen ist.
+   sobald genug Reserve beisammen ist,
+4. lässt er ein Fahrzeug unerkundetes Gelände abfahren, falls er kein freies Lager mehr kennt.
+
+Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle fährt deshalb zum
+Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand
+nachgesehen hat.
 
 Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
 ohne dass seine Befehle übertragen werden.
@@ -75,11 +107,11 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
-  59 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 45 bis
+  55 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
-  Unterschied bei höchstens 3 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
+  Unterschied bei höchstens 2 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
   waren, Russland aber fast jede offene Schlacht gewann.
 
 Was dabei zählt, von stark nach schwach:
@@ -94,7 +126,7 @@ Was dabei zählt, von stark nach schwach:
 | Fraktion | Charakter |
 |---|---|
 | USA | die meisten Trefferpunkte |
-| Europa | schnelle, genaue Kanone, weitreichender und teurer Schützenpanzer |
+| Europa | schnelle, genaue Kanone, weitreichender und teurer Schützenpanzer, längste Bauzeit |
 | China | die schnellsten Fahrzeuge |
 | Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
 
@@ -113,12 +145,12 @@ Was dabei zählt, von stark nach schwach:
 
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
-- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt auf „Mittel“ meist unten
-  links (etwa 70 %), auf „Schwer“ meist oben rechts. Von unten links verliert „Schwer“ sogar oft gegen
-  „Mittel“. Auf „Schwer“ liegt es großenteils daran, dass alle Tore nach unten zeigen, auf „Mittel“ nicht;
-  dort ist die Ursache offen. Im Spiel sitzt der Computer immer oben rechts.
-- Der Computer sieht die ganze Karte. Mit dem Nebel des Krieges muss er sich auf das beschränken, was
-  seine Einheiten sehen.
+- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt unten links etwa 60 % der
+  Partien. „Schwer“ schlägt „Mittel“ von oben rechts fast immer, von unten links aber nur in gut der
+  Hälfte der Partien. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
+- Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
+- Felsen und Wald verdecken die Sicht nicht.
+- Eine Minikarte fehlt noch.
 - Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
 - Das Gelände ist eben, Hindernisse blockieren keine Schüsse.

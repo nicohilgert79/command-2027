@@ -6,7 +6,7 @@ Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft, noch mit
 Platzhaltergrafik. Es gibt drei Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
-Kampf- und Schützenpanzer. Strom und Nebel des Krieges fehlen noch.
+Kampf- und Schützenpanzer. Es herrscht Nebel des Krieges, auch für den Computer. Strom fehlt noch.
 
 ## Starten
 
@@ -35,7 +35,11 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
 aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
 
-Der Computer hat dieselben Mittel wie du. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
+Unerkundetes Gelände ist fast schwarz, erkundetes halb dunkel. Gegnerische Fahrzeuge siehst du nur in
+Sichtweite deiner Einheiten und Gebäude, entdeckte Gebäude bleiben stehen, wie sie zuletzt aussahen.
+Schützenpanzer sehen am weitesten. Der Gegner beginnt in der Ecke gegenüber.
+
+Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
 „Mittel“ nach vier, auf „Schwer“ nach zwei. Seine Angriffe werden mit der Zeit größer.
 
 ## Bedienung

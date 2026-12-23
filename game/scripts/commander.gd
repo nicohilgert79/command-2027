@@ -294,6 +294,8 @@ func _draw() -> void:
 
 
 func _draw_structure(structure: StructureView) -> void:
+	if not structure.state.visible:
+		return
 	var top := structure.global_position + Vector3.UP * 10.0
 	if structure.selected or structure.health < 1.0 and structure.is_complete():
 		_draw_bar(top, 90.0, structure.health, _health_color(structure.health))

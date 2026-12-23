@@ -14,11 +14,10 @@ const HELP_RADIUS: Fx = Fx::const_from_int(60);
 
 impl World {
     pub(super) fn attack_group(&mut self, player: PlayerId, ids: &[EntityId], target: EntityId) {
-        let owner = self
-            .unit(target)
-            .map(|u| u.owner)
-            .or(self.structure(target).map(|s| s.owner));
-        if owner.is_none_or(|owner| owner == player) {
+        // Angreifen lässt sich nur, was der Spieler sieht oder als Gebäude in Erinnerung hat.
+        let sight = self.sight_of(player);
+        let unit = self.unit(target).filter(|u| u.owner != player);
+        if !unit.is_some_and(|u| sight.sees(u.pos)) && !sight.knows_structure(target) {
             return;
         }
         for index in self.owned(player, ids) {
@@ -33,12 +32,19 @@ impl World {
             let Some(weapon) = self.rules.weapon_of(unit) else {
                 continue;
             };
-            if let Order::Attack { target, .. } = unit.order {
-                if find(contacts, target).is_some() {
-                    unit.target = Some(target);
+            if let Order::Attack { target, route } = &mut unit.order {
+                let sight = &self.sights[usize::from(unit.owner.0)];
+                if sight.place_of(contacts, *target).is_some() {
+                    unit.target = Some(*target);
                     continue;
                 }
-                unit.order = Order::Idle;
+                unit.order = if find(contacts, *target).is_some() {
+                    // Aus den Augen verloren: dorthin, wo es zuletzt war, und bekämpfen, was da ist
+                    let path = std::mem::take(&mut route.path);
+                    Order::Move { path, attack: true }
+                } else {
+                    Order::Idle
+                };
             }
             let in_range = |c: &Contact| c.place.is_within(unit.pos, weapon.range);
             let current = unit.target.and_then(|id| find(contacts, id));
@@ -163,8 +169,13 @@ impl World {
         }
     }
 
-    /// Wer untätig in der Nähe steht, greift den Schützen an, auch außer Reichweite.
+    /// Wer untätig in der Nähe steht, greift den Schützen an, auch außer Reichweite. Ist der nicht
+    /// zu sehen, geht es dorthin, wo sein Geschoss eingeschlagen ist.
     fn call_for_help(&mut self, owner: PlayerId, shell: &Projectile) {
+        let Some(shooter) = self.unit(shell.shooter).map(|u| u.pos) else {
+            return;
+        };
+        let is_visible = self.sight_of(owner).sees(shooter);
         for unit in &mut self.units {
             if unit.owner == owner
                 && matches!(unit.order, Order::Idle)
@@ -172,7 +183,11 @@ impl World {
                 && self.rules.units[unit.kind].weapon.is_some()
                 && unit.pos.is_within(shell.pos, HELP_RADIUS)
             {
-                unit.attack(shell.shooter);
+                if is_visible {
+                    unit.attack(shell.shooter);
+                } else {
+                    unit.drive_to(&self.map, shell.pos, true);
+                }
             }
         }
     }
@@ -183,6 +198,7 @@ impl World {
             if u.hit_points <= 0 {
                 events.push(Event::Destroyed {
                     id: u.id,
+                    owner: u.owner,
                     pos: u.pos,
                 });
             }
@@ -194,6 +210,7 @@ impl World {
                 map.set_occupied(s.area, false);
                 events.push(Event::Destroyed {
                     id: s.id,
+                    owner: s.owner,
                     pos: s.area.centre(),
                 });
             }

@@ -2,7 +2,8 @@
 //! Wirtschaft: Transporter holen Kisten aus den Lagern und bringen sie zum Nachschubzentrum.
 
 use super::{
-    EntityId, Event, Order, Place, PlayerId, REACH, Route, Structure, TICKS_PER_SECOND, World,
+    EntityId, Event, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND,
+    World,
 };
 use crate::map::Area;
 use crate::num::{Fx, Vec2};
@@ -47,23 +48,18 @@ impl World {
         Ok(())
     }
 
-    fn depot_index(&self, id: EntityId) -> Option<usize> {
-        self.depots.binary_search_by_key(&id, |d| d.id).ok()
-    }
-
     pub(super) fn start_hauling(&mut self, player: PlayerId, ids: &[EntityId], at: EntityId) {
         let centre = self.owned_structure(player, at).filter(|i| {
             let structure = &self.structures[*i];
             self.rules.structures[structure.kind].takes_supplies
         });
         // Nach dem Abliefern am Zentrum geht es beim nächstgelegenen Lager weiter.
+        let sight = self.sight_of(player);
         let depot = match centre {
-            Some(index) => nearest_depot(&self.depots, self.structures[index].area.centre()),
-            None => self.depot_index(at).map(|_| at),
+            Some(index) => nearest_depot(sight, self.structures[index].area.centre()),
+            None if sight.depot(at).is_some() => Some(at),
+            None => return,
         };
-        if centre.is_none() && depot.is_none() {
-            return;
-        }
         for index in self.owned_with(player, ids, Role::SupplyTruck) {
             let unit = &mut self.units[index];
             let full = unit.cargo == self.rules.units[unit.kind].cargo;
@@ -104,12 +100,18 @@ impl World {
         // Ein Lager, das im selben Tick leer wurde, ist noch in der Liste.
         let found = found.filter(|d| d.boxes > 0);
         if !*returning && found.is_none() {
-            // Das Lager ist aufgebraucht.
-            let (pos, cargo) = (unit.pos, unit.cargo);
-            unit.order = if cargo > 0 {
+            // Das Lager ist aufgebraucht. Im Nebel stellt sich das erst vor Ort heraus.
+            let sight = &self.sights[usize::from(unit.owner.0)];
+            if sight
+                .depot(*depot)
+                .is_some_and(|d| !sight.sees_part_of(d.area))
+            {
+                return;
+            }
+            unit.order = if unit.cargo > 0 {
                 supply_order(*depot, true)
             } else {
-                fetch_supplies(&self.depots, pos).unwrap_or(Order::Idle)
+                fetch_supplies(sight, unit.pos).unwrap_or(Order::Idle)
             };
             return;
         }
@@ -157,13 +159,14 @@ fn supply_order(depot: EntityId, returning: bool) -> Order {
     }
 }
 
-/// Auftrag, das nächste Lager im Umkreis anzufahren.
-pub(super) fn fetch_supplies(depots: &[Depot], from: Vec2) -> Option<Order> {
-    nearest_depot(depots, from).map(|depot| supply_order(depot, false))
+/// Auftrag, das nächste entdeckte Lager im Umkreis anzufahren.
+pub(super) fn fetch_supplies(sight: &Sight, from: Vec2) -> Option<Order> {
+    nearest_depot(sight, from).map(|depot| supply_order(depot, false))
 }
 
-fn nearest_depot(depots: &[Depot], from: Vec2) -> Option<EntityId> {
-    depots
+fn nearest_depot(sight: &Sight, from: Vec2) -> Option<EntityId> {
+    sight
+        .depots()
         .iter()
         .filter(|d| d.boxes > 0 && d.area.is_within(from, SEARCH_RADIUS))
         .min_by_key(|d| ((d.area.nearest_point(from) - from).length_sq_raw(), d.id))

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahren: Aufträge, Wege, Ausweichen.
 
-use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World, find};
+use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
 use super::{Place, base, supply};
 use crate::map::{Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2};
@@ -31,7 +31,7 @@ const SQUEEZE_TICKS: u32 = 3 * TICKS_PER_SECOND;
 /// Weg zu einem Ziel, das sich bewegen oder verschwinden kann. Er wird jede Sekunde erneuert.
 #[derive(Clone, Debug, Default, Hash)]
 pub struct Route {
-    path: Vec<Vec2>,
+    pub(super) path: Vec<Vec2>,
     renew_in: u32,
 }
 
@@ -129,9 +129,9 @@ impl World {
         let Self {
             units,
             structures,
-            depots,
             map,
             rules,
+            sights,
             ..
         } = self;
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
@@ -140,6 +140,7 @@ impl World {
             taken[index] = None;
             let others = || taken.iter().flatten().copied();
             let kind = &rules.units[unit.kind];
+            let sight = &sights[usize::from(unit.owner.0)];
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
                 Order::Idle if !map.is_open(unit.pos) => {
@@ -168,7 +169,7 @@ impl World {
                 }
                 Order::Attack { target, mut route } => {
                     let range = rules.range_of(unit) * CHASE_RANGE;
-                    let goal = find(contacts, target).map(|enemy| enemy.place);
+                    let goal = sight.place_of(contacts, target);
                     unit.approach(kind, map, &mut route, goal, range, std::iter::empty());
                     Order::Attack { target, route }
                 }
@@ -197,7 +198,7 @@ impl World {
                     let goal = if returning {
                         supply::nearest_centre(structures, rules, unit.owner, unit.pos)
                     } else {
-                        depots.iter().find(|d| d.id == depot).map(|d| d.area)
+                        sight.depot(depot).map(|d| d.area)
                     };
                     let goal = goal.map(Place::Area);
                     unit.approach(kind, map, &mut route, goal, REACH, others());

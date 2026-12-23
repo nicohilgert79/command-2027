@@ -13,6 +13,7 @@ var _next_alarm := 0
 
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
+@onready var _fog: Fog = $Fog
 @onready var _camera: RtsCamera = $CameraRig
 @onready var _commander: Commander = $Interface/Commander
 @onready var _hud: Hud = $Interface/Hud
@@ -43,7 +44,7 @@ func _ready() -> void:
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
 	start(1, 3, 1)
 	_set_running(false)
-	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört.")
+	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört. Er beginnt in der Ecke gegenüber.")
 
 
 func _connect_panel() -> void:
@@ -61,6 +62,7 @@ func _connect_panel() -> void:
 
 ## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
 func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
+	_simulation.viewer = PLAYER
 	var map := FileAccess.get_file_as_string("res://data/maps/%s.txt" % _simulation.map_name(_scenario))
 	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction], difficulty)
 	if error:
@@ -70,6 +72,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_commander.reset()
 	_next_alarm = 0
 	_battlefield.build(map)
+	_fog.reset(_battlefield.size, _simulation.fog())
 	_world.sync(_simulation)
 
 	_camera.bounds = Rect2(Vector2.ZERO, _battlefield.size)
@@ -94,12 +97,21 @@ func _process(delta: float) -> void:
 			"impact":
 				_warn(event.hit)
 	_world.sync(_simulation)
+	_fog.show_light(_simulation.fog())
 	_update_interface()
 
 	var winner := _simulation.winner()
 	if winner >= 0:
 		_set_running(false)
+		_reveal()
 		_hud.show_menu("Sieg! Der Gegner hat nichts mehr." if winner == PLAYER else "Niederlage. Du hast alles verloren.")
+
+
+## Am Ende lichtet sich der Nebel, und man sieht, was der Gegner hatte.
+func _reveal() -> void:
+	_simulation.viewer = -1
+	_world.sync(_simulation)
+	_fog.show_light(_simulation.fog())
 
 
 func _unhandled_key_input(event: InputEvent) -> void:

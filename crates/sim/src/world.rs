@@ -4,6 +4,7 @@
 mod base;
 mod combat;
 mod movement;
+mod sight;
 mod supply;
 
 use std::hash::{Hash, Hasher};
@@ -11,6 +12,7 @@ use std::sync::Arc;
 
 pub use base::{Refusal, Structure};
 pub use movement::{Order, Route};
+pub use sight::View;
 pub use supply::{BOX_VALUE, Depot};
 
 use crate::hash::StateHasher;
@@ -19,6 +21,7 @@ use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
 use crate::rules::{DataError, Faction, Role, Rules};
 use crate::scenario::Scenario;
+use sight::Sight;
 
 pub const TICKS_PER_SECOND: u32 = 30;
 
@@ -108,7 +111,11 @@ pub enum Event {
         hit: Option<EntityId>,
     },
     /// Einheit oder Gebäude zerstört.
-    Destroyed { id: EntityId, pos: Vec2 },
+    Destroyed {
+        id: EntityId,
+        owner: PlayerId,
+        pos: Vec2,
+    },
     /// Gebäude fertiggestellt.
     Completed { structure: EntityId },
     /// Kisten abgeliefert.
@@ -202,6 +209,8 @@ pub struct World {
     structures: Vec<Structure>,
     depots: Vec<Depot>,
     projectiles: Vec<Projectile>,
+    /// Was jeder Spieler sieht, in der Reihenfolge von `players`.
+    sights: Vec<Sight>,
     events: Vec<Event>,
 }
 
@@ -228,6 +237,7 @@ impl World {
             structures: Vec::new(),
             depots: Vec::new(),
             projectiles: Vec::new(),
+            sights: vec![Sight::new(&map); scenario.players.len()],
             events: Vec::new(),
             rules,
             map,
@@ -263,6 +273,7 @@ impl World {
                 }
             }
         }
+        world.look_around();
         Ok(world)
     }
 
@@ -372,10 +383,11 @@ impl World {
             structures,
             depots,
             projectiles,
+            sights,
         } = self;
         let mut hasher = StateHasher::default();
         (tick, rng, next_id, players).hash(&mut hasher);
-        (units, structures, depots, projectiles).hash(&mut hasher);
+        (units, structures, depots, projectiles, sights).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -396,6 +408,7 @@ impl World {
         self.fire();
         self.fly();
         self.remove_destroyed();
+        self.look_around();
         self.tick += 1;
     }
 

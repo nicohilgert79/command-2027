@@ -4,6 +4,8 @@ extends SceneTree
 ## Sieger: godot --headless --path game --script res://tests/smoke.gd
 
 const CELL := Battlefield.CELL
+## Hier steht die Basis des Gegners.
+const ENEMY_BASE := Vector2(330, 46)
 
 var _failures := 0
 var _main: Node3D
@@ -34,6 +36,7 @@ func _run() -> void:
 	await _test_production()
 	await _test_victory()
 	await _test_opponent()
+	await _test_fog()
 
 	_main.queue_free()
 	await process_frame
@@ -48,7 +51,7 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 		# Ohne Befehle des Computers, damit niemand die folgenden Prüfungen stört
 		_main.start(own, 3 - own, -1)
 		await process_frame
-		_check(_world.vehicles.size() == 10 and _world.structures.size() == 2 and _world.depots.size() == 6,
+		_check(_world.vehicles.size() == 5 and _world.structures.size() == 1 and _world.depots.size() == 2,
 			"Partie mit Fraktion %d startet" % own)
 	_check(not menu.visible, "beim Start verschwindet das Menü")
 
@@ -90,11 +93,11 @@ func _test_base_building() -> void:
 	_check(_commander.placing == -1 and _main._running, "Esc bricht nur die Suche ab")
 	await _press(KEY_V)
 	await _click_at(base.position, MOUSE_BUTTON_LEFT)
-	_check(_world.structures.size() == 2 and _commander.placing == 1, "auf der Zentrale lässt sich nicht bauen")
+	_check(_world.structures.size() == 1 and _commander.placing == 1, "auf der Zentrale lässt sich nicht bauen")
 	var before := _simulation.supplies(0)
 	await _click_at(base.position + Vector3(9.0 * CELL, 0.0, 0.0), MOUSE_BUTTON_LEFT)
 	_advance(1)
-	_check(_world.structures.size() == 3 and _commander.placing == -1, "ein Klick legt die Baustelle an")
+	_check(_world.structures.size() == 2 and _commander.placing == -1, "ein Klick legt die Baustelle an")
 	_check(_simulation.supplies(0) == before - 1800, "sie kostet sofort ihren Preis")
 	var centre := _structure("supply_centre")
 	_check(centre and not centre.is_complete(), "das Gebäude ist noch im Bau")
@@ -145,18 +148,17 @@ func _test_production() -> void:
 
 func _test_victory() -> void:
 	var menu: Control = _main.get_node("Interface/Hud/Menu")
-	var enemy_base: StructureView = null
-	for view: StructureView in _world.structures.values():
-		if view.player != 0:
-			enemy_base = view
+	_check(not _enemy_base(), "die gegnerische Basis liegt im Nebel")
 	await _press(KEY_T)
-	var at := Vector2(enemy_base.position.x, enemy_base.position.z)
-	_simulation.order_move(0, _commander._ids(_commander.selection()), at, true)
+	_simulation.order_move(0, _commander._ids(_commander.selection()), ENEMY_BASE, true)
+	var discovered := false
 	for i in 30:
 		_advance(50)
 		await process_frame
+		discovered = discovered or _enemy_base() != null
 		if _simulation.winner() >= 0:
 			break
+	_check(discovered, "beim Anmarsch kommt sie in Sicht")
 	_check(_simulation.winner() == 0, "die gegnerische Basis fällt")
 	_check(_world.structures.values().all(func(v: StructureView) -> bool: return v.player == 0),
 		"zerstörte Gebäude verschwinden")
@@ -172,8 +174,11 @@ func _test_opponent() -> void:
 	await process_frame
 	_check(_simulation.tick() < 30 and _simulation.winner() < 0, "eine neue Partie beginnt")
 	_advance(360)
-	var buildings := _world.structures.values().filter(func(v: StructureView) -> bool: return v.player == 1)
+	_check(not _enemy_base(), "vom Aufbau des Gegners ist nichts zu sehen")
+	_simulation.viewer = -1
+	var buildings := _simulation.structures().filter(func(s: Dictionary) -> bool: return s.player == 1)
 	_check(buildings.size() >= 3, "der Gegner baut eine Basis")
+	_simulation.viewer = 0
 	var notice: Label = _main.get_node("Interface/Hud/Notice")
 	var warned := false
 	for i in 60:
@@ -186,6 +191,46 @@ func _test_opponent() -> void:
 	_check(_simulation.winner() == 1, "wer nichts tut, verliert")
 	var message: Label = _main.get_node("Interface/Hud").get_node("%Message")
 	_check("Niederlage" in message.text, "das Menü meldet die Niederlage")
+	_check(_enemy_base() != null and _simulation.fog().count(255) == _simulation.fog().size(),
+		"nach dem Ende lichtet sich der Nebel")
+
+
+func _test_fog() -> void:
+	_main.start(1, 3, -1)
+	await process_frame
+	var base := _structure("headquarters").position
+	_check(_light_at(Vector2(base.x, base.z)) == 255 and _light_at(ENEMY_BASE) == 0,
+		"nur die eigene Ecke ist zu sehen")
+	var place := _simulation.placement(0, 1, ENEMY_BASE)
+	_check(place.problem == "Noch nicht erkundet", "im Unerkundeten lässt sich nicht bauen")
+
+	var scouts := _own("armed").filter(func(v: VehicleView) -> bool: return not v.type.heavy)
+	var scout := PackedInt32Array([scouts[0].id])
+	_simulation.order_move(0, scout, ENEMY_BASE + Vector2(-72, 4), false)
+	_advance(260)
+	var enemies := func(v: VehicleView) -> bool: return v.player == 1
+	_check(_world.vehicles.values().any(enemies), "ein Späher entdeckt gegnerische Fahrzeuge")
+	_check(_enemy_base() and _enemy_base().state.visible, "er entdeckt auch die Basis")
+	_simulation.order_move(0, scout, Vector2(base.x, base.z + 24.0), false)
+	_advance(260)
+	_check(not _world.vehicles.values().any(enemies), "ohne Späher verschwinden die Fahrzeuge")
+	_check(_enemy_base() and not _enemy_base().state.visible, "an die Basis erinnert man sich")
+	var light := _light_at(ENEMY_BASE)
+	_check(light > 0 and light < 255, "erkundetes Gelände bleibt halb dunkel")
+
+
+## Helligkeit im Nebel von 0 bis 255.
+func _light_at(at: Vector2) -> int:
+	var cell := Vector2i(at / CELL)
+	return _simulation.fog()[cell.y * int(_main.get_node("Battlefield").size.x / CELL) + cell.x]
+
+
+## Gebäude des Gegners, soweit es dem Spieler bekannt ist.
+func _enemy_base() -> StructureView:
+	for view: StructureView in _world.structures.values():
+		if view.player == 1:
+			return view
+	return null
 
 
 func _own(property: String) -> Array[VehicleView]:

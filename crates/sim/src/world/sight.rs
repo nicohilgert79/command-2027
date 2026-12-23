@@ -1,0 +1,250 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
+
+use super::{
+    Contact, Depot, EntityId, Place, Player, PlayerId, Refusal, Structure, Unit, World, find,
+};
+use crate::cells::CellSet;
+use crate::map::{Area, Map};
+use crate::num::Vec2;
+use crate::rules::Rules;
+
+/// Von einer Baustelle aus sieht man nur die nächste Umgebung, in Zellen.
+const SITE_SIGHT: i32 = 6;
+/// Wer kein Gebäude mehr hat, wird überall gesehen, so viele Zellen weit um jedes Fahrzeug.
+/// Sonst müsste man am Ende einer Partie einzelne versteckte Fahrzeuge suchen.
+const EXPOSED_SIGHT: i32 = 2;
+
+/// Wissen eines Spielers über die Karte.
+#[derive(Clone, Debug, Hash)]
+pub(super) struct Sight {
+    /// Gerade einsehbar.
+    visible: CellSet,
+    /// Schon einmal gesehen.
+    explored: CellSet,
+    /// Fremde Gebäude, so wie sie zuletzt aussahen. Sichtbare sind immer aktuell.
+    structures: Vec<Structure>,
+    /// Entdeckte Nachschublager mit dem zuletzt gesehenen Bestand.
+    depots: Vec<Depot>,
+}
+
+impl Sight {
+    pub(super) fn new(map: &Map) -> Self {
+        Self {
+            visible: CellSet::new(map),
+            explored: CellSet::new(map),
+            structures: Vec::new(),
+            depots: Vec::new(),
+        }
+    }
+
+    pub(super) fn sees(&self, pos: Vec2) -> bool {
+        self.visible.contains(pos)
+    }
+
+    pub(super) fn sees_part_of(&self, area: Area) -> bool {
+        self.visible.touches(area)
+    }
+
+    pub(super) fn has_explored(&self, area: Area) -> bool {
+        self.explored.covers(area)
+    }
+
+    pub(super) fn depots(&self) -> &[Depot] {
+        &self.depots
+    }
+
+    /// Entdecktes Lager, auch wenn es inzwischen unbemerkt leer geworden ist.
+    pub(super) fn depot(&self, id: EntityId) -> Option<&Depot> {
+        self.depots.iter().find(|d| d.id == id)
+    }
+
+    /// Wo der Spieler das fremde Ziel vermutet. Fahrzeuge muss er dafür sehen, an Gebäude
+    /// erinnert er sich.
+    pub(super) fn place_of(&self, contacts: &[Contact], target: EntityId) -> Option<Place> {
+        let known = self.structures.iter().find(|s| s.id == target);
+        known.map(|s| Place::Area(s.area)).or_else(|| {
+            let contact = find(contacts, target)?;
+            match contact.place {
+                Place::Point(pos) if self.sees(pos) => Some(contact.place),
+                _ => None,
+            }
+        })
+    }
+
+    /// Steht hier etwas, woran sich der Spieler erinnert?
+    pub(super) fn remembers_obstacle(&self, area: Area) -> bool {
+        let structures = self.structures.iter().map(|s| s.area);
+        let mut areas = structures.chain(self.depots.iter().map(|d| d.area));
+        areas.any(|a| a.overlaps(area))
+    }
+
+    pub(super) fn knows_structure(&self, id: EntityId) -> bool {
+        self.structures.iter().any(|s| s.id == id)
+    }
+}
+
+impl World {
+    /// Rechnet die Sicht aller Spieler neu aus. Steht am Ende jedes Ticks, damit Spieler und
+    /// Computer genau das wissen, was bei ihrem nächsten Befehl gilt.
+    pub(super) fn look_around(&mut self) {
+        let Self {
+            rules,
+            units,
+            structures,
+            depots,
+            sights,
+            ..
+        } = self;
+        for (index, sight) in sights.iter_mut().enumerate() {
+            let player = PlayerId(index as u8);
+            sight.visible.clear();
+            for unit in units.iter() {
+                let radius = if unit.owner == player {
+                    rules.units[unit.kind].sight
+                } else if structures.iter().any(|s| s.owner == unit.owner) {
+                    continue;
+                } else {
+                    EXPOSED_SIGHT
+                };
+                sight.visible.add_disc(unit.pos, radius);
+            }
+            for structure in structures.iter().filter(|s| s.owner == player) {
+                let radius = if structure.is_complete(rules) {
+                    rules.structures[structure.kind].sight
+                } else {
+                    SITE_SIGHT
+                };
+                sight.visible.add_disc(structure.area.centre(), radius);
+            }
+            sight.explored.add_all(&sight.visible);
+
+            // Was gerade einsehbar ist, wird durch den wahren Stand ersetzt. Dabei verschwindet
+            // auch, was es nicht mehr gibt.
+            let visible = &sight.visible;
+            sight.structures.retain(|s| !visible.touches(s.area));
+            let foreign = structures.iter().filter(|s| s.owner != player);
+            let seen = foreign.filter(|s| visible.touches(s.area));
+            sight.structures.extend(seen.map(Structure::appearance));
+            sight.structures.sort_unstable_by_key(|s| s.id);
+            sight.depots.retain(|d| !visible.touches(d.area));
+            let seen = depots.iter().filter(|d| visible.touches(d.area));
+            sight.depots.extend(seen.cloned());
+            sight.depots.sort_unstable_by_key(|d| d.id);
+        }
+    }
+
+    pub(super) fn sight_of(&self, player: PlayerId) -> &Sight {
+        &self.sights[usize::from(player.0)]
+    }
+
+    /// Die Welt, wie dieser Spieler sie kennt. `None`, wenn es ihn nicht gibt.
+    pub fn view(&self, player: PlayerId) -> Option<View<'_>> {
+        self.player(player).map(|state| View {
+            world: self,
+            state,
+            sight: self.sight_of(player),
+            player,
+        })
+    }
+}
+
+/// Die Welt aus der Sicht eines Spielers. Anzeige und Computergegner benutzen nur sie, deshalb
+/// kann keiner von beiden verraten oder ausnutzen, was im Nebel liegt.
+///
+/// Das Gelände mit den Startplätzen gilt als bekannt, die Lage der Nachschublager nicht.
+#[derive(Clone, Copy)]
+pub struct View<'a> {
+    world: &'a World,
+    state: &'a Player,
+    sight: &'a Sight,
+    player: PlayerId,
+}
+
+impl<'a> View<'a> {
+    pub fn rules(self) -> &'a Rules {
+        self.world.rules()
+    }
+
+    /// Breite und Höhe der Karte in Zellen.
+    pub fn map_size(self) -> (i32, i32) {
+        (self.world.map.width(), self.world.map.height())
+    }
+
+    pub fn starts(self) -> &'a [Vec2] {
+        self.world.map.starts()
+    }
+
+    pub fn centre(self) -> Vec2 {
+        self.world.map.centre()
+    }
+
+    /// Weg wie in [`Map::find_path`], das Ziel steht vorne.
+    pub fn find_path(self, from: Vec2, to: Vec2) -> Vec<Vec2> {
+        self.world.map.find_path(from, to)
+    }
+
+    pub fn tick(self) -> u32 {
+        self.world.tick()
+    }
+
+    pub fn id(self) -> PlayerId {
+        self.player
+    }
+
+    pub fn player(self) -> &'a Player {
+        self.state
+    }
+
+    pub fn sees(self, pos: Vec2) -> bool {
+        self.sight.sees(pos)
+    }
+
+    pub fn sees_part_of(self, area: Area) -> bool {
+        self.sight.sees_part_of(area)
+    }
+
+    pub fn has_explored(self, pos: Vec2) -> bool {
+        self.sight.explored.contains(pos)
+    }
+
+    /// Einsehbare Zellen der Karte.
+    pub fn visible(self) -> &'a CellSet {
+        &self.sight.visible
+    }
+
+    /// Zellen, die der Spieler schon einmal gesehen hat.
+    pub fn explored(self) -> &'a CellSet {
+        &self.sight.explored
+    }
+
+    /// Eigene und sichtbare fremde Einheiten.
+    pub fn units(self) -> impl Iterator<Item = &'a Unit> {
+        let units = self.world.units().iter();
+        units.filter(move |u| u.owner == self.player || self.sees(u.pos))
+    }
+
+    /// Eigene Gebäude, danach fremde, so wie sie zuletzt aussahen.
+    pub fn structures(self) -> impl Iterator<Item = &'a Structure> {
+        let own = self.world.structures().iter();
+        own.filter(move |s| s.owner == self.player)
+            .chain(&self.sight.structures)
+    }
+
+    pub fn structure(self, id: EntityId) -> Option<&'a Structure> {
+        self.structures().find(|s| s.id == id)
+    }
+
+    /// Entdeckte Lager mit dem zuletzt gesehenen Bestand.
+    pub fn depots(self) -> &'a [Depot] {
+        &self.sight.depots
+    }
+
+    pub fn placement(self, kind: usize, at: Vec2) -> Result<Area, Refusal> {
+        self.world.placement(self.player, kind, at)
+    }
+
+    pub fn products(self, structure: &'a Structure) -> impl Iterator<Item = usize> {
+        self.world.products(structure)
+    }
+}

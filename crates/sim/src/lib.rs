@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic, clippy::disallowed_types)]
 
+pub mod cells;
 pub mod computer;
 pub mod hash;
 pub mod map;
@@ -26,4 +27,4 @@ pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;
 pub use scenario::Scenario;
-pub use world::{Command, EntityId, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, World};
+pub use world::{Command, EntityId, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, View, World};

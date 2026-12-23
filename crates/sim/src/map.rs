@@ -94,7 +94,7 @@ impl Area {
         self.nearest_point(pos).is_within(pos, range)
     }
 
-    fn cells(self) -> impl Iterator<Item = Cell> {
+    pub(crate) fn cells(self) -> impl Iterator<Item = Cell> {
         (self.min.1..self.max.1).flat_map(move |y| (self.min.0..self.max.0).map(move |x| (x, y)))
     }
 
@@ -223,7 +223,18 @@ impl Map {
     /// Lässt sich die Fläche bebauen? Bis zum nächsten Hindernis bleiben [`CLEARANCE`] Zellen
     /// Abstand, dadurch gibt es um jedes Gebäude herum immer eine Fahrspur.
     pub fn is_buildable(&self, area: Area) -> bool {
-        area.grown(CLEARANCE).cells().all(|c| self.is_free(c))
+        self.is_buildable_without(area, &[])
+    }
+
+    /// Wie [`Self::is_buildable`], aber was auf den Flächen `ignored` steht, zählt nicht.
+    pub fn is_buildable_without(&self, area: Area, ignored: &[Area]) -> bool {
+        let is_ignored = |cell| {
+            self.contains(cell)
+                && self.terrain[self.index(cell)] == Terrain::Ground
+                && ignored.iter().any(|a| a.distance_to_cell(cell) == (0, 0))
+        };
+        let mut cells = area.grown(CLEARANCE).cells();
+        cells.all(|c| self.is_free(c) || is_ignored(c))
     }
 
     pub fn width(&self) -> i32 {
@@ -470,7 +481,7 @@ impl Map {
     }
 }
 
-fn cell_at(pos: Vec2) -> Cell {
+pub(crate) fn cell_at(pos: Vec2) -> Cell {
     let cell = |v: Fx| v.to_num::<i32>().div_euclid(CELL_SIZE);
     (cell(pos.x.floor()), cell(pos.y.floor()))
 }

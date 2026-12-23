@@ -10,7 +10,8 @@ var effects: Effects
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
 
-## Alles Lebende nach Kennung.
+## Alles, was der Spieler sieht, nach Kennung. Fremde Gebäude und Lager bleiben auch im Nebel
+## stehen, wie sie zuletzt aussahen.
 var vehicles: Dictionary[int, VehicleView] = {}
 var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
@@ -75,6 +76,7 @@ func has_structure(player: int, kind: int) -> bool:
 
 
 func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
+	var gone := vehicles.duplicate()
 	@warning_ignore("integer_division")
 	for i in ids.size() / 3:
 		var id := ids[i * 3]
@@ -85,6 +87,11 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
 		vehicle.apply_pose(Vector3(poses[at], 0.0, poses[at + 1]), poses[at + 2], poses[at + 3])
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
+		gone.erase(id)
+	# Zerstörte hat das Ereignis schon entfernt, die übrigen sind im Nebel verschwunden.
+	for id: int in gone:
+		vehicles[id].queue_free()
+		vehicles.erase(id)
 
 
 func _create_vehicle(id: int, player: int, kind: int) -> VehicleView:
@@ -114,9 +121,14 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			structures[state.id] = view
 		structures[state.id].apply(state)
 		gone.erase(state.id)
-	# Zerstörte hat das Ereignis schon entfernt, hier bleiben nur verkaufte übrig.
+	# Zerstörte hat das Ereignis schon entfernt, hier bleiben nur verkaufte übrig und solche, die
+	# es schon länger nicht mehr gab.
 	for view: StructureView in gone.values():
-		_remove_structure(view, false)
+		if view.state.visible:
+			_remove_structure(view, false)
+		else:
+			structures.erase(view.id)
+			view.queue_free()
 
 
 func _remove_structure(view: StructureView, destroyed: bool) -> void:

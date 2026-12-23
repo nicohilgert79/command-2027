@@ -5,7 +5,7 @@ use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
 use super::{Depot, EntityId, Event, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
-use crate::map::{Area, CELL_SIZE};
+use crate::map::{Area, CELL_SIZE, CLEARANCE};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 
@@ -48,12 +48,24 @@ pub enum Refusal {
     /// Dieses Gebäude (Index in [`Rules::structures`]) muss zuerst fertig sein.
     Requires(usize),
     Unaffordable,
+    /// Ein Teil der Fläche ist noch nicht erkundet.
+    Unexplored,
     /// Zu nah an einem Nachschublager.
     NearDepot,
     Blocked,
 }
 
 impl Structure {
+    /// Was ein Gegner von außen erkennt, also ohne Warteschlange und Sammelpunkt.
+    pub(super) fn appearance(&self) -> Self {
+        Self {
+            queue: VecDeque::new(),
+            production: 0,
+            rally: None,
+            ..self.clone()
+        }
+    }
+
     pub fn is_complete(&self, rules: &Rules) -> bool {
         self.built >= self.kind(rules).build_ticks
     }
@@ -91,7 +103,8 @@ impl Structure {
 }
 
 impl World {
-    /// Lässt sich das Gebäude hier anlegen? Liefert die Fläche, die es einnehmen würde.
+    /// Lässt sich das Gebäude hier anlegen, soweit der Spieler das wissen kann? Liefert die Fläche,
+    /// die es einnehmen würde.
     pub fn placement(&self, player: PlayerId, kind: usize, at: Vec2) -> Result<Area, Refusal> {
         let (Some(player_state), Some(structure)) =
             (self.player(player), self.rules.structures.get(kind))
@@ -110,16 +123,42 @@ impl World {
             return Err(Refusal::Unaffordable);
         }
         let area = Area::around(at, structure.size);
+        let sight = self.sight_of(player);
+        if !sight.has_explored(area) {
+            return Err(Refusal::Unexplored);
+        }
         let near_depot = |d: &Depot| d.area.grown(DEPOT_DISTANCE).overlaps(area);
-        if structure.takes_supplies && self.depots.iter().any(near_depot) {
+        if structure.takes_supplies && sight.depots().iter().any(near_depot) {
             return Err(Refusal::NearDepot);
         }
         // Eigene Fahrzeuge machen Platz, fremde nicht.
-        let foreign = |u: &Unit| u.owner != player && area.grown(1).contains(u.pos);
-        if !self.map.is_buildable(area) || self.units.iter().any(foreign) {
+        let foreign = |u: &Unit| u.owner != player && sight.sees(u.pos);
+        let mut foreign = self.units.iter().filter(|u| foreign(u));
+        if sight.remembers_obstacle(area.grown(CLEARANCE))
+            || foreign.any(|u| area.grown(1).contains(u.pos))
+            || !self.looks_buildable(player, area)
+        {
             return Err(Refusal::Blocked);
         }
         Ok(area)
+    }
+
+    /// Ist der Platz frei, soweit der Spieler das wissen kann?
+    fn looks_buildable(&self, player: PlayerId, area: Area) -> bool {
+        if self.map.is_buildable(area) {
+            return true;
+        }
+        let sight = self.sight_of(player);
+        let structures = self.structures.iter();
+        let structures = structures
+            .filter(|s| s.owner != player && !sight.knows_structure(s.id))
+            .map(|s| s.area);
+        let depots = self.depots.iter();
+        let depots = depots
+            .filter(|d| sight.depot(d.id).is_none())
+            .map(|d| d.area);
+        let unknown: Vec<Area> = structures.chain(depots).collect();
+        self.map.is_buildable_without(area, &unknown)
     }
 
     pub(super) fn build(&mut self, player: PlayerId, units: &[EntityId], kind: usize, at: Vec2) {
@@ -130,6 +169,14 @@ impl World {
         let Ok(area) = self.placement(player, kind, at) else {
             return;
         };
+        let foreign = |u: &Unit| u.owner != player && area.grown(1).contains(u.pos);
+        if !self.map.is_buildable(area) || self.units.iter().any(foreign) {
+            // Etwas Ungesehenes steht im Weg. Das stellt sich erst vor Ort heraus.
+            for engineer in engineers {
+                self.units[engineer].drive_to(&self.map, area.centre(), false);
+            }
+            return;
+        }
         *self.supplies_of(player) -= self.rules.structures[kind].cost;
         let index = self.add_structure(player, kind, area);
         for engineer in engineers {
@@ -276,7 +323,7 @@ impl World {
         let structure = &self.structures[index];
         let (owner, centre) = (structure.owner, structure.area.centre());
         let supply_run = (self.rules.units[kind].role == Role::SupplyTruck)
-            .then(|| fetch_supplies(&self.depots, centre))
+            .then(|| fetch_supplies(self.sight_of(owner), centre))
             .flatten();
         let spot = self.free_spot(structure.rally.unwrap_or(structure.in_front()));
 

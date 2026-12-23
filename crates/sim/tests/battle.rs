@@ -3,7 +3,7 @@
 
 mod common;
 
-use common::{FILES, by, rules, set_count, units_of, with_role, world_with};
+use common::{FILES, by, find_and_attack, rules, set_count, units_of, with_role, world_with};
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::{Command, Event, PlayerCommand, Rules, Vec2, World};
 
@@ -124,7 +124,7 @@ fn attackers_pursue_and_destroy_their_target() {
     let mut world = world_with(|s| set_count(s, Role::MainBattleTank, 5));
     let target = with_role(&world, 1, Role::MainBattleTank)[0];
     let units = units_of(&world, 0);
-    world.step(&[by(0, Command::Attack { units, target })]);
+    find_and_attack(&mut world, 0, units, target);
     let mut destroyed = false;
     for _ in 0..3600 {
         world.step(&[]);
