@@ -1,6 +1,7 @@
 // Einheiten. Jede braucht unter `reality` einen Beleg, dass sie heute bei der Truppe ist.
 // Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe. Ohne
-// `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt.
+// `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt. Eine Schützengruppe
+// und ein Panzerabwehrtrupp sind je eine Einheit.
 // `sight_m` ist die Sichtweite im Nebel des Krieges, sie muss größer sein als die Waffenreichweite.
 // Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
 // docs/architektur.md.
@@ -8,7 +9,7 @@
     // --- USA ---
     (
         id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
-        faction: Usa, role: MainBattleTank, armor: Heavy,
+        faction: Usa, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 550, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
         sight_m: 80, cost: 1130, build_s: 14,
         weapon: "m256",
@@ -20,7 +21,7 @@
     ),
     (
         id: "m2a4", name: "M2A4 Bradley",
-        faction: Usa, role: InfantryFightingVehicle, armor: Light,
+        faction: Usa, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 300, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
         sight_m: 92, cost: 800, build_s: 11,
         weapon: "m242",
@@ -32,7 +33,7 @@
     ),
     (
         id: "m9_ace", name: "M9 ACE",
-        faction: Usa, role: Engineer, armor: Light,
+        faction: Usa, role: Engineer, armor: Light, mobility: Tracked,
         hit_points: 260, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 90, radius_cm: 310,
         sight_m: 60, cost: 1000, build_s: 12,
         reality: (
@@ -43,7 +44,7 @@
     ),
     (
         id: "hemtt_a4", name: "HEMTT A4",
-        faction: Usa, role: SupplyTruck, armor: None,
+        faction: Usa, role: SupplyTruck, armor: None, mobility: Wheeled,
         hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
         sight_m: 60, cost: 600, build_s: 9, cargo: 4,
         reality: (
@@ -52,10 +53,81 @@
             source: "https://www.army.mil/article/289388/support_operations_in_an_abct_maintenance_and_mobility_with_the_hercules_and_let",
         ),
     ),
+    (
+        id: "m109a7", name: "M109A7 Paladin",
+        faction: Usa, role: Artillery, armor: Light, mobility: Tracked,
+        hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 380, turn_deg_s: 70, radius_cm: 340,
+        sight_m: 56, cost: 1400, build_s: 16,
+        weapon: "m284",
+        reality: (
+            status: InService,
+            armament: "155-mm-Haubitze M284, 12,7-mm-MG",
+            source: "https://www.armyrecognition.com/military-products/army/artillery-vehicles-and-weapons/self-propelled-howitzers/m109a7-155mm-self-propelled-howitzer-technical-data-sheet-specifications-information-description-int",
+        ),
+    ),
+    (
+        id: "sgt_stout", name: "M-SHORAD SGT Stout",
+        faction: Usa, role: AirDefence, armor: Light, mobility: Wheeled,
+        hit_points: 280, speed_cm_s: 1200, acceleration_cm_s2: 480, turn_deg_s: 85, radius_cm: 330,
+        sight_m: 104, cost: 900, build_s: 11,
+        weapon: "stinger",
+        reality: (
+            status: InService,
+            armament: "acht Stinger, 30-mm-Maschinenkanone XM914, 7,62-mm-MG",
+            source: "https://www.everycrsreport.com/reports/IF12397.html",
+        ),
+    ),
+    (
+        id: "us_rifle_squad", name: "Schützengruppe (M7)",
+        faction: Usa, role: Infantry, armor: Infantry, mobility: Foot,
+        hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
+        sight_m: 64, cost: 300, build_s: 6,
+        weapon: "m7",
+        reality: (
+            status: InService,
+            armament: "6,8-mm-Gewehr M7, leichtes MG M250",
+            source: "https://www.army.mil/article/285678",
+        ),
+    ),
+    (
+        id: "javelin_team", name: "Javelin-Trupp",
+        faction: Usa, role: AntiTankTeam, armor: Infantry, mobility: Foot,
+        hit_points: 170, speed_cm_s: 560, acceleration_cm_s2: 600, turn_deg_s: 220, radius_cm: 200,
+        sight_m: 84, cost: 500, build_s: 8,
+        weapon: "javelin",
+        reality: (
+            status: InService,
+            armament: "Panzerabwehrlenkwaffe FGM-148 Javelin",
+            source: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2025/army/2025javelin.pdf",
+        ),
+    ),
+    (
+        id: "ah_64e", name: "AH-64E Apache",
+        faction: Usa, role: AttackHelicopter, armor: Aircraft, mobility: Air,
+        hit_points: 320, speed_cm_s: 1900, acceleration_cm_s2: 700, turn_deg_s: 130, radius_cm: 400,
+        sight_m: 84, cost: 1600, build_s: 18,
+        weapon: "hellfire",
+        reality: (
+            status: InService,
+            armament: "bis zu 16 Hellfire, 30-mm-Kanone M230, 70-mm-Raketen",
+            source: "https://www.army.mil/article/137579/ah_64e_apache_attack_helicopter",
+        ),
+    ),
+    (
+        id: "rq_20b", name: "RQ-20B Puma",
+        faction: Usa, role: ReconDrone, armor: Aircraft, mobility: Air,
+        hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
+        sight_m: 120, cost: 400, build_s: 8,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Tag- und Wärmebildkamera",
+            source: "https://en.wikipedia.org/wiki/AeroVironment_RQ-20_Puma",
+        ),
+    ),
     // --- Europa ---
     (
         id: "leopard_2a7v", name: "Leopard 2A7V",
-        faction: Europe, role: MainBattleTank, armor: Heavy,
+        faction: Europe, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
         sight_m: 80, cost: 1150, build_s: 15,
         weapon: "l55a1",
@@ -67,7 +139,7 @@
     ),
     (
         id: "puma", name: "Puma",
-        faction: Europe, role: InfantryFightingVehicle, armor: Light,
+        faction: Europe, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 330, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
         sight_m: 92, cost: 850, build_s: 12,
         weapon: "mk30_2",
@@ -79,7 +151,7 @@
     ),
     (
         id: "dachs", name: "Pionierpanzer Dachs",
-        faction: Europe, role: Engineer, armor: Light,
+        faction: Europe, role: Engineer, armor: Light, mobility: Tracked,
         hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
         sight_m: 60, cost: 1000, build_s: 12,
         reality: (
@@ -90,7 +162,7 @@
     ),
     (
         id: "hx2", name: "MAN HX2",
-        faction: Europe, role: SupplyTruck, armor: None,
+        faction: Europe, role: SupplyTruck, armor: None, mobility: Wheeled,
         hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
         sight_m: 60, cost: 600, build_s: 9, cargo: 4,
         reality: (
@@ -99,10 +171,81 @@
             source: "https://esut.de/2025/08/fachbeitraege/62102/rheinmetall-liefer-logistik-lkw/",
         ),
     ),
+    (
+        id: "pzh_2000", name: "Panzerhaubitze 2000",
+        faction: Europe, role: Artillery, armor: Light, mobility: Tracked,
+        hit_points: 330, speed_cm_s: 950, acceleration_cm_s2: 400, turn_deg_s: 70, radius_cm: 350,
+        sight_m: 56, cost: 1450, build_s: 16,
+        weapon: "l52",
+        reality: (
+            status: InService,
+            armament: "155-mm-Haubitze L52, 7,62-mm-MG MG3",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/panzerhaubitze-2000",
+        ),
+    ),
+    (
+        id: "iris_t_slm", name: "IRIS-T SLM",
+        faction: Europe, role: AirDefence, armor: Light, mobility: Wheeled,
+        hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 360,
+        sight_m: 104, cost: 950, build_s: 12,
+        weapon: "iris_t",
+        reality: (
+            status: InService,
+            armament: "acht Flugabwehrraketen IRIS-T SLM",
+            source: "https://www.bmvg.de/de/presse/feierliche-indienststellung-waffensystems-iris-t-slm-5831838",
+        ),
+    ),
+    (
+        id: "de_rifle_squad", name: "Jägergruppe (G95)",
+        faction: Europe, role: Infantry, armor: Infantry, mobility: Foot,
+        hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
+        sight_m: 64, cost: 300, build_s: 6,
+        weapon: "g95",
+        reality: (
+            status: InService,
+            armament: "5,56-mm-Gewehr G95A1, leichtes MG MG4",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/ausruestung-bewaffnung/gewehr-g95",
+        ),
+    ),
+    (
+        id: "mells_team", name: "MELLS-Trupp",
+        faction: Europe, role: AntiTankTeam, armor: Infantry, mobility: Foot,
+        hit_points: 170, speed_cm_s: 560, acceleration_cm_s2: 600, turn_deg_s: 220, radius_cm: 200,
+        sight_m: 84, cost: 500, build_s: 8,
+        weapon: "spike_lr",
+        reality: (
+            status: InService,
+            armament: "Panzerabwehrlenkwaffe Spike LR (MELLS)",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/ausruestung-bewaffnung/panzerabwehrsystem-mells",
+        ),
+    ),
+    (
+        id: "tiger", name: "Tiger",
+        faction: Europe, role: AttackHelicopter, armor: Aircraft, mobility: Air,
+        hit_points: 300, speed_cm_s: 2000, acceleration_cm_s2: 720, turn_deg_s: 140, radius_cm: 400,
+        sight_m: 84, cost: 1600, build_s: 18,
+        weapon: "pars_3",
+        reality: (
+            status: InService,
+            armament: "Lenkflugkörper PARS 3 LR und HOT 3, 12,7-mm-MG, 70-mm-Raketen",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/kampfhubschrauber-tiger",
+        ),
+    ),
+    (
+        id: "luna", name: "LUNA",
+        faction: Europe, role: ReconDrone, armor: Aircraft, mobility: Air,
+        hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
+        sight_m: 120, cost: 400, build_s: 8,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Tag- und Wärmebildkamera",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/drohne-luna",
+        ),
+    ),
     // --- China ---
     (
         id: "type_99a", name: "Type 99A",
-        faction: China, role: MainBattleTank, armor: Heavy,
+        faction: China, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 520, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
         sight_m: 80, cost: 1150, build_s: 14,
         weapon: "zpt98",
@@ -114,7 +257,7 @@
     ),
     (
         id: "zbd_04a", name: "ZBD-04A",
-        faction: China, role: InfantryFightingVehicle, armor: Light,
+        faction: China, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 300, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
         sight_m: 92, cost: 800, build_s: 11,
         weapon: "zbd04a_30mm",
@@ -126,7 +269,7 @@
     ),
     (
         id: "gcz_110", name: "GCZ-110",
-        faction: China, role: Engineer, armor: Light,
+        faction: China, role: Engineer, armor: Light, mobility: Tracked,
         hit_points: 300, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
         sight_m: 60, cost: 1000, build_s: 12,
         reality: (
@@ -137,7 +280,7 @@
     ),
     (
         id: "sx2306", name: "Shaanxi SX2306",
-        faction: China, role: SupplyTruck, armor: None,
+        faction: China, role: SupplyTruck, armor: None, mobility: Wheeled,
         hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
         sight_m: 60, cost: 600, build_s: 9, cargo: 4,
         reality: (
@@ -146,10 +289,81 @@
             source: "https://en.wikipedia.org/wiki/Shaanxi_HMV3",
         ),
     ),
+    (
+        id: "plz_05", name: "PLZ-05",
+        faction: China, role: Artillery, armor: Light, mobility: Tracked,
+        hit_points: 320, speed_cm_s: 950, acceleration_cm_s2: 400, turn_deg_s: 70, radius_cm: 350,
+        sight_m: 56, cost: 1400, build_s: 16,
+        weapon: "plz05_155mm",
+        reality: (
+            status: InService,
+            armament: "155-mm-Haubitze, 12,7-mm-MG",
+            source: "https://en.wikipedia.org/wiki/PLZ-05",
+        ),
+    ),
+    (
+        id: "pgz_09", name: "PGZ-09",
+        faction: China, role: AirDefence, armor: Light, mobility: Tracked,
+        hit_points: 300, speed_cm_s: 1100, acceleration_cm_s2: 460, turn_deg_s: 85, radius_cm: 330,
+        sight_m: 104, cost: 900, build_s: 11,
+        weapon: "pgz09_35mm",
+        reality: (
+            status: InService,
+            armament: "zwei 35-mm-Flugabwehrkanonen",
+            source: "https://en.wikipedia.org/wiki/PGZ-09",
+        ),
+    ),
+    (
+        id: "cn_rifle_squad", name: "Schützengruppe (QBZ-191)",
+        faction: China, role: Infantry, armor: Infantry, mobility: Foot,
+        hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
+        sight_m: 64, cost: 300, build_s: 6,
+        weapon: "qbz_191",
+        reality: (
+            status: InService,
+            armament: "5,8-mm-Gewehr QBZ-191",
+            source: "https://en.wikipedia.org/wiki/QBZ-191",
+        ),
+    ),
+    (
+        id: "hj_12_team", name: "HJ-12-Trupp",
+        faction: China, role: AntiTankTeam, armor: Infantry, mobility: Foot,
+        hit_points: 170, speed_cm_s: 560, acceleration_cm_s2: 600, turn_deg_s: 220, radius_cm: 200,
+        sight_m: 84, cost: 500, build_s: 8,
+        weapon: "hj_12",
+        reality: (
+            status: InService,
+            armament: "Panzerabwehrlenkwaffe HJ-12",
+            source: "https://www.janes.com/osint-insights/defence-news/image-suggests-hj-12-atgw-is-in-service-with-plas-tibet-military-command",
+        ),
+    ),
+    (
+        id: "z_10", name: "Z-10",
+        faction: China, role: AttackHelicopter, armor: Aircraft, mobility: Air,
+        hit_points: 300, speed_cm_s: 1950, acceleration_cm_s2: 700, turn_deg_s: 135, radius_cm: 400,
+        sight_m: 84, cost: 1550, build_s: 17,
+        weapon: "akd_10",
+        reality: (
+            status: InService,
+            armament: "Lenkflugkörper AKD-10, 23-mm-Kanone",
+            source: "https://www.janes.com/defence-intelligence-insights/defence-news/security/new-details-emerge-on-plas-z-10-attack-helicopter",
+        ),
+    ),
+    (
+        id: "ch_802", name: "CH-802",
+        faction: China, role: ReconDrone, armor: Aircraft, mobility: Air,
+        hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
+        sight_m: 120, cost: 400, build_s: 8,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Tag- und Wärmebildkamera",
+            source: "https://cenjows.in/wp-content/uploads/2025/12/Brig-Narang_Monograph_Dec-2025.pdf",
+        ),
+    ),
     // --- Russland ---
     (
         id: "t_90m", name: "T-90M Proryw",
-        faction: Russia, role: MainBattleTank, armor: Heavy,
+        faction: Russia, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 510, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
         sight_m: 80, cost: 1120, build_s: 12,
         weapon: "2a46m5",
@@ -161,7 +375,7 @@
     ),
     (
         id: "bmp_3", name: "BMP-3",
-        faction: Russia, role: InfantryFightingVehicle, armor: Light,
+        faction: Russia, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 290, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
         sight_m: 92, cost: 750, build_s: 10,
         weapon: "2a72",
@@ -173,7 +387,7 @@
     ),
     (
         id: "imr_3m", name: "IMR-3M",
-        faction: Russia, role: Engineer, armor: Light,
+        faction: Russia, role: Engineer, armor: Light, mobility: Tracked,
         hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
         sight_m: 60, cost: 1000, build_s: 12,
         reality: (
@@ -184,13 +398,84 @@
     ),
     (
         id: "kamaz_6350", name: "KamAZ-6350",
-        faction: Russia, role: SupplyTruck, armor: None,
+        faction: Russia, role: SupplyTruck, armor: None, mobility: Wheeled,
         hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
         sight_m: 60, cost: 600, build_s: 9, cargo: 4,
         reality: (
             status: InService,
             armament: "unbewaffnet",
             source: "https://weaponsystems.net/system/1280-KamAZ-6350",
+        ),
+    ),
+    (
+        id: "2s19m2", name: "2S19M2 Msta-S",
+        faction: Russia, role: Artillery, armor: Light, mobility: Tracked,
+        hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 380, turn_deg_s: 70, radius_cm: 350,
+        sight_m: 56, cost: 1350, build_s: 15,
+        weapon: "2a64m2",
+        reality: (
+            status: InService,
+            armament: "152-mm-Haubitze 2A64M2, 12,7-mm-MG",
+            source: "https://rostec.ru/en/news/rostec-has-fielded-a-batch-of-upgraded-msta-s-howitzers/",
+        ),
+    ),
+    (
+        id: "pantsir_s1", name: "Panzir-S1",
+        faction: Russia, role: AirDefence, armor: Light, mobility: Wheeled,
+        hit_points: 270, speed_cm_s: 1100, acceleration_cm_s2: 420, turn_deg_s: 80, radius_cm: 360,
+        sight_m: 104, cost: 900, build_s: 11,
+        weapon: "57e6",
+        reality: (
+            status: InService,
+            armament: "zwölf Flugabwehrraketen 57E6, zwei 30-mm-Zwillingskanonen 2A38M",
+            source: "https://missilethreat.csis.org/defsys/pantsir-s-1/",
+        ),
+    ),
+    (
+        id: "ru_rifle_squad", name: "Schützengruppe (AK-12)",
+        faction: Russia, role: Infantry, armor: Infantry, mobility: Foot,
+        hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
+        sight_m: 64, cost: 300, build_s: 6,
+        weapon: "ak_12",
+        reality: (
+            status: InService,
+            armament: "5,45-mm-Gewehr AK-12",
+            source: "https://armyrecognition.com/news/army-news/2025/russia-wraps-up-2025-ak12-rifle-production-as-upgraded-assault-weapons-reach-frontline-units",
+        ),
+    ),
+    (
+        id: "kornet_team", name: "Kornet-Trupp",
+        faction: Russia, role: AntiTankTeam, armor: Infantry, mobility: Foot,
+        hit_points: 170, speed_cm_s: 560, acceleration_cm_s2: 600, turn_deg_s: 220, radius_cm: 200,
+        sight_m: 84, cost: 500, build_s: 8,
+        weapon: "kornet",
+        reality: (
+            status: InService,
+            armament: "Panzerabwehrlenkwaffe 9M133 Kornet",
+            source: "https://en.wikipedia.org/wiki/9M133_Kornet",
+        ),
+    ),
+    (
+        id: "ka_52m", name: "Ka-52M",
+        faction: Russia, role: AttackHelicopter, armor: Aircraft, mobility: Air,
+        hit_points: 330, speed_cm_s: 1850, acceleration_cm_s2: 680, turn_deg_s: 130, radius_cm: 400,
+        sight_m: 84, cost: 1600, build_s: 18,
+        weapon: "lmur",
+        reality: (
+            status: InService,
+            armament: "Lenkflugkörper LMUR, 30-mm-Kanone",
+            source: "https://www.twz.com/enhanced-version-of-russias-ka-52-attack-helicopter-appears",
+        ),
+    ),
+    (
+        id: "orlan_10", name: "Orlan-10",
+        faction: Russia, role: ReconDrone, armor: Aircraft, mobility: Air,
+        hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
+        sight_m: 120, cost: 400, build_s: 8,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Tag- und Wärmebildkamera",
+            source: "https://www.globalsecurity.org/military/world/russia/orlan-10.htm",
         ),
     ),
 ]

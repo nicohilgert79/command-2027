@@ -5,8 +5,9 @@ China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Ziel
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft.
-Es gibt vier Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
-Kampf- und Schützenpanzer. Es herrscht Nebel des Krieges, auch für den Computer.
+Es gibt acht Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
+und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer.
 
 ## Starten
 
@@ -30,8 +31,24 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
    Transporter ist dabei und beginnt von selbst zu pendeln. Jede Fahrt bringt 300 Nachschub.
 2. Im Nachschubzentrum weitere Transporter bestellen. Leere Lager verschwinden, dann muss man sich
    auf der Karte ausbreiten.
-3. Das **Fahrzeugwerk** bauen, es liefert Kampf- und Schützenpanzer.
-4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer.
+3. Das **Fahrzeugwerk** bauen, es liefert Panzer, Haubitzen und Flugabwehr. Aus der **Kaserne** kommen
+   Trupps zu Fuß, vom **Heeresflugplatz** Hubschrauber und Drohnen.
+4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer,
+   und Flugabwehrstellungen schießen nicht.
+5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern.
+
+| Einheit | gut gegen | Vorsicht vor |
+|---|---|---|
+| Kampfpanzer | Fahrzeuge, Trupps | Panzerabwehrtrupps, Hubschraubern |
+| Schützenpanzer | Schützengruppen, Hubschrauber | Kampfpanzern, Panzerabwehrtrupps |
+| Panzerhaubitze | Gebäude und Gruppen aus 150 m | allem, was nah herankommt |
+| Flugabwehr | Hubschrauber, Drohnen | allem am Boden |
+| Schützengruppe | andere Trupps | Panzern aller Art, Artillerie |
+| Panzerabwehrtrupp | Panzer aller Art | Schützengruppen, Hubschraubern |
+| Kampfhubschrauber | Panzer, Haubitzen, Panzerabwehrtrupps | Flugabwehr, Schützenpanzern |
+| Aufklärungsdrohne | sieht weit, lenkt die Artillerie | Flugabwehr |
+
+Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer muss das Ziel für sie im Blick haben.
 
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
 aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
@@ -51,7 +68,7 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
-| C, V, B, N | Gebäude oder Fahrzeug aus der Leiste unten bauen |
+| C, V, B, N, G, H, J, K | Gebäude oder Einheit aus der Leiste unten bauen |
 | Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
 | F, dann Linksklick | Angriffsmarsch |
 | X, T | Halt, alle Kampffahrzeuge auswählen |
@@ -80,7 +97,7 @@ Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md)
 
 Einheiten stehen in `game/data/units.ron`, Waffen in `weapons.ron`. Jede Einheit braucht unter
 `reality` ihre echte Bewaffnung und eine Quelle dafür, dass sie bei der Truppe eingeführt ist.
-Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legt `game/scripts/vehicle_factory.gd` fest.
+Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legen die Dateien `game/scripts/*_factory.gd` fest.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
 

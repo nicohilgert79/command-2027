@@ -11,8 +11,10 @@ static var _crate: ArrayMesh
 
 
 ## Modell eines Gebäudes: `pad` bleibt stehen, `body` wächst beim Bau heraus, `scaffold` ist nur
-## währenddessen zu sehen. `size` ist die Fläche in Metern. `smoke` sind die Kamine.
-static func build(id: String, size: Vector2, faction: int) -> Dictionary:
+## währenddessen zu sehen. `size` ist die Fläche in Metern. `smoke` sind die Kamine. Auf
+## bewaffneten Gebäuden steht der Turm der Einheit `carrier`, mit denselben Angaben wie in
+## `VehicleFactory.build`.
+static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dictionary:
 	var materials := _materials(VehicleFactory.PAINT[faction].base)
 	var kit := MeshKit.new()
 	var height := 0.0
@@ -26,7 +28,13 @@ static func build(id: String, size: Vector2, faction: int) -> Dictionary:
 			height = _power_plant(kit, size, smoke)
 		"vehicle_factory":
 			height = _vehicle_factory(kit, size, smoke)
-	return {
+		"barracks":
+			height = _barracks(kit, size)
+		"airfield":
+			height = _airfield(kit, size)
+		"anti_tank_post", "air_defence_post":
+			height = _post(kit, size)
+	var model := {
 		pad = _pad(size).finish(materials),
 		body = kit.finish(materials),
 		scaffold = _scaffold(size, height).finish(materials),
@@ -34,6 +42,12 @@ static func build(id: String, size: Vector2, faction: int) -> Dictionary:
 		size = size,
 		smoke = smoke,
 	}
+	if carrier:
+		var paints := VehicleFactory.paints(faction)
+		var is_turret := carrier in AirDefenceFactory.TURRETS
+		model.merge(AirDefenceFactory.turret(carrier, paints) if is_turret else SquadFactory.emplacement(paints))
+		model.mount = Vector3(0.0, 1.45, 0.0)
+	return model
 
 
 static func depot_yard(size: Vector2) -> ArrayMesh:
@@ -89,6 +103,8 @@ static func _materials(paint: Color) -> Dictionary[StringName, Material]:
 		&"steel": _surface("worn_metal", Color(0.55, 0.56, 0.57), 2.0, 0.9, 0.7, 0.4),
 		&"glass": _plain(Color(0.05, 0.085, 0.11), 0.07, 0.5),
 		&"lamp": _plain(Color(0.85, 0.85, 0.8), 0.2),
+		&"mark": _plain(Color(0.72, 0.72, 0.68), 0.8),
+		&"cloth": _surface("bark", Color(0.62, 0.58, 0.44), 1.1, 0.95, 0.5),
 		&"stripe": _surface("scratched", Color(0.72, 0.5, 0.07), 1.5, 0.95, 0.7),
 		&"red": _surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
 		&"sand": _surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
@@ -404,6 +420,133 @@ static func _vehicle_factory(kit: MeshKit, size: Vector2, smoke: Array[Vector3])
 		kit.box(&"metal", Vector3(0.22, 0.2, 3.4), Vector3(hall.x * 0.5 + 0.55 + (i % 3) * 0.28, 0.27 + floorf(i / 3.0) * 0.22, 3.6), Vector3(0, (i - 3) * 0.02, 0), 0.01)
 	_barrels(kit, Vector3(-size.x * 0.48, 0.0, size.y * 0.4))
 	return 12.2
+
+
+## Zwei Unterkünfte mit Satteldach, dazwischen der Appellplatz, über den die Trupps herauskommen.
+static func _barracks(kit: MeshKit, size: Vector2) -> float:
+	const WALL := 5.2
+	var wing := Vector3(6.4, WALL, size.y * 0.84)
+	for side: float in [-1.0, 1.0]:
+		var x := side * (size.x / 2.0 - wing.x / 2.0 - 0.5)
+		kit.box(&"wall", wing, Vector3(x, WALL / 2.0, -0.6), Vector3.ZERO, 0.05)
+		kit.box(&"concrete", Vector3(wing.x + 0.16, 0.8, wing.z + 0.16), Vector3(x, 0.45, -0.6), Vector3.ZERO, 0.04)
+		_gable(kit, Vector3(x, WALL, -0.6), Vector2(wing.x, wing.z), 1.9)
+		# Stirnseite zum Tor, Fenster in zwei Geschossen auch zum Platz hin
+		var front := -0.6 + wing.z / 2.0
+		for y: float in [1.75, 3.9]:
+			_windows(kit, Vector3(x - 1.8, y, front + 0.03), Vector3(x + 1.8, y, front + 0.03), 3)
+			for i in 5:
+				var at := Vector3(x - side * (wing.x / 2.0 + 0.03), y, -0.6 + (i - 2) * 3.0)
+				kit.box(&"metal", Vector3(0.06, 0.92, 1.12), at, Vector3.ZERO, 0.015)
+				kit.box(&"glass", Vector3(0.05, 0.74, 0.94), at - Vector3(side * 0.02, 0.0, 0.0), Vector3.ZERO, 0.005)
+		kit.box(&"team", Vector3(wing.x * 0.96, 0.3, 0.06), Vector3(x, WALL - 0.25, front + 0.03), Vector3.ZERO, 0.01)
+		_air_unit(kit, Vector3(x + side * 1.6, 0.05, front + 0.9), Vector3(1.2, 0.8, 0.9))
+		_barrier(kit, Vector3(side * 2.9, 0.0, size.y * 0.45), Vector3(side * (size.x / 2.0 - 0.6), 0.0, size.y * 0.45))
+		kit.box(&"stripe", Vector3(0.3, 1.1, 0.3), Vector3(side * 2.4, 0.7, size.y * 0.45))
+	# Verbindungsbau mit Tür, davor der Fahnenmast
+	var hall := Vector3(size.x - wing.x * 2.0 - 1.0, 3.6, 4.2)
+	var back := -size.y / 2.0 + hall.z / 2.0 + 1.6
+	kit.box(&"wall", hall, Vector3(0.0, hall.y / 2.0, back), Vector3.ZERO, 0.05)
+	_flat_roof(kit, Vector3(0.0, hall.y, back), Vector2(hall.x, hall.z))
+	kit.box(&"metal", Vector3(1.9, 2.4, 0.08), Vector3(0.0, 1.4, back + hall.z / 2.0 + 0.02), Vector3.ZERO, 0.02)
+	kit.box(&"glass", Vector3(1.5, 0.7, 0.04), Vector3(0.0, 2.0, back + hall.z / 2.0 + 0.06), Vector3.ZERO, 0.005)
+	kit.box(&"concrete", Vector3(2.8, 0.14, 1.4), Vector3(0.0, 2.9, back + hall.z / 2.0 + 0.6), Vector3.ZERO, 0.03)
+	kit.box(&"tar", Vector3(hall.x, 0.06, size.y * 0.62), Vector3(0.0, 0.17, 1.6))
+	kit.tube(&"steel", 0.07, 8.6, Vector3(-1.9, 4.3, back + 4.4), Vector3.UP, 0.04, 10)
+	kit.box(&"team", Vector3(1.9, 1.1, 0.05), Vector3(-0.92, 7.9, back + 4.4), Vector3(0.0, 0.25, 0.0), 0.004)
+	# Gepäck und Munitionskisten
+	for i in 5:
+		kit.box(&"paint", Vector3(0.9, 0.42, 0.55), Vector3(2.0, 0.42 + (i % 2) * 0.44, back + 3.4 + floorf(i / 2.0) * 0.75), Vector3(0.0, i * 0.07, 0.0), 0.02)
+	return 9.0
+
+
+## Satteldach, `at` ist die Mitte der Traufe.
+static func _gable(kit: MeshKit, at: Vector3, size: Vector2, rise: float) -> void:
+	var half := size.x / 2.0
+	kit.side_profile(&"roof", [
+		Vector2(at.x - half - 0.35, at.y - 0.1), Vector2(at.x + half + 0.35, at.y - 0.1), Vector2(at.x + half + 0.35, at.y + 0.08),
+		Vector2(at.x, at.y + rise), Vector2(at.x - half - 0.35, at.y + 0.08),
+	], size.y + 0.7, at.z, 0.04)
+	kit.tube(&"metal", 0.12, size.y + 0.7, Vector3(at.x, at.y + rise, at.z), Vector3.BACK, -1.0, 8)
+	for z: float in [-0.3, 0.12]:
+		kit.box(&"concrete", Vector3(0.6, 1.3, 0.6), Vector3(at.x + half * 0.45, at.y + rise * 0.75, at.z + z * size.y))
+
+
+## Landeplätze, eine Wartungshalle und ein Kontrollturm.
+static func _airfield(kit: MeshKit, size: Vector2) -> float:
+	kit.box(&"tar", Vector3(size.x - 0.8, 0.08, size.y - 0.8), Vector3(0.0, 0.17, 0.0), Vector3.ZERO, 0.02)
+	for spot: Vector2 in [Vector2(-size.x * 0.22, size.y * 0.2), Vector2(size.x * 0.24, size.y * 0.2)]:
+		var at := Vector3(spot.x, 0.23, spot.y)
+		for i in 28:
+			var turn := i * TAU / 28.0
+			kit.box(&"mark", Vector3(0.26, 0.03, 1.08), at + Vector3(cos(turn), 0.0, sin(turn)) * 4.7, Vector3(0.0, -turn, 0.0), 0.002)
+		for side: float in [-1.0, 1.0]:
+			kit.box(&"mark", Vector3(0.42, 0.03, 3.0), at + Vector3(side * 1.05, 0.0, 0.0), Vector3.ZERO, 0.002)
+		kit.box(&"mark", Vector3(1.8, 0.03, 0.42), at, Vector3.ZERO, 0.002)
+		for i in 8:
+			var turn := (i + 0.5) * TAU / 8.0
+			kit.tube(&"stripe", 0.13, 0.12, at + Vector3(cos(turn), 0.05, sin(turn)) * 5.3, Vector3.UP, 0.1, 8)
+			kit.ball(&"lamp", Vector3.ONE * 0.09, at + Vector3(cos(turn) * 5.3, 0.13, sin(turn) * 5.3), 6)
+	# Wartungshalle mit Tonnendach, vorne offen
+	var hall := Vector3(size.x * 0.5, 4.6, size.y * 0.36)
+	var x := -size.x * 0.2
+	var z := -size.y / 2.0 + hall.z / 2.0 + 0.6
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"wall", Vector3(0.3, hall.y, hall.z), Vector3(x + side * hall.x / 2.0, hall.y / 2.0, z))
+		kit.box(&"stripe", Vector3(0.4, 1.2, 0.4), Vector3(x + side * (hall.x / 2.0 - 0.1), 0.75, z + hall.z / 2.0))
+	kit.box(&"wall", Vector3(hall.x, hall.y, 0.3), Vector3(x, hall.y / 2.0, z - hall.z / 2.0))
+	var arch := PackedVector2Array()
+	for i in 11:
+		var turn := lerpf(0.0, PI, i / 10.0)
+		arch.append(Vector2(x + cos(turn) * (hall.x / 2.0 + 0.3), hall.y + sin(turn) * 2.4))
+	kit.side_profile(&"roof", arch, hall.z + 0.5, z, 0.05)
+	kit.box(&"dark", Vector3(hall.x - 0.4, hall.y - 0.3, 0.05), Vector3(x, hall.y / 2.0, z - hall.z / 2.0 + 0.4))
+	kit.box(&"team", Vector3(hall.x, 0.36, 0.08), Vector3(x, hall.y - 0.1, z + hall.z / 2.0 + 0.2), Vector3.ZERO, 0.01)
+	for i in 4:
+		kit.box(&"steel", Vector3(0.9, 1.0, 0.6), Vector3(x + (i - 1.5) * 2.6, 0.7, z - hall.z / 2.0 + 0.9), Vector3.ZERO, 0.03)
+	# Kontrollturm
+	var tower := Vector3(size.x * 0.34, 0.0, -size.y * 0.3)
+	kit.box(&"wall", Vector3(4.4, 3.4, 4.4), tower + Vector3.UP * 1.8, Vector3.ZERO, 0.05)
+	_flat_roof(kit, tower + Vector3.UP * 3.5, Vector2(4.4, 4.4))
+	_windows(kit, tower + Vector3(-1.1, 1.9, 2.24), tower + Vector3(1.1, 1.9, 2.24), 2)
+	kit.box(&"concrete", Vector3(2.4, 5.2, 2.4), tower + Vector3.UP * 6.0, Vector3.ZERO, 0.05)
+	kit.tube(&"glass", 1.75, 1.5, tower + Vector3.UP * 9.3, Vector3.UP, 2.1, 8)
+	for i in 8:
+		var turn := i * TAU / 8.0
+		var out := Vector3(cos(turn), 0.0, sin(turn))
+		kit.pipe(&"metal", 0.07, [tower + out * 1.78 + Vector3.UP * 8.55, tower + out * 2.13 + Vector3.UP * 10.05], 6)
+	kit.tube(&"concrete", 2.0, 0.3, tower + Vector3.UP * 8.5, Vector3.UP, -1.0, 8)
+	kit.tube(&"roof", 2.4, 0.3, tower + Vector3.UP * 10.2, Vector3.UP, 2.2, 8)
+	kit.tube(&"metal", 0.05, 2.4, tower + Vector3(0.6, 11.4, 0.0), Vector3.UP, 0.02, 6)
+	kit.box(&"steel", Vector3(0.16, 0.5, 1.7), tower + Vector3(-0.5, 10.9, 0.0), Vector3(0.0, 0.5, 0.0), 0.03)
+	kit.ball(&"red", Vector3.ONE * 0.1, tower + Vector3(0.6, 12.6, 0.0), 8)
+	# Windsack und Tankstelle
+	var sock := Vector3(size.x * 0.46, 0.0, size.y * 0.44)
+	kit.tube(&"metal", 0.05, 3.6, sock + Vector3.UP * 1.8, Vector3.UP, -1.0, 6)
+	kit.tube(&"red", 0.24, 1.5, sock + Vector3(-0.75, 3.4, 0.0), Vector3(-1.0, -0.15, 0.0), 0.12, 10)
+	kit.tube(&"steel", 0.75, 3.0, Vector3(size.x * 0.08, 1.0, -size.y * 0.4), Vector3.RIGHT, -1.0, 16)
+	_barrels(kit, Vector3(size.x * 0.13, 0.0, -size.y * 0.3))
+	return 11.0
+
+
+## Ringwall mit Sandsäcken um den Sockel einer Waffe.
+static func _post(kit: MeshKit, size: Vector2) -> float:
+	var reach := size.x / 2.0 - 0.9
+	for side: float in [-1.0, 1.0]:
+		_barrier(kit, Vector3(side * reach, 0.0, -reach), Vector3(side * reach, 0.0, reach))
+		_barrier(kit, Vector3(-reach + 1.1, 0.0, -reach * side), Vector3(reach - 1.1 if side > 0.0 else -1.4, 0.0, -reach * side))
+	_barrier(kit, Vector3(1.4, 0.0, reach), Vector3(reach - 1.1, 0.0, reach))
+	kit.tube(&"concrete", 2.5, 1.0, Vector3(0.0, 0.6, 0.0), Vector3.UP, 2.3, 20)
+	kit.tube(&"steel", 1.5, 0.36, Vector3(0.0, 1.26, 0.0), Vector3.UP, 1.4, 20)
+	for i in 22:
+		var turn := i * TAU / 22.0
+		for row in 2:
+			var out := Vector3(cos(turn + row * 0.14), 0.0, sin(turn + row * 0.14)) * (2.75 - row * 0.1)
+			kit.box(&"cloth", Vector3(0.34, 0.24, 0.72), out + Vector3.UP * (0.27 + row * 0.23), Vector3(0.0, -turn - row * 0.14, 0.0), 0.09)
+	for i in 3:
+		kit.box(&"paint", Vector3(1.2, 0.42, 0.5), Vector3(-3.2, 0.42 + floorf(i / 2.0) * 0.44, 3.0 - (i % 2) * 0.6), Vector3(0.0, 0.1 * i, 0.0), 0.02)
+	kit.box(&"team", Vector3(1.6, 0.5, 0.05), Vector3(reach - 1.6, 1.2, reach + 0.58), Vector3.ZERO, 0.01)
+	return 3.6
 
 
 ## Stangen und Laufstege rund um die Baustelle.

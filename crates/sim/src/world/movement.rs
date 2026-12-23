@@ -5,7 +5,7 @@ use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
 use super::{Place, base, supply};
 use crate::map::{Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2};
-use crate::rules::UnitType;
+use crate::rules::{Rules, UnitType};
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
 const WAYPOINT_RADIUS: Fx = Fx::const_from_int(2);
@@ -79,8 +79,18 @@ impl World {
         to: Vec2,
         attack: bool,
     ) {
-        let mut movers = self.owned(player, units);
-        for slot in self.map.formation(to, movers.len()) {
+        let movers = self.owned(player, units);
+        let flies = |i: &usize| self.rules.units[self.units[*i].kind].flies();
+        let (air, ground): (Vec<usize>, Vec<usize>) = movers.into_iter().partition(flies);
+        let slots = self.map.formation(to, ground.len());
+        self.assign(ground, slots, attack);
+        let slots = self.map.air_formation(to, air.len());
+        self.assign(air, slots, attack);
+    }
+
+    /// Schickt jede Einheit an einen der Plätze.
+    fn assign(&mut self, mut movers: Vec<usize>, slots: Vec<Vec2>, attack: bool) {
+        for slot in slots {
             // Der jeweils Nächste bekommt den Platz, das vermeidet gekreuzte Wege.
             let Some(nearest) = (0..movers.len()).min_by_key(|m| {
                 let unit = &self.units[movers[*m]];
@@ -89,7 +99,7 @@ impl World {
                 break;
             };
             let unit = &mut self.units[movers.swap_remove(nearest)];
-            unit.drive_to(&self.map, slot, attack);
+            unit.drive_to(&self.rules.units[unit.kind], &self.map, slot, attack);
         }
     }
 
@@ -108,13 +118,17 @@ impl World {
     pub(super) fn reroute(&mut self) {
         for index in 0..self.units.len() {
             let unit = &self.units[index];
+            let kind = &self.rules.units[unit.kind];
+            if kind.flies() {
+                continue;
+            }
             let goal = match &unit.order {
                 Order::Idle if !self.map.is_open(unit.pos) => self.free_spot(unit.pos),
                 Order::Move { path, .. } if !self.map.is_path_clear(unit.pos, path) => path[0],
                 _ => continue,
             };
             let attack = matches!(unit.order, Order::Move { attack: true, .. });
-            self.units[index].drive_to(&self.map, goal, attack);
+            self.units[index].drive_to(kind, &self.map, goal, attack);
         }
     }
 
@@ -143,7 +157,7 @@ impl World {
             let sight = &sights[usize::from(unit.owner.0)];
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
-                Order::Idle if !map.is_open(unit.pos) => {
+                Order::Idle if !kind.fits(map, unit.pos) => {
                     let path = map.exit(unit.pos).into_iter().collect();
                     let attack = false;
                     Order::Move { path, attack }
@@ -154,7 +168,7 @@ impl World {
                 }
                 // Zum Schießen anhalten, aber nicht in einem Gebäude
                 Order::Move { path, attack }
-                    if attack && unit.target.is_some() && map.is_open(unit.pos) =>
+                    if attack && unit.gun.target.is_some() && kind.fits(map, unit.pos) =>
                 {
                     unit.brake(kind);
                     Order::Move { path, attack }
@@ -223,7 +237,11 @@ impl World {
                 if a.owner == b.owner && (a.squeeze > 0 || b.squeeze > 0) {
                     continue;
                 }
-                let gap = self.rules.units[a.kind].radius + self.rules.units[b.kind].radius;
+                let (kind_a, kind_b) = (&self.rules.units[a.kind], &self.rules.units[b.kind]);
+                if kind_a.flies() != kind_b.flies() {
+                    continue;
+                }
+                let gap = kind_a.radius + kind_b.radius;
                 let delta = b.pos - a.pos;
                 if delta.x.abs() >= gap || delta.y.abs() >= gap {
                     continue;
@@ -243,8 +261,8 @@ impl World {
                     // Wer sich frontal begegnet, weicht zur gleichen Seite aus.
                     push += normal.perp() * (amount / 4);
                 }
-                slide(&self.map, &mut a.pos, -push);
-                slide(&self.map, &mut b.pos, push);
+                slide(kind_a, &self.map, &mut a.pos, -push);
+                slide(kind_b, &self.map, &mut b.pos, push);
             }
         }
     }
@@ -264,9 +282,10 @@ impl World {
 }
 
 impl Unit {
-    pub(super) fn drive_to(&mut self, map: &Map, to: Vec2, attack: bool) {
+    /// `kind` ist der eigene Typ der Einheit.
+    pub(super) fn drive_to(&mut self, kind: &UnitType, map: &Map, to: Vec2, attack: bool) {
         self.order = Order::Move {
-            path: map.find_path(self.pos, to),
+            path: kind.find_path(map, self.pos, to),
             attack,
         };
         self.stuck = 0;
@@ -289,8 +308,8 @@ impl Unit {
     }
 
     /// Steht die Einheit in Reichweite von `place` und nicht mehr in einem Gebäude?
-    pub(super) fn has_reached(&self, map: &Map, place: Place, range: Fx) -> bool {
-        place.is_within(self.pos, range) && map.is_open(self.pos)
+    pub(super) fn has_reached(&self, rules: &Rules, map: &Map, place: Place, range: Fx) -> bool {
+        place.is_within(self.pos, range) && rules.units[self.kind].fits(map, self.pos)
     }
 
     /// Fährt bis auf `range` Meter an das Ziel heran und wartet dort. An einem Gebäude sucht
@@ -304,15 +323,18 @@ impl Unit {
         range: Fx,
         taken: impl Iterator<Item = Vec2>,
     ) {
-        let Some(goal) = goal.filter(|goal| !self.has_reached(map, *goal, range)) else {
+        let has_reached =
+            |goal: &Place| goal.is_within(self.pos, range) && kind.fits(map, self.pos);
+        let Some(goal) = goal.filter(|goal| !has_reached(goal)) else {
             *route = Route::default();
             self.brake(kind);
             return;
         };
         // Solange die Einheit aus einem Gebäude fährt, bleibt der Weg durch das Tor gültig.
-        if route.renew_in == 0 && (route.path.is_empty() || map.is_open(self.pos)) {
+        if route.renew_in == 0 && (route.path.is_empty() || kind.fits(map, self.pos)) {
             route.path = match goal {
-                Place::Point(pos) => map.find_path(self.pos, pos),
+                Place::Point(pos) => kind.find_path(map, self.pos, pos),
+                Place::Area(area) if kind.flies() => vec![area.nearest_point(self.pos)],
                 Place::Area(area) => map.find_path_beside(self.pos, area, taken),
             };
             route.renew_in = RENEW_INTERVAL;
@@ -332,7 +354,7 @@ impl Unit {
             path.pop();
         }
         if self.stuck >= STUCK_REPATH && !path.is_empty() {
-            *path = map.find_path(self.pos, path[0]);
+            *path = kind.find_path(map, self.pos, path[0]);
             self.stuck = 0;
             self.squeeze = SQUEEZE_TICKS;
         }
@@ -346,7 +368,7 @@ impl Unit {
         let last_leg = path.len() == 1;
         // Wer noch im Gebäude steht, drückt weiter, bis das Tor frei ist.
         let crowded =
-            self.stuck >= STUCK_ARRIVED && distance < CROWDED_RADIUS && map.is_open(self.pos);
+            self.stuck >= STUCK_ARRIVED && distance < CROWDED_RADIUS && kind.fits(map, self.pos);
         if last_leg && (distance <= self.speed.max(ARRIVAL_RADIUS) || crowded) {
             path.clear();
             self.speed = Fx::ZERO;
@@ -368,13 +390,33 @@ impl Unit {
         } else {
             (self.speed - kind.acceleration * 3).max(wanted)
         };
-        slide(map, &mut self.pos, self.heading.unit() * self.speed);
+        slide(kind, map, &mut self.pos, self.heading.unit() * self.speed);
+    }
+}
+
+impl UnitType {
+    /// Kann die Einheit hier sein, ohne in einem Hindernis zu stecken?
+    fn fits(&self, map: &Map, pos: Vec2) -> bool {
+        self.flies() || map.is_open(pos)
+    }
+
+    /// Weg wie in [`Map::find_path`]. Was fliegt, nimmt den geraden.
+    fn find_path(&self, map: &Map, from: Vec2, to: Vec2) -> Vec<Vec2> {
+        if self.flies() {
+            vec![map.clamp(to)]
+        } else {
+            map.find_path(from, to)
+        }
     }
 }
 
 /// Bewegt einen Punkt und gleitet dabei an Hindernissen entlang. Wer in einem Gebäude steht,
 /// darf sich frei bewegen, sonst käme er nicht heraus.
-fn slide(map: &Map, pos: &mut Vec2, step: Vec2) {
+fn slide(kind: &UnitType, map: &Map, pos: &mut Vec2, step: Vec2) {
+    if kind.flies() {
+        *pos = map.clamp(*pos + step);
+        return;
+    }
     let along_x = Vec2::new(step.x, Fx::ZERO);
     let along_y = Vec2::new(Fx::ZERO, step.y);
     let inside = !map.is_open(*pos);
@@ -456,7 +498,8 @@ mod tests {
         }
         for (x, y, degrees) in tanks {
             let index = place(&mut world, Role::MainBattleTank, (x, y), degrees);
-            world.units[index].drive_to(&world.map, Vec2::from_metres(290, 70), false);
+            let kind = &world.rules.units[world.units[index].kind];
+            world.units[index].drive_to(kind, &world.map, Vec2::from_metres(290, 70), false);
         }
 
         let mut deliveries = 0;

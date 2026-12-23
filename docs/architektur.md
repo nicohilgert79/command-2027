@@ -32,9 +32,9 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 
 1. Befehle ausführen
 2. Ziele wählen
-3. Fahren, danach überlappende Fahrzeuge auseinanderschieben
+3. Fahren und fliegen, danach überlappende Einheiten auseinanderschieben
 4. Bauen und reparieren, Nachschub laden und abliefern, Fahrzeuge herstellen
-5. Türme richten und feuern
+5. Türme und bewaffnete Gebäude richten und feuern
 6. Geschosse bewegen, Treffer auswerten
 7. Zerstörte Einheiten und Gebäude entfernen
 8. Sicht aller Spieler neu berechnen
@@ -57,6 +57,24 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
+
+- **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
+
+## Waffen
+
+Eine Waffe (`weapons.ron`) hat eine Schadensart, eine Flugbahn und zulässige Ziele.
+
+- **Direkt:** Panzer- und Maschinenkanonen, Gewehre. Das Geschoss fliegt dorthin, wo das Ziel voraussichtlich
+  sein wird, und kann vorbeigehen.
+- **Gelenkt:** Panzerabwehr- und Flugabwehrraketen folgen ihrem Ziel.
+- **Ballistisch:** Haubitzen schießen auf einen Punkt, mit Mindestreichweite und Wirkung in der Fläche. Ihre
+  Reichweite ist größer als ihre Sicht, sie brauchen also jemanden, der das Ziel sieht. Dafür gibt es Drohnen.
+
+`damage.ron` sagt, wie viel eine Schadensart gegen welche Panzerung ausrichtet. Daraus ergibt sich der Kreislauf:
+Panzer schlagen Schützenpanzer und Schützen, Panzerabwehrtrupps und Hubschrauber schlagen Panzer, Schützen
+schlagen Panzerabwehrtrupps, Flugabwehr schlägt Hubschrauber und ist am Boden wehrlos.
+
+Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Höhe gibt es nur in der Anzeige.
 
 ## Nebel des Krieges
 
@@ -90,10 +108,15 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Relief gibt es nur im Bild: `Terrain` berechnet Höhen, `terrain.gdshaderinc` verteilt daraus und aus
   Rauschen fünf fotografierte Bodenschichten. Fahrzeuge neigen sich mit dem Hang, unter Gebäuden wird der
   Boden eingeebnet.
-- **Modelle** entstehen im Code (`MeshKit`, `VehicleFactory`, `StructureFactory`, `Flora`). `MeshKit` schreibt in
+- **Modelle** entstehen im Code (`MeshKit` und die Klassen mit der Endung `Factory`, dazu `Flora`). Für beide
+  Fraktionen einer Partie werden sie vor dem Start gebaut. `MeshKit` schreibt in
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
+- **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
+  laufen und zeigt so viele, wie der Trupp noch Kraft hat. Alle Soldaten eines Typs sind Kopien eines Modells,
+  die Beine bewegt `soldier.gdshader`.
+- **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`.
 - **Effekte:** `Effects` übersetzt Ereignisse und Fahrverhalten in Teilchen. Jede Teilchenart ist ein `Swarm`, ein
   Ringpuffer in einem Zeichenaufruf. Der Shader rechnet Bewegung und Verblassen aus dem Startzustand, deshalb
   kosten auch Tausende kaum Rechenzeit. Feuerbälle, Rauch, Staub und Flammen sind Bildfolgen aus einer eigenen
@@ -118,6 +141,10 @@ Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle f�
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand
 nachgesehen hat.
 
+Jede Partie bekommt er zufällig einen Schwerpunkt (`Focus`): Panzer, Infanterie oder Luft. Davon hängt ab, welche
+Gebäude er nach dem ersten Werk baut und wie er seine Truppe mischt. Sieht er gegnerische Fluggeräte, stellt er mehr
+Flugabwehr auf.
+
 Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
 ohne dass seine Befehle übertragen werden.
 
@@ -126,8 +153,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 45 bis
-  55 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 40 bis
+  60 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
   Unterschied bei höchstens 2 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
@@ -162,7 +189,7 @@ Was dabei zählt, von stark nach schwach:
 
 ## Bekannte Lücken
 
-- Seit dem Strom ist der Ausgleich nicht neu eingestellt. Das folgt nach den neuen Einheiten.
+- „Schwer“ ist nur wenig stärker als „Mittel“.
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
 - Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt unten links etwa 60 % der
@@ -171,7 +198,7 @@ Was dabei zählt, von stark nach schwach:
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht nicht.
 - Alle Fraktionen bauen dieselben Gebäude.
-- Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
+- Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen.
 - Für die Simulation ist das Gelände eben, Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die

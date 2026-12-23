@@ -9,6 +9,11 @@ var state := {}
 var _body: MeshInstance3D
 var _scaffold: MeshInstance3D
 var _height: float
+## Drehbare Waffe auf bewaffneten Gebäuden.
+var _gun: Node3D
+var _muzzle: Vector3
+var _aim: Vector3
+var _fixed := false
 
 
 ## `model` stammt aus `StructureFactory.build`, `player` und `type` müssen gesetzt sein.
@@ -17,6 +22,13 @@ func setup(model: Dictionary) -> void:
 	add_child(_part(model.pad))
 	_body = _part(model.body)
 	add_child(_body)
+	if model.has("turret"):
+		_gun = _part(model.turret)
+		_gun.position = model.mount
+		_muzzle = model.muzzle
+		_aim = model.aim
+		_fixed = model.get("fixed", false)
+		_body.add_child(_gun)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -29,6 +41,16 @@ func apply(value: Dictionary) -> void:
 	# Kamine rauchen erst, wenn das Gebäude steht.
 	_body.set_meta("working", is_complete())
 	_scaffold.visible = state.built < 1.0
+	if _gun and not _fixed:
+		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun, 0.4)
+
+
+func muzzle_direction() -> Vector3:
+	return _gun.global_basis * _aim if _gun else Vector3.UP
+
+
+func muzzle_position() -> Vector3:
+	return _gun.global_transform * _muzzle if _gun else position
 
 
 ## Der sichtbare Teil, der beim Bau aus dem Boden wächst.

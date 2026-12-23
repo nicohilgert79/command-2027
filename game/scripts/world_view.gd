@@ -4,12 +4,11 @@ extends Node3D
 ## Zeigt den Zustand der Simulation: legt Fahrzeuge, Gebäude und Lager an, bewegt und entfernt
 ## sie und spielt die Effekte zu den Ereignissen ab.
 
-const WRECK_SECONDS := 25.0
-
 var effects: Effects
 var battlefield: Battlefield
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+var weapon_types: Array[Dictionary] = []
 
 ## Alles, was der Spieler sieht, nach Kennung. Fremde Gebäude und Lager bleiben auch im Nebel
 ## stehen, wie sie zuletzt aussahen.
@@ -33,28 +32,41 @@ func reset(factions: Array[int]) -> void:
 	depots.clear()
 
 
+## Baut alle Modelle der beteiligten Fraktionen auf Vorrat, sonst ruckelt es beim ersten Auftritt.
+func prepare_models() -> void:
+	for kind in unit_types.size():
+		if unit_types[kind].faction in _factions:
+			unit_model(kind)
+	for kind in structure_types.size():
+		for player in _factions.size():
+			structure_model(kind, player)
+
+
 ## `delta` ist die Zeit seit dem letzten Aufruf, 0 beim Aufstellen.
 func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
-	effects.show_shells(simulation.projectiles())
+	effects.show_shells(simulation.projectiles(), weapon_types, delta)
 
 
 func show_event(event: Dictionary) -> void:
 	match event.type:
 		"fired":
 			# Schütze und Geschoss können im selben Bild schon wieder verschwunden sein.
-			var shooter: VehicleView = vehicles.get(event.unit)
-			if shooter:
+			if vehicles.has(event.shooter):
+				var shooter := vehicles[event.shooter]
 				shooter.recoil()
-				effects.muzzle_flash(shooter.muzzle_position(), shooter.muzzle_direction(), shooter.type.heavy)
+				effects.muzzle_flash(shooter.muzzle_position(), shooter.muzzle_direction(), weapon_types[event.weapon])
+			elif structures.has(event.shooter):
+				var post := structures[event.shooter]
+				effects.muzzle_flash(post.muzzle_position(), post.muzzle_direction(), weapon_types[event.weapon])
 		"impact":
-			var target := "structure" if structures.has(event.hit) else ("unit" if event.hit > 0 else "")
-			effects.impact(_on_ground(event.position), target, _is_heavy_weapon(event.weapon))
+			_show_impact(event)
 		"destroyed":
 			if vehicles.has(event.id):
-				_leave_wreck(vehicles[event.id])
+				vehicles[event.id].perish(effects)
+				vehicles.erase(event.id)
 			elif structures.has(event.id):
 				_remove_structure(structures[event.id], true)
 		"delivered":
@@ -64,12 +76,50 @@ func show_event(event: Dictionary) -> void:
 					EntityView.TEAM_COLORS[truck.player].lightened(0.4))
 
 
+func unit_model(kind: int) -> Dictionary:
+	if not _vehicle_models.has(kind):
+		var type := unit_types[kind]
+		if type.infantry:
+			_vehicle_models[kind] = SquadFactory.build(type.id, type.category, type.faction)
+		elif type.flies:
+			_vehicle_models[kind] = AircraftFactory.build(type.id, type.faction)
+		else:
+			_vehicle_models[kind] = VehicleFactory.build(type.id, type.faction)
+	return _vehicle_models[kind]
+
+
 func structure_model(kind: int, player: int) -> Dictionary:
 	var key := Vector2i(kind, _factions[player])
 	if not _structure_models.has(key):
 		var type := structure_types[kind]
-		_structure_models[key] = StructureFactory.build(type.id, type.size, key.y)
+		_structure_models[key] = StructureFactory.build(type.id, type.size, key.y, _weapon_carrier(type, key.y))
 	return _structure_models[key]
+
+
+## Einheit, deren Waffe auf einem bewaffneten Gebäude steht, sonst leer.
+func _weapon_carrier(type: Dictionary, faction: int) -> String:
+	for unit in unit_types:
+		if type.armed and unit.faction == faction and unit.role == type.armament:
+			return unit.id
+	return ""
+
+
+func _show_impact(event: Dictionary) -> void:
+	var weapon := weapon_types[event.weapon]
+	var at := _on_ground(event.position)
+	if event.airborne:
+		var target: VehicleView = vehicles.get(event.hit)
+		at.y += AircraftView.ALTITUDE
+		effects.air_burst(target.position if target else at, weapon, target != null)
+	elif weapon.splash > 0.0:
+		effects.detonate(at, weapon.splash)
+	else:
+		var target := ""
+		if structures.has(event.hit):
+			target = "structure"
+		elif event.hit > 0:
+			target = "squad" if vehicles.has(event.hit) and vehicles[event.hit] is SquadView else "unit"
+		effects.impact(at, target, weapon)
 
 
 ## Hat der Spieler ein fertiges Gebäude dieses Typs?
@@ -92,7 +142,7 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.cargo = poses[at + 5]
 		vehicle.show_damage()
 		if delta > 0.0:
-			effects.drive(vehicle, delta)
+			vehicle.leave_traces(effects, delta)
 		gone.erase(id)
 	# Zerstörte hat das Ereignis schon entfernt, die übrigen sind im Nebel verschwunden.
 	for id: int in gone:
@@ -101,14 +151,19 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 
 
 func _create_vehicle(id: int, player: int, kind: int) -> VehicleView:
-	var vehicle := VehicleView.new()
+	var type := unit_types[kind]
+	var vehicle: VehicleView
+	if type.infantry:
+		vehicle = SquadView.new()
+	elif type.flies:
+		vehicle = AircraftView.new()
+	else:
+		vehicle = VehicleView.new()
 	vehicle.id = id
 	vehicle.player = player
 	vehicle.kind = kind
-	vehicle.type = unit_types[kind]
-	if not _vehicle_models.has(kind):
-		_vehicle_models[kind] = VehicleFactory.build(vehicle.type.id, vehicle.type.faction)
-	vehicle.setup(_vehicle_models[kind])
+	vehicle.type = type
+	vehicle.setup(unit_model(kind))
 	add_child(vehicle)
 	return vehicle
 
@@ -162,28 +217,6 @@ func _sync_depots(states: Array[Dictionary]) -> void:
 	for id: int in gone:
 		depots[id].queue_free()
 		depots.erase(id)
-
-
-func _leave_wreck(vehicle: VehicleView) -> void:
-	vehicles.erase(vehicle.id)
-	# Kampfpanzer verlieren oft durch ihre Munition den Turm, Transporter brennen aus.
-	var kind := "vehicle"
-	if vehicle.type.heavy and randf() < 0.45:
-		kind = "ammo"
-	elif vehicle.type.hauls:
-		kind = "fuel"
-	effects.explosion(vehicle.position, kind)
-	vehicle.make_wreck(kind == "ammo")
-	effects.burn(vehicle, Vector3(-0.5, 1.4, 0.0), 2.0, WRECK_SECONDS * 0.45, WRECK_SECONDS * 0.5)
-	var tween := vehicle.create_tween()
-	tween.tween_interval(WRECK_SECONDS)
-	tween.tween_property(vehicle, "position:y", vehicle.position.y - 3.5, 4.0)
-	tween.tween_callback(vehicle.queue_free)
-
-
-func _is_heavy_weapon(weapon: int) -> bool:
-	return unit_types.any(func(type: Dictionary) -> bool:
-		return type.heavy and type.weapon_index == weapon)
 
 
 func _on_ground(at: Vector2) -> Vector3:

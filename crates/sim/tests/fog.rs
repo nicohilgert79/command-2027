@@ -4,9 +4,9 @@
 mod common;
 
 use common::{by, knows, rules, run_until, set_count, units_of, with_role, world_with};
-use rts_sim::rules::Role;
+use rts_sim::rules::{Flight, Role};
 use rts_sim::world::{Order, Refusal, View};
-use rts_sim::{Command, Computer, Difficulty, EntityId, Fx, PlayerId, Vec2, World};
+use rts_sim::{Command, Computer, Difficulty, EntityId, Focus, Fx, PlayerId, Vec2, World};
 
 const ME: PlayerId = PlayerId(0);
 const ENEMY: PlayerId = PlayerId(1);
@@ -227,7 +227,10 @@ fn a_player_without_buildings_cannot_hide() {
 #[test]
 fn buildings_see_everyone_who_can_shoot_at_them() {
     let rules = rules();
-    let range = rules.weapons.iter().map(|w| w.range).max().unwrap();
+    let weapons = rules.weapons.iter();
+    // Gegen Artillerie hilft nur Aufklärung, gegen Flugabwehrwaffen muss sich kein Gebäude wehren.
+    let direct = weapons.filter(|w| w.flight != Flight::Ballistic && w.can_hit(false));
+    let range = direct.map(|w| w.range).max().unwrap();
     for structure in &rules.structures {
         let (width, depth) = structure.size;
         let corner = Vec2::from_metres(width * 2, depth * 2).length();
@@ -239,7 +242,7 @@ fn buildings_see_everyone_who_can_shoot_at_them() {
 #[test]
 fn computer_decides_without_knowing_what_is_hidden() {
     let mut worlds = [world(), world()];
-    let mut computers = [(); 2].map(|()| Computer::new(ME, Difficulty::Hard));
+    let mut computers = [(); 2].map(|()| Computer::new(ME, Difficulty::Hard, Focus::Armour));
     // In der zweiten Welt fährt der Gegner im Verborgenen umher.
     let units = units_of(&worlds[1], 1);
     let (to, attack) = (Vec2::from_metres(360, 20), false);
@@ -262,7 +265,7 @@ fn computer_decides_without_knowing_what_is_hidden() {
 #[test]
 fn computer_scouts_for_more_depots() {
     let mut world = world_with(|s| s.depot_boxes = 70);
-    let mut computer = Computer::new(ME, Difficulty::Easy);
+    let mut computer = Computer::new(ME, Difficulty::Easy, Focus::Armour);
     let limit = 6 * 60 * rts_sim::TICKS_PER_SECOND;
     let mut discovered = 0;
     for _ in 0..limit {
@@ -292,7 +295,7 @@ fn computer_finds_a_relocated_base() {
     world.step(&[by(0, Command::Sell { structure })]);
     assert_eq!(world.structures().len(), 2);
 
-    let mut computer = Computer::new(ENEMY, Difficulty::Medium);
+    let mut computer = Computer::new(ENEMY, Difficulty::Medium, Focus::Armour);
     for _ in 0..15 * 60 * rts_sim::TICKS_PER_SECOND {
         let commands = computer.commands(&world);
         world.step(&commands);

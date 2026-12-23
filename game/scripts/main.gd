@@ -6,6 +6,9 @@ const PLAYER := 0
 ## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
 const ALARM_PAUSE := 20 * 30
 
+## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
+var match_seed := -1
+
 var _simulation := RtsSimulation.new()
 var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
@@ -36,6 +39,7 @@ func _ready() -> void:
 	_world.effects.camera = _camera
 	_world.unit_types = _simulation.unit_types()
 	_world.structure_types = _simulation.structure_types()
+	_world.weapon_types = _simulation.weapon_types()
 
 	_commander.camera = _camera
 	_commander.world = _world
@@ -71,11 +75,12 @@ func _connect_panel() -> void:
 func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_simulation.viewer = PLAYER
 	var map := FileAccess.get_file_as_string("res://data/maps/%s.txt" % _simulation.map_name(_scenario))
-	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction], difficulty)
+	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction], difficulty, match_seed if match_seed >= 0 else randi())
 	if error:
 		_hud.show_menu(error)
 		return
 	_world.reset([own_faction, enemy_faction])
+	_world.prepare_models()
 	_commander.reset()
 	_next_alarm = 0
 	_battlefield.build(map)
@@ -153,7 +158,7 @@ func _update_interface() -> void:
 	var power := _simulation.power(PLAYER)
 	_hud.show_power(power)
 	if power.x < power.y and not _power_short:
-		_hud.notify("Strommangel! Deine Werke arbeiten langsamer.")
+		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehrstellungen schweigen.")
 	_power_short = power.x < power.y
 	_hud.panel.show_selection(_commander.selection(), _commander.selected_structure())
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))

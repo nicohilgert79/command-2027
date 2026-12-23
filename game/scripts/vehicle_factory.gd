@@ -100,6 +100,49 @@ const TRACKED: Dictionary[String, Dictionary] = {
 		gun = 3.2, calibre = 0.1, twin = true, smoke = [0.2, 3], sight = [0.0, 0.4], searchlight = [0.35, -0.7],
 		grille = "rear", bow_guns = true,
 	},
+	# Panzerhaubitzen: großer Turm weit hinten, das Rohr leicht angehoben (`raise`)
+	"m109a7": {
+		size = Vector3(6.6, 1.85, 3.5), wheels = 7, wheel = 0.3, skirt = "none", turret_x = -1.0,
+		turret = [
+			[[Vector2(1.5, 0.0), Vector2(1.4, 0.9), Vector2(0.9, 1.5), Vector2(-1.6, 1.5), Vector2(-2.1, 1.3), Vector2(-2.1, 0.0)], 0.03],
+			[[Vector2(1.95, 0.0), Vector2(1.8, 0.95), Vector2(1.1, 1.58), Vector2(-1.7, 1.58), Vector2(-2.25, 1.35), Vector2(-2.25, 0.0)], 0.32],
+			[[Vector2(1.0, 0.0), Vector2(0.95, 0.8), Vector2(0.65, 1.3), Vector2(-1.6, 1.36), Vector2(-2.15, 1.2), Vector2(-2.15, 0.0)], 1.22],
+		],
+		gun = 6.3, calibre = 0.155, raise = 0.17, brake = true, smoke = [0.5, 4], rack = 0.55, sight = [0.3, 0.75],
+		machine_gun = [-0.35, -0.68], grille = "side", ramp = true,
+	},
+	"pzh_2000": {
+		size = Vector3(7.9, 1.65, 3.55), wheels = 7, wheel = 0.35, skirt = "panels", turret_x = -1.35,
+		turret = [
+			[[Vector2(1.9, 0.0), Vector2(1.8, 0.9), Vector2(1.4, 1.42), Vector2(-2.3, 1.45), Vector2(-2.6, 1.3), Vector2(-2.6, 0.0)], 0.03],
+			[[Vector2(2.35, 0.0), Vector2(2.2, 0.95), Vector2(1.6, 1.52), Vector2(-2.35, 1.56), Vector2(-2.7, 1.4), Vector2(-2.7, 0.0)], 0.35],
+			[[Vector2(1.25, 0.0), Vector2(1.2, 0.8), Vector2(0.9, 1.3), Vector2(-2.3, 1.4), Vector2(-2.6, 1.28), Vector2(-2.6, 0.0)], 1.45],
+		],
+		gun = 8.6, calibre = 0.155, raise = 0.14, brake = true, smoke = [0.9, 8], sight = [0.45, 0.8], panorama = [-0.4, -0.5],
+		machine_gun = [-1.0, 0.72], grille = "side",
+	},
+	"plz_05": {
+		size = Vector3(7.4, 1.55, 3.4), wheels = 6, wheel = 0.36, skirt = "panels", turret_x = -0.8,
+		turret = [
+			[[Vector2(1.6, 0.0), Vector2(1.5, 0.8), Vector2(1.0, 1.35), Vector2(-1.9, 1.4), Vector2(-2.3, 1.2), Vector2(-2.3, 0.0)], 0.03],
+			[[Vector2(2.0, 0.0), Vector2(1.85, 0.85), Vector2(1.2, 1.45), Vector2(-2.0, 1.48), Vector2(-2.4, 1.25), Vector2(-2.4, 0.0)], 0.34],
+			[[Vector2(1.2, 0.0), Vector2(1.15, 0.7), Vector2(0.75, 1.22), Vector2(-1.9, 1.3), Vector2(-2.3, 1.12), Vector2(-2.3, 0.0)], 1.25],
+		],
+		gun = 7.9, calibre = 0.155, raise = 0.15, brake = true, smoke = [0.6, 6], rack = 0.4, sight = [0.4, 0.65], panorama = [-0.3, 0.6],
+		machine_gun = [-0.5, -0.62], grille = "rear",
+	},
+	"2s19m2": {
+		size = Vector3(7.1, 1.5, 3.55), wheels = 6, wheel = 0.375, skirt = "none", turret_x = -0.6,
+		turret = [
+			[[Vector2(1.5, 0.0), Vector2(1.45, 1.0), Vector2(1.2, 1.5), Vector2(-1.9, 1.55), Vector2(-2.3, 1.5), Vector2(-2.3, 0.0)], 0.03],
+			[[Vector2(1.75, 0.0), Vector2(1.7, 1.05), Vector2(1.35, 1.6), Vector2(-2.0, 1.64), Vector2(-2.45, 1.55), Vector2(-2.45, 0.0)], 0.4],
+			[[Vector2(1.35, 0.0), Vector2(1.3, 0.95), Vector2(1.05, 1.45), Vector2(-1.9, 1.52), Vector2(-2.35, 1.45), Vector2(-2.35, 0.0)], 1.4],
+		],
+		gun = 7.1, calibre = 0.152, raise = 0.17, brake = true, smoke = [0.9, 3], sight = [0.6, 0.95], searchlight = [0.7, -0.6],
+		machine_gun = [-0.4, -0.72], log = true, grille = "rear",
+	},
+	# Flugabwehr auf Ketten, der Turm kommt aus `AirDefenceFactory`
+	"pgz_09": {size = Vector3(6.9, 1.5, 3.35), wheels = 6, wheel = 0.35, skirt = "none", turret_x = -0.2, grille = "rear"},
 	# Pionierfahrzeuge: Aufbau auf der Wanne statt eines Turms, vorne ein Räumschild
 	"m9_ace": {
 		size = Vector3(6.0, 1.75, 3.2), wheels = 4, wheel = 0.36, skirt = "none", blade = 1.35, grille = "rear",
@@ -132,9 +175,12 @@ const WHEELED: Dictionary[String, Dictionary] = {
 ## Modell eines Typs: `hull` als Mesh. Bewaffnete Fahrzeuge haben zusätzlich `turret`, `mount`
 ## als Drehpunkt des Turms und `muzzle` als Mündung im System des Turms, Transporter haben
 ## `crates` mit den Plätzen der Kisten. `exhaust` sind die Auspuffrohre, `gauge` und `track` Abstand
-## und Breite der Spuren.
+## und Breite der Spuren. `aim` ist die Richtung des Rohrs im System des Turms, bei `fixed` steht
+## dieser still, weil die Raketen senkrecht starten.
 static func build(id: String, faction: int) -> Dictionary:
 	var materials := paints(faction)
+	if AirDefenceFactory.WHEELED.has(id):
+		return AirDefenceFactory.build(id, materials)
 	if WHEELED.has(id):
 		return _truck(WHEELED[id], materials)
 	var shape := TRACKED[id]
@@ -152,12 +198,19 @@ static func build(id: String, faction: int) -> Dictionary:
 	if shape.has("turret"):
 		model.turret = _turret(shape).finish(materials)
 		model.mount = Vector3(shape.turret_x, size.y, 0.0)
-		model.muzzle = Vector3(shape.gun, _gun_height(shape), 0.0)
+		var raised := _raised(shape)
+		model.muzzle = raised * Vector3(shape.gun, _gun_height(shape), 0.0)
+		model.aim = raised.basis.x
+	elif AirDefenceFactory.TURRETS.has(id):
+		model.mount = Vector3(shape.turret_x, size.y, 0.0)
+		model.merge(AirDefenceFactory.turret(id, materials))
 	return model
 
 
-static func paints(faction: int) -> Dictionary[StringName, Material]:
-	var paint := PAINT[faction]
+## `paint` ersetzt den Anstrich der Fraktion, etwa für Fluggeräte.
+static func paints(faction: int, paint := {}) -> Dictionary[StringName, Material]:
+	if paint.is_empty():
+		paint = PAINT[faction]
 	return {
 		&"paint": _paint(paint, 1.0),
 		&"shade": _paint(paint, 0.72),
@@ -391,6 +444,13 @@ static func _gun_height(shape: Dictionary) -> float:
 	return layers[-1][1] * 0.52
 
 
+## Hebt das Rohr einer Haubitze um seinen Drehpunkt in der Blende an.
+static func _raised(shape: Dictionary) -> Transform3D:
+	var layers: Array = shape.turret
+	var pivot := Vector3(layers[1][0][0].x * 0.6, _gun_height(shape), 0.0)
+	return Transform3D(Basis(Vector3.BACK, shape.get("raise", 0.0)), pivot) * Transform3D(Basis.IDENTITY, -pivot)
+
+
 static func _turret(shape: Dictionary) -> MeshKit:
 	var kit := MeshKit.new()
 	kit.mud_height = 0.0
@@ -418,6 +478,7 @@ static func _turret(shape: Dictionary) -> MeshKit:
 	# Kanone: Blende, Rohr mit Wärmeschutz, Rauchabsauger, Mündung
 	var line := _gun_height(shape)
 	var start := nose * 0.6
+	kit.place(_raised(shape))
 	kit.box(&"shade", Vector3(0.75, height * 0.52, minf(width * 0.42, 0.72)), Vector3(nose * 0.9, line, 0.0), Vector3.ZERO, 0.06)
 	kit.tube(&"paint", calibre * 1.05, gun - start, Vector3((gun + start) / 2.0, line, 0.0), Vector3.RIGHT, calibre * 0.85, 14)
 	if calibre > 0.11:
@@ -428,12 +489,19 @@ static func _turret(shape: Dictionary) -> MeshKit:
 		kit.box(&"metal", Vector3(0.12, 0.07, 0.06), Vector3(gun - 0.08, line + calibre, 0.0), Vector3.ZERO, 0.01)
 	else:
 		kit.tube(&"metal", calibre * 1.5, calibre * 4.0, Vector3(gun - calibre * 2.0, line, 0.0), Vector3.RIGHT, -1.0, 10)
+	if shape.get("brake", false):
+		# Mündungsbremse mit seitlichen Schlitzen
+		for x: float in [0.12, 0.42]:
+			kit.box(&"metal", Vector3(0.2, calibre * 2.5, calibre * 3.4), Vector3(gun - x, line, 0.0), Vector3.ZERO, 0.03)
+		kit.tube(&"metal", calibre * 1.15, 0.62, Vector3(gun - 0.27, line, 0.0), Vector3.RIGHT, -1.0, 14)
 	kit.tube(&"dark", calibre * 0.6, 0.02, Vector3(gun + 0.005, line, 0.0), Vector3.RIGHT, -1.0, 12)
 	kit.tube(&"metal", 0.03, 0.5, Vector3(nose + 0.15, line + 0.04, 0.3), Vector3.RIGHT, 0.025, 8)
 	if shape.get("twin", false):
 		kit.tube(&"metal", 0.045, gun - start - 0.2, Vector3((gun + start) / 2.0 - 0.1, line, 0.2), Vector3.RIGHT, 0.035, 8)
 		for i in 3:
 			kit.box(&"metal", Vector3(0.06, 0.1, 0.3), Vector3(lerpf(nose + 0.4, gun - 0.5, i / 2.0), line, 0.1), Vector3.ZERO, 0.01)
+
+	kit.place()
 
 	# Luken mit Winkelspiegeln
 	for hatch: Vector3 in [Vector3(-0.55, height, roof_width * 0.45), Vector3(-0.6, height, -roof_width * 0.48)]:
@@ -526,14 +594,14 @@ static func _optics(kit: MeshKit, shape: Dictionary, height: float) -> void:
 		kit.box(&"paint", Vector3(0.4, 0.26, 0.16), at + Vector3(0.0, 0.42, 0.16), Vector3.ZERO, 0.03)
 		kit.box(&"glass", Vector3(0.03, 0.14, 0.11), at + Vector3(0.2, 0.44, 0.16), Vector3.ZERO, 0.005)
 		kit.box(&"shade", Vector3(0.3, 0.24, 0.2), at + Vector3(-0.05, 0.4, -0.2), Vector3.ZERO, 0.03)
-		_heavy_machine_gun(kit, at + Vector3(0.1, 0.44, 0.0))
+		heavy_machine_gun(kit, at + Vector3(0.1, 0.44, 0.0))
 	if shape.has("machine_gun"):
 		var at := Vector3(shape.machine_gun[0], height, shape.machine_gun[1])
 		kit.tube(&"metal", 0.05, 0.3, at + Vector3.UP * 0.2, Vector3.UP, 0.04, 8)
-		_heavy_machine_gun(kit, at + Vector3(0.1, 0.38, 0.0))
+		heavy_machine_gun(kit, at + Vector3(0.1, 0.38, 0.0))
 
 
-static func _heavy_machine_gun(kit: MeshKit, at: Vector3) -> void:
+static func heavy_machine_gun(kit: MeshKit, at: Vector3) -> void:
 	kit.box(&"metal", Vector3(0.62, 0.11, 0.09), at, Vector3.ZERO, 0.015)
 	kit.tube(&"metal", 0.022, 0.95, at + Vector3(0.78, 0.01, 0.0), Vector3.RIGHT, 0.017, 7)
 	kit.tube(&"metal", 0.034, 0.12, at + Vector3(1.24, 0.01, 0.0), Vector3.RIGHT, -1.0, 7)
@@ -575,7 +643,7 @@ static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
 	kit.tube(&"shade", 0.34, 0.14, at + Vector3(-cabin.x * 0.15, cabin.y / 2.0 + 0.05, 0.0), Vector3.UP, 0.32, 16)
 	var gun := at + Vector3(0.1, cabin.y / 2.0 + 0.34, 0.0)
 	kit.tube(&"metal", 0.04, 0.24, gun + Vector3.DOWN * 0.14, Vector3.UP, -1.0, 6)
-	_heavy_machine_gun(kit, gun)
+	heavy_machine_gun(kit, gun)
 	kit.tube(&"lamp", 0.09, 0.1, at + Vector3(cabin.x * 0.3, cabin.y / 2.0 + 0.1, cabin.z * 0.32), Vector3.RIGHT, -1.0, 12)
 	kit.tube(&"dark", 0.011, 2.0, at + Vector3(-cabin.x * 0.4, cabin.y / 2.0 + 1.0, -cabin.z * 0.4), Vector3(-0.1, 1, 0), 0.005, 4)
 	kit.box(&"team", Vector3(cabin.x * 0.35, 0.02, cabin.z * 0.35),
@@ -621,7 +689,7 @@ static func truck_chassis(kit: MeshKit, shape: Dictionary) -> float:
 	for axle: float in shape.axles:
 		kit.tube(&"metal", 0.09, width - 0.5, Vector3(front * axle, 0.6, 0.0), Vector3.BACK, -1.0, 8)
 		for flank: float in [-1.0, 1.0]:
-			_wheel(kit, Vector3(front * axle, 0.6, flank * (width / 2.0 - 0.21)), 0.6, 0.4, flank)
+			wheel(kit, Vector3(front * axle, 0.6, flank * (width / 2.0 - 0.21)), 0.6, 0.4, flank)
 			kit.box(&"shade", Vector3(1.3, 0.05, 0.46), Vector3(front * axle, 1.27, flank * (width / 2.0 - 0.23)), Vector3.ZERO, 0.01)
 	var rear := front - cab.x
 	var roof := 0.85 + cab.y
@@ -655,7 +723,7 @@ static func truck_chassis(kit: MeshKit, shape: Dictionary) -> float:
 	return rear
 
 
-static func _wheel(kit: MeshKit, at: Vector3, radius: float, width: float, flank: float) -> void:
+static func wheel(kit: MeshKit, at: Vector3, radius: float, width: float, flank: float) -> void:
 	kit.tube(&"rubber", radius, width * 0.7, at, Vector3.BACK, -1.0, 22)
 	for side: float in [-1.0, 1.0]:
 		kit.tube(&"rubber", radius, width * 0.16, at + Vector3.BACK * side * width * 0.42, Vector3.BACK * side, radius * 0.88, 22)

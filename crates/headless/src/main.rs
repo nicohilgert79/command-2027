@@ -14,7 +14,7 @@ use std::time::Instant;
 use rts_sim::rng::Rng;
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::{
-    Command, Computer, Difficulty, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario,
+    Command, Computer, Difficulty, EntityId, Focus, Map, PlayerCommand, PlayerId, Rules, Scenario,
     TICKS_PER_SECOND, Vec2, World,
 };
 
@@ -283,7 +283,9 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
             print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
                 commands(&mut players, world)
             });
-            let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), Difficulty::Hard));
+            let mut computers = [0, 1]
+                .map(PlayerId)
+                .map(|player| Computer::new(player, Difficulty::Hard, Focus::pick(seed, player)));
             println!("# {} gegen {}, Computer", a.name(), b.name());
             print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
                 computers
@@ -364,8 +366,11 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
 /// Aufbau entschieden darüber, wer immer gewinnt.
 fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> Option<PlayerId> {
     const LIMIT: u32 = 40 * 60 * TICKS_PER_SECOND;
-    let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), difficulty));
     let mut rng = Rng::new(seed);
+    let mut computers = [0, 1].map(PlayerId).map(|player| {
+        let focus = Focus::ALL[rng.below(3) as usize];
+        Computer::new(player, difficulty, focus)
+    });
     let mut paused_until = [0; 2];
     while world.winner().is_none() && world.tick() < LIMIT {
         if world.tick().is_multiple_of(3 * TICKS_PER_SECOND) {

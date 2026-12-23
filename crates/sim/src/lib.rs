@@ -22,7 +22,7 @@ pub mod rules;
 pub mod scenario;
 pub mod world;
 
-pub use computer::{Computer, Difficulty};
+pub use computer::{Computer, Difficulty, Focus};
 pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;

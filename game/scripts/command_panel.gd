@@ -9,7 +9,8 @@ signal produce_requested(kind: int)
 signal cancel_requested(index: int)
 signal sell_requested
 
-const ACTION_KEYS: Array[Key] = [KEY_C, KEY_V, KEY_B, KEY_N]
+## Zwei Reihen wie auf der Tastatur
+const ACTION_KEYS: Array[Key] = [KEY_C, KEY_V, KEY_B, KEY_N, KEY_G, KEY_H, KEY_J, KEY_K]
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
@@ -22,7 +23,7 @@ var _progress: ProgressBar
 
 @onready var _summary: Label = %Summary
 @onready var _details: Label = %Details
-@onready var _buttons: HBoxContainer = %Actions
+@onready var _buttons: GridContainer = %Actions
 @onready var _queue: HBoxContainer = %Queue
 
 

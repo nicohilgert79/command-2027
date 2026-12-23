@@ -16,7 +16,11 @@ var battlefield: Battlefield
 var camera: RtsCamera
 
 var _now := 0.0
-var _shells := MultiMesh.new()
+## Fliegende Geschosse nach Art: Panzergranaten, Leuchtspuren, Raketen, Artilleriegranaten.
+var _shells: MultiMesh
+var _tracers: MultiMesh
+var _missiles: MultiMesh
+var _rounds: MultiMesh
 var _fire: Swarm
 var _flash: Swarm
 var _smoke: Swarm
@@ -34,21 +38,10 @@ var _sources: Array[Dictionary] = []
 
 
 func _ready() -> void:
-	var shell := CapsuleMesh.new()
-	shell.radius = 0.07
-	shell.height = 2.6
-	shell.radial_segments = 6
-	shell.rings = 2
-	var glow := StandardMaterial3D.new()
-	glow.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	glow.albedo_color = Color(1.0, 0.75, 0.35) * 4.0
-	shell.material = glow
-	_shells.transform_format = MultiMesh.TRANSFORM_3D
-	_shells.mesh = shell
-	var instance := MultiMeshInstance3D.new()
-	instance.multimesh = _shells
-	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	_shells = _swarm_of(_streak(0.07, 2.6, Color(1.0, 0.75, 0.35) * 4.0))
+	_tracers = _swarm_of(_streak(0.028, 1.9, Color(1.0, 0.8, 0.45) * 3.0))
+	_missiles = _swarm_of(_missile())
+	_rounds = _swarm_of(_streak(0.12, 0.75, Color(0.16, 0.13, 0.11)))
 
 	_dust = _puffs("dirt", 300, 1, {foot = 0.5})
 	_flame = _puffs("flame", 500, 2, {foot = 0.5, heat = 1.0, loop = 0.55})
@@ -86,7 +79,8 @@ func reset() -> void:
 	_sources.clear()
 	_marks.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
 	(_marks.material_override as ShaderMaterial).render_priority = -1
-	_shells.visible_instance_count = 0
+	for kind: MultiMesh in [_shells, _tracers, _missiles, _rounds]:
+		kind.visible_instance_count = 0
 
 
 ## Lässt die Zeit für alle Effekte vergehen. In der Pause steht sie still.
@@ -107,34 +101,81 @@ func advance(delta: float) -> void:
 			source.emit.call(node.to_global(source.at))
 
 
-## Geschosse aus `RtsSimulation.projectiles`: x, z, Drehung.
-func show_shells(values: PackedFloat32Array) -> void:
+## Geschosse aus `RtsSimulation.projectiles`. Die Flughöhe gibt es nur hier: Granaten der
+## Artillerie fliegen im Bogen, Lenkwaffen ziehen Rauch hinter sich her.
+func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], delta: float) -> void:
+	var counts: Dictionary[MultiMesh, int] = {_shells: 0, _tracers: 0, _missiles: 0, _rounds: 0}
 	@warning_ignore("integer_division")
-	var count := values.size() / 3
-	if _shells.instance_count < count:
-		_shells.instance_count = count * 2
-	_shells.visible_instance_count = count
+	for i in values.size() / 8:
+		var weapon := weapons[int(values[i * 8 + 3])]
+		var share := values[i * 8 + 4]
+		var length := maxf(values[i * 8 + 5], 1.0)
+		var from := AircraftView.ALTITUDE - 0.6 if values[i * 8 + 6] > 0.5 else SHELL_HEIGHT
+		var to := AircraftView.ALTITUDE if values[i * 8 + 7] > 0.5 else SHELL_HEIGHT
+		var rise := length * (0.24 if weapon.ballistic else (0.035 if weapon.guided else 0.0))
+		var height := lerpf(from, to, share) + 4.0 * rise * share * (1.0 - share)
+		var slope := (to - from + 4.0 * rise * (1.0 - 2.0 * share)) / length
+		var at := battlefield.ground(values[i * 8], values[i * 8 + 1]) + Vector3.UP * height
+		var way := (Vector3.RIGHT.rotated(Vector3.UP, values[i * 8 + 2]) + Vector3.UP * slope).normalized()
+		var kind := _shells
+		if weapon.guided:
+			kind = _missiles
+			_draw_trail(at - way, way, weapon.speed * delta)
+		elif weapon.ballistic:
+			kind = _rounds
+		elif not weapon.heavy:
+			kind = _tracers
+		if kind.instance_count <= counts[kind]:
+			kind.instance_count = counts[kind] * 2 + 16
+		kind.set_instance_transform(counts[kind], Transform3D(Basis(Quaternion(Vector3.UP, way)), at))
+		counts[kind] += 1
+	for kind in counts:
+		kind.visible_instance_count = counts[kind]
+
+
+## Rauch und Feuerschein hinter einer Rakete auf dem letzten Stück ihres Wegs.
+func _draw_trail(at: Vector3, way: Vector3, length: float) -> void:
+	var count := int(length / 0.8 + randf())
 	for i in count:
-		var at := battlefield.ground(values[i * 3], values[i * 3 + 1]) + Vector3.UP * SHELL_HEIGHT
-		var turn := Basis(Vector3.UP, values[i * 3 + 2]) * Basis(Vector3.FORWARD, PI / 2.0)
-		_shells.set_instance_transform(i, Transform3D(turn, at))
+		_puff(_smoke, at - way * (i + randf()) * length / count, _any(0.25), Vector2(0.45, randf_range(1.1, 1.6)), randf_range(0.9, 1.7), 1.5, 0.15, Color(0.76, 0.75, 0.73, 0.3))
+	if length > 0.0:
+		_puff(_flash, at, way * 20.0, Vector2(0.45, 0.2), 0.06, 1.0, 0.0, Color(0.6, 0.55, 0.5, 0.5))
 
 
-## `way` ist die Richtung des Rohrs.
-func muzzle_flash(at: Vector3, way: Vector3, heavy: bool) -> void:
-	if not heavy:
+## `way` ist die Richtung des Rohrs, `weapon` stammt aus `RtsSimulation.weapon_types`.
+func muzzle_flash(at: Vector3, way: Vector3, weapon: Dictionary) -> void:
+	if weapon.guided:
+		_launch(at, way)
+	elif weapon.kind == "small_arms":
+		_light(at, 0.8, 4.0, 0.05)
+		_puff(_flash, at, way * randf_range(2.0, 6.0), Vector2(0.12, 0.38), 0.08, 2.0, 0.0, Color(0.6, 0.55, 0.5, 0.45))
+	elif not weapon.heavy:
 		_light(at, 2.0, 7.0, 0.07)
 		for i in 2:
 			_puff(_flash, at, way * randf_range(4.0, 12.0), Vector2(0.25, 0.8), 0.12, 2.0, 0.0, Color(0.6, 0.55, 0.5, 0.5))
 		_puff(_smoke, at, way * 2.0 + _any(0.5), Vector2(0.4, 1.4), 1.0, 2.0, 0.4, Color(0.55, 0.53, 0.5, 0.18))
-		return
-	_light(at, 7.0, 20.0, 0.14)
+	else:
+		_cannon(at, way, 1.35 if weapon.ballistic else 1.0)
+
+
+## Rakete verlässt das Rohr: Rauch nach vorne und als Rückstrahl nach hinten.
+func _launch(at: Vector3, way: Vector3) -> void:
+	_light(at, 3.5, 12.0, 0.16)
+	for i in 5:
+		_puff(_smoke, at, way * randf_range(1.0, 7.0) + _any(0.9), Vector2(0.5, randf_range(1.6, 2.6)), randf_range(1.0, 2.2), 2.6, 0.5, Color(0.74, 0.73, 0.7, 0.36))
+		_puff(_smoke, at - way * 1.6, way * randf_range(-15.0, -4.0) + _any(1.2), Vector2(0.5, randf_range(1.8, 3.2)), randf_range(1.0, 2.0), 3.2, 0.4, Color(0.7, 0.68, 0.64, 0.36))
+	for i in 3:
+		_puff(_flash, at - way * 1.4, way * randf_range(-14.0, -3.0), Vector2(0.4, 1.3), 0.16, 3.0, 0.0, Color(0.5, 0.42, 0.34, 0.7))
+
+
+func _cannon(at: Vector3, way: Vector3, size: float) -> void:
+	_light(at, 7.0 * size, 20.0 * size, 0.14)
 	var side := way.cross(Vector3.UP).normalized()
 	for i in 6:
-		_puff(_flash, at, way * randf_range(6.0, 34.0) + _any(1.5), Vector2(0.9, randf_range(2.0, 3.4)), randf_range(0.14, 0.28), 5.0, 0.6, Color(0.5, 0.42, 0.34, 0.8))
-	for i in 9:
-		_puff(_smoke, at, way * randf_range(2.0, 15.0) + side * randf_range(-3.0, 3.0) + _any(0.8), Vector2(0.9, randf_range(2.6, 4.4)),
-			randf_range(1.4, 2.8), 3.5, 0.5, Color(0.62, 0.6, 0.57, 0.34))
+		_puff(_flash, at, way * randf_range(6.0, 34.0) + _any(1.5), Vector2(0.9, randf_range(2.0, 3.4)) * size, randf_range(0.14, 0.28), 5.0, 0.6, Color(0.5, 0.42, 0.34, 0.8))
+	for i in int(9 * size):
+		_puff(_smoke, at, way * randf_range(2.0, 15.0) + side * randf_range(-3.0, 3.0) * size + _any(0.8), Vector2(0.9, randf_range(2.6, 4.4)) * size,
+			randf_range(1.4, 2.8) * size, 3.5, 0.5, Color(0.62, 0.6, 0.57, 0.34))
 	# Der Druck wirbelt unter der Mündung Staub auf.
 	var below := battlefield.ground(at.x, at.z) + Vector3.UP * 0.4
 	for i in 7:
@@ -142,13 +183,20 @@ func muzzle_flash(at: Vector3, way: Vector3, heavy: bool) -> void:
 		_puff(_smoke, below + out * 0.8, out * randf_range(3.0, 7.0) + way * 2.0, Vector2(0.8, randf_range(2.4, 3.6)), randf_range(0.9, 1.7), 3.2, 0.35, _dust_color(0.4))
 
 
-## `target` ist "unit", "structure" oder leer für den Boden.
-func impact(at: Vector3, target: String, heavy: bool) -> void:
-	var strength := 1.0 if heavy else 0.35
-	if target.is_empty():
-		_ground_burst(at, strength)
+## `target` ist "unit", "squad", "structure" oder leer für den Boden.
+func impact(at: Vector3, target: String, weapon: Dictionary) -> void:
+	var heavy: bool = weapon.heavy
+	var strength := 1.0 if heavy else (0.12 if weapon.kind == "small_arms" else 0.35)
+	if target.is_empty() or target == "squad":
+		_ground_burst(at + _any(0.8) * Vector3(1, 0, 1), strength)
+		if weapon.kind == "shaped_charge":
+			_flare(at + Vector3.UP * 0.6, 0.8)
 		return
 	var spot := at + Vector3.UP * (1.5 if target == "unit" else 2.4)
+	if strength < 0.2:
+		for i in 3:
+			_spark(spot + _any(0.9), _any(1.0).normalized() * randf_range(3.0, 9.0) + Vector3.UP * 3.0, 0.05, randf_range(0.15, 0.35))
+		return
 	_light(spot, 5.0 * strength, 12.0, 0.12)
 	for i in int(24 * strength) + 4:
 		_spark(spot, _any(1.0).normalized() * randf_range(5.0, 20.0) * (0.5 + strength * 0.6) + Vector3.UP * 4.0, 0.09 * (0.6 + strength * 0.5), randf_range(0.25, 0.7))
@@ -158,8 +206,63 @@ func impact(at: Vector3, target: String, heavy: bool) -> void:
 		_puff(_smoke, spot, _any(2.4 * strength) + Vector3.UP, Vector2(0.7, 2.8) * (0.4 + strength * 0.6), randf_range(0.9, 2.0), 2.2, 0.8, Color(0.26, 0.25, 0.24, 0.42))
 	if target == "structure":
 		_puff(_dust, at + _any(1.0) * Vector3(1, 0, 1), Vector3.ZERO, Vector2(2.5, 4.5) * (0.4 + strength * 0.6), 1.5, 1.0, 0.0, Color(0.72, 0.69, 0.64, 0.6))
+	if weapon.kind == "shaped_charge":
+		_flare(spot, 1.2)
 	if heavy:
 		_scatter_shards(spot, 5, 8.0, Color(0.16, 0.15, 0.14), 0.13, 0.5)
+
+
+## Kurzer Feuerball eines Gefechtskopfs.
+func _flare(at: Vector3, size: float) -> void:
+	_light(at, 8.0 * size, 16.0 * size, 0.2)
+	for i in int(7 * size):
+		_puff(_flash, at, _any(6.0 * size), Vector2(0.8, 2.8) * size, randf_range(0.16, 0.36), 3.0, 1.0, Color(0.38, 0.3, 0.23, 0.8))
+	for i in int(6 * size):
+		_puff(_smoke, at, _any(4.0 * size) + Vector3.UP * 1.5, Vector2(1.0, 3.6) * size, randf_range(1.4, 2.8), 1.8, 0.8, Color(0.17, 0.165, 0.16, 0.45))
+
+
+## Treffer in der Luft oder ein Geschoss, das am Ziel vorbei zerplatzt.
+func air_burst(at: Vector3, weapon: Dictionary, hit: bool) -> void:
+	if weapon.kind == "small_arms":
+		if hit:
+			_spark(at + _any(1.0), _any(8.0), 0.05, 0.25)
+	elif weapon.guided:
+		burst(at, 0.55)
+	else:
+		# Wölkchen der Maschinenkanonen
+		_puff(_flash, at + _any(1.2), Vector3.ZERO, Vector2(0.3, 0.9), 0.1, 1.0, 0.0, Color(0.5, 0.42, 0.34, 0.7))
+		_puff(_smoke, at + _any(1.2), _any(0.6), Vector2(0.5, 1.7), randf_range(0.8, 1.5), 1.5, 0.3, Color(0.2, 0.19, 0.185, 0.45))
+
+
+## Explosion in der Luft, ohne Spuren am Boden.
+func burst(at: Vector3, size: float) -> void:
+	_light(at, 13.0 * size, 34.0 * size, 0.3)
+	for i in int(14 * size) + 3:
+		_puff(_flash, at, _any(11.0 * size), Vector2(1.4, 4.6) * size, randf_range(0.2, 0.5), 3.0, 0.6, Color(0.36, 0.28, 0.22, 0.85))
+	for i in int(16 * size) + 4:
+		_puff(_smoke, at, _any(7.0 * size), Vector2(1.6, 5.6) * size, randf_range(1.6, 3.6), 1.8, 0.4, Color(0.15, 0.145, 0.14, 0.5))
+	for i in int(34 * size):
+		_spark(at, _any(1.0).normalized() * randf_range(8.0, 26.0) * sqrt(size), 0.1, randf_range(0.4, 1.1))
+	_scatter_shards(at, int(12 * size), 10.0, Color(0.13, 0.125, 0.12), 0.24, 0.7)
+
+
+## Staub, den der Abwind eines Hubschraubers am Boden aufwirbelt.
+func rotor_wash(at: Vector3) -> void:
+	var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+	var foot := battlefield.ground(at.x + out.x * 5.0, at.z + out.z * 5.0) + Vector3.UP * 0.4
+	_puff(_smoke, foot, out * randf_range(4.0, 8.0), Vector2(1.3, randf_range(3.4, 5.4)), randf_range(1.0, 1.9), 1.4, 0.25, _dust_color(0.2 * battlefield.look.dust))
+
+
+## Rauchfahne einer beschädigten Maschine, bei schweren Schäden mit Flammen.
+func trail_smoke(vehicle: VehicleView, at: Vector3, delta: float) -> void:
+	vehicle.fume -= delta
+	if vehicle.fume > 0.0:
+		return
+	vehicle.fume = lerpf(0.12, 0.4, vehicle.health * 2.0)
+	var engine := vehicle.global_transform * at
+	_puff(_smoke, engine, Vector3(0, 2.2, 0) + _any(0.4), Vector2(0.7, 3.0), randf_range(2.0, 3.6), 0.4, 0.8, Color(0.14, 0.135, 0.13, 0.42))
+	if vehicle.health < 0.25:
+		_puff(_flame, engine - Vector3.UP * 0.3, Vector3.ZERO, Vector2(1.2, 1.7), 0.7, 1.0, 0.0, Color(0.12, 0.11, 0.1, 0.5))
 
 
 ## Zerstörung eines Fahrzeugs. Art: "vehicle", "ammo" für eine Munitionsexplosion, "fuel" für
@@ -266,13 +369,7 @@ func drive(vehicle: VehicleView, delta: float) -> void:
 					_dust_color(0.32 * battlefield.look.dust * clampf(speed / 9.0, 0.3, 1.2)))
 
 	if vehicle.health < 0.5:
-		vehicle.fume -= delta
-		if vehicle.fume <= 0.0:
-			vehicle.fume = lerpf(0.14, 0.4, vehicle.health * 2.0)
-			var engine := frame * Vector3(-vehicle.type.radius * 0.45, 1.9, 0.0)
-			_puff(_smoke, engine, Vector3(0, 2.2, 0) + _any(0.4), Vector2(0.7, 3.0), randf_range(2.0, 3.6), 0.4, 0.8, Color(0.14, 0.135, 0.13, 0.42))
-			if vehicle.health < 0.25:
-				_puff(_flame, engine - Vector3.UP * 0.3, Vector3.ZERO, Vector2(1.2, 1.7), 0.7, 1.0, 0.0, Color(0.12, 0.11, 0.1, 0.5))
+		trail_smoke(vehicle, Vector3(-vehicle.type.radius * 0.45, 1.9, 0.0), delta)
 
 
 func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
@@ -293,7 +390,7 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 ## Explosion mit Feuerball, Trümmern, Druckwelle und Brandfleck. Größe 1 passt zu einem Panzer.
 func _blast(at: Vector3, size: float) -> void:
 	_light(at + Vector3.UP * 2.0, 16.0 * size, 34.0 * size, 0.55)
-	_puff(_fire, at, Vector3.ZERO, Vector2(8.0, 11.5) * size * randf_range(0.9, 1.1), randf_range(2.0, 2.6), 1.0, 0.0, Color(0.34, 0.32, 0.31, 0.95))
+	_puff(_fire, at, Vector3.ZERO, Vector2(8.0, 11.5) * size * randf_range(0.9, 1.1), randf_range(2.0, 2.6), 1.0, 0.0, Color(0.2, 0.185, 0.175, 0.95))
 	for i in int(6 * size) + 2:
 		_puff(_flash, at + Vector3.UP + _any(size), _any(7.0 * size) + Vector3.UP * 3.0, Vector2(1.5, 4.0) * size, randf_range(0.18, 0.4), 3.0, 1.0, Color(0.4, 0.3, 0.22, 0.8))
 	for i in int(34 * size):
@@ -381,6 +478,49 @@ func _puffs(sheet: String, capacity: int, priority: int, settings: Dictionary) -
 	var swarm := Swarm.new(QuadMesh.new(), material, capacity)
 	add_child(swarm)
 	return swarm
+
+
+## Leuchtender oder dunkler Strich entlang +y.
+static func _streak(radius: float, length: float, color: Color) -> Mesh:
+	var mesh := CapsuleMesh.new()
+	mesh.radius = radius
+	mesh.height = length
+	mesh.radial_segments = 6
+	mesh.rings = 2
+	var material := StandardMaterial3D.new()
+	material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	material.albedo_color = color
+	mesh.material = material
+	return mesh
+
+
+## Rakete mit Leitwerk und glühendem Triebwerk, Spitze nach +y.
+static func _missile() -> Mesh:
+	var kit := MeshKit.new()
+	kit.tube(&"body", 0.1, 1.5, Vector3.ZERO, Vector3.UP, -1.0, 8)
+	kit.tube(&"body", 0.1, 0.32, Vector3.UP * 0.9, Vector3.UP, 0.02, 8)
+	for i in 2:
+		kit.box(&"fin", Vector3(0.62, 0.26, 0.02), Vector3.DOWN * 0.6, Vector3(0.0, i * PI / 2.0, 0.0), 0.004)
+	kit.tube(&"glow", 0.07, 0.6, Vector3.DOWN * 1.05, Vector3.DOWN, 0.01, 8)
+	var materials: Dictionary[StringName, Material] = {}
+	for key: StringName in [&"body", &"fin", &"glow"]:
+		var material := StandardMaterial3D.new()
+		material.albedo_color = {&"body": Color(0.62, 0.62, 0.58), &"fin": Color(0.2, 0.2, 0.2), &"glow": Color(1.0, 0.7, 0.35) * 5.0}[key]
+		if key == &"glow":
+			material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+		materials[key] = material
+	return kit.finish(materials)
+
+
+func _swarm_of(mesh: Mesh) -> MultiMesh:
+	var multimesh := MultiMesh.new()
+	multimesh.transform_format = MultiMesh.TRANSFORM_3D
+	multimesh.mesh = mesh
+	var instance := MultiMeshInstance3D.new()
+	instance.multimesh = multimesh
+	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(instance)
+	return multimesh
 
 
 static func _material(shader: Shader) -> ShaderMaterial:

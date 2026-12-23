@@ -61,14 +61,29 @@ pub enum Role {
     SupplyTruck,
     MainBattleTank,
     InfantryFightingVehicle,
+    /// Panzerhaubitze: schießt weiter, als sie sieht.
+    Artillery,
+    /// Bekämpft nur Luftziele.
+    AirDefence,
+    Infantry,
+    AntiTankTeam,
+    AttackHelicopter,
+    /// Unbewaffnet, sieht aber sehr weit.
+    ReconDrone,
 }
 
 impl Role {
-    pub const ALL: [Self; 4] = [
+    pub const ALL: [Self; 10] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
         Self::InfantryFightingVehicle,
+        Self::Artillery,
+        Self::AirDefence,
+        Self::Infantry,
+        Self::AntiTankTeam,
+        Self::AttackHelicopter,
+        Self::ReconDrone,
     ];
 
     pub fn name(self) -> &'static str {
@@ -77,6 +92,12 @@ impl Role {
             Self::SupplyTruck => "Transporter",
             Self::MainBattleTank => "Kampfpanzer",
             Self::InfantryFightingVehicle => "Schützenpanzer",
+            Self::Artillery => "Panzerhaubitze",
+            Self::AirDefence => "Flugabwehr",
+            Self::Infantry => "Schützengruppe",
+            Self::AntiTankTeam => "Panzerabwehrtrupp",
+            Self::AttackHelicopter => "Kampfhubschrauber",
+            Self::ReconDrone => "Aufklärungsdrohne",
         }
     }
 }
@@ -87,6 +108,44 @@ pub enum DamageKind {
     Penetrator,
     /// Maschinenkanone mittleren Kalibers.
     Autocannon,
+    /// Gewehre und Maschinengewehre.
+    SmallArms,
+    /// Hohlladung einer Panzerabwehrlenkwaffe.
+    ShapedCharge,
+    /// Sprenggranate der Artillerie.
+    HighExplosive,
+    /// Flugabwehrrakete oder Flugabwehrkanone.
+    AntiAir,
+}
+
+/// Wie ein Geschoss fliegt.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Flight {
+    /// Geradeaus dorthin, wo das Ziel beim Einschlag vermutlich ist.
+    #[default]
+    Direct,
+    /// Folgt seinem Ziel.
+    Guided,
+    /// Im hohen Bogen, auch auf Ziele, die nur andere sehen.
+    Ballistic,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+pub enum Targets {
+    #[default]
+    Ground,
+    Air,
+    Any,
+}
+
+/// Womit sich eine Einheit fortbewegt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum Mobility {
+    Tracked,
+    Wheeled,
+    Foot,
+    /// Fliegt über alles hinweg.
+    Air,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -95,6 +154,8 @@ pub enum Armor {
     Light,
     /// Ungepanzert, zum Beispiel Lastwagen.
     None,
+    Infantry,
+    Aircraft,
     Building,
 }
 
@@ -122,6 +183,7 @@ struct UnitFile {
     faction: Faction,
     role: Role,
     armor: Armor,
+    mobility: Mobility,
     hit_points: i32,
     speed_cm_s: u32,
     acceleration_cm_s2: u32,
@@ -161,6 +223,9 @@ struct StructureFile {
     comes_with: Option<Role>,
     #[serde(default)]
     takes_supplies: bool,
+    /// Rolle, deren Waffe auf dem Gebäude steht.
+    #[serde(default)]
+    armament: Option<Role>,
 }
 
 #[derive(Deserialize)]
@@ -170,7 +235,17 @@ struct WeaponFile {
     name: String,
     damage: i32,
     damage_kind: DamageKind,
+    #[serde(default)]
+    targets: Targets,
+    #[serde(default)]
+    flight: Flight,
     range_m: u32,
+    /// Näher heran trifft die Waffe nicht.
+    #[serde(default)]
+    min_range_m: u32,
+    /// Umkreis, in dem ein Einschlag wirkt. 0 trifft nur ein Ziel.
+    #[serde(default)]
+    splash_cm: u32,
     /// Größte Abweichung vom Zielpunkt bei voller Reichweite.
     scatter_cm: u32,
     projectile_speed_m_s: u32,
@@ -187,6 +262,7 @@ pub struct UnitType {
     pub faction: Faction,
     pub role: Role,
     pub armor: Armor,
+    pub mobility: Mobility,
     pub hit_points: i32,
     /// Meter pro Tick.
     pub speed: Fx,
@@ -204,6 +280,12 @@ pub struct UnitType {
     /// Kisten, die das Fahrzeug fasst. Nur bei Transportern größer als 0.
     pub cargo: u32,
     pub reality: Reality,
+}
+
+impl UnitType {
+    pub fn flies(&self) -> bool {
+        self.mobility == Mobility::Air
+    }
 }
 
 /// Gebäude. Alle Fraktionen bauen dieselben, was darin entsteht, hängt von der Fraktion ab.
@@ -227,6 +309,9 @@ pub struct StructureType {
     pub comes_with: Option<Role>,
     /// Transporter liefern hier ihre Kisten ab.
     pub takes_supplies: bool,
+    /// Auf dem Gebäude steht die Waffe, die in der Fraktion diese Rolle führt. Braucht es Strom,
+    /// schweigt sie bei Strommangel.
+    pub armament: Option<Role>,
 }
 
 #[derive(Clone, Debug)]
@@ -235,7 +320,12 @@ pub struct WeaponType {
     pub name: String,
     pub damage: i32,
     pub damage_kind: DamageKind,
+    pub targets: Targets,
+    pub flight: Flight,
     pub range: Fx,
+    pub min_range: Fx,
+    /// Umkreis der Wirkung, 0 trifft nur ein Ziel.
+    pub splash: Fx,
     pub scatter: Fx,
     /// Meter pro Tick.
     pub projectile_speed: Fx,
@@ -244,6 +334,17 @@ pub struct WeaponType {
     pub reload: u32,
     pub burst: u32,
     pub burst_interval: u32,
+}
+
+impl WeaponType {
+    /// Kann die Waffe ein Ziel am Boden oder in der Luft bekämpfen?
+    pub fn can_hit(&self, airborne: bool) -> bool {
+        match self.targets {
+            Targets::Any => true,
+            Targets::Air => airborne,
+            Targets::Ground => !airborne,
+        }
+    }
 }
 
 /// Inhalt der Regeldateien.
@@ -285,7 +386,9 @@ impl Rules {
 
         for weapon in &weapons {
             for armor in units.iter().map(|u| u.armor).chain([Armor::Building]) {
-                if !damage.contains_key(&(weapon.damage_kind, armor)) {
+                if weapon.can_hit(armor == Armor::Aircraft)
+                    && !damage.contains_key(&(weapon.damage_kind, armor))
+                {
                     return Err(DataError(format!(
                         "damage.ron: Eintrag für {:?} gegen {armor:?} fehlt",
                         weapon.damage_kind
@@ -313,12 +416,43 @@ impl Rules {
                     rules.require(faction, *role)?;
                 }
             }
+            for faction in Faction::ALL
+                .into_iter()
+                .filter(|_| structure.armament.is_some())
+            {
+                let weapon = rules.weapon_on(structure, faction).ok_or_else(|| {
+                    let (id, faction) = (&structure.id, faction.name());
+                    DataError(format!("structures.ron, {id}: keine Waffe für {faction}"))
+                })?;
+                let sight = Fx::from_num(structure.sight * CELL_SIZE);
+                if sight < rules.weapons[weapon].range + Fx::from_num(2 * CELL_SIZE) {
+                    let id = &structure.id;
+                    let message =
+                        format!("structures.ron, {id}: sight_m reicht nicht für die Waffe");
+                    return Err(DataError(message));
+                }
+            }
         }
         Ok(rules)
     }
 
-    pub fn damage_against(&self, weapon: &WeaponType, armor: Armor) -> i32 {
-        weapon.damage * self.damage[&(weapon.damage_kind, armor)] / 100
+    /// Wirkung einer Waffe auf eine Panzerung in Prozent, 0 bei unerreichbaren Zielen.
+    pub fn effect(&self, weapon: &WeaponType, armor: Armor) -> i32 {
+        let effect = self.damage.get(&(weapon.damage_kind, armor));
+        effect.copied().unwrap_or(0)
+    }
+
+    /// Schaden eines Treffers. `luck` von 0 bis 99 entscheidet, ob ein Bruchteil auf- oder
+    /// abgerundet wird. So richten auch schwache Treffer im Mittel genau so viel an, wie die
+    /// Tabelle sagt.
+    pub fn damage_against(&self, weapon: &WeaponType, armor: Armor, luck: i32) -> i32 {
+        (weapon.damage * self.effect(weapon, armor) + luck) / 100
+    }
+
+    /// Waffe auf einem Gebäude dieser Fraktion.
+    pub fn weapon_on(&self, structure: &StructureType, faction: Faction) -> Option<usize> {
+        let unit = self.find(faction, structure.armament?)?;
+        self.units[unit].weapon
     }
 
     /// Index der ersten Einheit einer Fraktion mit dieser Rolle.
@@ -331,7 +465,7 @@ impl Rules {
     /// Wie [`Self::find`], aber eine fehlende Einheit ist ein Fehler in den Spieldaten.
     pub(crate) fn require(&self, faction: Faction, role: Role) -> Result<usize, DataError> {
         self.find(faction, role)
-            .ok_or_else(|| DataError(format!("{} hat keinen {}", faction.name(), role.name())))
+            .ok_or_else(|| DataError(format!("{}: {} fehlt", faction.name(), role.name())))
     }
 
     pub fn find_structure(&self, id: &str) -> Option<usize> {
@@ -387,12 +521,22 @@ impl WeaponFile {
                 ("burst", self.burst.into()),
             ],
         )?;
+        if self.min_range_m >= self.range_m {
+            return Err(DataError(format!(
+                "weapons.ron, {}: min_range_m muss kleiner als range_m sein",
+                self.id
+            )));
+        }
         Ok(WeaponType {
             id: self.id,
             name: self.name,
             damage: self.damage,
             damage_kind: self.damage_kind,
+            targets: self.targets,
+            flight: self.flight,
             range: Fx::from_num(self.range_m),
+            min_range: Fx::from_num(self.min_range_m),
+            splash: metres_from_cm(self.splash_cm),
             scatter: metres_from_cm(self.scatter_cm),
             projectile_speed: Fx::from_num(self.projectile_speed_m_s)
                 / Fx::from_num(TICKS_PER_SECOND),
@@ -425,6 +569,11 @@ impl UnitFile {
                 "{owner}: cargo gehört zu Transportern und nur zu ihnen"
             )));
         }
+        if (self.mobility == Mobility::Air) != (self.armor == Armor::Aircraft) {
+            return Err(DataError(format!(
+                "{owner}: Was fliegt, hat die Panzerung Aircraft, und nur das"
+            )));
+        }
         // Die Wegfindung hält genau eine Zelle Abstand zu Hindernissen.
         if self.radius_cm > CELL_SIZE as u32 * 100 {
             return Err(DataError(format!(
@@ -442,8 +591,9 @@ impl UnitFile {
         };
         let weapon = self.weapon.as_ref().map(find_weapon).transpose()?;
         // Wer in Reichweite hat, was er nicht sieht, schösse in den Nebel. Die Zugabe gleicht aus,
-        // dass die Sicht in ganzen Zellen rechnet.
-        let range = weapon.map_or(Fx::ZERO, |w| weapons[w].range);
+        // dass die Sicht in ganzen Zellen rechnet. Nur Artillerie verlässt sich auf andere.
+        let direct = weapon.filter(|w| weapons[*w].flight != Flight::Ballistic);
+        let range = direct.map_or(Fx::ZERO, |w| weapons[w].range);
         if Fx::from_num(self.sight_m) < range + Fx::from_num(2 * CELL_SIZE) {
             return Err(DataError(format!(
                 "{owner}: sight_m muss mindestens {} m größer sein als die Reichweite der Waffe",
@@ -457,6 +607,7 @@ impl UnitFile {
             faction: self.faction,
             role: self.role,
             armor: self.armor,
+            mobility: self.mobility,
             hit_points: self.hit_points,
             speed: metres_from_cm(self.speed_cm_s) / ticks,
             acceleration: metres_from_cm(self.acceleration_cm_s2) / ticks / ticks,
@@ -506,6 +657,7 @@ impl StructureFile {
             produces: self.produces,
             comes_with: self.comes_with,
             takes_supplies: self.takes_supplies,
+            armament: self.armament,
         })
     }
 }

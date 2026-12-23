@@ -2,16 +2,17 @@
 //! Computergegner.
 //!
 //! Er sieht die Welt nur durch den Nebel des Krieges ([`View`]) und gibt dieselben Befehle wie ein
-//! Mensch, ohne Sondervorteile bei Nachschub, Bauzeit oder Schaden. Die Schwierigkeitsgrade unterscheiden sich nur darin, wie
-//! schnell er entscheidet, wie viel er ausbaut und wann er angreift. Er rechnet nach denselben
-//! Regeln wie der übrige Kern, deshalb kann er im Mehrspielermodus auf jedem Rechner mitlaufen.
+//! Mensch, ohne Sondervorteile bei Nachschub, Bauzeit oder Schaden. Die Schwierigkeitsgrade
+//! unterscheiden sich nur darin, wie schnell er entscheidet, wie viel er ausbaut und wann er
+//! angreift. Worauf er dabei setzt, bestimmt der Schwerpunkt ([`Focus`]). Er rechnet nach denselben Regeln wie der übrige Kern, deshalb kann er im
+//! Mehrspielermodus auf jedem Rechner mitlaufen.
 
 use crate::map::{Area, CELL_SIZE};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 use crate::world::{
-    Command, Depot, EntityId, Order, PlayerCommand, PlayerId, Structure, TICKS_PER_SECOND, Unit,
-    View, World,
+    Command, Depot, EntityId, Order, PlayerCommand, PlayerId, Refusal, Structure, TICKS_PER_SECOND,
+    Unit, View, World,
 };
 
 /// Feindliche Fahrzeuge in diesem Umkreis um ein eigenes Gebäude werden abgewehrt.
@@ -29,12 +30,29 @@ const SITE_SEARCH: i32 = 16;
 /// Ein Lager mit weniger Kisten lohnt kein neues Zentrum. Sind alle versorgten Lager zusammen so
 /// leer, wird es Zeit für das nächste.
 const POOR_DEPOT: u32 = 60;
-/// Erst mit so viel Nachschub über den Baupreis hinaus entstehen zusätzliche Fahrzeugwerke.
-const FACTORY_RESERVE: u32 = 1200;
+/// Zusätzliche Gebäude entstehen erst mit so viel Nachschub über den Baupreis hinaus.
+const EXPANSION_RESERVE: u32 = 1000;
 /// Ab diesem Vorrat wird ein zweites Fahrzeug vorbestellt.
 const RICH: u32 = 3000;
 /// So lange wartet er, bis er nach einem verlorenen Kundschafter den nächsten losschickt.
 const SCOUT_PAUSE: u32 = 60 * TICKS_PER_SECOND;
+/// Rollen, aus denen er seine Truppe zusammenstellt.
+const ARMY: [Role; 7] = [
+    Role::MainBattleTank,
+    Role::InfantryFightingVehicle,
+    Role::Infantry,
+    Role::AntiTankTeam,
+    Role::Artillery,
+    Role::AttackHelicopter,
+    Role::AirDefence,
+];
+/// Ab dieser Stärke der Truppe kommt der erste Ausbau, für jeden weiteren braucht es mehr.
+const FIRST_EXPANSION: usize = 2;
+const NEXT_EXPANSION: usize = 2;
+/// So viel Nachschub zählt bei der Stärke der Truppe als ein Panzer.
+const TANK_WORTH: u32 = 1000;
+/// Drohnen halten diesen Abstand zu den Angreifern, die sie begleiten.
+const ESCORT_RADIUS: Fx = Fx::const_from_int(25);
 /// Abstand der Punkte in Zellen, an denen er nach Lagern und versteckten Gegnern sucht.
 const SEARCH_GRID: i32 = 8;
 
@@ -64,7 +82,9 @@ impl Difficulty {
                 trucks: 2,
                 centres: 1,
                 factories: 1,
-                army: 8,
+                airfields: 0,
+                posts: 0,
+                army: 9,
                 first_wave: 4,
                 wave_growth: 1,
                 peace: seconds(6 * 60),
@@ -74,7 +94,9 @@ impl Difficulty {
                 trucks: 3,
                 centres: 2,
                 factories: 2,
-                army: 20,
+                airfields: 1,
+                posts: 1,
+                army: 22,
                 first_wave: 6,
                 wave_growth: 2,
                 peace: seconds(4 * 60),
@@ -84,12 +106,62 @@ impl Difficulty {
                 trucks: 4,
                 centres: 3,
                 factories: 3,
-                army: 40,
+                airfields: 1,
+                posts: 2,
+                army: 45,
                 first_wave: 8,
                 wave_growth: 3,
                 peace: seconds(2 * 60),
             },
         }
+    }
+}
+
+/// Worauf der Computer in einer Partie setzt. Danach richten sich die Reihenfolge der Gebäude und
+/// die Zusammensetzung der Truppe.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Focus {
+    Armour,
+    Infantry,
+    Air,
+}
+
+/// Gebäude, die neue Kampfeinheiten bringen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Expansion {
+    Factory,
+    Barracks,
+    Airfield,
+}
+
+impl Focus {
+    pub const ALL: [Self; 3] = [Self::Armour, Self::Infantry, Self::Air];
+
+    /// Schwerpunkt für einen Startwert, für jeden Spieler ein anderer.
+    pub fn pick(seed: u64, player: PlayerId) -> Self {
+        let index = (seed % 3 + u64::from(player.0)) % 3;
+        Self::ALL[index as usize]
+    }
+
+    /// Ausbau nach dem ersten Fahrzeugwerk, der Reihe nach.
+    fn expansions(self) -> [Expansion; 4] {
+        use Expansion::{Airfield, Barracks, Factory};
+        match self {
+            Self::Armour => [Factory, Barracks, Airfield, Factory],
+            Self::Infantry => [Barracks, Factory, Airfield, Factory],
+            Self::Air => [Airfield, Barracks, Factory, Factory],
+        }
+    }
+
+    /// Anteil jeder Rolle an der Truppe. Flugabwehr kommt nur dazu, wenn der Gegner fliegt.
+    fn mix(self) -> [(Role, usize); 7] {
+        let shares = match self {
+            Self::Armour => [6, 3, 2, 2, 2, 1, 3],
+            Self::Infantry => [4, 3, 4, 4, 2, 1, 3],
+            Self::Air => [4, 2, 1, 1, 1, 5, 3],
+        };
+        let mut shares = shares.into_iter();
+        ARMY.map(|role| (role, shares.next().unwrap_or(0)))
     }
 }
 
@@ -103,7 +175,10 @@ struct Style {
     /// So viele Zentren baut er, auch wenn die alten Lager noch voll sind.
     centres: usize,
     factories: usize,
-    /// Größte Zahl an Kampffahrzeugen.
+    airfields: usize,
+    /// Panzerabwehrstellungen vor der Basis, dazu ebenso viele gegen Luftangriffe.
+    posts: usize,
+    /// Größte Stärke der Truppe, in Panzern gerechnet, ebenso wie die der Angriffe.
     army: usize,
     first_wave: usize,
     /// So viel größer als der letzte wird jeder Angriff.
@@ -126,6 +201,7 @@ struct Lookout {
 pub struct Computer {
     player: PlayerId,
     style: Style,
+    focus: Focus,
     /// Wo die Partie begann. Hier entsteht auch eine verlorene Basis neu.
     home: Option<Vec2>,
     lookouts: Vec<Lookout>,
@@ -136,19 +212,23 @@ pub struct Computer {
     /// Kampffahrzeuge, die gerade angreifen. Alle anderen schützen die Basis.
     attackers: Vec<EntityId>,
     waves: usize,
+    /// Hat er schon ein bewaffnetes Fluggerät des Gegners gesehen?
+    air_threat: bool,
 }
 
 impl Computer {
-    pub fn new(player: PlayerId, difficulty: Difficulty) -> Self {
+    pub fn new(player: PlayerId, difficulty: Difficulty, focus: Focus) -> Self {
         Self {
             player,
             style: difficulty.style(),
+            focus,
             home: None,
             lookouts: Vec::new(),
             scout: None,
             next_scout: 0,
             attackers: Vec::new(),
             waves: 0,
+            air_threat: false,
         }
     }
 
@@ -178,8 +258,17 @@ impl Computer {
             }
         }
 
+        let rules = view.rules();
+        let is_threat = |u: &Unit| {
+            let kind = &rules.units[u.kind];
+            u.owner != self.player && kind.flies() && kind.weapon.is_some()
+        };
+        self.air_threat |= view.units().any(is_threat);
+
         let lookouts = self.lookouts.clone();
         let mut turn = Turn::new(view, self.player, self.style, home, lookouts);
+        turn.focus = self.focus;
+        turn.air_threat = self.air_threat;
         turn.employ_engineers();
         turn.employ_trucks();
         turn.raise_supplies();
@@ -194,7 +283,7 @@ impl Computer {
 
     fn command_army(&mut self, turn: &mut Turn) {
         let gathering_place = turn.gathering_place();
-        for factory in turn.structures(|t| t.produces.contains(&Role::MainBattleTank)) {
+        for factory in turn.structures(makes_army) {
             if factory.rally.is_none() {
                 turn.commands.push(Command::Rally {
                     structure: factory.id,
@@ -213,7 +302,7 @@ impl Computer {
             .collect();
         if let Some(intruder) = turn.intruder() {
             turn.attack_towards(reserve.into_iter(), intruder);
-        } else if self.is_time_to_attack(turn, reserve.len()) {
+        } else if self.is_time_to_attack(turn, &reserve) {
             self.attackers.extend(reserve.iter().map(|u| u.id));
             self.waves += 1;
         } else {
@@ -225,16 +314,37 @@ impl Computer {
         }
 
         let attackers = army.iter().filter(|u| self.attackers.contains(&u.id));
-        let waiting: Vec<&Unit> = attackers.copied().filter(|u| is_idle(u)).collect();
+        let attackers: Vec<&Unit> = attackers.copied().collect();
+        let waiting: Vec<&Unit> = attackers.iter().copied().filter(|u| is_idle(u)).collect();
         if let Some(target) = waiting.first().and_then(|u| turn.target(u.pos)) {
             turn.attack_towards(waiting.into_iter(), target);
         }
+        self.escort(turn, &attackers);
+    }
+
+    /// Drohnen fliegen mit der Spitze des Angriffs, damit die Artillerie etwas sieht.
+    fn escort(&self, turn: &mut Turn, attackers: &[&Unit]) {
+        let Some(target) = attackers.first().and_then(|u| turn.target(u.pos)) else {
+            return;
+        };
+        let lead = attackers
+            .iter()
+            .min_by_key(|u| ((u.pos - target).length_sq_raw(), u.id))
+            .map_or(target, |u| u.pos);
+        let drones = turn.with_role(Role::ReconDrone);
+        let drones = drones
+            .filter(|u| self.scout != Some(u.id) && !u.pos.is_within(lead, ESCORT_RADIUS))
+            .map(|u| u.id)
+            .collect();
+        turn.order_move(drones, lead, false);
     }
 
     /// Lässt ein Fahrzeug nach Lagern suchen, sobald kein bekanntes mehr frei ist.
     fn send_scout(&mut self, turn: &mut Turn, army: &[&Unit]) {
         let now = turn.view.tick();
-        let is_lost = |id| !army.iter().any(|u| u.id == id);
+        let drones = turn.with_role(Role::ReconDrone);
+        let scouts: Vec<&Unit> = army.iter().copied().chain(drones).collect();
+        let is_lost = |id| !scouts.iter().any(|u| u.id == id);
         if self.scout.is_some_and(is_lost) {
             self.scout = None;
             self.next_scout = now + SCOUT_PAUSE;
@@ -245,17 +355,22 @@ impl Computer {
             self.scout = None;
             return;
         };
-        let current = army.iter().find(|u| self.scout == Some(u.id));
+        let current = scouts.iter().find(|u| self.scout == Some(u.id));
         let sent = match current {
             Some(scout) => is_idle(scout).then_some(scout),
             None if now < self.next_scout => None,
-            // Schützenpanzer sehen weiter und kosten weniger.
-            None => army
+            // Drohnen sind dafür gemacht. Schützenpanzer sehen weiter als Panzer und kosten weniger.
+            None => scouts
                 .iter()
                 .filter(|u| !self.attackers.contains(&u.id))
                 .min_by_key(|u| {
-                    let is_tank = turn.role(u) == Role::MainBattleTank;
-                    (is_tank, (u.pos - goal).length_sq_raw(), u.id)
+                    let rank = match turn.role(u) {
+                        Role::ReconDrone => 0,
+                        Role::InfantryFightingVehicle => 1,
+                        Role::MainBattleTank => 2,
+                        _ => 3,
+                    };
+                    (rank, (u.pos - goal).length_sq_raw(), u.id)
                 }),
         };
         if let Some(scout) = sent {
@@ -264,15 +379,23 @@ impl Computer {
         }
     }
 
-    fn is_time_to_attack(&self, turn: &Turn, reserve: usize) -> bool {
+    fn is_time_to_attack(&self, turn: &Turn, reserve: &[&Unit]) -> bool {
         let wave = self.style.first_wave + self.waves * self.style.wave_growth;
         // Wer noch unterwegs ist, zählt zur Obergrenze. Mehr Reserve kommt also nicht zusammen.
-        let wave = wave.min(self.style.army.saturating_sub(self.attackers.len()));
+        let units = turn.units.iter().copied();
+        let away = turn.strength(units.filter(|u| self.attackers.contains(&u.id)));
+        let wave = wave.min(self.style.army.saturating_sub(away + 1));
         let peace_is_over = turn.view.tick() >= self.style.peace;
+        let strength = turn.strength(reserve.iter().copied());
         // Wer keine Verstärkung mehr bekommt, wartet auch nicht darauf.
-        let ready = peace_is_over && reserve >= wave || !turn.can_grow();
-        ready && reserve > 0
+        let ready = peace_is_over && strength >= wave || !turn.can_grow();
+        ready && !reserve.is_empty()
     }
+}
+
+/// Entstehen in dem Gebäude Kampfeinheiten?
+fn makes_army(structure: &StructureType) -> bool {
+    ARMY.iter().any(|role| structure.produces.contains(role))
 }
 
 /// Eine Entscheidungsrunde: die Lage aus Sicht des Spielers und die Befehle, die daraus folgen.
@@ -289,6 +412,9 @@ struct Turn<'a> {
     supplies: u32,
     /// Pioniere, die für eine neue Baustelle frei sind.
     engineers: Vec<EntityId>,
+    focus: Focus,
+    /// Muss er mit Luftangriffen rechnen?
+    air_threat: bool,
     commands: Vec<Command>,
 }
 
@@ -310,6 +436,8 @@ impl<'a> Turn<'a> {
             units: view.units().filter(|u| u.owner == player).collect(),
             supplies: view.player().supplies,
             engineers: Vec::new(),
+            focus: Focus::Armour,
+            air_threat: false,
             commands: Vec::new(),
         }
     }
@@ -328,6 +456,12 @@ impl<'a> Turn<'a> {
         units
             .filter(|u| self.rules.units[u.kind].weapon.is_some())
             .collect()
+    }
+
+    /// Wert der Einheiten, in Panzern gerechnet.
+    fn strength(&self, units: impl Iterator<Item = &'a Unit>) -> usize {
+        let worth: u32 = units.map(|u| self.rules.units[u.kind].cost).sum();
+        (worth / TANK_WORTH) as usize
     }
 
     /// Eigene Gebäude, auch unfertige.
@@ -533,14 +667,87 @@ impl<'a> Turn<'a> {
         if centres > 0 && !is_building && (boxes < POOR_DEPOT || wants_more) {
             self.build_centre()?;
         }
-        if (1..self.style.factories).contains(&factories) {
-            let cost = self.structure_kind(is_factory).map(|(_, t)| t.cost);
-            if cost.is_some_and(|cost| self.supplies >= cost + FACTORY_RESERVE) {
-                self.build_power(factory_power)?;
-                self.build_factory()?;
-            }
+        self.expand()?;
+        self.fortify()?;
+        let is_drone = |r: Role| r == Role::ReconDrone;
+        if self.with_role(Role::ReconDrone).next().is_none() && self.queued(is_drone) == 0 {
+            self.produce(Role::ReconDrone, |_| true)?;
         }
         self.produce_army()
+    }
+
+    /// Baut das nächste Gebäude nach dem Plan des Schwerpunkts, sobald die Truppe groß genug ist.
+    fn expand(&mut self) -> Option<()> {
+        let count = |turn: &Self, role| turn.structures(|t| t.produces.contains(&role)).len();
+        let mut built = [
+            count(self, Role::MainBattleTank),
+            count(self, Role::Infantry),
+            count(self, Role::AttackHelicopter),
+        ];
+        // Das erste Werk steht schon außerhalb des Plans.
+        let Some(more) = built[0].checked_sub(1) else {
+            return Some(());
+        };
+        built[0] = more;
+        let limits = [self.style.factories - 1, 1, self.style.airfields];
+        let mut planned = [0; 3];
+        let mut needed = FIRST_EXPANSION;
+        for expansion in self.focus.expansions() {
+            let (kind, role) = match expansion {
+                Expansion::Factory => (0, Role::MainBattleTank),
+                Expansion::Barracks => (1, Role::Infantry),
+                Expansion::Airfield => (2, Role::AttackHelicopter),
+            };
+            planned[kind] += 1;
+            if planned[kind] > limits[kind] {
+                continue;
+            }
+            if built[kind] < planned[kind] {
+                if self.strength(self.army().into_iter()) >= needed {
+                    let wanted = |t: &StructureType| t.produces.contains(&role);
+                    self.build_with_power(wanted, self.home, EXPANSION_RESERVE)?;
+                }
+                break;
+            }
+            needed += NEXT_EXPANSION;
+        }
+        Some(())
+    }
+
+    /// Stellungen auf der Seite des Gegners.
+    fn fortify(&mut self) -> Option<()> {
+        let strength = self.strength(self.army().into_iter());
+        let front = self.gathering_place();
+        let against_air = if self.air_threat { self.style.posts } else { 0 };
+        for (role, wanted) in [
+            (Role::AirDefence, against_air),
+            (Role::AntiTankTeam, self.style.posts),
+        ] {
+            let is_post = |t: &StructureType| t.armament == Some(role);
+            let count = self.structures(is_post).len();
+            if count < wanted && strength >= 4 * (count + 1) {
+                self.build_with_power(is_post, front, EXPANSION_RESERVE)?;
+            }
+        }
+        Some(())
+    }
+
+    /// Baut ein Gebäude, und vorher den Strom dafür, wenn danach noch `reserve` übrig bleibt.
+    fn build_with_power(
+        &mut self,
+        wanted: impl Fn(&StructureType) -> bool,
+        near: Vec2,
+        reserve: u32,
+    ) -> Option<()> {
+        let Some((kind, structure)) = self.structure_kind(&wanted) else {
+            return Some(());
+        };
+        let site = self.view.placement(kind, self.home).err();
+        if matches!(site, Some(Refusal::Requires(_))) || self.supplies < structure.cost + reserve {
+            return Some(());
+        }
+        self.build_power(structure.power.min(0))?;
+        self.build(wanted, near, |_| Fx::ZERO)
     }
 
     /// Zieht den Preis ab. Reicht der Nachschub nicht, lohnt sich Sparen (`None`) nur, solange
@@ -590,25 +797,43 @@ impl<'a> Turn<'a> {
         Some(())
     }
 
-    /// Hält alle Werke beschäftigt. Auf zwei Kampfpanzer kommt ein Schützenpanzer, ohne
-    /// Einnahmen auch mehr, wenn es für einen Kampfpanzer nicht reicht.
+    /// Hält alle Werke beschäftigt und nähert sich dabei [`Focus::mix`]. Was schon
+    /// reichlich da ist, bauen nur die Fahrzeugwerke, die nie stillstehen sollen.
     fn produce_army(&mut self) -> Option<()> {
-        let count = |turn: &Self, role| turn.with_role(role).count() + turn.queued(|r| r == role);
-        let mut tanks = count(self, Role::MainBattleTank);
-        let mut carriers = count(self, Role::InfantryFightingVehicle);
-        for factory in self.structures(|t| t.produces.contains(&Role::MainBattleTank)) {
-            if tanks + carriers >= self.style.army {
+        let mix = self.focus.mix().map(|(role, share)| match role {
+            Role::AirDefence if !self.air_threat => (role, 0),
+            _ => (role, share),
+        });
+        let mut counts =
+            mix.map(|(role, _)| self.with_role(role).count() + self.queued(|r| r == role));
+        let whole: usize = mix.iter().map(|(_, share)| share).sum();
+        let mut strength = self.strength(self.army().into_iter());
+        for producer in self.structures(makes_army) {
+            if strength >= self.style.army {
                 break;
             }
-            let short = self.supplies < self.price(Role::MainBattleTank) && !self.has_income();
-            let role = if tanks > 2 * carriers || short {
-                carriers += 1;
-                Role::InfantryFightingVehicle
-            } else {
-                tanks += 1;
-                Role::MainBattleTank
+            let kind = &self.rules.structures[producer.kind];
+            // Ohne Einnahmen gibt es, was noch bezahlbar ist.
+            let affordable = |role| self.price(role) <= self.supplies || self.has_income();
+            let choice = (0..mix.len())
+                .filter(|i| mix[*i].1 > 0 && kind.produces.contains(&mix[*i].0))
+                .filter(|i| affordable(mix[*i].0))
+                .min_by_key(|i| ((counts[*i] + 1) * 100 / mix[*i].1, *i));
+            let Some(choice) = choice else {
+                continue;
             };
-            self.produce(role, |s| s.id == factory.id)?;
+            let (role, share) = mix[choice];
+            let total: usize = counts.iter().sum();
+            let is_factory = kind.produces.contains(&Role::MainBattleTank);
+            if !is_factory && counts[choice] * whole > share * (total + 2) {
+                continue;
+            }
+            let orders = self.commands.len();
+            self.produce(role, |s| s.id == producer.id)?;
+            if self.commands.len() > orders {
+                counts[choice] += 1;
+                strength += (self.price(role) / TANK_WORTH) as usize;
+            }
         }
         Some(())
     }
@@ -761,7 +986,7 @@ impl<'a> Turn<'a> {
         let own = self.structures(|_| true);
         let foreign = self.view.units();
         foreign
-            .filter(|u| u.owner != self.player)
+            .filter(|u| u.owner != self.player && self.role(u) != Role::ReconDrone)
             .filter(|u| own.iter().any(|s| s.area.is_within(u.pos, ALARM_RADIUS)))
             .min_by_key(|u| ((u.pos - self.home).length_sq_raw(), u.id))
             .map(|u| u.pos)
@@ -822,7 +1047,7 @@ impl<'a> Turn<'a> {
 
 /// Weder Auftrag noch Ziel?
 fn is_idle(unit: &Unit) -> bool {
-    matches!(unit.order, Order::Idle) && unit.target.is_none()
+    matches!(unit.order, Order::Idle) && unit.gun.target.is_none()
 }
 
 fn distance_sq(centre: &Structure, depot: &Depot) -> impl Ord + use<> {

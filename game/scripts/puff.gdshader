@@ -86,9 +86,9 @@ void fragment() {
 	float cover = (1.0 - pow(1.0 - smoke.a, 2.4)) * tone.a * strength * soft;
 	vec3 body = tone.rgb * (shade * (0.45 + 0.55 * smoke.b) + sun * smoke.r * 0.95);
 	float glow = smoke.g * heat + smoke.a * (0.4 + smoke.r) * ember * (1.0 - share) * (1.0 - share);
-	// Glut wird mit der Hitze erst rot, dann gelb, dann weiß.
+	// Glut wird mit der Hitze erst dunkelorange, dann gelb, dann weiß.
 	glow *= loop > 0.0 ? 1.0 : mix(1.15, 0.3, smoothstep(0.2, 0.75, share));
-	vec3 fire = vec3(2.1 * glow, 1.15 * pow(glow, 1.55), 0.42 * pow(glow, 3.0)) * 1.9;
+	vec3 fire = vec3(2.1 * pow(glow, 1.5), 1.1 * pow(glow, 1.75), 0.42 * pow(glow, 3.0)) * 1.9;
 	ALBEDO = body * cover + fire * strength * soft;
 	ALPHA = clamp(cover, 0.0, 1.0);
 }

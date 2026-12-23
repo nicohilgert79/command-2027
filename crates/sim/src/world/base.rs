@@ -4,7 +4,9 @@
 use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
-use super::{Depot, EntityId, Event, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
+use super::{
+    Depot, EntityId, Event, Gun, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, World,
+};
 use crate::map::{Area, CELL_SIZE, CLEARANCE};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
@@ -40,6 +42,8 @@ pub struct Structure {
     /// Fortschritt des aktuellen Fahrzeugs in Ticks.
     pub production: u32,
     pub rally: Option<Vec2>,
+    /// Nur bei bewaffneten Gebäuden von Bedeutung.
+    pub gun: Gun,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -86,6 +90,7 @@ impl Structure {
             queue: VecDeque::new(),
             production: 0,
             rally: None,
+            gun: Gun::pointing(self.gun.direction),
             ..self.clone()
         }
     }
@@ -156,7 +161,7 @@ impl World {
             return Err(Refusal::NearDepot);
         }
         // Eigene Fahrzeuge machen Platz, fremde nicht.
-        let foreign = |u: &Unit| u.owner != player && sight.sees(u.pos);
+        let foreign = |u: &Unit| u.owner != player && !self.flies(u) && sight.sees(u.pos);
         let mut foreign = self.units.iter().filter(|u| foreign(u));
         if sight.remembers_obstacle(area.grown(CLEARANCE))
             || foreign.any(|u| area.grown(1).contains(u.pos))
@@ -193,11 +198,14 @@ impl World {
         let Ok(area) = self.placement(player, kind, at) else {
             return;
         };
-        let foreign = |u: &Unit| u.owner != player && area.grown(1).contains(u.pos);
+        let foreign =
+            |u: &Unit| u.owner != player && !self.flies(u) && area.grown(1).contains(u.pos);
         if !self.map.is_buildable(area) || self.units.iter().any(foreign) {
             // Etwas Ungesehenes steht im Weg. Das stellt sich erst vor Ort heraus.
             for engineer in engineers {
-                self.units[engineer].drive_to(&self.map, area.centre(), false);
+                let unit = &mut self.units[engineer];
+                let kind = &self.rules.units[unit.kind];
+                unit.drive_to(kind, &self.map, area.centre(), false);
             }
             return;
         }
@@ -223,8 +231,13 @@ impl World {
             queue: VecDeque::new(),
             production: 0,
             rally: None,
+            gun: Gun::pointing(Angle::from_degrees(90)),
         });
         self.structures.len() - 1
+    }
+
+    fn flies(&self, unit: &Unit) -> bool {
+        self.rules.units[unit.kind].flies()
     }
 
     /// Stellt ein Gebäude ohne Bauzeit fertig, nur für die Startaufstellung.
@@ -245,7 +258,7 @@ impl World {
                 continue;
             };
             let site = &mut self.structures[index];
-            if self.units[i].has_reached(&self.map, Place::Area(site.area), REACH)
+            if self.units[i].has_reached(&self.rules, &self.map, Place::Area(site.area), REACH)
                 && site.work(&self.rules)
             {
                 self.events.push(Event::Completed { structure });
@@ -350,8 +363,10 @@ impl World {
             structure.production = (structure.production + 1).min(duration);
             let area = structure.area;
             // Erst wenn das Tor frei ist, kommt das nächste Fahrzeug heraus.
-            if structure.production == duration && !self.units.iter().any(|u| area.contains(u.pos))
-            {
+            let finished = structure.production == duration;
+            let is_inside = |u: &Unit| !self.flies(u) && area.contains(u.pos);
+            if finished && !self.units.iter().any(is_inside) {
+                let structure = &mut self.structures[index];
                 structure.queue.pop_front();
                 structure.production = 0;
                 self.roll_out(index, kind);
@@ -373,7 +388,7 @@ impl World {
         let unit = self.units.last_mut().expect("gerade angefügt");
         match supply_run {
             Some(order) => unit.order = order,
-            None => unit.drive_to(&self.map, spot, false),
+            None => unit.drive_to(&self.rules.units[kind], &self.map, spot, false),
         }
     }
 }

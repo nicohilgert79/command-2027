@@ -12,11 +12,11 @@ use std::sync::Arc;
 
 use godot::prelude::*;
 use rts_sim::map::CELL_SIZE;
-use rts_sim::rules::{DataError, Faction, Role, RuleFiles};
+use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
 use rts_sim::world::{Depot, Refusal, Structure, Unit, View};
 use rts_sim::{
-    Angle, Area, Command, Computer, Difficulty, EntityId, Event, Fx, Map, PlayerCommand, PlayerId,
-    Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map, PlayerCommand,
+    PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
 };
 
 struct RtsExtension;
@@ -40,7 +40,7 @@ struct Pose {
     id: EntityId,
     pos: Vec2,
     heading: Angle,
-    turret: Angle,
+    gun: Angle,
 }
 
 struct Game {
@@ -116,7 +116,8 @@ impl RtsSimulation {
 
     /// Beginnt eine Partie. `factions` ersetzt die Fraktionen aus dem Szenario, sofern gesetzt.
     /// Alle Spieler außer dem ersten steuert der Computer. Bei `difficulty` -1 gibt er keine
-    /// Befehle, seine Fahrzeuge wehren sich dann nur.
+    /// Befehle, seine Einheiten wehren sich dann nur. `seed` bestimmt den Zufall und die Spielweise
+    /// des Computers.
     #[func]
     fn start(
         &mut self,
@@ -124,8 +125,9 @@ impl RtsSimulation {
         map: String,
         factions: PackedInt32Array,
         difficulty: i32,
+        seed: u32,
     ) -> GString {
-        match self.try_start(&scenario, &map, &factions, difficulty) {
+        match self.try_start(&scenario, &map, &factions, difficulty, seed) {
             Ok(()) => GString::new(),
             Err(error) => message(&error),
         }
@@ -184,12 +186,17 @@ impl RtsSimulation {
             .units
             .iter()
             .map(|unit| {
-                let weapon = unit.weapon.map(|w| rules.weapons[w].name.as_str());
+                let weapon = unit.weapon.map(|w| &rules.weapons[w]);
                 vdict! {
                     "id" => unit.id.as_str(),
                     "name" => unit.name.as_str(),
                     "faction" => unit.faction as i32,
                     "role" => unit.role.name(),
+                    // Für Bilder und Modelle: Rolle und Fortbewegung in Kleinbuchstaben
+                    "category" => identifier(&unit.role).as_str(),
+                    "mobility" => identifier(&unit.mobility).as_str(),
+                    "flies" => unit.flies(),
+                    "infantry" => unit.mobility == Mobility::Foot,
                     "builds" => unit.role == Role::Engineer,
                     "hauls" => unit.role == Role::SupplyTruck,
                     "armed" => unit.weapon.is_some(),
@@ -197,10 +204,42 @@ impl RtsSimulation {
                     "radius" => unit.radius.to_num::<f32>(),
                     "cost" => unit.cost,
                     "seconds" => unit.build_ticks / TICKS_PER_SECOND,
-                    "weapon" => weapon.unwrap_or("unbewaffnet"),
+                    "weapon" => weapon.map_or("unbewaffnet", |w| w.name.as_str()),
+                    "range" => weapon.map_or(0.0, |w| w.range.to_num::<f32>()),
                     "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
+                }
+            })
+            .collect()
+    }
+
+    /// Eigenschaften aller Waffen. Der Index entspricht `weapon` in den Ereignissen. `kind` ist die
+    /// Schadensart, `flight` die Flugbahn (`direct`, `guided`, `ballistic`) und `splash` der
+    /// Radius der Wirkung in Metern.
+    #[func]
+    fn weapon_types(&self) -> Array<VarDictionary> {
+        let Some(rules) = &self.rules else {
+            return Array::new();
+        };
+        let weapons = rules.weapons.iter();
+        weapons
+            .map(|weapon| {
+                let heavy = matches!(
+                    weapon.damage_kind,
+                    DamageKind::Penetrator | DamageKind::ShapedCharge | DamageKind::HighExplosive
+                );
+                vdict! {
+                    "id" => weapon.id.as_str(),
+                    "name" => weapon.name.as_str(),
+                    "kind" => identifier(&weapon.damage_kind).as_str(),
+                    "flight" => identifier(&weapon.flight).as_str(),
+                    "guided" => weapon.flight == Flight::Guided,
+                    "ballistic" => weapon.flight == Flight::Ballistic,
+                    "heavy" => heavy,
+                    // Meter je Sekunde
+                    "speed" => weapon.projectile_speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
+                    "splash" => weapon.splash.to_num::<f32>(),
                 }
             })
             .collect()
@@ -224,6 +263,8 @@ impl RtsSimulation {
                     "power" => structure.power,
                     "requires" => index(structure.requires),
                     "takes_supplies" => structure.takes_supplies,
+                    "armed" => structure.armament.is_some(),
+                    "armament" => structure.armament.map_or("", Role::name),
                     "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
                         * CELL_SIZE as f32,
                 }
@@ -331,19 +372,19 @@ impl RtsSimulation {
         let mut values = Vec::with_capacity(units.len() * 6);
         for unit in units {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
-            let (pos, heading, turret) = match old {
+            let (pos, heading, gun) = match old {
                 Ok(i) => {
                     let old = &game.previous[i];
-                    (old.pos, old.heading, old.turret)
+                    (old.pos, old.heading, old.gun)
                 }
-                Err(_) => (unit.pos, unit.heading, unit.turret),
+                Err(_) => (unit.pos, unit.heading, unit.gun.direction),
             };
             let kind = &rules.units[unit.kind];
             values.extend([
                 blend(pos.x, unit.pos.x, game.clock),
                 blend(pos.y, unit.pos.y, game.clock),
                 blend_rotation(heading, unit.heading, game.clock),
-                blend_rotation(turret, unit.turret, game.clock),
+                blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
                 unit.cargo as f32 / kind.cargo.max(1) as f32,
             ]);
@@ -351,7 +392,9 @@ impl RtsSimulation {
         values.into()
     }
 
-    /// Je sichtbarem Geschoss drei Zahlen: x, z, Drehung um die Hochachse.
+    /// Je sichtbarem Geschoss acht Zahlen: x, z, Drehung um die Hochachse, Index in
+    /// [`Self::weapon_types`], zurückgelegter Anteil des Flugs, seine Länge in Metern, und ob es aus der Luft kommt und
+    /// in der Luft endet (je 0 oder 1).
     #[func]
     fn projectiles(&self) -> PackedFloat32Array {
         let Some(game) = &self.game else {
@@ -367,6 +410,11 @@ impl RtsSimulation {
                     blend(old.x, shell.pos.x, game.clock),
                     blend(old.y, shell.pos.y, game.clock),
                     rotation(shell.velocity.angle()),
+                    shell.weapon as f32,
+                    1.0 - (shell.ticks_left as f32 + 1.0 - game.clock as f32) / shell.flight as f32,
+                    shell.velocity.length().to_num::<f32>() * shell.flight as f32,
+                    f32::from(u8::from(shell.from_air)),
+                    f32::from(u8::from(shell.airborne)),
                 ]
             })
             .collect()
@@ -484,12 +532,14 @@ impl RtsSimulation {
         map: &str,
         factions: &PackedInt32Array,
         difficulty: i32,
+        seed: u32,
     ) -> Result<(), DataError> {
         let rules = self
             .rules
             .clone()
             .ok_or_else(|| DataError("Die Spielregeln sind noch nicht geladen".into()))?;
         let mut scenario = Scenario::from_ron(scenario)?;
+        scenario.seed = seed.into();
         if !factions.is_empty() {
             scenario.players = factions
                 .as_slice()
@@ -517,7 +567,10 @@ impl RtsSimulation {
         let mut game = Game {
             previous: poses(&world),
             computers: difficulty.map_or(Vec::new(), |difficulty| {
-                opponents.map(|p| Computer::new(p, difficulty)).collect()
+                let focus = |p| Focus::pick(scenario.seed, p);
+                opponents
+                    .map(|p| Computer::new(p, difficulty, focus(p)))
+                    .collect()
             }),
             world,
             commands: Vec::new(),
@@ -596,7 +649,8 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         owner.or(world.structure(id).map(|s| s.owner)) == Some(view.id())
     };
     match event {
-        Event::Fired { unit, .. } | Event::Delivered { unit, .. } => shows_unit(*unit),
+        Event::Fired { shooter, .. } => shows_unit(*shooter) || view.structure(*shooter).is_some(),
+        Event::Delivered { unit, .. } => shows_unit(*unit),
         Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
         // Von einem Gebäude sieht man vielleicht nur eine Ecke. Dass er es danach nicht mehr
         // kennt, heißt aber, dass er beim Einsturz zugesehen hat.
@@ -629,6 +683,7 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "progress" => current.map_or(0.0, |unit| share(structure.production, unit.build_ticks)),
         "queue" => &kinds(&mut structure.queue.iter().copied()),
         "products" => &kinds(&mut world.products(structure)),
+        "gun" => rotation(structure.gun.direction),
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
     }
@@ -643,6 +698,18 @@ fn id_list(ids: &PackedInt32Array) -> Vec<EntityId> {
         .iter()
         .map(|id| EntityId(*id as u32))
         .collect()
+}
+
+/// Name einer Variante als Kennung für GDScript, aus `AntiTankTeam` wird `anti_tank_team`.
+fn identifier(variant: &impl std::fmt::Debug) -> String {
+    let mut name = String::new();
+    for letter in format!("{variant:?}").chars() {
+        if letter.is_uppercase() && !name.is_empty() {
+            name.push('_');
+        }
+        name.extend(letter.to_lowercase());
+    }
+    name
 }
 
 /// Index für GDScript, -1 steht für „keiner“.
@@ -667,7 +734,7 @@ fn poses(world: &World) -> Vec<Pose> {
             id: u.id,
             pos: u.pos,
             heading: u.heading,
-            turret: u.turret,
+            gun: u.gun.direction,
         })
         .collect()
 }
@@ -690,21 +757,27 @@ fn blend_rotation(from: Angle, to: Angle, progress: f64) -> f32 {
 fn event_to_dict(event: &Event) -> VarDictionary {
     match event {
         Event::Fired {
-            unit,
+            shooter,
             weapon,
             direction,
         } => vdict! {
             "type" => "fired",
-            "unit" => unit.0,
+            "shooter" => shooter.0,
             "weapon" => *weapon as i64,
             "rotation" => rotation(*direction),
         },
-        Event::Impact { pos, weapon, hit } => vdict! {
+        Event::Impact {
+            pos,
+            weapon,
+            hit,
+            airborne,
+        } => vdict! {
             "type" => "impact",
             "position" => point(*pos),
             "weapon" => *weapon as i64,
             // Kennungen beginnen bei 1.
             "hit" => hit.map_or(0, |id| id.0),
+            "airborne" => *airborne,
         },
         Event::Destroyed { id, pos, .. } => vdict! {
             "type" => "destroyed",

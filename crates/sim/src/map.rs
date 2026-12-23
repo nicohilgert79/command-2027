@@ -258,6 +258,16 @@ impl Map {
         Vec2::from_metres(self.width * CELL_SIZE / 2, self.height * CELL_SIZE / 2)
     }
 
+    /// Nächster Punkt auf der Karte, eine Zelle vom Rand entfernt.
+    pub fn clamp(&self, pos: Vec2) -> Vec2 {
+        let size = (self.width, self.height);
+        Area {
+            min: (0, 0),
+            max: size,
+        }
+        .nearest_point_inside(pos, Fx::from_num(CELL_SIZE))
+    }
+
     /// Darf der Mittelpunkt eines Fahrzeugs hier stehen?
     pub fn is_open(&self, pos: Vec2) -> bool {
         self.is_open_cell(cell_at(pos))
@@ -450,6 +460,23 @@ impl Map {
         let steps = (delta.length() * 2).to_num::<i32>() + 1;
         let step = delta / Fx::from_num(steps);
         (1..=steps).all(|i| self.is_open(from + step * Fx::from_num(i)))
+    }
+
+    /// Plätze für `count` Fluggeräte rund um einen Punkt, in Ringen von innen nach außen.
+    pub fn air_formation(&self, around: Vec2, count: usize) -> Vec<Vec2> {
+        let centre = self.clamp(around);
+        let slots = (0..).flat_map(|ring: i32| {
+            let line = -ring..=ring;
+            let cells = line
+                .clone()
+                .flat_map(move |y| line.clone().map(move |x| (x, y)));
+            cells.filter(move |(x, y)| x.abs().max(y.abs()) == ring)
+        });
+        let spacing = 3 * CELL_SIZE;
+        slots
+            .map(|(x, y)| self.clamp(centre + Vec2::from_metres(x * spacing, y * spacing)))
+            .take(count)
+            .collect()
     }
 
     /// Standplätze für `count` Fahrzeuge rund um einen Punkt, alle von dort aus erreichbar.

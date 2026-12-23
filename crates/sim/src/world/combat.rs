@@ -2,15 +2,71 @@
 //! Zielen, Schießen, Schaden.
 
 use super::{
-    Contact, EntityId, Event, Order, Place, PlayerId, Projectile, Route, Unit, World, find,
+    Contact, EntityId, Event, Order, Place, PlayerId, Route, Sight, Structure, Unit, World, find,
 };
 use crate::num::{Angle, Fx, Vec2};
-use crate::rules::{Armor, Rules, WeaponType};
+use crate::rng::Rng;
+use crate::rules::{Armor, Faction, Flight, Rules, WeaponType};
 
 const AIM_TOLERANCE: u32 = Angle::from_degrees(2).0;
 const SCAN_INTERVAL: u32 = 5;
 /// Untätige Einheiten in diesem Umkreis kommen Beschossenen zu Hilfe.
 const HELP_RADIUS: Fx = Fx::const_from_int(60);
+/// Am Rand des Wirkungskreises bleibt dieser Teil des Schadens, in Prozent.
+const EDGE_DAMAGE: i64 = 30;
+
+/// Waffe im Turm eines Fahrzeugs, in der Hand eines Trupps oder auf einem Gebäude.
+#[derive(Clone, Debug, Hash)]
+pub struct Gun {
+    /// Richtung auf der Karte, unabhängig davon, wohin die Einheit fährt.
+    pub direction: Angle,
+    pub target: Option<EntityId>,
+    reload: u32,
+    burst_left: u32,
+}
+
+#[derive(Clone, Debug, Hash)]
+pub struct Projectile {
+    pub owner: PlayerId,
+    pub shooter: EntityId,
+    pub weapon: usize,
+    pub pos: Vec2,
+    pub velocity: Vec2,
+    pub ticks_left: u32,
+    /// Ganze Flugzeit in Ticks.
+    pub flight: u32,
+    /// Vom Boden oder aus der Luft abgefeuert, und wo es einschlägt.
+    pub from_air: bool,
+    pub airborne: bool,
+    /// Ziel, dem eine Lenkwaffe folgt.
+    target: Option<EntityId>,
+}
+
+/// Wer gerade zielt oder schießt.
+struct Shooter<'a> {
+    id: EntityId,
+    owner: PlayerId,
+    pos: Vec2,
+    /// Abstand der Mündung von der Mitte.
+    reach: Fx,
+    airborne: bool,
+    weapon_index: usize,
+    weapon: &'a WeaponType,
+}
+
+impl Shooter<'_> {
+    fn has_in_range(&self, place: Place) -> bool {
+        let too_close = self.weapon.min_range;
+        place.is_within(self.pos, self.weapon.range)
+            && (too_close == 0 || !place.is_within(self.pos, too_close))
+    }
+
+    fn can_hit(&self, contact: &Contact) -> bool {
+        contact.owner != self.owner
+            && self.weapon.can_hit(contact.is_airborne())
+            && self.has_in_range(contact.place)
+    }
+}
 
 impl World {
     pub(super) fn attack_group(&mut self, player: PlayerId, ids: &[EntityId], target: EntityId) {
@@ -20,22 +76,35 @@ impl World {
         if !unit.is_some_and(|u| sight.sees(u.pos)) && !sight.knows_structure(target) {
             return;
         }
+        let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
         for index in self.owned(player, ids) {
-            if self.rules.weapon_of(&self.units[index]).is_some() {
+            let weapon = self.rules.weapon_of(&self.units[index]);
+            if weapon.is_some_and(|w| w.can_hit(airborne)) {
                 self.units[index].attack(target);
             }
         }
     }
 
     pub(super) fn choose_targets(&mut self, contacts: &[Contact]) {
-        for unit in &mut self.units {
-            let Some(weapon) = self.rules.weapon_of(unit) else {
+        let Self {
+            rules,
+            tick,
+            players,
+            units,
+            structures,
+            sights,
+            ..
+        } = self;
+        // Reihum suchen, damit nicht alle im selben Tick rechnen.
+        let is_turn = |id: EntityId| (*tick + id.0).is_multiple_of(SCAN_INTERVAL);
+        for unit in units {
+            let Some(shooter) = rules.shooter(unit) else {
                 continue;
             };
+            let sight = &sights[usize::from(unit.owner.0)];
             if let Order::Attack { target, route } = &mut unit.order {
-                let sight = &self.sights[usize::from(unit.owner.0)];
                 if sight.place_of(contacts, *target).is_some() {
-                    unit.target = Some(*target);
+                    unit.gun.target = Some(*target);
                     continue;
                 }
                 unit.order = if find(contacts, *target).is_some() {
@@ -46,87 +115,71 @@ impl World {
                     Order::Idle
                 };
             }
-            let in_range = |c: &Contact| c.place.is_within(unit.pos, weapon.range);
-            let current = unit.target.and_then(|id| find(contacts, id));
-            // Fahrzeuge schießen zurück, Gebäude laufen nicht weg.
-            if current.is_some_and(|c| in_range(c) && matches!(c.place, Place::Point(_))) {
-                continue;
-            }
-            let lost = unit.target.is_some() && !current.is_some_and(in_range);
-            // Reihum suchen, damit nicht alle im selben Tick rechnen.
-            if lost || (self.tick + unit.id.0).is_multiple_of(SCAN_INTERVAL) {
-                unit.target = contacts
-                    .iter()
-                    .filter(|c| c.owner != unit.owner && in_range(c))
-                    .min_by_key(|c| {
-                        let distance = c.place.aim_point(unit.pos) - unit.pos;
-                        let is_building = matches!(c.place, Place::Area(_));
-                        (is_building, distance.length_sq_raw(), c.id)
-                    })
-                    .map(|c| c.id);
+            let scan = is_turn(unit.id);
+            unit.gun
+                .choose_target(rules, &shooter, contacts, sight, scan);
+        }
+        for structure in structures {
+            let faction = players[usize::from(structure.owner.0)].faction;
+            if let Some(shooter) = rules.shooter_on(structure, faction) {
+                let sight = &sights[usize::from(structure.owner.0)];
+                let scan = is_turn(structure.id);
+                let gun = &mut structure.gun;
+                gun.choose_target(rules, &shooter, contacts, sight, scan);
             }
         }
     }
 
     pub(super) fn fire(&mut self) {
         let contacts = self.contacts();
-        for unit in &mut self.units {
-            let Some(weapon_index) = self.rules.units[unit.kind].weapon else {
-                unit.turret = unit.heading;
-                continue;
-            };
-            let weapon = &self.rules.weapons[weapon_index];
-            unit.reload = unit.reload.saturating_sub(1);
-            let Some(target) = unit.target.and_then(|id| find(&contacts, id)) else {
-                unit.turret
-                    .turn_towards(unit.heading, weapon.turret_turn / 2);
-                unit.burst_left = 0;
-                continue;
-            };
-            let aim = target.place.aim_point(unit.pos);
-            let flight = flight_ticks(aim - unit.pos, weapon);
-            let aim = aim + target.velocity * Fx::from_num(flight);
-            let off = unit
-                .turret
-                .turn_towards((aim - unit.pos).angle(), weapon.turret_turn);
-            let in_range = target.place.is_within(unit.pos, weapon.range);
-            if off > AIM_TOLERANCE || unit.reload > 0 || !in_range {
+        let powered: Vec<bool> = (0..self.players.len())
+            .map(|p| !self.power(PlayerId(p as u8)).is_short())
+            .collect();
+        let Self {
+            rules,
+            rng,
+            players,
+            units,
+            structures,
+            projectiles,
+            events,
+            ..
+        } = self;
+        let mut shoot = |gun: &mut Gun, shooter: &Shooter, rest: Option<Angle>| {
+            if let Some(projectile) = gun.operate(shooter, &contacts, rest, rng) {
+                events.push(Event::Fired {
+                    shooter: shooter.id,
+                    weapon: shooter.weapon_index,
+                    direction: gun.direction,
+                });
+                projectiles.push(projectile);
+            }
+        };
+        for unit in units {
+            match rules.shooter(unit) {
+                Some(shooter) => shoot(&mut unit.gun, &shooter, Some(unit.heading)),
+                None => unit.gun.direction = unit.heading,
+            }
+        }
+        for structure in structures {
+            let owner = usize::from(structure.owner.0);
+            let needs_power = rules.structures[structure.kind].power < 0;
+            if needs_power && !powered[owner] {
                 continue;
             }
-
-            let distance = (aim - unit.pos).length();
-            let scatter = weapon.scatter * distance / weapon.range * self.rng.fraction();
-            let impact = aim + self.rng.angle().unit() * scatter;
-            let muzzle = unit.pos + unit.turret.unit() * self.rules.units[unit.kind].radius;
-            let ticks_left = flight_ticks(impact - muzzle, weapon);
-            self.projectiles.push(Projectile {
-                owner: unit.owner,
-                shooter: unit.id,
-                weapon: weapon_index,
-                pos: muzzle,
-                velocity: (impact - muzzle) / Fx::from_num(ticks_left),
-                ticks_left,
-            });
-            self.events.push(Event::Fired {
-                unit: unit.id,
-                weapon: weapon_index,
-                direction: unit.turret,
-            });
-            if unit.burst_left == 0 {
-                unit.burst_left = weapon.burst;
+            if let Some(shooter) = rules.shooter_on(structure, players[owner].faction) {
+                shoot(&mut structure.gun, &shooter, None);
             }
-            unit.burst_left -= 1;
-            unit.reload = if unit.burst_left > 0 {
-                weapon.burst_interval
-            } else {
-                weapon.reload
-            };
         }
     }
 
     pub(super) fn fly(&mut self) {
         let mut projectiles = std::mem::take(&mut self.projectiles);
         projectiles.retain_mut(|shell| {
+            // Verschwindet das Ziel, fliegt die Lenkwaffe dorthin weiter, wo es war.
+            if let Some(target) = shell.target.and_then(|id| self.unit(id)) {
+                shell.velocity = (target.pos - shell.pos) / Fx::from_num(shell.ticks_left);
+            }
             shell.pos += shell.velocity;
             shell.ticks_left -= 1;
             if shell.ticks_left == 0 {
@@ -138,55 +191,99 @@ impl World {
     }
 
     fn explode(&mut self, shell: &Projectile) {
-        let rules = &self.rules;
-        let weapon = &rules.weapons[shell.weapon];
-        let unit = self
-            .units
-            .iter_mut()
-            .filter(|u| u.owner != shell.owner)
-            .filter(|u| u.pos.is_within(shell.pos, rules.units[u.kind].radius))
-            .min_by_key(|u| ((u.pos - shell.pos).length_sq_raw(), u.id));
-        let hit = if let Some(unit) = unit {
-            unit.hit_points -= rules.damage_against(weapon, rules.units[unit.kind].armor);
-            Some((unit.id, unit.owner))
-        } else {
-            let structure = self
-                .structures
-                .iter_mut()
-                .find(|s| s.owner != shell.owner && s.area.contains(shell.pos));
-            structure.map(|structure| {
-                structure.hit_points -= rules.damage_against(weapon, Armor::Building);
-                (structure.id, structure.owner)
-            })
-        };
+        let luck = self.rng.below(100) as i32;
+        let hits = self.hits_of(shell, luck);
+        for (id, damage) in &hits {
+            if let Some(index) = self.unit_index(*id) {
+                self.units[index].hit_points -= damage;
+            } else if let Some(index) = self.structure_index(*id) {
+                self.structures[index].hit_points -= damage;
+            }
+        }
         self.events.push(Event::Impact {
             pos: shell.pos,
             weapon: shell.weapon,
-            hit: hit.map(|(id, _)| id),
+            hit: hits.first().map(|(id, _)| *id),
+            airborne: shell.airborne,
         });
-        if let Some((_, owner)) = hit {
-            self.call_for_help(owner, shell);
+        let owner_of = |id: EntityId| {
+            let unit = self.unit(id).map(|u| u.owner);
+            unit.or(self.structure(id).map(|s| s.owner))
+        };
+        let mut victims: Vec<PlayerId> = hits.iter().filter_map(|(id, _)| owner_of(*id)).collect();
+        victims.sort_unstable();
+        victims.dedup();
+        for victim in victims {
+            self.call_for_help(victim, shell);
         }
+    }
+
+    /// Wen ein Geschoss am Ende seines Flugs trifft, mit dem Schaden. Vorne steht, was ihm am
+    /// nächsten ist. Ohne Flächenwirkung ist es höchstens ein Ziel.
+    fn hits_of(&self, shell: &Projectile, luck: i32) -> Vec<(EntityId, i32)> {
+        let rules = &self.rules;
+        let weapon = &rules.weapons[shell.weapon];
+        let damage = |armor, gap: Fx| {
+            let full = rules.damage_against(weapon, armor, luck);
+            if gap <= 0 || weapon.splash == 0 {
+                return full;
+            }
+            let lost = (gap / weapon.splash * (100 - EDGE_DAMAGE)).to_num::<i32>();
+            full * (100 - lost) / 100
+        };
+        // (Abstand vom Rand des Ziels, Abstand von seiner Mitte, Kennung, Schaden)
+        let mut hits = Vec::new();
+        for unit in self.units.iter().filter(|u| u.owner != shell.owner) {
+            let kind = &rules.units[unit.kind];
+            let limit = kind.radius + weapon.splash;
+            if kind.flies() == shell.airborne && unit.pos.is_within(shell.pos, limit) {
+                let distance = (unit.pos - shell.pos).length();
+                let gap = (distance - kind.radius).max(Fx::ZERO);
+                hits.push((gap, distance, unit.id, damage(kind.armor, gap)));
+            }
+        }
+        // Einzelne Treffer gehen durch Fahrzeuge vor einem Gebäude nicht hindurch.
+        if !shell.airborne && (hits.is_empty() || weapon.splash > 0) {
+            for structure in self.structures.iter().filter(|s| s.owner != shell.owner) {
+                if structure.area.is_within(shell.pos, weapon.splash) {
+                    let gap = (structure.area.nearest_point(shell.pos) - shell.pos).length();
+                    let damage = damage(Armor::Building, gap);
+                    hits.push((gap, Fx::MAX, structure.id, damage));
+                }
+            }
+        }
+        hits.sort_unstable();
+        if weapon.splash == 0 {
+            hits.truncate(1);
+        }
+        let hits = hits.into_iter();
+        hits.map(|(_, _, id, damage)| (id, damage)).collect()
     }
 
     /// Wer untätig in der Nähe steht, greift den Schützen an, auch außer Reichweite. Ist der nicht
     /// zu sehen, geht es dorthin, wo sein Geschoss eingeschlagen ist.
     fn call_for_help(&mut self, owner: PlayerId, shell: &Projectile) {
-        let Some(shooter) = self.unit(shell.shooter).map(|u| u.pos) else {
-            return;
+        let sight = self.sight_of(owner);
+        let unit = self.unit(shell.shooter);
+        let is_visible = match unit {
+            Some(unit) => sight.sees(unit.pos),
+            None if self.structure(shell.shooter).is_some() => sight.knows_structure(shell.shooter),
+            None => return,
         };
-        let is_visible = self.sight_of(owner).sees(shooter);
+        let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
         for unit in &mut self.units {
+            let kind = &self.rules.units[unit.kind];
+            let weapon = kind.weapon.map(|w| &self.rules.weapons[w]);
             if unit.owner == owner
                 && matches!(unit.order, Order::Idle)
-                && unit.target.is_none()
-                && self.rules.units[unit.kind].weapon.is_some()
+                && unit.gun.target.is_none()
+                && weapon.is_some_and(|w| w.can_hit(airborne))
                 && unit.pos.is_within(shell.pos, HELP_RADIUS)
             {
                 if is_visible {
                     unit.attack(shell.shooter);
                 } else {
-                    unit.drive_to(&self.map, shell.pos, true);
+                    unit.drive_to(kind, &self.map, shell.pos, true);
                 }
             }
         }
@@ -228,6 +325,34 @@ impl Rules {
     pub(super) fn range_of(&self, unit: &Unit) -> Fx {
         self.weapon_of(unit).map_or(Fx::ZERO, |w| w.range)
     }
+
+    fn shooter(&self, unit: &Unit) -> Option<Shooter<'_>> {
+        let kind = &self.units[unit.kind];
+        kind.weapon.map(|weapon_index| Shooter {
+            id: unit.id,
+            owner: unit.owner,
+            pos: unit.pos,
+            reach: kind.radius,
+            airborne: kind.flies(),
+            weapon_index,
+            weapon: &self.weapons[weapon_index],
+        })
+    }
+
+    /// Bewaffnetes Gebäude, sobald es fertig ist.
+    fn shooter_on(&self, structure: &Structure, faction: Faction) -> Option<Shooter<'_>> {
+        let kind = &self.structures[structure.kind];
+        let weapon_index = self.weapon_on(kind, faction)?;
+        structure.is_complete(self).then(|| Shooter {
+            id: structure.id,
+            owner: structure.owner,
+            pos: structure.area.centre(),
+            reach: Fx::ONE,
+            airborne: false,
+            weapon_index,
+            weapon: &self.weapons[weapon_index],
+        })
+    }
 }
 
 impl Unit {
@@ -237,6 +362,113 @@ impl Unit {
             route: Route::default(),
         };
         self.stuck = 0;
+    }
+}
+
+impl Gun {
+    pub(super) fn pointing(direction: Angle) -> Self {
+        Self {
+            direction,
+            target: None,
+            reload: 0,
+            burst_left: 0,
+        }
+    }
+
+    /// Behält ein Ziel in Reichweite, sonst sucht die Waffe das lohnendste. `scan` ist in den
+    /// Ticks wahr, in denen gesucht wird.
+    fn choose_target(
+        &mut self,
+        rules: &Rules,
+        shooter: &Shooter,
+        contacts: &[Contact],
+        sight: &Sight,
+        scan: bool,
+    ) {
+        let is_possible = |c: &Contact| {
+            shooter.can_hit(c)
+                && match c.place {
+                    Place::Point(pos) => sight.sees(pos),
+                    Place::Area(_) => sight.place_of(contacts, c.id).is_some(),
+                }
+        };
+        let current = self.target.and_then(|id| find(contacts, id));
+        let current = current.filter(|c| is_possible(c));
+        // Fahrzeuge schießen zurück, Gebäude laufen nicht weg.
+        if current.is_some_and(|c| matches!(c.place, Place::Point(_))) {
+            return;
+        }
+        let lost = self.target.is_some() && current.is_none();
+        if lost || scan {
+            self.target = contacts
+                .iter()
+                .filter(|c| is_possible(c))
+                .min_by_key(|c| {
+                    let distance = (c.place.aim_point(shooter.pos) - shooter.pos).length();
+                    let effect = i64::from(rules.effect(shooter.weapon, c.armor).max(1));
+                    let is_building = matches!(c.place, Place::Area(_));
+                    // Was die Waffe doppelt so stark trifft, darf doppelt so weit weg sein.
+                    (is_building, distance * 100 / effect, c.id)
+                })
+                .map(|c| c.id);
+        }
+    }
+
+    /// Richtet die Waffe einen Tick lang aus und schießt, wenn alles bereit ist. Ohne Ziel dreht
+    /// sie sich nach `rest`.
+    fn operate(
+        &mut self,
+        shooter: &Shooter,
+        contacts: &[Contact],
+        rest: Option<Angle>,
+        rng: &mut Rng,
+    ) -> Option<Projectile> {
+        let weapon = shooter.weapon;
+        self.reload = self.reload.saturating_sub(1);
+        let Some(target) = self.target.and_then(|id| find(contacts, id)) else {
+            if let Some(rest) = rest {
+                self.direction.turn_towards(rest, weapon.turret_turn / 2);
+            }
+            self.burst_left = 0;
+            return None;
+        };
+        let guided = weapon.flight == Flight::Guided;
+        let mut aim = target.place.aim_point(shooter.pos);
+        if !guided {
+            let flight = flight_ticks(aim - shooter.pos, weapon);
+            aim += target.velocity * Fx::from_num(flight);
+        }
+        let way = aim - shooter.pos;
+        let off = self.direction.turn_towards(way.angle(), weapon.turret_turn);
+        if off > AIM_TOLERANCE || self.reload > 0 || !shooter.has_in_range(target.place) {
+            return None;
+        }
+
+        let scatter = weapon.scatter * way.length() / weapon.range * rng.fraction();
+        let impact = aim + rng.angle().unit() * scatter;
+        let muzzle = shooter.pos + self.direction.unit() * shooter.reach;
+        let flight = flight_ticks(impact - muzzle, weapon);
+        if self.burst_left == 0 {
+            self.burst_left = weapon.burst;
+        }
+        self.burst_left -= 1;
+        self.reload = if self.burst_left > 0 {
+            weapon.burst_interval
+        } else {
+            weapon.reload
+        };
+        Some(Projectile {
+            owner: shooter.owner,
+            shooter: shooter.id,
+            weapon: shooter.weapon_index,
+            pos: muzzle,
+            velocity: (impact - muzzle) / Fx::from_num(flight),
+            ticks_left: flight,
+            flight,
+            from_air: shooter.airborne,
+            airborne: target.is_airborne(),
+            target: guided.then_some(target.id),
+        })
     }
 }
 

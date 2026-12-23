@@ -38,6 +38,7 @@ func _run() -> void:
 	await _test_victory()
 	await _test_opponent()
 	await _test_fog()
+	await _test_arms()
 
 	_main.queue_free()
 	await process_frame
@@ -103,7 +104,7 @@ func _test_base_building() -> void:
 	var engineer := _own("builds")[0]
 	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
 	await process_frame
-	_check(_panel.visible and _panel._actions.size() == 4, "der Pionier bietet vier Gebäude an")
+	_check(_panel.visible and _panel._actions.size() == 8, "der Pionier bietet acht Gebäude an")
 	_check(_panel._actions[3].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 
 	await _press(KEY_V)
@@ -221,6 +222,43 @@ func _test_opponent() -> void:
 	_check("Niederlage" in message.text, "das Menü meldet die Niederlage")
 	_check(_enemy_base() != null and _simulation.fog().count(255) == _simulation.fog().size(),
 		"nach dem Ende lichtet sich der Nebel")
+
+
+## Alle Rollen beider Seiten treffen aufeinander, damit jedes Modell und jeder Effekt vorkommt.
+func _test_arms() -> void:
+	var original: String = _main._scenario
+	var army := ""
+	for role in ["MainBattleTank", "Artillery", "AirDefence", "Infantry", "AntiTankTeam", "AttackHelicopter", "ReconDrone"]:
+		army += "(role: %s, count: 2)," % role
+	_main._scenario = original.left(original.find("army:")) + "army: [%s])" % army
+	for own in 4:
+		_main.start(own, 3 - own, -1)
+		await process_frame
+		_check(_world.vehicles.size() == 14 and _own("infantry").size() == 4 and _own("flies").size() == 4,
+			"Fraktion %d stellt alle Waffengattungen auf" % own)
+	_simulation.viewer = -1
+	_advance(1)
+	var fired := {}
+	for round_index in 40:
+		for player in 2:
+			var ids := _simulation.unit_ids()
+			var own := PackedInt32Array()
+			for i in range(0, ids.size(), 3):
+				if ids[i + 1] == player:
+					own.append(ids[i])
+			_simulation.order_move(player, own, Vector2(192, 128), true)
+		for i in 60:
+			_simulation.advance(1.0 / 30.0)
+			for event: Dictionary in _simulation.take_events():
+				if event.type == "fired":
+					fired[event.weapon] = true
+				_world.show_event(event)
+			_world.sync(_simulation, 1.0 / 30.0)
+			_world.effects.advance(1.0 / 30.0)
+		await process_frame
+	_check(fired.size() >= 10, "im Gefecht feuern alle Waffengattungen (%d Waffen)" % fired.size())
+	_check(_world.vehicles.size() < 28, "es gibt Verluste (%d von 28 übrig)" % _world.vehicles.size())
+	_main._scenario = original
 
 
 func _test_fog() -> void:

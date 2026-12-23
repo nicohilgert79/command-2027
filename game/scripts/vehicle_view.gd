@@ -1,7 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name VehicleView
 extends EntityView
-## Darstellung eines Fahrzeugs. Die Lage gibt allein die Simulation vor.
+## Darstellung einer Einheit, hier eines Fahrzeugs. Die Lage gibt allein die Simulation vor.
+## Trupps und Fluggeräte sind abgeleitete Klassen.
+
+## So lange bleibt ein Wrack liegen.
+const WRECK_SECONDS := 25.0
 
 ## Flächen, deren Shader selbst Ruß zeigt.
 const SOOTY: Array[StringName] = [&"paint", &"shade", &"light", &"track"]
@@ -37,6 +41,10 @@ var last_mark := Vector3.INF
 var _turret: Node3D
 var _gun_mesh: MeshInstance3D
 var _muzzle: Vector3
+## Richtung des Rohrs im System des Turms.
+var _aim := Vector3.RIGHT
+## Raketen starten senkrecht, der Turm dreht sich nicht.
+var _fixed := false
 var _crates: Array[MeshInstance3D] = []
 var _hull: MeshInstance3D
 var _soot := 0.0
@@ -60,6 +68,8 @@ func setup(model: Dictionary) -> void:
 		_gun_mesh = _part(model.turret)
 		_turret.add_child(_gun_mesh)
 		_muzzle = model.muzzle
+		_aim = model.get("aim", Vector3.RIGHT)
+		_fixed = model.get("fixed", false)
 	for at: Vector3 in model.get("crates", []):
 		var crate := MeshInstance3D.new()
 		crate.mesh = StructureFactory.crate()
@@ -67,7 +77,10 @@ func setup(model: Dictionary) -> void:
 		crate.visible = false
 		add_child(crate)
 		_crates.append(crate)
+	_add_ring()
 
+
+func _add_ring() -> void:
 	var ring := TorusMesh.new()
 	ring.inner_radius = type.radius + 0.75
 	ring.outer_radius = type.radius + 1.0
@@ -83,7 +96,7 @@ func _ready() -> void:
 
 func _process(delta: float) -> void:
 	_recoil = move_toward(_recoil, 0.0, delta * 3.0)
-	_gun_mesh.position.x = -0.3 * _recoil * _recoil
+	_gun_mesh.position = _aim * -0.3 * _recoil * _recoil
 
 
 ## Übernimmt die Werte aus `RtsSimulation.unit_poses`. Der Turm dreht sich in der Simulation
@@ -109,7 +122,7 @@ func apply_pose(
 	var side: Vector3 = (aside * 2.0 + Vector3.UP * (right - left)).normalized()
 	var up := side.cross(forward).normalized()
 	transform = Transform3D(Basis(forward, up, forward.cross(up)), Vector3(x, (front + back + left + right) / 4.0, z))
-	if _turret:
+	if _turret and not _fixed:
 		_turret.rotation.y = turret_rotation - hull_rotation
 
 
@@ -132,11 +145,33 @@ func recoil() -> void:
 
 
 func muzzle_direction() -> Vector3:
-	return _turret.global_basis.x
+	return _turret.global_basis * _aim
 
 
 func muzzle_position() -> Vector3:
 	return _turret.global_transform * _muzzle
+
+
+## Abgase, Staub und Spuren seit dem letzten Bild.
+func leave_traces(effects: Effects, delta: float) -> void:
+	effects.drive(self, delta)
+
+
+## Zerstörung mit allem, was man davon sieht. Danach räumt sich die Einheit selbst weg.
+func perish(effects: Effects) -> void:
+	# Kampfpanzer verlieren oft durch ihre Munition den Turm, Transporter brennen aus.
+	var kind := "vehicle"
+	if type.heavy and randf() < 0.45:
+		kind = "ammo"
+	elif type.hauls:
+		kind = "fuel"
+	effects.explosion(position, kind)
+	make_wreck(kind == "ammo")
+	effects.burn(self, Vector3(-0.5, 1.4, 0.0), 2.0, WRECK_SECONDS * 0.45, WRECK_SECONDS * 0.5)
+	var tween := create_tween()
+	tween.tween_interval(WRECK_SECONDS)
+	tween.tween_property(self, "position:y", position.y - 3.5, 4.0)
+	tween.tween_callback(queue_free)
 
 
 ## Ausgebranntes Fahrzeug, das nach der Zerstörung liegen bleibt. `tossed`: Der Turm fliegt weg.

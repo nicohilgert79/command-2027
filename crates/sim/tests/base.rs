@@ -3,8 +3,10 @@
 
 mod common;
 
-use common::{by, find_and_attack, run_until, set_count, units_of, with_role, world_with};
-use rts_sim::map::CELL_SIZE;
+use common::{
+    build, by, find_and_attack, is_complete, near_base, place, run_until, set_count,
+    structure_kind, units_of, with_role, world_with,
+};
 use rts_sim::rules::Role;
 use rts_sim::world::{BOX_VALUE, Order, Refusal};
 use rts_sim::{Command, EntityId, Event, Fx, PlayerId, Vec2, World};
@@ -20,36 +22,8 @@ fn peaceful() -> World {
     })
 }
 
-fn structure_kind(world: &World, id: &str) -> usize {
-    world.rules().find_structure(id).unwrap()
-}
-
 fn supplies(world: &World) -> u32 {
     world.player(ME).unwrap().supplies
-}
-
-/// Punkt neben der Kommandozentrale, `x` und `y` in Zellen.
-fn near_base(world: &World, x: i32, y: i32) -> Vec2 {
-    world.map().starts()[0] + Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE)
-}
-
-/// Befiehlt den Bau und liefert die Kennung der Baustelle.
-fn place(world: &mut World, id: &str, at: Vec2) -> EntityId {
-    let units = with_role(world, 0, Role::Engineer);
-    let kind = structure_kind(world, id);
-    assert!(world.placement(ME, kind, at).is_ok(), "{id}");
-    world.step(&[by(0, Command::Build { units, kind, at })]);
-    world.structures().last().unwrap().id
-}
-
-fn is_complete(world: &World, id: EntityId) -> bool {
-    world.structure(id).unwrap().is_complete(world.rules())
-}
-
-fn build(world: &mut World, id: &str, at: Vec2) -> EntityId {
-    let site = place(world, id, at);
-    run_until(world, 3000, |w| is_complete(w, site));
-    site
 }
 
 fn supply_centre(world: &mut World) -> EntityId {
@@ -160,7 +134,8 @@ fn factory_produces_queued_vehicles_and_refunds_cancelled_ones() {
     build(&mut world, "power_plant", at);
 
     let kinds: Vec<usize> = world.products(world.structure(factory).unwrap()).collect();
-    assert_eq!(kinds.len(), 2);
+    assert_eq!(kinds.len(), 4);
+    let kinds = kinds[..2].to_vec();
     let costs: Vec<u32> = kinds.iter().map(|k| world.rules().units[*k].cost).collect();
     let structure = factory;
     let to = near_base(&world, 14, -10);

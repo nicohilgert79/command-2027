@@ -4,8 +4,10 @@
 
 use std::sync::Arc;
 
+use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{Role, RuleFiles};
-use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, World};
+use rts_sim::scenario::Squad;
+use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
 
 pub const FILES: RuleFiles = RuleFiles {
     units: include_str!("../../../../game/data/units.ron"),
@@ -32,6 +34,12 @@ pub fn set_count(scenario: &mut Scenario, role: Role, count: u32) {
     for squad in scenario.army.iter_mut().filter(|s| s.role == role) {
         squad.count = count;
     }
+}
+
+/// Beide Spieler beginnen mit genau diesen Einheiten.
+pub fn world_of(army: &[(Role, u32)]) -> World {
+    let squads = army.iter().map(|&(role, count)| Squad { role, count });
+    world_with(|s| s.army = squads.collect())
 }
 
 pub fn units_of(world: &World, player: u8) -> Vec<EntityId> {
@@ -77,4 +85,32 @@ pub fn run_until(world: &mut World, limit: u32, done: impl Fn(&World) -> bool) -
         world.step(&[]);
     }
     panic!("nach {limit} Ticks nicht eingetreten");
+}
+
+pub fn structure_kind(world: &World, id: &str) -> usize {
+    world.rules().find_structure(id).unwrap()
+}
+
+/// Punkt neben der Kommandozentrale, `x` und `y` in Zellen.
+pub fn near_base(world: &World, x: i32, y: i32) -> Vec2 {
+    world.map().starts()[0] + Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE)
+}
+
+/// Befiehlt den Bau und liefert die Kennung der Baustelle.
+pub fn place(world: &mut World, id: &str, at: Vec2) -> EntityId {
+    let units = with_role(world, 0, Role::Engineer);
+    let kind = structure_kind(world, id);
+    assert_eq!(world.placement(PlayerId(0), kind, at).err(), None, "{id}");
+    world.step(&[by(0, Command::Build { units, kind, at })]);
+    world.structures().last().unwrap().id
+}
+
+pub fn is_complete(world: &World, id: EntityId) -> bool {
+    world.structure(id).unwrap().is_complete(world.rules())
+}
+
+pub fn build(world: &mut World, id: &str, at: Vec2) -> EntityId {
+    let site = place(world, id, at);
+    run_until(world, 3000, |w| is_complete(w, site));
+    site
 }

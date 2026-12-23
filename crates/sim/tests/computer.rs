@@ -5,7 +5,7 @@ mod common;
 
 use common::{by, set_count, units_of, with_role, world_with};
 use rts_sim::rules::Role;
-use rts_sim::{Command, Computer, Difficulty, PlayerId, World};
+use rts_sim::{Command, Computer, Difficulty, Focus, PlayerId, World};
 
 const MINUTE: u32 = 60 * rts_sim::TICKS_PER_SECOND;
 
@@ -28,7 +28,7 @@ fn play_until(
 }
 
 fn computer(player: u8, difficulty: Difficulty) -> Computer {
-    Computer::new(PlayerId(player), difficulty)
+    Computer::new(PlayerId(player), difficulty, Focus::Armour)
 }
 
 /// Fertige Gebäude eines Spielers mit dieser Kennung.

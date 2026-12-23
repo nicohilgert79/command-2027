@@ -11,6 +11,7 @@ use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
 pub use base::{Power, Refusal, Structure};
+pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
 pub use sight::View;
 pub use supply::{BOX_VALUE, Depot};
@@ -19,7 +20,7 @@ use crate::hash::StateHasher;
 use crate::map::{Area, Map};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
-use crate::rules::{DataError, Faction, Role, Rules};
+use crate::rules::{Armor, DataError, Faction, Role, Rules};
 use crate::scenario::Scenario;
 use sight::Sight;
 
@@ -100,8 +101,9 @@ pub struct PlayerCommand {
 /// Was im letzten Tick passiert ist, nur für Darstellung und Ton.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Event {
+    /// Eine Einheit oder ein Gebäude hat geschossen.
     Fired {
-        unit: EntityId,
+        shooter: EntityId,
         weapon: usize,
         direction: Angle,
     },
@@ -109,6 +111,8 @@ pub enum Event {
         pos: Vec2,
         weapon: usize,
         hit: Option<EntityId>,
+        /// In der Luft statt am Boden.
+        airborne: bool,
     },
     /// Einheit oder Gebäude zerstört.
     Destroyed {
@@ -138,29 +142,16 @@ pub struct Unit {
     /// Tatsächliche Bewegung im letzten Tick.
     pub velocity: Vec2,
     pub heading: Angle,
-    /// Richtung des Turms auf der Karte, unabhängig von der Wanne.
-    pub turret: Angle,
+    /// Turm oder starr eingebaute Waffe. Unbewaffnete haben nichts zu zielen.
+    pub gun: Gun,
     pub hit_points: i32,
     pub order: Order,
-    pub target: Option<EntityId>,
     /// Geladene Kisten.
     pub cargo: u32,
     speed: Fx,
-    reload: u32,
-    burst_left: u32,
     stuck: u32,
     /// So viele Ticks lang schiebt sich die Einheit an eigenen Fahrzeugen vorbei.
     squeeze: u32,
-}
-
-#[derive(Clone, Debug, Hash)]
-pub struct Projectile {
-    pub owner: PlayerId,
-    pub shooter: EntityId,
-    pub weapon: usize,
-    pub pos: Vec2,
-    pub velocity: Vec2,
-    pub ticks_left: u32,
 }
 
 /// Wo etwas ist: Fahrzeuge an einem Punkt, Gebäude auf einer Fläche.
@@ -194,6 +185,13 @@ struct Contact {
     owner: PlayerId,
     place: Place,
     velocity: Vec2,
+    armor: Armor,
+}
+
+impl Contact {
+    fn is_airborne(&self) -> bool {
+        self.armor == Armor::Aircraft
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -292,14 +290,11 @@ impl World {
             pos,
             velocity: Vec2::ZERO,
             heading,
-            turret: heading,
+            gun: Gun::pointing(heading),
             hit_points: self.rules.units[kind].hit_points,
             order: Order::Idle,
-            target: None,
             cargo: 0,
             speed: Fx::ZERO,
-            reload: 0,
-            burst_left: 0,
             stuck: 0,
             squeeze: 0,
         };
@@ -359,9 +354,13 @@ impl World {
         self.structures.binary_search_by_key(&id, |s| s.id).ok()
     }
 
-    /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat.
+    /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat. Eine einzelne Drohne
+    /// verlängert die Partie nicht.
     pub fn winner(&self) -> Option<PlayerId> {
-        let units = self.units.iter().map(|u| u.owner);
+        let units = self.units.iter();
+        let units = units
+            .filter(|u| self.rules.units[u.kind].role != Role::ReconDrone)
+            .map(|u| u.owner);
         let mut owners = units.chain(self.structures.iter().map(|s| s.owner));
         let first = owners.next()?;
         (self.players.len() > 1 && owners.all(|o| o == first)).then_some(first)
@@ -418,12 +417,14 @@ impl World {
             owner: u.owner,
             place: Place::Point(u.pos),
             velocity: u.velocity,
+            armor: self.rules.units[u.kind].armor,
         });
         let structures = self.structures.iter().map(|s| Contact {
             id: s.id,
             owner: s.owner,
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
+            armor: Armor::Building,
         });
         let mut contacts: Vec<Contact> = units.chain(structures).collect();
         contacts.sort_unstable_by_key(|c| c.id);
@@ -438,7 +439,7 @@ impl World {
             Command::Stop { units } => {
                 for index in self.owned(player, units) {
                     self.units[index].order = Order::Idle;
-                    self.units[index].target = None;
+                    self.units[index].gun.target = None;
                 }
             }
             Command::Build { units, kind, at } => self.build(player, units, *kind, *at),

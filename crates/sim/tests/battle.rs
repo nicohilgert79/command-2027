@@ -49,7 +49,7 @@ fn every_tank_takes_the_same_number_of_tank_shells() {
         for target in units(role) {
             for shooter in units(Role::MainBattleTank) {
                 let weapon = &rules.weapons[shooter.weapon.unwrap()];
-                let damage = rules.damage_against(weapon, target.armor);
+                let damage = rules.damage_against(weapon, target.armor, 0);
                 let shells = (target.hit_points + damage - 1) / damage;
                 assert_eq!(shells, expected, "{} gegen {}", shooter.id, target.id);
             }
@@ -80,7 +80,7 @@ fn unproven_or_broken_units_are_rejected() {
 #[test]
 fn broken_structures_are_rejected() {
     for (from, to) in [
-        ("requires: \"headquarters\"", "requires: \"barracks\""),
+        ("requires: \"headquarters\"", "requires: \"castle\""),
         (
             "requires: \"supply_centre\"",
             "requires: \"vehicle_factory\"",
