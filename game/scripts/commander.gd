@@ -65,6 +65,16 @@ func place(kind: int) -> void:
 	_update_ghost()
 
 
+## Befehl an die Auswahl für einen Punkt am Boden: Sammelpunkt, Angriffsmarsch oder Fahrt.
+func order_to(to: Vector2) -> void:
+	var own := selected_structure()
+	if own:
+		simulation.order_rally(player, own.id, to)
+	else:
+		simulation.order_move(player, _ids(selection()), to, attack_move)
+	attack_move = false
+
+
 func _process(_delta: float) -> void:
 	if enabled and placing >= 0:
 		if _ids(selection(), "builds").is_empty():

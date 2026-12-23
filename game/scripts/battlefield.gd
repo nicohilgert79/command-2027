@@ -12,6 +12,8 @@ const GROUND_SHADER := preload("res://scripts/ground.gdshader")
 const WATER_SHADER := preload("res://scripts/water.gdshader")
 
 var size := Vector2.ZERO
+## Farbe jeder Zelle für die Übersichtskarte.
+var overview: Image
 
 var _random := RandomNumberGenerator.new()
 
@@ -27,13 +29,17 @@ func build(map: String) -> void:
 	# Rot: Wasser, Grün: Fels. Weich gefiltert entstehen daraus Ufer und Geröllränder.
 	var mask := Image.create(cells.x, cells.y, false, Image.FORMAT_RG8)
 	var rocks: Array[Vector2i] = []
+	overview = Image.create(cells.x, cells.y, false, Image.FORMAT_RGB8)
+	overview.fill(Color(0.36, 0.38, 0.22))
 	for y in cells.y:
 		for x in cells.x:
 			match rows[y][x]:
 				"~":
 					mask.set_pixel(x, y, Color(1, 0, 0))
+					overview.set_pixel(x, y, Color(0.13, 0.27, 0.33))
 				"#":
 					mask.set_pixel(x, y, Color(0, 1, 0))
+					overview.set_pixel(x, y, Color(0.5, 0.48, 0.45))
 					rocks.append(Vector2i(x, y))
 	var texture := ImageTexture.create_from_image(mask)
 

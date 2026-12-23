@@ -150,7 +150,6 @@ Was dabei zählt, von stark nach schwach:
   Hälfte der Partien. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht nicht.
-- Eine Minikarte fehlt noch.
 - Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
 - Das Gelände ist eben, Hindernisse blockieren keine Schüsse.

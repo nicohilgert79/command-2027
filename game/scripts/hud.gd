@@ -8,6 +8,7 @@ signal start_requested(own_faction: int, enemy_faction: int, difficulty: int)
 var _notice_tween: Tween
 
 @onready var panel: CommandPanel = $Selection
+@onready var minimap: Minimap = $Minimap
 @onready var _menu: Control = $Menu
 @onready var _message: Label = %Message
 @onready var _own: OptionButton = %OwnFaction

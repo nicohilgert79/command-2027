@@ -57,6 +57,9 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen |
 | WASD, Pfeile, Bildschirmrand | Kamera verschieben |
 | Q/E, mittlere Maustaste, Mausrad | Kamera drehen, zoomen |
+| Linksklick auf die Übersichtskarte | dorthin springen |
+| Rechtsklick auf die Übersichtskarte | Auswahl dorthin schicken |
+| Leertaste | zum letzten Angriff springen |
 | Esc | Bauplatzsuche abbrechen, sonst Pause |
 
 ## Aufbau

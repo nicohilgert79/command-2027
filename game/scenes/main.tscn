@@ -1,4 +1,4 @@
-[gd_scene load_steps=22 format=3]
+[gd_scene load_steps=24 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/battlefield.gd" id="2"]
@@ -10,6 +10,7 @@
 [ext_resource type="Script" path="res://scripts/build_ghost.gd" id="8"]
 [ext_resource type="Script" path="res://scripts/command_panel.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/fog.gd" id="10"]
+[ext_resource type="Script" path="res://scripts/minimap.gd" id="11"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
 sky_top_color = Color(0.32, 0.47, 0.66, 1)
@@ -51,6 +52,17 @@ border_width_left = 3
 border_color = Color(0.55, 0.75, 0.45, 1)
 corner_radius_top_right = 6
 corner_radius_bottom_right = 6
+
+[sub_resource type="StyleBoxFlat" id="map_frame"]
+content_margin_left = 6.0
+content_margin_top = 6.0
+content_margin_right = 6.0
+content_margin_bottom = 6.0
+bg_color = Color(0.07, 0.085, 0.08, 0.92)
+border_width_right = 3
+border_color = Color(0.55, 0.75, 0.45, 1)
+corner_radius_top_left = 6
+corner_radius_bottom_left = 6
 
 [sub_resource type="StyleBoxFlat" id="button"]
 content_margin_left = 12.0
@@ -222,6 +234,34 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
+[node name="Minimap" type="PanelContainer" parent="Interface/Hud"]
+layout_mode = 1
+anchors_preset = 3
+anchor_left = 1.0
+anchor_top = 1.0
+anchor_right = 1.0
+anchor_bottom = 1.0
+offset_left = -24.0
+offset_top = -24.0
+offset_right = -24.0
+offset_bottom = -24.0
+grow_horizontal = 0
+grow_vertical = 0
+theme_override_styles/panel = SubResource("map_frame")
+script = ExtResource("11")
+
+[node name="Ground" type="TextureRect" parent="Interface/Hud/Minimap"]
+layout_mode = 2
+expand_mode = 1
+clip_contents = true
+
+[node name="Marks" type="Control" parent="Interface/Hud/Minimap/Ground"]
+layout_mode = 1
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+mouse_filter = 2
+
 [node name="Notice" type="Label" parent="Interface/Hud"]
 modulate = Color(1, 1, 1, 0)
 layout_mode = 1
@@ -307,4 +347,5 @@ Rechtsklick: bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren
 Bauen: Pionierfahrzeug wählen, unten Gebäude anklicken, Platz bestimmen
 Rechtsklick bei gewähltem Gebäude: Sammelpunkt · F, dann Klick: Angriffsmarsch · X: Halt
 WASD, Pfeile oder Bildschirmrand: Kamera · Q/E oder mittlere Maustaste: drehen
-Mausrad: Zoom · Strg+1–9: Gruppe merken · 1–9: Gruppe wählen · Esc: Pause"
+Mausrad: Zoom · Strg+1–9: Gruppe merken · 1–9: Gruppe wählen · Esc: Pause
+Übersichtskarte: Linksklick springt hin, Rechtsklick befiehlt · Leertaste: letzter Angriff"

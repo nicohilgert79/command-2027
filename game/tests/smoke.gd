@@ -32,6 +32,7 @@ func _run() -> void:
 	camera.edge_scroll = false  # ohne Fenster steht die Maus immer in der Ecke
 
 	await _test_menu_and_selection(camera)
+	await _test_minimap(camera)
 	await _test_base_building()
 	await _test_production()
 	await _test_victory()
@@ -77,6 +78,23 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _press(KEY_F)
 	_check(_commander.attack_move, "F bereitet den Angriffsmarsch vor")
 	_commander.attack_move = false
+
+
+func _test_minimap(camera: RtsCamera) -> void:
+	var ground: Control = _main.get_node("Interface/Hud/Minimap/Ground")
+	var area := ground.get_global_rect()
+	_check(root.get_visible_rect().encloses(area) and area.size.x > 200.0, "die Übersichtskarte ist zu sehen")
+	var before := camera.position
+	await _click(area.position + area.size * Vector2(0.75, 0.5), MOUSE_BUTTON_LEFT)
+	_check(camera.position.distance_to(Vector3(288, 0, 128)) < 4.0, "ein Klick darauf versetzt die Kamera")
+	camera.position = before
+	var tank := _own("heavy")[0]
+	_commander._select([tank], false)
+	var start := tank.position
+	await _click(area.position + area.size * Vector2(0.4, 0.6), MOUSE_BUTTON_RIGHT)
+	_advance(20)
+	var way := tank.position - start
+	_check(way.length() > 5.0 and way.x > 0.0 and way.z < 0.0, "ein Rechtsklick darauf schickt Fahrzeuge los")
 
 
 func _test_base_building() -> void:

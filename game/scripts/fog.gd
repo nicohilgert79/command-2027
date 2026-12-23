@@ -5,8 +5,10 @@ extends MeshInstance3D
 
 const SHADER := preload("res://scripts/fog.gdshader")
 
+## Helligkeit jeder Zelle, auch für die Übersichtskarte.
+var light_map := ImageTexture.new()
+
 var _cells := Vector2i.ZERO
-var _light := ImageTexture.new()
 var _material := ShaderMaterial.new()
 
 
@@ -26,13 +28,13 @@ func _ready() -> void:
 ## `size` ist die Karte in Metern, `light` stammt aus `RtsSimulation.fog`.
 func reset(size: Vector2, light: PackedByteArray) -> void:
 	_cells = Vector2i(size / Battlefield.CELL)
-	_light = ImageTexture.create_from_image(_image(light))
+	light_map = ImageTexture.create_from_image(_image(light))
 	_material.set_shader_parameter("map_size", size)
-	_material.set_shader_parameter("light", _light)
+	_material.set_shader_parameter("light", light_map)
 
 
 func show_light(light: PackedByteArray) -> void:
-	_light.update(_image(light))
+	light_map.update(_image(light))
 
 
 func _image(light: PackedByteArray) -> Image:

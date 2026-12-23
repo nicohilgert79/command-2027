@@ -38,6 +38,9 @@ func _ready() -> void:
 	_commander.simulation = _simulation
 	_commander.ghost = $BuildGhost
 	_commander.player = PLAYER
+	_hud.minimap.camera = _camera
+	_hud.minimap.world = _world
+	_hud.minimap.order_requested.connect(_commander.order_to)
 	_connect_panel()
 	_hud.set_choices(_simulation.faction_names(), _simulation.difficulty_names())
 	_hud.start_requested.connect(start)
@@ -73,6 +76,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_next_alarm = 0
 	_battlefield.build(map)
 	_fog.reset(_battlefield.size, _simulation.fog())
+	_hud.minimap.reset(_battlefield.overview, _battlefield.size, _fog.light_map)
 	_world.sync(_simulation)
 
 	_camera.bounds = Rect2(Vector2.ZERO, _battlefield.size)
@@ -115,6 +119,9 @@ func _reveal() -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("show_alarm") and _running and _hud.minimap.last_alarm() != null:
+		var at: Vector2 = _hud.minimap.last_alarm()
+		_camera.position = Vector3(at.x, 0.0, at.y)
 	if event.is_action_pressed("menu") and not _world.structure_types.is_empty() and _simulation.winner() < 0:
 		_set_running(not _running)
 		if not _running:
@@ -149,10 +156,14 @@ func _warn(hit: int) -> void:
 	if _simulation.tick() < _next_alarm:
 		return
 	var text := ""
+	var target: EntityView = null
 	if _world.structures.has(hit) and _world.structures[hit].player == PLAYER:
+		target = _world.structures[hit]
 		text = "Deine Basis wird angegriffen!"
 	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit].type.hauls:
+		target = _world.vehicles[hit]
 		text = "Deine Transporter werden angegriffen!"
-	if text:
+	if target:
 		_hud.notify(text)
+		_hud.minimap.alarm(Vector2(target.position.x, target.position.z))
 		_next_alarm = _simulation.tick() + ALARM_PAUSE
