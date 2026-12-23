@@ -14,6 +14,7 @@ const TRACK_STEP := 1.2
 
 var battlefield: Battlefield
 var camera: RtsCamera
+var sounds: Sounds
 
 var _now := 0.0
 ## Fliegende Geschosse nach Art: Panzergranaten, Leuchtspuren, Raketen, Artilleriegranaten.
@@ -213,15 +214,19 @@ func _draw_trail(at: Vector3, way: Vector3, length: float) -> void:
 func muzzle_flash(at: Vector3, way: Vector3, weapon: Dictionary) -> void:
 	if weapon.guided:
 		_launch(at, way)
+		sounds.play("launch", at)
 	elif weapon.kind == "small_arms":
+		sounds.play("rifle", at)
 		_light(at, 0.8, 4.0, 0.05)
 		_puff(_flash, at, way * randf_range(2.0, 6.0), Vector2(0.12, 0.38), 0.08, 2.0, 0.0, Color(0.6, 0.55, 0.5, 0.45))
 	elif not weapon.heavy:
+		sounds.play("autocannon", at)
 		_light(at, 2.0, 7.0, 0.07)
 		for i in 2:
 			_puff(_flash, at, way * randf_range(4.0, 12.0), Vector2(0.25, 0.8), 0.12, 2.0, 0.0, Color(0.6, 0.55, 0.5, 0.5))
 		_puff(_smoke, at, way * 2.0 + _any(0.5), Vector2(0.4, 1.4), 1.0, 2.0, 0.4, Color(0.55, 0.53, 0.5, 0.18))
 	else:
+		sounds.play("howitzer" if weapon.ballistic else "cannon", at)
 		_cannon(at, way, 1.35 if weapon.ballistic else 1.0)
 
 
@@ -256,10 +261,12 @@ func impact(at: Vector3, target: String, weapon: Dictionary) -> void:
 	var strength := 1.0 if heavy else (0.12 if weapon.kind == "small_arms" else 0.35)
 	if target.is_empty() or target == "squad":
 		_ground_burst(at + _any(0.8) * Vector3(1, 0, 1), strength)
+		sounds.play("explosion_small" if heavy else "dirt", at, 0.8 if heavy else strength * 3.0)
 		if weapon.kind == "shaped_charge":
 			_flare(at + Vector3.UP * 0.6, 0.8)
 		return
 	var spot := at + Vector3.UP * (1.5 if target == "unit" else 2.4)
+	sounds.play("explosion_small" if heavy else "ricochet", at, 1.0 if heavy else strength * 3.0)
 	if strength < 0.2:
 		for i in 3:
 			_spark(spot + _any(0.9), _any(1.0).normalized() * randf_range(3.0, 9.0) + Vector3.UP * 3.0, 0.05, randf_range(0.15, 0.35))
@@ -297,12 +304,14 @@ func air_burst(at: Vector3, weapon: Dictionary, hit: bool) -> void:
 		burst(at, 0.55)
 	else:
 		# Wölkchen der Maschinenkanonen
+		sounds.play("flak", at)
 		_puff(_flash, at + _any(1.2), Vector3.ZERO, Vector2(0.3, 0.9), 0.1, 1.0, 0.0, Color(0.5, 0.42, 0.34, 0.7))
 		_puff(_smoke, at + _any(1.2), _any(0.6), Vector2(0.5, 1.7), randf_range(0.8, 1.5), 1.5, 0.3, Color(0.2, 0.19, 0.185, 0.45))
 
 
 ## Explosion in der Luft, ohne Spuren am Boden.
 func burst(at: Vector3, size: float) -> void:
+	sounds.play("explosion_medium" if size > 0.9 else "explosion_small", at, 0.7 + size * 0.5)
 	_light(at, 13.0 * size, 34.0 * size, 0.3)
 	for i in int(14 * size) + 3:
 		_puff(_flash, at, _any(11.0 * size), Vector2(1.4, 4.6) * size, randf_range(0.2, 0.5), 3.0, 0.6, Color(0.36, 0.28, 0.22, 0.85))
@@ -370,6 +379,7 @@ func collapse(at: Vector3, size: Vector2) -> void:
 		_puff(_smoke, at + Vector3(side.x, randf_range(0.5, 3.0), side.y), out * randf_range(2.0, 9.0), Vector2(3.0, randf_range(7.0, 11.0)),
 			randf_range(3.5, 7.5), 0.9, 0.5, Color(0.6, 0.57, 0.52, 0.5))
 	_scatter_shards(at + Vector3.UP * 3.0, 70, 13.0, Color(0.2, 0.19, 0.175), 0.5, 0.0)
+	sounds.play("collapse", at)
 	if camera:
 		camera.shake(at, 1.6)
 
@@ -395,6 +405,7 @@ func float_text(at: Vector3, text: String, color: Color) -> void:
 
 ## Feuer und Rauch an `node`: erst Flammen, danach nur noch Rauch.
 func burn(node: Node3D, at: Vector3, size: float, flames: float, smoke: float) -> void:
+	sounds.burn(node, flames)
 	_add_source(node, at, flames, 0.16, func(spot: Vector3) -> void:
 		_puff(_flame, spot + _any(size * 0.35) * Vector3(1, 0, 1), Vector3.ZERO, Vector2(0.8, 1.25) * size, randf_range(0.7, 1.3), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.6)))
 	_add_source(node, at + Vector3.UP * size * 0.5, flames + smoke, 0.17, func(spot: Vector3) -> void:
@@ -465,6 +476,7 @@ func _fell(at: Vector3, radius: float, way := Vector3.ZERO) -> void:
 
 ## Explosion mit Feuerball, Trümmern, Druckwelle und Brandfleck. Größe 1 passt zu einem Panzer.
 func _blast(at: Vector3, size: float) -> void:
+	sounds.play("explosion_large" if size > 1.9 else "explosion_medium", at, size if size < 1.9 else size * 0.5)
 	_light(at + Vector3.UP * 2.0, 16.0 * size, 34.0 * size, 0.55)
 	_puff(_fire, at, Vector3.ZERO, Vector2(8.0, 11.5) * size * randf_range(0.9, 1.1), randf_range(2.0, 2.6), 1.0, 0.0, Color(0.2, 0.185, 0.175, 0.95))
 	for i in int(6 * size) + 2:

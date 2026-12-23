@@ -3,6 +3,9 @@ class_name Commander
 extends Control
 ## Auswahl und Befehle mit Maus und Tastatur, dazu Auswahlrahmen und Zustandsbalken.
 
+## Etwas ist geschehen, das man hören soll: "select", "order", "place" oder "deny".
+signal acted(what: String)
+
 const DRAG_THRESHOLD := 8.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
@@ -110,8 +113,10 @@ func order_to(to: Vector2) -> void:
 		_strike(to)
 	elif own:
 		simulation.order_rally(player, own.id, to)
-	else:
+		acted.emit("order")
+	elif not selection().is_empty():
 		simulation.order_move(player, _ids(selection()), to, attack_move)
+		acted.emit("order")
 	attack_move = false
 
 
@@ -188,6 +193,7 @@ func _left_button(button: InputEventMouseButton) -> void:
 		if attack_move:
 			attack_move = false
 			simulation.order_move(player, _ids(selection()), _ground(button.position), true)
+			acted.emit("order")
 			return
 		_dragging = true
 		_drag_start = button.position
@@ -216,6 +222,7 @@ func _click(at: Vector2, add: bool) -> void:
 	_select([], add)
 	if structure and structure.player == player and not add:
 		structure.selected = true
+		acted.emit("select")
 
 
 func _order_at(at: Vector2) -> void:
@@ -223,10 +230,12 @@ func _order_at(at: Vector2) -> void:
 	var own := selected_structure()
 	if own:
 		simulation.order_rally(player, own.id, _ground(at))
+		acted.emit("order")
 		return
 	var units := selection()
 	if units.is_empty():
 		return
+	acted.emit("order")
 	var target: EntityView = _vehicle_at(at)
 	if not target:
 		target = structure
@@ -250,16 +259,21 @@ func _order_at(at: Vector2) -> void:
 func _build(at: Vector2, again: bool) -> void:
 	_spot = simulation.placement(player, placing, _ground(at))
 	if _spot.problem:
+		acted.emit("deny")
 		return
 	simulation.order_build(player, _ids(selection(), "builds"), placing, _ground(at))
+	acted.emit("place")
 	if not again:
 		placing = -1
 
 
 func _strike(at: Vector2) -> void:
-	if not simulation.strike_problem(player, aiming, at):
-		simulation.order_strike(player, aiming, at)
-		aiming = -1
+	if simulation.strike_problem(player, aiming, at):
+		acted.emit("deny")
+		return
+	simulation.order_strike(player, aiming, at)
+	acted.emit("order")
+	aiming = -1
 
 
 ## So weit um das Ziel herum kann ein Schlag treffen.
@@ -293,6 +307,8 @@ func _select(picked: Array[VehicleView], add: bool) -> void:
 		vehicle.selected = vehicle in picked or (add and vehicle.selected)
 	for structure: StructureView in world.structures.values():
 		structure.selected = false
+	if not picked.is_empty():
+		acted.emit("select")
 
 
 func _mine() -> Array[VehicleView]:

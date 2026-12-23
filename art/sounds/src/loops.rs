@@ -1,0 +1,253 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Klänge ohne Ende: Motoren, Ketten, Rotoren, Feuer und der Hintergrund der Landschaften.
+
+use crate::battle::metal;
+use crate::dsp::*;
+
+/// Dieselmotor mit zwölf Zylindern. Jeder zündet etwas anders, das macht den Lauf unruhig.
+fn engine() -> Vec<f32> {
+    let mut rng = Rng::new(11);
+    let seconds = 2.0;
+    let mut sound = vec![0.0; samples(seconds)];
+    let force: Vec<f32> = (0..12).map(|_| rng.range(0.55, 1.0)).collect();
+    // 15 Umläufe zu zwölf Zündungen
+    for i in 0..180 {
+        let at = (i as f32 + rng.range(-0.06, 0.06)).max(0.0) / 180.0 * seconds;
+        let mut filter = Filter::default();
+        let tone = rng.range(58.0, 66.0);
+        let stroke: Vec<f32> = times(0.09)
+            .map(|t| {
+                let puff = filter.step(rng.white(), 420.0, 0.9).low * 1.7;
+                (sine(t, tone) * 0.9 + puff) * hit(t, 0.002, 0.017)
+            })
+            .collect();
+        add_wrapped(&mut sound, &stroke, at, force[i % 12]);
+        // Ventile und Einspritzung
+        let mut filter = Filter::default();
+        let tick: Vec<f32> = times(0.012)
+            .map(|t| filter.step(rng.white(), 2600.0, 1.5).band * hit(t, 0.0005, 0.0025))
+            .collect();
+        add_wrapped(&mut sound, &tick, at, force[(i + 5) % 12] * 0.4);
+    }
+    // Turbolader
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        *value += sine(t, 1180.0) * 0.012 + sine(t, 1771.0) * 0.007;
+    }
+    drive(&mut sound, 1.3);
+    low_pass_loop(&mut sound, 3200.0);
+    sound
+}
+
+/// Kettenglieder schlagen auf die Laufrollen.
+fn tracks() -> Vec<f32> {
+    let mut rng = Rng::new(12);
+    let seconds = 2.0;
+    let mut sound = close_loop(rolling(&mut rng, seconds + 0.3, 330.0), samples(seconds));
+    for i in 0..44 {
+        let at = (i as f32 + rng.range(-0.2, 0.2)).max(0.0) / 44.0 * seconds;
+        let link = metal(&mut rng, [310.0, 365.0, 290.0, 410.0][i % 4], 0.022);
+        add_wrapped(&mut sound, &link, at, rng.range(0.25, 0.6));
+    }
+    // Quietschen der Umlenkrolle
+    for at in [0.31, 1.27, 1.58] {
+        let pitch = rng.range(1500.0, 1900.0);
+        let squeak: Vec<f32> = times(0.16)
+            .map(|t| {
+                let force = (std::f32::consts::PI * t / 0.16).sin();
+                sine(t + sine(t, 31.0) * 0.0004, pitch) * force * 0.05
+            })
+            .collect();
+        add_wrapped(&mut sound, &squeak, at, 1.0);
+    }
+    low_pass_loop(&mut sound, 4200.0);
+    sound
+}
+
+fn rolling(rng: &mut Rng, seconds: f32, cutoff: f32) -> Vec<f32> {
+    let mut filter = Filter::default();
+    times(seconds)
+        .map(|_| filter.step(rng.white(), cutoff, 0.7).low * 1.1)
+        .collect()
+}
+
+/// Vier Rotorblätter, jedes schlägt durch die Luft, darüber die Turbine.
+fn rotor() -> Vec<f32> {
+    let mut rng = Rng::new(13);
+    let seconds = 2.0;
+    let mut hiss = Filter::default();
+    let air: Vec<f32> = times(seconds + 0.3)
+        .map(|_| hiss.step(rng.white(), 1500.0, 0.6).band * 0.35)
+        .collect();
+    let mut sound = close_loop(air, samples(seconds));
+    let blades: Vec<f32> = (0..4).map(|_| rng.range(0.85, 1.0)).collect();
+    for i in 0..40 {
+        let (mut thick, mut slap) = (Filter::default(), Filter::default());
+        let beat: Vec<f32> = times(0.11)
+            .map(|t| {
+                let push = thick.step(rng.white(), 230.0, 1.1).low * 2.6 * hit(t, 0.012, 0.02);
+                let snap = slap.step(rng.white(), 950.0, 0.9).band * 0.9 * hit(t, 0.004, 0.009);
+                push + snap + sine(t, 68.0) * hit(t, 0.008, 0.022) * 1.1
+            })
+            .collect();
+        add_wrapped(&mut sound, &beat, i as f32 / 40.0 * seconds, blades[i % 4]);
+    }
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        *value += sine(t, 2210.0) * 0.022 + sine(t, 3317.0) * 0.012 + sine(t, 1105.0) * 0.016;
+    }
+    drive(&mut sound, 1.2);
+    sound
+}
+
+/// Kleiner Kolbenmotor mit Druckpropeller.
+fn drone() -> Vec<f32> {
+    let mut rng = Rng::new(14);
+    let seconds = 2.0;
+    let mut hiss = Filter::default();
+    let air: Vec<f32> = times(seconds + 0.3)
+        .map(|_| hiss.step(rng.white(), 900.0, 0.6).band * 0.25)
+        .collect();
+    let mut sound = close_loop(air, samples(seconds));
+    let gains: Vec<f32> = (1..=16)
+        .map(|n| rng.range(0.5, 1.0) / (n as f32).powf(1.1))
+        .collect();
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        let throb = 1.0 + 0.18 * sine(t, 5.5) + 0.1 * sine(t, 13.0);
+        let tones = gains.iter().enumerate();
+        *value += tones
+            .map(|(n, gain)| sine(t, 108.0 * (n + 1) as f32) * gain)
+            .sum::<f32>()
+            * 0.4
+            * throb;
+    }
+    low_pass_loop(&mut sound, 1900.0);
+    sound
+}
+
+fn fire() -> Vec<f32> {
+    let mut rng = Rng::new(15);
+    let seconds = 4.0;
+    let mut filter = Filter::default();
+    let mut swell = 1.0;
+    let roar: Vec<f32> = times(seconds + 0.5)
+        .map(|_| {
+            swell += (rng.range(0.2, 1.8) - swell) * 0.0012;
+            filter.step(rng.white(), 380.0, 0.7).low * swell * 0.9
+        })
+        .collect();
+    let mut sound = close_loop(roar, samples(seconds));
+    for _ in 0..90 {
+        let tone = rng.range(1100.0, 4800.0);
+        let length = rng.range(0.001, 0.006);
+        let mut filter = Filter::default();
+        let crackle: Vec<f32> = times(length * 6.0)
+            .map(|t| filter.step(rng.white(), tone, 1.6).band * hit(t, 0.0003, length) * 2.0)
+            .collect();
+        add_wrapped(
+            &mut sound,
+            &crackle,
+            rng.range(0.0, seconds),
+            rng.range(0.1, 0.9).powi(2),
+        );
+    }
+    sound
+}
+
+/// Wind, dessen Stärke und Tonhöhe langsam wandern. `howl` lässt ihn pfeifen.
+fn wind(seed: u32, seconds: f32, tone: f32, howl: f32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let (mut low, mut whistle) = (Filter::default(), Filter::default());
+    let shift = rng.range(0.0, 1.0);
+    let sound = times(seconds + 2.0)
+        .map(|t| {
+            // Ganze Schwingungen je Durchlauf, damit die Böen an der Naht zusammenpassen
+            let gust = 0.5
+                + 0.28 * sine(t / seconds + shift, 2.0)
+                + 0.17 * sine(t / seconds + shift * 0.7, 5.0)
+                + 0.05 * sine(t / seconds, 11.0);
+            let base = low.step(rng.white(), tone * (0.6 + gust), 0.7).low * (0.35 + gust);
+            let pipe = whistle
+                .step(rng.white(), tone * (1.6 + gust * 1.5), 9.0)
+                .band
+                * gust
+                * gust
+                * howl;
+            base + pipe
+        })
+        .collect();
+    close_loop(sound, samples(seconds))
+}
+
+fn chirp(rng: &mut Rng, base: f32) -> Vec<f32> {
+    let mut song = vec![0.0; samples(1.1)];
+    let bend = rng.range(-0.25, 0.35);
+    let pause = rng.range(0.09, 0.17);
+    for i in 0..rng.range(2.0, 6.9) as usize {
+        let pitch = base * rng.range(0.92, 1.08);
+        let length = rng.range(0.035, 0.075);
+        let mut phase = 0.0;
+        let note: Vec<f32> = times(length)
+            .map(|t| {
+                let share = t / length;
+                phase += pitch * (1.0 + bend * share) / RATE;
+                sine(phase, 1.0) * (std::f32::consts::PI * share).sin().powi(2)
+            })
+            .collect();
+        add(&mut song, &note, i as f32 * pause, rng.range(0.6, 1.0));
+    }
+    song
+}
+
+/// Hintergrund einer Landschaft: Wind, dazu Vögel oder Grillen.
+fn ambience(name: &str) -> Vec<f32> {
+    let seconds = 12.0;
+    let (seed, tone, howl, birds, crickets) = match name {
+        "temperate" => (21, 420.0, 0.0, 13, 0.0),
+        "steppe" => (22, 480.0, 0.25, 5, 0.035),
+        "desert" => (23, 560.0, 0.6, 0, 0.0),
+        _ => (24, 380.0, 2.2, 0, 0.0),
+    };
+    let mut sound = wind(seed, seconds, tone, howl);
+    scale_to(&mut sound, 0.7);
+    let mut rng = Rng::new(seed + 40);
+    for _ in 0..birds {
+        let base = rng.range(2600.0, 5200.0);
+        let song = chirp(&mut rng, base);
+        add_wrapped(
+            &mut sound,
+            &song,
+            rng.range(0.0, seconds),
+            rng.range(0.03, 0.13),
+        );
+    }
+    if crickets > 0.0 {
+        for (i, value) in sound.iter_mut().enumerate() {
+            let t = i as f32 / RATE;
+            // Drei kurze Zirper, dann Pause
+            let beat = (t * 2.5).fract() * 6.0;
+            let pulse = if beat < 3.0 {
+                (std::f32::consts::PI * beat.fract()).sin().powi(2)
+            } else {
+                0.0
+            };
+            *value += sine(t, 4350.0) * pulse * crickets * (0.7 + 0.3 * sine(t, 1.0 / 6.0));
+        }
+    }
+    sound
+}
+
+pub fn all() -> Vec<(String, Vec<f32>)> {
+    let mut sounds = vec![
+        ("engine".into(), engine()),
+        ("tracks".into(), tracks()),
+        ("rotor".into(), rotor()),
+        ("drone".into(), drone()),
+        ("fire".into(), fire()),
+    ];
+    for name in ["temperate", "steppe", "desert", "arctic"] {
+        sounds.push((format!("ambience_{name}"), ambience(name)));
+    }
+    sounds
+}

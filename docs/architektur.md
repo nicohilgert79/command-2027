@@ -168,6 +168,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+- **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
+  Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.
+  Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser
+  (`default_bus_layout.tres`). Zu hören ist nur, was der Spieler auch sieht.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
   Grafikkarte beginnt das Spiel mit „Mittel“.
 
@@ -251,6 +255,7 @@ Was dabei zählt, von stark nach schwach:
 - Alle Fraktionen bauen dieselben Gebäude.
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen.
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
+- Musik und Sprachausgabe fehlen. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst

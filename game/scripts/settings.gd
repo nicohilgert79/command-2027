@@ -14,6 +14,8 @@ var fullscreen := false
 var edge_scroll := true
 ## Größe der Oberfläche.
 var scale := 1.0
+## Lautstärke von 0 bis 1.
+var volume := 0.8
 
 
 func _init() -> void:
@@ -26,6 +28,7 @@ func _init() -> void:
 		fullscreen = file.get_value("bild", "vollbild", fullscreen)
 		scale = clampf(file.get_value("bild", "groesse", scale), SCALES[0], SCALES[-1])
 		edge_scroll = file.get_value("steuerung", "rand", edge_scroll)
+		volume = clampf(file.get_value("ton", "lautstaerke", volume), 0.0, 1.0)
 
 
 func save() -> void:
@@ -34,6 +37,7 @@ func save() -> void:
 	file.set_value("bild", "vollbild", fullscreen)
 	file.set_value("bild", "groesse", scale)
 	file.set_value("steuerung", "rand", edge_scroll)
+	file.set_value("ton", "lautstaerke", volume)
 	file.save(FILE)
 
 
@@ -52,6 +56,9 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	battlefield.show_weather = quality >= 1
 	window.content_scale_factor = scale
 	camera.edge_scroll = edge_scroll
+	AudioServer.set_bus_mute(0, volume <= 0.0)
+	# Das Ohr empfindet Lautstärke nicht linear.
+	AudioServer.set_bus_volume_linear(0, volume * volume)
 	if DisplayServer.get_name() != "headless":
 		var mode := Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
 		if window.mode != mode and (fullscreen or window.mode == Window.MODE_FULLSCREEN):

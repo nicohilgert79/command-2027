@@ -126,7 +126,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
-| `game/assets`, `art` | Texturen, Symbole und die Skripte, die sie erzeugen |
+| `game/assets`, `art` | Texturen, Symbole, Klänge und die Werkzeuge, die sie erzeugen |
 
 Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md).
 

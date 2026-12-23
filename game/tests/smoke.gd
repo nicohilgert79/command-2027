@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "opponent", "arms", "development", "landscapes", "results"]
+const PARTS: Array[String] = ["base", "opponent", "arms", "development", "landscapes", "results", "sounds"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -56,10 +56,65 @@ func _run() -> void:
 				await _test_landscapes()
 			"results":
 				await _test_results()
+			"sounds":
+				await _test_sounds()
 
+	var sounds: Sounds = _main.get_node("Sounds")
+	sounds.silence()
+	for player in sounds._signals:
+		player.stop()
 	_main.queue_free()
-	await process_frame
+	# Der Ton läuft in einem eigenen Thread, der seine Klänge erst freigeben muss.
+	await create_timer(1.0).timeout
 	quit(1 if _failures > 0 else 0)
+
+
+## Eine Schlacht mit allen Waffengattungen. Zu hören sein muss jede Waffe.
+func _test_sounds() -> void:
+	var sounds: Sounds = _main.get_node("Sounds")
+	for title in Sounds.LOOPS:
+		var stream: AudioStreamWAV = sounds._loops[title][0].stream
+		_check(stream.loop_mode == AudioStreamWAV.LOOP_FORWARD and stream.loop_end > 1000, "%s klingt ohne Ende" % title)
+	for landscape in Landscapes.LOOKS:
+		_check(ResourceLoader.exists(Sounds.FOLDER % ("ambience_" + landscape)), "%s hat einen eigenen Hintergrund" % landscape)
+	var army := ""
+	for role in ["MainBattleTank", "Artillery", "AirDefence", "InfantryFightingVehicle", "Infantry", "AntiTankTeam", "AttackHelicopter", "ReconDrone"]:
+		army += "(role: %s, count: 3)," % role
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [%s])" % army
+	_main.start(1, 3, -1)
+	_simulation.viewer = -1
+	var loops := {}
+	var busiest := 0
+	for i in 900:
+		if i % 60 == 0:
+			for player in 2:
+				var own := PackedInt32Array()
+				for vehicle: VehicleView in _world.vehicles.values():
+					if vehicle.player == player:
+						own.append(vehicle.id)
+				_simulation.order_move(player, own, Vector2(192, 128), true)
+		_main.get_node("CameraRig").position = Vector3(192, 0, 128)
+		_main._process(1.0 / 10.0)
+		sounds._process(1.0 / 10.0)
+		for voices: Array in sounds._voices.values():
+			busiest = maxi(busiest, voices.filter(func(v: AudioStreamPlayer3D) -> bool: return v.playing).size())
+		for title in Sounds.LOOPS:
+			if sounds._loops[title].any(func(v: AudioStreamPlayer3D) -> bool: return sounds._source(v) != null):
+				loops[title] = true
+	_main._scenario = original
+	for title: String in ["cannon", "howitzer", "autocannon", "rifle", "launch", "explosion_small", "explosion_medium", "ricochet", "dirt"]:
+		_check(sounds._started.has(title), "zu hören: %s" % title)
+	_check(loops.size() == Sounds.LOOPS.size(), "Motoren, Ketten, Rotoren und Feuer begleiten ihre Quellen (%s)" % ", ".join(loops.keys()))
+	_check(busiest > 4 and busiest <= 8, "vom selben Klang höchstens %d zugleich" % busiest)
+	var settings: Settings = _main._settings
+	var before := settings.volume
+	settings.volume = 0.0
+	_main._apply_settings()
+	_check(AudioServer.is_bus_mute(0), "der Ton lässt sich abschalten")
+	settings.volume = before
+	_main._apply_settings()
+	_check(not AudioServer.is_bus_mute(0), "und wieder einschalten")
 
 
 ## Der Gegner überrennt einen untätigen Spieler.

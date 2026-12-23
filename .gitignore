@@ -1,5 +1,5 @@
 /target/
-/art/fluid/target/
+/art/*/target/
 /.tools/
 /build/
 game/.godot/

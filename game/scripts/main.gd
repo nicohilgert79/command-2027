@@ -25,6 +25,7 @@ var map := Landscapes.MAPS[0]
 ## Zuletzt mit Tab gewählter Arbeiter.
 var _last_idle := -1
 
+@onready var _sounds: Sounds = $Sounds
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
 @onready var _fog: Fog = $Fog
@@ -46,6 +47,10 @@ func _ready() -> void:
 	_world.battlefield = _battlefield
 	_world.effects.battlefield = _battlefield
 	_world.effects.camera = _camera
+	_world.effects.sounds = _sounds
+	_sounds.camera = _camera
+	_sounds.world = _world
+	_commander.acted.connect(_sounds.signal_with)
 	_world.unit_types = _simulation.unit_types()
 	_world.structure_types = _simulation.structure_types()
 	_world.weapon_types = _simulation.weapon_types()
@@ -133,6 +138,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_battlefield.build(cells)
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
 	_world.effects.reset()
+	_sounds.reset(Landscapes.about(cells).landscape)
 	_camera.terrain = _battlefield.terrain
 	_fog.reset(_battlefield.size, _simulation.fog())
 	_hud.minimap.reset(_battlefield.overview, _battlefield.size, _fog.light_map)
@@ -180,6 +186,7 @@ func _process(delta: float) -> void:
 	_world.sync(_simulation, delta)
 	for id in produced:
 		if _world.vehicles.has(id):
+			_sounds.signal_with("done")
 			_report(preload("res://assets/icons/done.svg"), "%s bereit", _world.vehicles[id])
 	_world.effects.advance(delta)
 	_fog.show_light(_simulation.fog())
@@ -206,6 +213,7 @@ func _show_results(won: bool) -> void:
 	var own := records[PLAYER]
 	if own.best_kind >= 0:
 		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
+	_sounds.signal_with("victory" if won else "defeat")
 	_hud.results.show_results(won, _seconds(), names, records, histories, best)
 
 
@@ -213,6 +221,7 @@ func _promote(event: Dictionary) -> void:
 	if _world.vehicles.has(event.unit):
 		var rank: Dictionary = _hud.panel.ranks[event.rank - 1]
 		_report(UpgradeCard.STAR, "%%s: %s" % rank.name, _world.vehicles[event.unit])
+		_sounds.signal_with("promoted")
 
 
 ## Am Ende lichtet sich der Nebel, und man sieht, was der Gegner hatte.
@@ -267,6 +276,7 @@ func _seconds() -> int:
 
 func _set_running(value: bool) -> void:
 	_running = value
+	_sounds.running = value
 	_camera.enabled = value
 	_commander.enabled = value
 	if value:
@@ -286,6 +296,7 @@ func _update_interface() -> void:
 	_hud.show_power(power)
 	if power.x < power.y and not _power_short:
 		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehrstellungen schweigen.")
+		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
@@ -307,6 +318,7 @@ func _show_ground() -> void:
 func _celebrate(index: int) -> void:
 	var upgrade := _hud.development.upgrades[index]
 	_hud.notify("Entwickelt: %s" % upgrade.name)
+	_sounds.signal_with("promoted")
 	for structure: StructureView in _world.structures.values():
 		if structure.player == PLAYER:
 			_hud.report(UpgradeCard.STAR, "%s entwickelt" % upgrade.name, Vector2(structure.position.x, structure.position.z), UpgradeCard.GOLD)
@@ -322,6 +334,7 @@ func _announce_strike(event: Dictionary) -> void:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s unterwegs" % weapon.name, event.position)
 	else:
 		_hud.notify("Achtung, Beschuss: %s!" % weapon.name)
+		_sounds.signal_with("siren")
 		_hud.minimap.alarm(event.position)
 		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss: %s" % weapon.name, event.position, Hud.BAD)
 
@@ -330,6 +343,7 @@ func _announce(id: int) -> void:
 	var structure: StructureView = _world.structures.get(id)
 	if structure and structure.player == PLAYER:
 		_report(preload("res://assets/icons/done.svg"), "%s fertiggestellt", structure)
+		_sounds.signal_with("done")
 
 
 ## Meldet den Verlust eigener Einheiten und Gebäude.
@@ -339,6 +353,7 @@ func _mourn(id: int) -> void:
 		lost = _world.structures.get(id)
 	if lost and lost.player == PLAYER:
 		_report(preload("res://assets/icons/lost.svg"), "%s verloren", lost, Hud.BAD)
+		_sounds.signal_with("lost")
 
 
 func _report(symbol: Texture2D, text: String, view: EntityView, color := Hud.GOOD) -> void:
@@ -359,5 +374,6 @@ func _warn(hit: int) -> void:
 		text = "Deine Transporter werden angegriffen!"
 	if target:
 		_hud.notify(text)
+		_sounds.signal_with("alarm")
 		_hud.minimap.alarm(Vector2(target.position.x, target.position.z))
 		_next_alarm = _simulation.tick() + ALARM_PAUSE

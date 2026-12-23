@@ -112,6 +112,9 @@ func set_settings(value: Settings) -> void:
 		if is_equal_approx(step, settings.scale):
 			scales.select(scales.item_count - 1)
 	scales.item_selected.connect(func(index: int) -> void: _change("scale", Settings.SCALES[index]))
+	var volume: HSlider = %Volume
+	volume.value = settings.volume * 100.0
+	volume.value_changed.connect(func(percent: float) -> void: _change("volume", percent / 100.0))
 	var fullscreen: CheckBox = %Fullscreen
 	fullscreen.button_pressed = settings.fullscreen
 	fullscreen.toggled.connect(func(on: bool) -> void: _change("fullscreen", on))

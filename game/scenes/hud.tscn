@@ -515,6 +515,17 @@ text = "Oberfläche"
 unique_name_in_owner = true
 layout_mode = 2
 
+[node name="VolumeLabel" type="Label" parent="Menu/Centre/Panel/Lines/Settings"]
+layout_mode = 2
+text = "Ton"
+
+[node name="Volume" type="HSlider" parent="Menu/Centre/Panel/Lines/Settings"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(110, 0)
+layout_mode = 2
+size_flags_vertical = 4
+step = 5.0
+
 [node name="Fullscreen" type="CheckBox" parent="Menu/Centre/Panel/Lines/Settings"]
 unique_name_in_owner = true
 layout_mode = 2

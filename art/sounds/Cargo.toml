@@ -1,0 +1,11 @@
+# Eigenständiges Werkzeug, gehört nicht zum Spiel und wird nur zum Erzeugen der Klänge gebraucht.
+[package]
+name = "sounds"
+version = "0.1.0"
+edition = "2024"
+license = "GPL-3.0-or-later"
+
+[workspace]
+
+[profile.release]
+debug = false

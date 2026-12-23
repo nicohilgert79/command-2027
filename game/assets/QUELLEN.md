@@ -1,4 +1,4 @@
-# Herkunft der Bilddateien
+# Herkunft der Bilder und Klänge
 
 Alle Texturen in `textures/` beruhen auf Material von [ambientCG](https://ambientcg.com), das unter
 [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/) steht, also ohne Auflagen genutzt werden darf. Welche
@@ -9,6 +9,9 @@ herunter und erzeugen die Dateien neu.
 Gassimulation (`art/fluid`, `art/blasts.py`). Modelle, Bäume und Felsen entstehen beim Start im Code.
 
 Symbole und Flaggen in `icons/` zeichnet `art/icons.py`.
+
+Alle Klänge in `sounds/` berechnet `art/sounds` aus Rauschen und Schwingungen, es gibt keine Aufnahmen als Vorlage:
+`cargo run --release -- ../../game/assets/sounds`.
 
 Die Schrift in `fonts/` ist [Barlow Semi Condensed](https://github.com/jpt/barlow) von The Barlow Project Authors unter der
 SIL Open Font License 1.1, deren Text in `fonts/OFL.txt` steht.
