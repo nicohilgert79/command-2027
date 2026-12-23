@@ -17,7 +17,8 @@ void vertex() {
 	up = relief(at);
 	vec4 shares = layers(at, 1.0 - up.y);
 	float size = 1.0 - smoothstep(0.25, 0.6, max(shares.y, max(shares.z, shares.w * 0.7)));
-	size *= 1.0 - smoothstep(0.02, 0.3, textureLod(built, at / map_size, 0.0).r);
+	vec4 worn = textureLod(built, at / map_size, 0.0);
+	size *= (1.0 - smoothstep(0.02, 0.3, worn.r)) * (1.0 - 0.9 * worn.g);
 	size *= mix(1.0, 0.62, shares.x);
 	VERTEX *= size;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;

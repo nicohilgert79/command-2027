@@ -17,7 +17,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		water_deep = Color(0.07, 0.12, 0.115), water_shallow = Color(0.2, 0.26, 0.2),
 		trees = ["spruce", "spruce", "pine", "oak", "birch"], tree_count = 1500,
 		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19),
-		mud = Color(0.36, 0.29, 0.2), overview = Color(0.33, 0.37, 0.19),
+		mud = Color(0.36, 0.29, 0.2), dust = 0.7, overview = Color(0.33, 0.37, 0.19),
 	},
 }
 

@@ -14,14 +14,31 @@ var cargo := 0.0:
 			for i in _crates.size():
 				_crates[i].visible = i < roundi(value * _crates.size())
 
+## Geschwindigkeit in m/s, geglättet, und Beschleunigung in m/s².
+var speed := 0.0
+var pull := 0.0
+## Zurückgelegter Weg, damit sich die Ketten drehen.
+var travel := 0.0
+
+## Aus dem Modell: Auspuffrohre, Abstand und Breite der Spuren.
+var exhausts: Array = []
+var exhaust_up := false
+var gauge := 0.0
+var track_width := 0.0
+var tracked := true
+
+## Merkposten für `Effects.drive`.
+var breath := randf()
+var fume := 0.0
+var since_mark := 0.0
+var last_mark := Vector3.INF
+
 ## Pioniere und Transporter haben keinen Turm.
 var _turret: Node3D
 var _gun_mesh: MeshInstance3D
 var _muzzle: Vector3
 var _crates: Array[MeshInstance3D] = []
 var _hull: MeshInstance3D
-## Zurückgelegter Weg, damit sich die Ketten drehen.
-var _travel := 0.0
 var _soot := 0.0
 ## Rückstoß, klingt von 1 auf 0 ab.
 var _recoil := 0.0
@@ -31,6 +48,11 @@ var _recoil := 0.0
 func setup(model: Dictionary) -> void:
 	_hull = _part(model.hull)
 	add_child(_hull)
+	exhausts = model.get("exhaust", [])
+	exhaust_up = model.get("exhaust_up", false)
+	gauge = model.get("gauge", 0.0)
+	track_width = model.get("track", 0.0)
+	tracked = model.get("tracked", true)
 	if model.has("turret"):
 		_turret = Node3D.new()
 		_turret.position = model.mount
@@ -66,11 +88,16 @@ func _process(delta: float) -> void:
 
 ## Übernimmt die Werte aus `RtsSimulation.unit_poses`. Der Turm dreht sich in der Simulation
 ## unabhängig von der Wanne, hier hängt er an ihr.
-func apply_pose(terrain: Terrain, x: float, z: float, hull_rotation: float, turret_rotation: float) -> void:
+func apply_pose(
+	terrain: Terrain, x: float, z: float, hull_rotation: float, turret_rotation: float, delta := 0.0
+) -> void:
 	var way := Vector2(x - position.x, z - position.z)
-	if way.length_squared() > 0.0001 and way.length_squared() < 100.0:
-		_travel += way.dot(Vector2(cos(hull_rotation), -sin(hull_rotation)))
-		_hull.set_instance_shader_parameter("travel", fposmod(_travel, 1000.0))
+	if delta > 0.0 and way.length() < 10.0:
+		travel += way.dot(Vector2(cos(hull_rotation), -sin(hull_rotation)))
+		_hull.set_instance_shader_parameter("travel", fposmod(travel, 1000.0))
+		var before := speed
+		speed = lerpf(speed, way.length() / delta, 1.0 - exp(-8.0 * delta))
+		pull = lerpf(pull, maxf(speed - before, 0.0) / delta, 1.0 - exp(-5.0 * delta))
 	# Die Lage auf dem Boden ergibt sich aus vier Punkten unter den Ecken der Wanne.
 	var ahead: Vector3 = Vector3(cos(hull_rotation), 0.0, -sin(hull_rotation)) * type.radius * 0.8
 	var aside: Vector3 = Vector3(-ahead.z, 0.0, ahead.x) * 0.45
@@ -104,16 +131,32 @@ func recoil() -> void:
 	_recoil = 1.0
 
 
+func muzzle_direction() -> Vector3:
+	return _turret.global_basis.x
+
+
 func muzzle_position() -> Vector3:
 	return _turret.global_transform * _muzzle
 
 
-## Ausgebranntes Fahrzeug, das nach der Zerstörung liegen bleibt.
-func make_wreck() -> void:
+## Ausgebranntes Fahrzeug, das nach der Zerstörung liegen bleibt. `tossed`: Der Turm fliegt weg.
+func make_wreck(tossed: bool) -> void:
 	_marker.free()
 	set_process(false)
 	_burn(self, SOOTY)
 	_set_soot(1.0)
-	if _turret:
-		_turret.rotation += Vector3(randf_range(-0.25, 0.25), randf_range(-0.6, 0.6), randf_range(-0.2, 0.2))
-		_turret.position += Vector3(randf_range(-0.6, 0.6), 0.1, randf_range(-0.6, 0.6))
+	if not _turret:
+		return
+	if not tossed:
+		_turret.rotation += Vector3(randf_range(-0.12, 0.12), randf_range(-0.6, 0.6), randf_range(-0.12, 0.12))
+		return
+	var from := _turret.position
+	var landing := Vector3(randf_range(-1.0, 1.0), 0.0, randf_range(-1.0, 1.0)).normalized() * randf_range(3.5, 7.0)
+	landing.y = 0.7
+	var peak := randf_range(7.0, 13.0)
+	var spin := Vector3(randf_range(-1.0, 1.0), randf_range(-0.6, 0.6), randf_range(-1.0, 1.0)) * TAU
+	var resting := Vector3(randf_range(-0.3, 0.3) + (PI if randf() < 0.5 else 0.0), randf() * TAU, randf_range(-0.3, 0.3))
+	var fly := func(share: float) -> void:
+		_turret.position = from.lerp(landing, share) + Vector3.UP * peak * 4.0 * share * (1.0 - share)
+		_turret.rotation = (spin * share).lerp(resting, smoothstep(0.7, 1.0, share))
+	create_tween().tween_method(fly, 0.0, 1.0, 1.9)

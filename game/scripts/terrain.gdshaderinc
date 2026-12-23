@@ -7,7 +7,7 @@ uniform float height_step;
 uniform sampler2D heights : filter_linear, repeat_disable;
 // Rot Wasser, Grün Fels, Blau Hügel, Alpha Wald
 uniform sampler2D mask : filter_linear, repeat_disable;
-// Rot: hier steht ein Gebäude
+// Rot: hier steht ein Gebäude, Grün: niedergefahren
 uniform sampler2D built : filter_linear, repeat_disable;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 

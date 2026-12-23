@@ -5,7 +5,7 @@ shader_type spatial;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform float link = 0.17;
 
-global uniform vec4 mud_color : source_color;
+global uniform vec4 mud_color;
 // Zurückgelegter Weg in Metern
 instance uniform float travel : instance_index(1) = 0.0;
 instance uniform float soot : instance_index(0) = 0.0;

@@ -32,7 +32,8 @@ mud_color={
 texture={
 "compress/mode": 2,
 "compress/high_quality": true,
-"mipmaps/generate": true
+"mipmaps/generate": true,
+"process/fix_alpha_border": false
 }
 
 [input]

@@ -33,8 +33,9 @@ func reset(factions: Array[int]) -> void:
 	depots.clear()
 
 
-func sync(simulation: RtsSimulation) -> void:
-	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses())
+## `delta` ist die Zeit seit dem letzten Aufruf, 0 beim Aufstellen.
+func sync(simulation: RtsSimulation, delta := 0.0) -> void:
+	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
 	effects.show_shells(simulation.projectiles())
@@ -47,9 +48,10 @@ func show_event(event: Dictionary) -> void:
 			var shooter: VehicleView = vehicles.get(event.unit)
 			if shooter:
 				shooter.recoil()
-				effects.muzzle_flash(shooter.muzzle_position(), shooter.type.heavy)
+				effects.muzzle_flash(shooter.muzzle_position(), shooter.muzzle_direction(), shooter.type.heavy)
 		"impact":
-			effects.impact(_on_ground(event.position), event.hit > 0, _is_heavy_weapon(event.weapon))
+			var target := "structure" if structures.has(event.hit) else ("unit" if event.hit > 0 else "")
+			effects.impact(_on_ground(event.position), target, _is_heavy_weapon(event.weapon))
 		"destroyed":
 			if vehicles.has(event.id):
 				_leave_wreck(vehicles[event.id])
@@ -76,7 +78,7 @@ func has_structure(player: int, kind: int) -> bool:
 		return view.player == player and view.kind == kind and view.is_complete())
 
 
-func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
+func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: float) -> void:
 	var gone := vehicles.duplicate()
 	@warning_ignore("integer_division")
 	for i in ids.size() / 3:
@@ -85,10 +87,12 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
 			vehicles[id] = _create_vehicle(id, ids[i * 3 + 1], ids[i * 3 + 2])
 		var vehicle := vehicles[id]
 		var at := i * 6
-		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3])
+		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
 		vehicle.show_damage()
+		if delta > 0.0:
+			effects.drive(vehicle, delta)
 		gone.erase(id)
 	# Zerstörte hat das Ereignis schon entfernt, die übrigen sind im Nebel verschwunden.
 	for id: int in gone:
@@ -122,6 +126,8 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.position = battlefield.level(state.position, state.size)
 			add_child(view)
 			structures[state.id] = view
+			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
+				effects.chimney(view.body(), pipe)
 		structures[state.id].apply(state)
 		gone.erase(state.id)
 	# Zerstörte hat das Ereignis schon entfernt, hier bleiben nur verkaufte übrig und solche, die
@@ -160,9 +166,15 @@ func _sync_depots(states: Array[Dictionary]) -> void:
 
 func _leave_wreck(vehicle: VehicleView) -> void:
 	vehicles.erase(vehicle.id)
-	effects.explosion(vehicle.position)
-	vehicle.make_wreck()
-	effects.add_smoke(vehicle)
+	# Kampfpanzer verlieren oft durch ihre Munition den Turm, Transporter brennen aus.
+	var kind := "vehicle"
+	if vehicle.type.heavy and randf() < 0.45:
+		kind = "ammo"
+	elif vehicle.type.hauls:
+		kind = "fuel"
+	effects.explosion(vehicle.position, kind)
+	vehicle.make_wreck(kind == "ammo")
+	effects.burn(vehicle, Vector3(-0.5, 1.4, 0.0), 2.0, WRECK_SECONDS * 0.45, WRECK_SECONDS * 0.5)
 	var tween := vehicle.create_tween()
 	tween.tween_interval(WRECK_SECONDS)
 	tween.tween_property(vehicle, "position:y", vehicle.position.y - 3.5, 4.0)

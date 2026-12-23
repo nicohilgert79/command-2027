@@ -8,6 +8,8 @@ const CELL := 4.0
 ## So weit reicht die Landschaft über die Karte hinaus.
 const MARGIN := 160.0
 const WATER_LEVEL := -0.6
+## Bildpunkte je Zelle für niedergefahrenes Gras.
+const WORN := 4
 
 const GROUND_SHADER := preload("res://scripts/ground.gdshader")
 const WATER_SHADER := preload("res://scripts/water.gdshader")
@@ -21,9 +23,10 @@ var terrain: Terrain
 var look: Dictionary
 
 var _random := RandomNumberGenerator.new()
-## Zellen, auf denen Gebäude stehen. Dort wächst kein Gras.
+## Wo kein Gras steht: Rot unter Gebäuden, Grün niedergefahren und verbrannt.
 var _built: Image
 var _built_texture: ImageTexture
+var _built_changed := false
 ## Werte für alle Shader, die das Gelände kennen müssen.
 var _shared: Dictionary[String, Variant] = {}
 
@@ -34,7 +37,8 @@ func build(map: String) -> void:
 	_random.seed = hash(map)
 	look = Landscapes.look("temperate")
 
-	RenderingServer.global_shader_parameter_set("mud_color", look.mud)
+	# Globale Werte rechnet Godot nicht in lineare Farben um.
+	RenderingServer.global_shader_parameter_set("mud_color", look.mud.srgb_to_linear())
 
 	var rows := map.strip_edges().split("\n")
 	var cells := Vector2i(rows[0].length(), rows.size())
@@ -57,7 +61,7 @@ func build(map: String) -> void:
 					rocks.append(Vector2i(x, y))
 	mask = _natural(mask)
 	terrain = Terrain.new(mask, size, MARGIN, look)
-	_built = Image.create(cells.x, cells.y, false, Image.FORMAT_R8)
+	_built = Image.create(cells.x * WORN, cells.y * WORN, false, Image.FORMAT_RG8)
 	_built_texture = ImageTexture.create_from_image(_built)
 	_shared = {
 		"map_size": size, "margin": MARGIN, "height_step": Terrain.STEP, "heights": terrain.texture,
@@ -78,9 +82,9 @@ func ground(x: float, z: float) -> Vector3:
 
 ## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht.
 func level(centre: Vector2, extent: Vector2) -> Vector3:
-	var area := Rect2i(((centre - extent / 2.0) / CELL).round(), (extent / CELL).round())
-	_built.fill_rect(area, Color.WHITE)
-	_built_texture.update(_built)
+	var area := Rect2i(((centre - extent / 2.0) * WORN / CELL).round(), (extent * WORN / CELL).round())
+	_built.fill_rect(area, Color(1, 1, 0))
+	_built_changed = true
 	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
 
 
@@ -114,7 +118,28 @@ func _natural(cells: Image) -> Image:
 	return result
 
 
-func _shaded(shader: Shader) -> ShaderMaterial:
+## Drückt das Gras im Umkreis nieder.
+func trample(at: Vector3, radius: float) -> void:
+	var middle := Vector2(at.x, at.z) * WORN / CELL
+	var reach := radius * WORN / CELL
+	for y in range(floori(middle.y - reach), ceili(middle.y + reach) + 1):
+		for x in range(floori(middle.x - reach), ceili(middle.x + reach) + 1):
+			if Rect2i(Vector2i.ZERO, _built.get_size()).has_point(Vector2i(x, y)):
+				var close := clampf(1.3 - Vector2(x + 0.5, y + 0.5).distance_to(middle) / reach, 0.0, 1.0)
+				var before := _built.get_pixel(x, y)
+				if close > before.g:
+					_built.set_pixel(x, y, Color(before.r, close, 0.0))
+					_built_changed = true
+
+
+func _process(_delta: float) -> void:
+	if _built_changed and Engine.get_process_frames() % 12 == 0:
+		_built_texture.update(_built)
+		_built_changed = false
+
+
+## Material, dessen Shader über `terrain.gdshaderinc` das Gelände kennt.
+func shaded(shader: Shader) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = shader
 	for key: String in _shared:
@@ -123,7 +148,7 @@ func _shaded(shader: Shader) -> ShaderMaterial:
 
 
 func _add_ground() -> void:
-	var material := _shaded(GROUND_SHADER)
+	var material := shaded(GROUND_SHADER)
 	for i in look.layers.size():
 		material.set_shader_parameter("color_%d" % i, Landscapes.texture(look.layers[i], "c"))
 		material.set_shader_parameter("normal_%d" % i, Landscapes.texture(look.layers[i], "n"))
@@ -132,7 +157,7 @@ func _add_ground() -> void:
 
 
 func _add_water() -> void:
-	var material := _shaded(WATER_SHADER)
+	var material := shaded(WATER_SHADER)
 	material.set_shader_parameter("deep", look.water_deep)
 	material.set_shader_parameter("shallow", look.water_shallow)
 	material.set_shader_parameter("frozen", look.get("frozen", 0.0))
@@ -224,7 +249,7 @@ func _tree_meshes() -> Array[Mesh]:
 func _add_grass() -> void:
 	if look.grass_count == 0:
 		return
-	var material := _shaded(GRASS_SHADER)
+	var material := shaded(GRASS_SHADER)
 	material.set_shader_parameter("blades", preload("res://assets/textures/tuft.webp"))
 	material.set_shader_parameter("fresh", look.grass_fresh)
 	material.set_shader_parameter("withered", look.grass_withered)

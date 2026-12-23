@@ -21,6 +21,8 @@ var terrain: Terrain
 var _distance := 75.0
 var _wanted_distance := 75.0
 var _turning := false
+## Erschütterung durch Explosionen, klingt schnell ab.
+var _shake := 0.0
 
 @onready var camera: Camera3D = $Camera
 
@@ -29,6 +31,12 @@ func look_at_point(point: Vector3, facing: float) -> void:
 	position = point
 	rotation.y = facing
 	_place()
+
+
+## Lässt das Bild wackeln, je nach Stärke und Entfernung der Explosion.
+func shake(at: Vector3, strength: float) -> void:
+	var distance := position.distance_to(at) + _distance * 0.5
+	_shake = minf(maxf(_shake, strength * clampf(1.0 - distance / 130.0, 0.0, 1.0)), 1.6)
 
 
 func _process(delta: float) -> void:
@@ -45,6 +53,10 @@ func _process(delta: float) -> void:
 	if terrain:
 		position.y = lerpf(position.y, terrain.at(position.x, position.z), 1.0 - exp(-6.0 * delta))
 	_place()
+	if _shake > 0.01:
+		var wobble := Vector2(sin(Time.get_ticks_msec() * 0.061), sin(Time.get_ticks_msec() * 0.083)) * _shake
+		camera.position += camera.basis * Vector3(wobble.x, wobble.y, 0.0) * _distance * 0.004
+		_shake *= exp(-6.0 * delta)
 
 
 func _unhandled_input(event: InputEvent) -> void:

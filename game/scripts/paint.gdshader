@@ -12,7 +12,7 @@ uniform float gloss = 0.0;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_map : filter_linear_mipmap, repeat_enable;
 
-global uniform vec4 mud_color : source_color;
+global uniform vec4 mud_color;
 // Ruß von 0 bis 1: Beschädigung, ganz ausgebrannt bei 1
 instance uniform float soot : instance_index(0) = 0.0;
 
@@ -51,7 +51,7 @@ void fragment() {
 	vec3 up = normalize(MODEL_NORMAL_MATRIX * facing);
 	float dust = smoothstep(0.3, 1.0, up.y) * (0.1 + 0.3 * grain.g);
 	float mud = smoothstep(0.15, 0.95, COLOR.g * 1.05 + (texture(noise_map, skin / 3.1).r - 0.5) * 0.9);
-	color = mix(color, mud_color.rgb * 1.1, dust);
+	color = mix(color, mud_color.rgb * 1.5, dust);
 	color = mix(color, mud_color.rgb * (0.55 + 0.5 * grain.b), mud * 0.85);
 
 	float burnt = smoothstep(0.15, 0.85, soot * 1.5 + (texture(noise_map, skin / 4.3).g - 0.6) * 1.1 * (1.0 - soot));

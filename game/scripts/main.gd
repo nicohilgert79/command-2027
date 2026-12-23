@@ -33,6 +33,7 @@ func _ready() -> void:
 	_world.effects = $Effects
 	_world.battlefield = _battlefield
 	_world.effects.battlefield = _battlefield
+	_world.effects.camera = _camera
 	_world.unit_types = _simulation.unit_types()
 	_world.structure_types = _simulation.structure_types()
 
@@ -78,6 +79,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_commander.reset()
 	_next_alarm = 0
 	_battlefield.build(map)
+	_world.effects.reset()
 	_camera.terrain = _battlefield.terrain
 	_fog.reset(_battlefield.size, _simulation.fog())
 	_hud.minimap.reset(_battlefield.overview, _battlefield.size, _fog.light_map)
@@ -94,6 +96,8 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 
 func _process(delta: float) -> void:
 	if not _running:
+		if _simulation.winner() >= 0:
+			_world.effects.advance(delta)
 		return
 	_simulation.advance(delta)
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
@@ -104,7 +108,8 @@ func _process(delta: float) -> void:
 				_announce(event.structure)
 			"impact":
 				_warn(event.hit)
-	_world.sync(_simulation)
+	_world.sync(_simulation, delta)
+	_world.effects.advance(delta)
 	_fog.show_light(_simulation.fog())
 	_update_interface()
 

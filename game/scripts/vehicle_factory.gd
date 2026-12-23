@@ -700,6 +700,6 @@ static func _truck(shape: Dictionary, materials: Dictionary[StringName, Material
 	for i in 4:
 		crates.append(Vector3(rear - 1.15 - i * (bed - 1.6) / 3.0, deck + 0.07, 0.0))
 	return {
-		hull = kit.finish(materials), crates = crates, exhaust = [Vector3(rear - 0.14, 2.68, -width * 0.4)],
+		hull = kit.finish(materials), crates = crates, exhaust = [Vector3(rear - 0.14, 2.68, -width * 0.4)], exhaust_up = true, tracked = false,
 		gauge = width - 0.42, track = 0.4,
 	}

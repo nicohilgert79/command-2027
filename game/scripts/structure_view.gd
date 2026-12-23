@@ -26,7 +26,14 @@ func apply(value: Dictionary) -> void:
 	state = value
 	health = state.health
 	_body.position.y = (state.built - 1.0) * _height
+	# Kamine rauchen erst, wenn das Gebäude steht.
+	_body.set_meta("working", is_complete())
 	_scaffold.visible = state.built < 1.0
+
+
+## Der sichtbare Teil, der beim Bau aus dem Boden wächst.
+func body() -> Node3D:
+	return _body
 
 
 func is_complete() -> bool:

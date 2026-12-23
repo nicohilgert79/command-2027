@@ -5,4 +5,5 @@ Alle Texturen in `textures/` beruhen auf Material von [ambientCG](https://ambien
 Datei aus welcher Vorlage entsteht, steht in `art/textures.py` und `art/foliage.py`. Beide Skripte laden die Vorlagen
 herunter und erzeugen die Dateien neu.
 
-`noise.webp` ist gerechnet (`art/noise.py`). Modelle, Bäume und Felsen entstehen beim Start im Code.
+`noise.webp` ist gerechnet (`art/noise.py`), ebenso `fireball`, `puff`, `dirt` und `flame` mit einer eigenen
+Gassimulation (`art/fluid`, `art/blasts.py`). Modelle, Bäume und Felsen entstehen beim Start im Code.

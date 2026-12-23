@@ -94,6 +94,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
+- **Effekte:** `Effects` übersetzt Ereignisse und Fahrverhalten in Teilchen. Jede Teilchenart ist ein `Swarm`, ein
+  Ringpuffer in einem Zeichenaufruf. Der Shader rechnet Bewegung und Verblassen aus dem Startzustand, deshalb
+  kosten auch Tausende kaum Rechenzeit. Feuerbälle, Rauch, Staub und Flammen sind Bildfolgen aus einer eigenen
+  Gassimulation (`art/fluid`). Spuren, Brandflecken und Trichter liegen als Flächen auf dem Relief und drücken das
+  Gras nieder.
 - **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser und Farbe des Schmutzes.
 
 ## Computergegner

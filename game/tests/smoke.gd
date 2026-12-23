@@ -66,6 +66,7 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _click(root.get_visible_rect().size * Vector2(0.5, 0.2), MOUSE_BUTTON_RIGHT)
 	_advance(20)
 	_check(start.distance_to(tank.position) > 5.0, "ein Rechtsklick schickt es los")
+	_check(_world.effects._marks._next > 0, "es hinterlässt Spuren")
 	var distance := camera._wanted_distance
 	await _click(Vector2(400, 300), MOUSE_BUTTON_WHEEL_UP)
 	_check(camera._wanted_distance < distance, "das Mausrad zoomt")
