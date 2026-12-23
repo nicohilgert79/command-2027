@@ -15,8 +15,8 @@ use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{DataError, Faction, Role, RuleFiles};
 use rts_sim::world::{Refusal, Structure};
 use rts_sim::{
-    Angle, Area, Command, EntityId, Event, Fx, Map, PlayerCommand, PlayerId, Rules, Scenario,
-    TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Command, Computer, Difficulty, EntityId, Event, Fx, Map, PlayerCommand, PlayerId,
+    Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
 };
 
 struct RtsExtension;
@@ -39,6 +39,7 @@ struct Pose {
 struct Game {
     world: World,
     previous: Vec<Pose>,
+    computers: Vec<Computer>,
     commands: Vec<PlayerCommand>,
     events: Array<VarDictionary>,
     /// Vergangene, noch nicht simulierte Zeit in Ticks.
@@ -83,6 +84,12 @@ impl RtsSimulation {
         Faction::ALL.iter().map(|f| f.name().into()).collect()
     }
 
+    /// Schwierigkeitsgrade für [`Self::start`].
+    #[func]
+    fn difficulty_names(&self) -> PackedStringArray {
+        Difficulty::ALL.iter().map(|d| d.name().into()).collect()
+    }
+
     /// Name der Karte, die ein Szenario braucht. Leer, wenn das Szenario fehlerhaft ist.
     #[func]
     fn map_name(&self, scenario: String) -> GString {
@@ -96,9 +103,17 @@ impl RtsSimulation {
     }
 
     /// Beginnt eine Partie. `factions` ersetzt die Fraktionen aus dem Szenario, sofern gesetzt.
+    /// Alle Spieler außer dem ersten steuert der Computer. Bei `difficulty` -1 gibt er keine
+    /// Befehle, seine Fahrzeuge wehren sich dann nur.
     #[func]
-    fn start(&mut self, scenario: String, map: String, factions: PackedInt32Array) -> GString {
-        match self.try_start(&scenario, &map, &factions) {
+    fn start(
+        &mut self,
+        scenario: String,
+        map: String,
+        factions: PackedInt32Array,
+        difficulty: i32,
+    ) -> GString {
+        match self.try_start(&scenario, &map, &factions, difficulty) {
             Ok(()) => GString::new(),
             Err(error) => message(&error),
         }
@@ -112,7 +127,11 @@ impl RtsSimulation {
         while game.clock >= 1.0 {
             game.clock -= 1.0;
             game.previous = poses(&game.world);
-            game.world.step(&std::mem::take(&mut game.commands));
+            let mut commands = std::mem::take(&mut game.commands);
+            for computer in &mut game.computers {
+                commands.extend(computer.commands(&game.world));
+            }
+            game.world.step(&commands);
             for event in game.world.events() {
                 game.events.push(&event_to_dict(event));
             }
@@ -410,6 +429,7 @@ impl RtsSimulation {
         scenario: &str,
         map: &str,
         factions: &PackedInt32Array,
+        difficulty: i32,
     ) -> Result<(), DataError> {
         let rules = self
             .rules
@@ -428,9 +448,23 @@ impl RtsSimulation {
                 })
                 .collect::<Result<_, _>>()?;
         }
+        let difficulty = match difficulty {
+            -1 => None,
+            index => {
+                let known = usize::try_from(index)
+                    .ok()
+                    .and_then(|i| Difficulty::ALL.get(i));
+                let error = || DataError(format!("Schwierigkeitsgrad {index} gibt es nicht"));
+                Some(*known.ok_or_else(error)?)
+            }
+        };
         let world = World::new(rules, Map::from_text(map)?, &scenario)?;
+        let opponents = (1..scenario.players.len()).map(|p| PlayerId(p as u8));
         self.game = Some(Game {
             previous: poses(&world),
+            computers: difficulty.map_or(Vec::new(), |difficulty| {
+                opponents.map(|p| Computer::new(p, difficulty)).collect()
+            }),
             world,
             commands: Vec::new(),
             events: Array::new(),
@@ -540,7 +574,8 @@ fn event_to_dict(event: &Event) -> VarDictionary {
             "type" => "impact",
             "position" => point(*pos),
             "weapon" => *weapon as i64,
-            "hit" => hit.is_some(),
+            // Kennungen beginnen bei 1.
+            "hit" => hit.map_or(0, |id| id.0),
         },
         Event::Destroyed { id, pos } => vdict! {
             "type" => "destroyed",

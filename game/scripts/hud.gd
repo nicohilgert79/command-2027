@@ -3,7 +3,7 @@ class_name Hud
 extends Control
 ## Menü, Nachschubanzeige und kurze Meldungen.
 
-signal start_requested(own_faction: int, enemy_faction: int)
+signal start_requested(own_faction: int, enemy_faction: int, difficulty: int)
 
 var _notice_tween: Tween
 
@@ -12,13 +12,15 @@ var _notice_tween: Tween
 @onready var _message: Label = %Message
 @onready var _own: OptionButton = %OwnFaction
 @onready var _enemy: OptionButton = %EnemyFaction
+@onready var _difficulty: OptionButton = %Difficulty
 @onready var _start: Button = %Start
 @onready var _supplies: Label = %Supplies
 @onready var _notice: Label = $Notice
 
 
 func _ready() -> void:
-	_start.pressed.connect(func() -> void: start_requested.emit(_own.selected, _enemy.selected))
+	_start.pressed.connect(func() -> void:
+		start_requested.emit(_own.selected, _enemy.selected, _difficulty.selected))
 
 
 ## Zahl mit Punkt als Tausendertrennung.
@@ -29,12 +31,15 @@ static func format_number(value: int) -> String:
 	return text
 
 
-func set_factions(names: PackedStringArray) -> void:
-	for faction in names:
+func set_choices(factions: PackedStringArray, difficulties: PackedStringArray) -> void:
+	for faction in factions:
 		_own.add_item(faction)
 		_enemy.add_item(faction)
 	_own.select(1)
 	_enemy.select(3)
+	for difficulty in difficulties:
+		_difficulty.add_item(difficulty)
+	_difficulty.select(1)
 
 
 func show_menu(message: String) -> void:

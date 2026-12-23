@@ -3,10 +3,13 @@ extends Node3D
 ## Verbindet Simulation, Darstellung und Bedienung.
 
 const PLAYER := 0
+## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
+const ALARM_PAUSE := 20 * 30
 
 var _simulation := RtsSimulation.new()
 var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
+var _next_alarm := 0
 
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
@@ -35,10 +38,10 @@ func _ready() -> void:
 	_commander.ghost = $BuildGhost
 	_commander.player = PLAYER
 	_connect_panel()
-	_hud.set_factions(_simulation.faction_names())
+	_hud.set_choices(_simulation.faction_names(), _simulation.difficulty_names())
 	_hud.start_requested.connect(start)
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
-	start(1, 3)
+	start(1, 3, 1)
 	_set_running(false)
 	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört.")
 
@@ -56,14 +59,16 @@ func _connect_panel() -> void:
 		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
 
 
-func start(own_faction: int, enemy_faction: int) -> void:
+## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
+func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	var map := FileAccess.get_file_as_string("res://data/maps/%s.txt" % _simulation.map_name(_scenario))
-	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction])
+	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction], difficulty)
 	if error:
 		_hud.show_menu(error)
 		return
 	_world.reset([own_faction, enemy_faction])
 	_commander.reset()
+	_next_alarm = 0
 	_battlefield.build(map)
 	_world.sync(_simulation)
 
@@ -83,8 +88,11 @@ func _process(delta: float) -> void:
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
 	for event: Dictionary in _simulation.take_events():
 		_world.show_event(event)
-		if event.type == "completed":
-			_announce(event.structure)
+		match event.type:
+			"completed":
+				_announce(event.structure)
+			"impact":
+				_warn(event.hit)
 	_world.sync(_simulation)
 	_update_interface()
 
@@ -122,3 +130,17 @@ func _announce(id: int) -> void:
 	var structure: StructureView = _world.structures.get(id)
 	if structure and structure.player == PLAYER:
 		_hud.notify("%s fertiggestellt" % structure.type.name)
+
+
+## Meldet Treffer auf eigene Gebäude und Transporter, die man vielleicht gerade nicht im Blick hat.
+func _warn(hit: int) -> void:
+	if _simulation.tick() < _next_alarm:
+		return
+	var text := ""
+	if _world.structures.has(hit) and _world.structures[hit].player == PLAYER:
+		text = "Deine Basis wird angegriffen!"
+	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit].type.hauls:
+		text = "Deine Transporter werden angegriffen!"
+	if text:
+		_hud.notify(text)
+		_next_alarm = _simulation.tick() + ALARM_PAUSE

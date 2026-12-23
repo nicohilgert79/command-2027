@@ -47,7 +47,7 @@ func show_event(event: Dictionary) -> void:
 				shooter.recoil()
 				effects.muzzle_flash(shooter.muzzle_position(), shooter.type.heavy)
 		"impact":
-			effects.impact(_on_ground(event.position), event.hit, _is_heavy_weapon(event.weapon))
+			effects.impact(_on_ground(event.position), event.hit > 0, _is_heavy_weapon(event.weapon))
 		"destroyed":
 			if vehicles.has(event.id):
 				_leave_wreck(vehicles[event.id])

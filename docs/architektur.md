@@ -53,6 +53,24 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
 
+## Computergegner
+
+`crates/sim/src/computer.rs` liest den Spielzustand und gibt dieselben Befehle wie ein Mensch. Er
+bekommt keinen zusätzlichen Nachschub und baut nicht schneller. Die Schwierigkeitsgrade unterscheiden
+sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In jeder Runde
+
+1. verteilt er Pioniere auf Baustellen und Schäden und untätige Transporter auf Lager,
+2. gibt er Nachschub nach Dringlichkeit aus und spart auf den wichtigsten offenen Posten, solange
+   Einnahmen hereinkommen,
+3. wehrt er Fahrzeuge ab, die seinen Gebäuden zu nahe kommen, und schickt sonst eine Angriffswelle los,
+   sobald genug Reserve beisammen ist.
+
+Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
+ohne dass seine Befehle übertragen werden.
+
+`cargo run --release -p rts-headless -- duel --ticks 72000` lässt alle Fraktionen auf allen
+Schwierigkeitsgraden gegeneinander spielen. Das hilft beim Ausbalancieren.
+
 ## Vergleich mit dem Original
 
 | Thema | Generals | Hier |
@@ -66,12 +84,16 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Bekannte Lücken
 
-- Kosten, Bauzeiten, Trefferpunkte und Schaden sind Schätzwerte und nicht ausbalanciert.
+- Kosten, Bauzeiten, Trefferpunkte und Schaden sind Schätzwerte und nicht ausbalanciert. Spielt der
+  Computer gegen sich selbst, gewinnt Europa die meisten Partien und Russland die wenigsten.
+- Die Startplätze sind nicht ganz gleichwertig, weil alle Tore nach unten zeigen. Zwei gleiche Computer
+  treffen immer im selben Moment aufeinander, dabei gewinnt unten links häufiger.
+- Der Computer sieht die ganze Karte. Mit dem Nebel des Krieges muss er sich auf das beschränken, was
+  seine Einheiten sehen.
 - Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
 - Das Gelände ist eben, Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.
-- Der Gegner wehrt sich, baut aber nicht und greift nicht von selbst an.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst
   auslässt.

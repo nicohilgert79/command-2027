@@ -12,13 +12,17 @@ use std::time::Instant;
 
 use rts_sim::rng::Rng;
 use rts_sim::rules::{Faction, Role, RuleFiles};
-use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
+use rts_sim::{
+    Command, Computer, Difficulty, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario,
+    TICKS_PER_SECOND, Vec2, World,
+};
 
 const USAGE: &str = "\
-Aufruf: rts-headless <determinism|bench> [Optionen]
+Aufruf: rts-headless <determinism|bench|duel> [Optionen]
 
   determinism     Prüfsummen für alle Fraktionspaarungen ausgeben
   bench           Rechenzeit pro Tick messen
+  duel            Computer gegen Computer, jede Fraktion gegen jede auf beiden Seiten
 
   --data PFAD     Verzeichnis mit den Spieldaten (Vorgabe: game/data)
   --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
@@ -35,6 +39,7 @@ fn main() -> ExitCode {
     let result = parse_options().and_then(|options| match options.mode.as_str() {
         "determinism" => determinism(&options),
         "bench" => bench(&options),
+        "duel" => duel(&options),
         other => Err(format!("unbekannter Modus „{other}“\n\n{USAGE}").into()),
     });
     match result {
@@ -242,27 +247,81 @@ fn commands(players: &mut [RandomPlayer; 2], world: &World) -> Vec<PlayerCommand
     players.iter_mut().map(|p| p.command(world)).collect()
 }
 
+fn print_hashes(
+    mut world: World,
+    ticks: u32,
+    mut commands: impl FnMut(&World) -> Vec<PlayerCommand>,
+) {
+    while world.tick() < ticks {
+        let commands = commands(&world);
+        world.step(&commands);
+        if world.tick().is_multiple_of(100) {
+            println!(
+                "{:5} {:016x} {:3} {:3}",
+                world.tick(),
+                world.state_hash(),
+                world.units().len(),
+                world.structures().len()
+            );
+        }
+    }
+}
+
 fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
     let setup = Setup::load(options)?;
     let mut seed = 0;
     for (i, a) in Faction::ALL.into_iter().enumerate() {
         for b in Faction::ALL.into_iter().skip(i + 1) {
             seed += 1;
-            let mut world = setup.world([a, b], seed)?;
             let mut players = RandomPlayer::pair(seed);
-            println!("# {} gegen {}", a.name(), b.name());
-            while world.tick() < options.ticks {
-                let commands = commands(&mut players, &world);
-                world.step(&commands);
-                if world.tick().is_multiple_of(100) {
-                    println!(
-                        "{:5} {:016x} {:3} {:3}",
-                        world.tick(),
-                        world.state_hash(),
-                        world.units().len(),
-                        world.structures().len()
-                    );
+            println!("# {} gegen {}, Zufall", a.name(), b.name());
+            print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
+                commands(&mut players, world)
+            });
+            let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), Difficulty::Hard));
+            println!("# {} gegen {}, Computer", a.name(), b.name());
+            print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
+                computers
+                    .iter_mut()
+                    .flat_map(|c| c.commands(world))
+                    .collect()
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Lässt den Computer in allen Schwierigkeitsgraden gegen sich selbst spielen.
+fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
+    let mut setup = Setup::load(options)?;
+    // Hier zählt die Startaufstellung des Szenarios, nicht `--units`.
+    setup.scenario = Scenario::from_ron(&read(&options.data, "skirmish.ron")?)?;
+    for difficulty in Difficulty::ALL {
+        println!("# {}", difficulty.name());
+        for a in Faction::ALL {
+            for b in Faction::ALL {
+                let mut world = setup.world([a, b], 1)?;
+                let mut computers = [0, 1].map(|p| Computer::new(PlayerId(p), difficulty));
+                while world.winner().is_none() && world.tick() < options.ticks {
+                    let commands: Vec<PlayerCommand> = computers
+                        .iter_mut()
+                        .flat_map(|c| c.commands(&world))
+                        .collect();
+                    world.step(&commands);
                 }
+                let winner = match world.winner() {
+                    Some(PlayerId(0)) => a.name(),
+                    Some(_) => b.name(),
+                    None => "unentschieden",
+                };
+                let seconds = world.tick() / TICKS_PER_SECOND;
+                println!(
+                    "{:9} {:9} {:3}:{:02} {winner}",
+                    a.name(),
+                    b.name(),
+                    seconds / 60,
+                    seconds % 60
+                );
             }
         }
     }

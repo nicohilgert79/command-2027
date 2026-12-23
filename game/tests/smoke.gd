@@ -33,6 +33,7 @@ func _run() -> void:
 	await _test_base_building()
 	await _test_production()
 	await _test_victory()
+	await _test_opponent()
 
 	_main.queue_free()
 	await process_frame
@@ -44,7 +45,8 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	_check(menu.visible, "das Spiel beginnt mit dem Menü")
 	_check(_simulation.tick() == 0, "vor dem Start steht die Zeit still")
 	for own in 4:
-		_main.start(own, 3 - own)
+		# Ohne Befehle des Computers, damit niemand die folgenden Prüfungen stört
+		_main.start(own, 3 - own, -1)
 		await process_frame
 		_check(_world.vehicles.size() == 10 and _world.structures.size() == 2 and _world.depots.size() == 6,
 			"Partie mit Fraktion %d startet" % own)
@@ -159,6 +161,31 @@ func _test_victory() -> void:
 	_check(_world.structures.values().all(func(v: StructureView) -> bool: return v.player == 0),
 		"zerstörte Gebäude verschwinden")
 	_check(menu.visible, "am Ende erscheint das Menü")
+
+
+func _test_opponent() -> void:
+	var start: Button = _main.get_node("Interface/Hud").get_node("%Start")
+	var difficulty: OptionButton = _main.get_node("Interface/Hud").get_node("%Difficulty")
+	_check(difficulty.item_count == 3, "das Menü bietet drei Schwierigkeitsgrade an")
+	difficulty.select(2)
+	start.pressed.emit()
+	await process_frame
+	_check(_simulation.tick() < 30 and _simulation.winner() < 0, "eine neue Partie beginnt")
+	_advance(360)
+	var buildings := _world.structures.values().filter(func(v: StructureView) -> bool: return v.player == 1)
+	_check(buildings.size() >= 3, "der Gegner baut eine Basis")
+	var notice: Label = _main.get_node("Interface/Hud/Notice")
+	var warned := false
+	for i in 60:
+		_advance(50)
+		await process_frame
+		warned = warned or "angegriffen" in notice.text
+		if _simulation.winner() >= 0:
+			break
+	_check(warned, "bei einem Angriff kommt eine Warnung")
+	_check(_simulation.winner() == 1, "wer nichts tut, verliert")
+	var message: Label = _main.get_node("Interface/Hud").get_node("%Message")
+	_check("Niederlage" in message.text, "das Menü meldet die Niederlage")
 
 
 func _own(property: String) -> Array[VehicleView]:

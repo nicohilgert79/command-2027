@@ -255,26 +255,35 @@ custom_minimum_size = Vector2(440, 0)
 layout_mode = 2
 autowrap_mode = 3
 
-[node name="Factions" type="GridContainer" parent="Interface/Hud/Menu/Panel/Lines"]
+[node name="Choices" type="GridContainer" parent="Interface/Hud/Menu/Panel/Lines"]
 layout_mode = 2
 theme_override_constants/h_separation = 18
 theme_override_constants/v_separation = 8
 columns = 2
 
-[node name="OwnLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Factions"]
+[node name="OwnLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
 layout_mode = 2
 text = "Deine Fraktion"
 
-[node name="OwnFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Factions"]
+[node name="OwnFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3
 
-[node name="EnemyLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Factions"]
+[node name="EnemyLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
 layout_mode = 2
 text = "Gegner"
 
-[node name="EnemyFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Factions"]
+[node name="EnemyFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
+unique_name_in_owner = true
+layout_mode = 2
+size_flags_horizontal = 3
+
+[node name="DifficultyLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
+layout_mode = 2
+text = "Schwierigkeit"
+
+[node name="Difficulty" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
 unique_name_in_owner = true
 layout_mode = 2
 size_flags_horizontal = 3

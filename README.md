@@ -4,9 +4,9 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit vier Fraktionen: U
 China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht mit Basisbau und Wirtschaft, noch mit Platzhaltergrafik. Es gibt drei
-Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter, Kampf- und Schützenpanzer.
-Strom, Nebel des Krieges und ein Gegner, der selbst baut und angreift, fehlen noch.
+**Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft, noch mit
+Platzhaltergrafik. Es gibt drei Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
+Kampf- und Schützenpanzer. Strom und Nebel des Krieges fehlen noch.
 
 ## Starten
 
@@ -35,6 +35,9 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
 aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
 
+Der Computer hat dieselben Mittel wie du. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
+„Mittel“ nach vier, auf „Schwer“ nach zwei. Seine Angriffe werden mit der Zeit größer.
+
 ## Bedienung
 
 | Eingabe | Wirkung |
@@ -58,7 +61,7 @@ aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die H�
 |---|---|
 | `crates/sim` | Simulationskern in Rust, ohne Godot und ohne Fließkommazahlen |
 | `crates/bridge` | Verbindung zu Godot |
-| `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit |
+| `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
 
