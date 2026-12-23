@@ -6,6 +6,7 @@ mod common;
 use std::sync::Arc;
 
 use common::*;
+use rts_sim::map::Costs;
 use rts_sim::num::Fx;
 use rts_sim::{Map, Vec2, World};
 
@@ -29,7 +30,7 @@ fn shipped() -> Vec<(String, Map)> {
 
 /// Länge des Wegs in Metern.
 fn distance(map: &Map, from: Vec2, to: Vec2) -> Option<Fx> {
-    let mut points = map.find_path(from, to);
+    let mut points = map.find_path(from, to, &Costs::PLAIN);
     let arrives = points[0].is_within(to, Fx::from_num(8));
     points.push(from);
     let legs = points.windows(2).map(|leg| (leg[0] - leg[1]).length());

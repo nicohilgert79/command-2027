@@ -77,6 +77,7 @@ impl RtsSimulation {
         damage: String,
         structures: String,
         upgrades: String,
+        terrain: String,
     ) -> GString {
         match Rules::from_ron(&RuleFiles {
             units: &units,
@@ -84,6 +85,7 @@ impl RtsSimulation {
             damage: &damage,
             structures: &structures,
             upgrades: &upgrades,
+            terrain: &terrain,
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -503,15 +505,16 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Je Einheit sechs Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
-    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1.
+    /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
+    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und ob sie
+    /// getarnt ist (0 oder 1).
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
             return PackedFloat32Array::new();
         };
         let units = game.units(self.viewer);
-        let mut values = Vec::with_capacity(units.len() * 6);
+        let mut values = Vec::with_capacity(units.len() * 7);
         for unit in units {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
             let (pos, heading, gun) = match old {
@@ -529,9 +532,38 @@ impl RtsSimulation {
                 blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
                 unit.cargo as f32 / kind.cargo.max(1) as f32,
+                f32::from(u8::from(unit.hidden)),
             ]);
         }
         values.into()
+    }
+
+    /// Was der Boden an dieser Stelle für eine Einheit vom Typ `kind` bedeutet: `name`, `text`,
+    /// `conceals` und `effects`, das jedem Wert seine Abweichung in Prozent zuordnet. Ohne Einheit
+    /// (-1) ist `effects` leer, auf offenem Boden und für Fluggeräte das ganze Ergebnis.
+    #[func]
+    fn ground_at(&self, at: Vector2, kind: i32) -> VarDictionary {
+        let (Some(game), Some(rules), Some(at)) = (&self.game, &self.rules, to_vec2(at)) else {
+            return VarDictionary::new();
+        };
+        let map = game.world.map();
+        let terrain = map.terrain_at(at);
+        let unit = usize::try_from(kind).ok().and_then(|k| rules.units.get(k));
+        let ground = rules.grounds.iter().find(|g| g.terrain == terrain);
+        let Some(ground) = ground.filter(|_| !unit.is_some_and(|u| u.flies())) else {
+            return VarDictionary::new();
+        };
+        let footing = unit.map(|u| u.footing(map, at));
+        let mut effects = VarDictionary::new();
+        for (name, value) in footing.into_iter().flat_map(|f| f.entries()) {
+            effects.set(name, value);
+        }
+        vdict! {
+            "name" => ground.name.as_str(),
+            "text" => ground.text.as_str(),
+            "conceals" => footing.is_some_and(|f| f.conceals),
+            "effects" => &effects,
+        }
     }
 
     /// Je sichtbarem Geschoss acht Zahlen: x, z, Drehung um die Hochachse, Index in

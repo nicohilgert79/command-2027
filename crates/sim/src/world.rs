@@ -192,6 +192,10 @@ pub struct Unit {
     pub cargo: u32,
     /// Letzter Treffer.
     pub wound: Option<Wound>,
+    /// Steht getarnt und ist nur aus der Nähe zu entdecken.
+    pub hidden: bool,
+    /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
+    exposed: u32,
     speed: Fx,
     /// Mögliches Tempo in Prozent des Normalen.
     pace: i32,
@@ -232,6 +236,7 @@ struct Contact {
     place: Place,
     velocity: Vec2,
     armor: Armor,
+    hidden: bool,
 }
 
 impl Contact {
@@ -345,6 +350,8 @@ impl World {
             order: Order::Idle,
             cargo: 0,
             wound: None,
+            hidden: false,
+            exposed: 0,
             speed: Fx::ZERO,
             pace: 100,
             stuck: 0,
@@ -473,6 +480,7 @@ impl World {
             place: Place::Point(u.pos),
             velocity: u.velocity,
             armor: self.rules.units[u.kind].armor,
+            hidden: u.hidden,
         });
         let structures = self.structures.iter().map(|s| Contact {
             id: s.id,
@@ -480,6 +488,7 @@ impl World {
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
+            hidden: false,
         });
         let mut contacts: Vec<Contact> = units.chain(structures).collect();
         contacts.sort_unstable_by_key(|c| c.id);

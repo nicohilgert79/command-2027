@@ -2,9 +2,11 @@
 //! Zielen, Schießen, Schaden.
 
 use super::{
-    Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure, Unit, World,
-    Wound, find, progress,
+    Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure,
+    TICKS_PER_SECOND, Unit, World, Wound, find, progress,
 };
+use crate::ground::Threat;
+use crate::map::Map;
 use crate::num::{Angle, Fx, Vec2, percent};
 use crate::rng::Rng;
 use crate::rules::{Armor, Faction, Flight, Rules, WeaponType};
@@ -14,6 +16,8 @@ const AIM_TOLERANCE: u32 = Angle::from_degrees(2).0;
 const SCAN_INTERVAL: u32 = 5;
 /// Untätige Einheiten in diesem Umkreis kommen Beschossenen zu Hilfe.
 const HELP_RADIUS: Fx = Fx::const_from_int(60);
+/// So lange verrät ein Schuss den Schützen, auch wenn er getarnt steht.
+const EXPOSURE: u32 = 3 * TICKS_PER_SECOND;
 /// Am Rand des Wirkungskreises bleibt dieser Teil des Schadens, in Prozent.
 const EDGE_DAMAGE: i64 = 30;
 
@@ -49,6 +53,16 @@ pub struct Projectile {
 impl Projectile {
     pub fn target(&self) -> Option<EntityId> {
         self.target
+    }
+
+    fn threat(&self, weapon: &WeaponType) -> Threat {
+        if weapon.flight == Flight::Ballistic {
+            Threat::Blast
+        } else if self.from_air {
+            Threat::Air
+        } else {
+            Threat::Direct
+        }
     }
 }
 
@@ -88,7 +102,7 @@ impl World {
         // Angreifen lässt sich nur, was der Spieler sieht oder als Gebäude in Erinnerung hat.
         let sight = self.sight_of(player);
         let unit = self.unit(target).filter(|u| u.owner != player);
-        if !unit.is_some_and(|u| sight.sees(u.pos)) && !sight.knows_structure(target) {
+        if !unit.is_some_and(|u| sight.spots(u.pos, u.hidden)) && !sight.knows_structure(target) {
             return;
         }
         let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
@@ -108,12 +122,13 @@ impl World {
             units,
             structures,
             sights,
+            map,
             ..
         } = self;
         // Reihum suchen, damit nicht alle im selben Tick rechnen.
         let is_turn = |id: EntityId| (*tick + id.0).is_multiple_of(SCAN_INTERVAL);
         for unit in units {
-            let Some(shooter) = rules.shooter(unit, players) else {
+            let Some(shooter) = rules.shooter(unit, players, map) else {
                 continue;
             };
             let sight = &sights[usize::from(unit.owner.0)];
@@ -156,10 +171,14 @@ impl World {
             structures,
             projectiles,
             events,
+            map,
             ..
         } = self;
+        // Liefert, ob geschossen wurde.
         let mut shoot = |gun: &mut Gun, shooter: &Shooter, rest: Option<Angle>| {
-            if let Some(projectile) = gun.operate(shooter, &contacts, rest, rng) {
+            let projectile = gun.operate(shooter, &contacts, rest, rng);
+            let has_fired = projectile.is_some();
+            if let Some(projectile) = projectile {
                 events.push(Event::Fired {
                     shooter: shooter.id,
                     weapon: shooter.weapon_index,
@@ -167,10 +186,15 @@ impl World {
                 });
                 projectiles.push(projectile);
             }
+            has_fired
         };
         for unit in units {
-            match rules.shooter(unit, players) {
-                Some(shooter) => shoot(&mut unit.gun, &shooter, Some(unit.heading)),
+            match rules.shooter(unit, players, map) {
+                Some(shooter) => {
+                    if shoot(&mut unit.gun, &shooter, Some(unit.heading)) {
+                        unit.exposed = EXPOSURE;
+                    }
+                }
                 None => unit.gun.direction = unit.heading,
             }
         }
@@ -214,7 +238,7 @@ impl World {
     fn is_defeated(&mut self, shell: &Projectile) -> bool {
         let target = shell.target.and_then(|id| self.unit(id));
         let chance = target.map_or(0, |unit| {
-            progress::bonus_of(&self.rules, &self.players, unit).intercept
+            progress::bonus_of(&self.rules, &self.players, &self.map, unit).intercept
         });
         chance > 0 && (self.rng.below(100) as i32) < chance
     }
@@ -266,8 +290,10 @@ impl World {
     fn hits_of(&self, shell: &Projectile, luck: i32) -> Vec<(EntityId, i32)> {
         let rules = &self.rules;
         let weapon = &rules.weapons[shell.weapon];
-        let damage = |armor, protection: i32, gap: Fx| {
-            let power = shell.power * (100 - protection) / 100;
+        let threat = shell.threat(weapon);
+        // `protection` und `shelter` sind Prozent, die zusammen mehr als jedes für sich helfen.
+        let damage = |armor, protection: i32, shelter: i32, gap: Fx| {
+            let power = shell.power * (100 - protection) * (100 - shelter) / 10_000;
             let full = rules.damage_against(weapon, armor, power, luck);
             if gap <= 0 || weapon.splash == 0 {
                 return full;
@@ -283,8 +309,9 @@ impl World {
             if kind.flies() == shell.airborne && unit.pos.is_within(shell.pos, limit) {
                 let distance = (unit.pos - shell.pos).length();
                 let gap = (distance - kind.radius).max(Fx::ZERO);
-                let protection = progress::bonus_of(rules, &self.players, unit).armor;
-                let damage = damage(kind.armor, protection, gap);
+                let protection = progress::bonus_of(rules, &self.players, &self.map, unit).armor;
+                let shelter = kind.footing(&self.map, unit.pos).shelter.against(threat);
+                let damage = damage(kind.armor, protection, shelter, gap);
                 hits.push((gap, distance, unit.id, damage));
             }
         }
@@ -293,7 +320,7 @@ impl World {
             for structure in self.structures.iter().filter(|s| s.owner != shell.owner) {
                 if structure.area.is_within(shell.pos, weapon.splash) {
                     let gap = (structure.area.nearest_point(shell.pos) - shell.pos).length();
-                    let damage = damage(Armor::Building, 0, gap);
+                    let damage = damage(Armor::Building, 0, 0, gap);
                     hits.push((gap, Fx::MAX, structure.id, damage));
                 }
             }
@@ -312,7 +339,7 @@ impl World {
         let sight = self.sight_of(owner);
         let unit = self.unit(shell.shooter);
         let is_visible = match unit {
-            Some(unit) => sight.sees(unit.pos),
+            Some(unit) => sight.spots(unit.pos, unit.hidden),
             None if self.structure(shell.shooter).is_some() => sight.knows_structure(shell.shooter),
             None => return,
         };
@@ -374,7 +401,7 @@ impl Rules {
         self.weapon_of(unit).map_or(Fx::ZERO, |w| w.reach(bonus))
     }
 
-    fn shooter(&self, unit: &Unit, players: &[Player]) -> Option<Shooter<'_>> {
+    fn shooter(&self, unit: &Unit, players: &[Player], map: &Map) -> Option<Shooter<'_>> {
         let kind = &self.units[unit.kind];
         kind.weapon.map(|weapon_index| Shooter {
             id: unit.id,
@@ -384,7 +411,7 @@ impl Rules {
             airborne: kind.flies(),
             weapon_index,
             weapon: &self.weapons[weapon_index],
-            bonus: progress::bonus_of(self, players, unit),
+            bonus: progress::bonus_of(self, players, map, unit),
         })
     }
 
@@ -456,7 +483,7 @@ impl Gun {
         let is_possible = |c: &Contact| {
             shooter.can_hit(c)
                 && match c.place {
-                    Place::Point(pos) => sight.sees(pos),
+                    Place::Point(pos) => sight.spots(pos, c.hidden),
                     Place::Area(_) => sight.place_of(contacts, c.id).is_some(),
                 }
         };

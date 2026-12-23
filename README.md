@@ -51,6 +51,16 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 
 Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer muss das Ziel für sie im Blick haben.
 
+| Gelände | Vorteil | Nachteil |
+|---|---|---|
+| Wald | tarnt, bis jemand schießt oder auf 28 m herankommt; 40 % weniger Schaden aus der Luft, Trupps auch 30 % weniger von direktem Feuer | bremst, Räder am meisten; Artillerie trifft Trupps härter |
+| Anhöhe | 20 % mehr Sicht, 8 % mehr Reichweite | bremst |
+| Straße | schneller, vor allem auf Rädern | |
+| Sand, Schnee, Schlamm | Artillerie wirkt schwächer | bremst vor allem Räder |
+
+Zeigst du mit der Maus auf besonderen Boden, steht über der Übersichtskarte, was er für die ausgewählte Einheit
+bedeutet. Fluggeräte spüren vom Gelände nichts.
+
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
 Lieferungen aus den USA und aus Europa: Ab der zweiten Stufe des einen Wegs ist der andere verschlossen. Ihre eigenen
@@ -124,6 +134,8 @@ Entwicklungswege stehen in `game/data/upgrades.ron`, auch jede Stufe braucht ein
 Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
+
+Was Gelände bewirkt, steht in `game/data/terrain.ron`.
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `1` und `2` Startplätze.

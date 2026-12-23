@@ -107,10 +107,17 @@ impl Player {
     }
 }
 
-/// Zuschläge, die gerade für eine Einheit gelten.
-pub(super) fn bonus_of(rules: &Rules, players: &[Player], unit: &Unit) -> Bonus {
+/// Zuschläge, die gerade für eine Einheit gelten: aus der Entwicklung und durch ihren Standort.
+pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit) -> Bonus {
     let player = &players[usize::from(unit.owner.0)];
-    player.bonuses[rules.units[unit.kind].role as usize]
+    let kind = &rules.units[unit.kind];
+    let footing = kind.footing(map, unit.pos);
+    let ground = Bonus {
+        sight: footing.sight,
+        range: footing.range,
+        ..Bonus::default()
+    };
+    player.bonuses[kind.role as usize] + ground
 }
 
 impl World {
@@ -220,7 +227,7 @@ impl World {
             u.owner != player
                 && weapon.can_hit(kind.flies())
                 && u.pos.is_within(at, SEEKER_RADIUS)
-                && sight.sees(u.pos)
+                && sight.spots(u.pos, u.hidden)
         });
         let worth = |u: &Unit| {
             let kind = &self.rules.units[u.kind];
@@ -310,6 +317,7 @@ impl World {
             tick,
             players,
             units,
+            map,
             ..
         } = self;
         for unit in units {
@@ -321,7 +329,7 @@ impl World {
             if unit.hit_points >= full || !unit.wound.is_none_or(resting) {
                 continue;
             }
-            let repair = bonus_of(rules, players, unit).repair;
+            let repair = bonus_of(rules, players, map, unit).repair;
             // Bruchteile gehen reihum in ganzen Punkten auf.
             let due = |seconds: u32| i64::from(full * repair) * i64::from(seconds) / 6000;
             let second = *tick / TICKS_PER_SECOND;

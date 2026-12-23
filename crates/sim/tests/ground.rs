@@ -1,0 +1,226 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Vor- und Nachteile des Geländes.
+
+mod common;
+
+use std::sync::Arc;
+
+use common::{FILES, by, knows, rules, run_until, scenario, units_of, with_role};
+use rts_sim::ground::Footing;
+use rts_sim::map::Terrain;
+use rts_sim::rules::{Armor, Mobility, Role, RuleFiles};
+use rts_sim::scenario::Squad;
+use rts_sim::{Command, EntityId, Fx, Map, PlayerId, Rules, Vec2, World};
+
+/// Karte aus offenem Boden, auf der die Spalten 20 bis 39 aus `middle` bestehen. Die Startplätze
+/// liegen links und rechts davon.
+fn striped(middle: char) -> Map {
+    let middle = middle.to_string().repeat(20);
+    let row = |left: &str, right: &str| format!("{left:.<20}{middle}{right:.>20}");
+    let mut rows = vec![row("", ""); 24];
+    rows[8] = row(".......1", "2.......");
+    Map::from_text(&rows.join("\n")).unwrap()
+}
+
+/// Eine Partie auf dieser Karte, in der beide mit genau einer Einheit dieser Rolle beginnen.
+fn duel(middle: char, role: Role) -> World {
+    let mut scenario = scenario();
+    scenario.army = vec![Squad { role, count: 1 }];
+    World::new(Arc::new(rules()), striped(middle), &scenario).unwrap()
+}
+
+fn move_to(world: &mut World, player: u8, (x, y): (i32, i32), attack: bool) {
+    let units = units_of(world, player);
+    let to = Vec2::from_metres(x, y);
+    world.step(&[by(player, Command::Move { units, to, attack })]);
+}
+
+fn arrives(world: &mut World, id: EntityId, (x, y): (i32, i32)) -> u32 {
+    let at = Vec2::from_metres(x, y);
+    // Plätze liegen auf den Mitten der Zellen.
+    let is_there = |w: &World| w.unit(id).unwrap().pos.is_within(at, Fx::from_num(4));
+    run_until(world, 6000, is_there)
+}
+
+/// Ticks für 60 m quer durch den Streifen aus diesem Gelände.
+fn crossing(ground: char, role: Role) -> u32 {
+    let mut world = duel(ground, role);
+    let unit = units_of(&world, 0)[0];
+    move_to(&mut world, 0, (90, 60), false);
+    arrives(&mut world, unit, (90, 60));
+    move_to(&mut world, 0, (150, 60), false);
+    arrives(&mut world, unit, (150, 60))
+}
+
+#[test]
+fn ground_changes_the_pace() {
+    let (road, plain, soft, forest) = (
+        crossing('=', Role::SupplyTruck),
+        crossing('.', Role::SupplyTruck),
+        crossing(':', Role::SupplyTruck),
+        crossing('f', Role::SupplyTruck),
+    );
+    assert!(
+        road < plain && plain < soft && soft < forest,
+        "{road}, {plain}, {soft}, {forest}"
+    );
+    // Weicher Boden macht Ketten weniger aus als Rädern.
+    let tracks = [':', '.'].map(|g| crossing(g, Role::MainBattleTank));
+    assert!(soft * tracks[1] > plain * tracks[0]);
+    // Fluggeräte spüren nichts davon.
+    assert_eq!(
+        crossing('f', Role::AttackHelicopter),
+        crossing('.', Role::AttackHelicopter)
+    );
+}
+
+#[test]
+fn trucks_take_the_road_when_it_is_faster() {
+    // Unten herum führt eine Straße, der gerade Weg geht durch Sand.
+    let mut rows = vec![":".repeat(60); 30];
+    rows[4] = format!(":::.{}.:::", ":".repeat(52));
+    for row in &mut rows[16..19] {
+        *row = "=".repeat(60);
+    }
+    let map = Map::from_text(&rows.join("\n")).unwrap();
+    let (from, to) = (Vec2::from_metres(14, 18), Vec2::from_metres(226, 18));
+    let rules = rules();
+    let costs = |id: &str| rules.units.iter().find(|u| u.id == id).unwrap().costs;
+    let uses_road = |id: &str| {
+        let mut path = map.find_path(from, to, &costs(id));
+        path.push(from);
+        let middles = path
+            .windows(2)
+            .map(|leg| (leg[0] + leg[1]) / Fx::from_num(2));
+        middles
+            .into_iter()
+            .any(|m| map.terrain_at(m) == Terrain::Road)
+    };
+    assert!(uses_road("hemtt_a4"));
+    assert!(!uses_road("us_rifle_squad"), "zu Fuß lohnt der Umweg nicht");
+}
+
+#[test]
+fn hills_give_a_better_view() {
+    let sees_far = |ground| {
+        let mut world = duel(ground, Role::MainBattleTank);
+        let unit = units_of(&world, 0)[0];
+        move_to(&mut world, 0, (120, 60), false);
+        arrives(&mut world, unit, (120, 60));
+        // 88 m entfernt, die Sicht reicht sonst 80 m weit.
+        world
+            .view(PlayerId(0))
+            .unwrap()
+            .sees(Vec2::from_metres(208, 60))
+    };
+    assert!(sees_far('^') && !sees_far('.'));
+}
+
+#[test]
+fn forests_hide_those_who_stay_silent() {
+    let mut world = duel('f', Role::MainBattleTank);
+    let (scout, hidden) = (units_of(&world, 0)[0], units_of(&world, 1)[0]);
+    move_to(&mut world, 1, (138, 60), false);
+    arrives(&mut world, hidden, (138, 60));
+    // Im freien Feld wäre der Panzer aus knapp 70 m längst zu sehen.
+    move_to(&mut world, 0, (70, 60), false);
+    arrives(&mut world, scout, (70, 60));
+    let place = world.unit(hidden).unwrap().pos;
+    assert!(world.view(PlayerId(0)).unwrap().sees(place));
+    assert!(world.unit(hidden).unwrap().hidden);
+    assert!(!knows(&world, 0, hidden));
+    // Er selbst sieht hinaus.
+    assert!(knows(&world, 1, scout));
+
+    // Sein erster Schuss verrät ihn.
+    move_to(&mut world, 0, (78, 60), false);
+    run_until(&mut world, 600, |w| knows(w, 0, hidden));
+    let seen = world.unit(hidden).unwrap();
+    assert!(
+        !seen.hidden
+            && !seen
+                .pos
+                .is_within(world.unit(scout).unwrap().pos, Fx::from_num(40))
+    );
+}
+
+#[test]
+fn hidden_units_are_found_from_close_by() {
+    let mut world = duel('f', Role::Engineer);
+    let (scout, hidden) = (units_of(&world, 0)[0], units_of(&world, 1)[0]);
+    move_to(&mut world, 1, (140, 60), false);
+    arrives(&mut world, hidden, (140, 60));
+    move_to(&mut world, 0, (100, 60), false);
+    arrives(&mut world, scout, (100, 60));
+    assert!(!knows(&world, 0, hidden));
+    move_to(&mut world, 0, (120, 60), false);
+    arrives(&mut world, scout, (120, 60));
+    assert!(knows(&world, 0, hidden));
+}
+
+/// Trefferpunkte, die ein Panzer nach drei Lenkwaffen eines Hubschraubers noch hat.
+fn left_after_air_attack(ground: char) -> i32 {
+    let mut scenario = scenario();
+    let squad = |role| Squad { role, count: 1 };
+    scenario.army = vec![squad(Role::MainBattleTank), squad(Role::AttackHelicopter)];
+    let mut world = World::new(Arc::new(rules()), striped(ground), &scenario).unwrap();
+    let target = with_role(&world, 1, Role::MainBattleTank)[0];
+    let helicopter = with_role(&world, 0, Role::AttackHelicopter);
+    let units = vec![target];
+    let to = Vec2::from_metres(120, 60);
+    let attack = false;
+    world.step(&[by(1, Command::Move { units, to, attack })]);
+    arrives(&mut world, target, (120, 60));
+    common::find_and_attack(&mut world, 0, helicopter, target);
+    let mut hits = 0;
+    while hits < 3 {
+        let before = world.unit(target).unwrap().hit_points;
+        world.step(&[]);
+        hits += u32::from(world.unit(target).unwrap().hit_points < before);
+    }
+    world.unit(target).unwrap().hit_points
+}
+
+#[test]
+fn forests_shelter_tanks_from_the_air() {
+    let (forest, open) = (left_after_air_attack('f'), left_after_air_attack('.'));
+    assert!(forest > open + 120, "{forest} im Wald, {open} im Freien");
+}
+
+#[test]
+fn footings_follow_the_data() {
+    let rules = rules();
+    let map = striped('f');
+    let wood = Vec2::from_metres(120, 40);
+    assert_eq!(map.terrain_at(wood), Terrain::Forest);
+    for unit in &rules.units {
+        let footing = unit.footing(&map, wood);
+        if unit.mobility == Mobility::Air {
+            assert_eq!(*footing, Footing::PLAIN, "{}", unit.id);
+            continue;
+        }
+        assert!(footing.pace < 100 && footing.shelter.air > 0 && footing.conceals);
+        // Panzer sollen dort nicht mehr Granaten aushalten als im Freien.
+        assert!(unit.armor == Armor::Infantry || footing.shelter.direct == 0);
+    }
+}
+
+#[test]
+fn broken_terrain_is_rejected() {
+    for (from, to) in [
+        ("terrain: Forest", "terrain: Road"),
+        ("terrain: Forest", "terrain: Swamp"),
+        ("Wheeled: 62", "Wheeled: 0"),
+        ("Wheeled: 62", "Air: 62"),
+        ("range: 8", "range: 30"),
+        ("(air: 40)", "(air: 400)"),
+    ] {
+        let broken = FILES.terrain.replacen(from, to, 1);
+        assert_ne!(broken, FILES.terrain, "{from} kommt nicht vor");
+        let files = RuleFiles {
+            terrain: &broken,
+            ..FILES
+        };
+        assert!(Rules::from_ron(&files).is_err(), "{to}");
+    }
+}

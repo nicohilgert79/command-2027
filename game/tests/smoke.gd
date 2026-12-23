@@ -70,6 +70,19 @@ func _test_landscapes() -> void:
 		if forest.is_wooded(tank.position):
 			break
 	_check(not forest._shown.is_empty(), "über ihm wird das Laub durchsichtig")
+	_advance(1)
+	_check(tank.concealed, "im Wald steht er getarnt")
+	var wood := _simulation.ground_at(Vector2(tank.position.x, tank.position.z), tank.kind)
+	_check(wood.name == "Wald" and wood.conceals and wood.effects["Tempo"] < 0 and wood.effects["Schutz vor Luftangriffen"] > 0,
+		"die Brücke nennt Vor- und Nachteile")
+	_main.set_process(false)
+	_main._hud.show_ground(wood, tank.type.name)
+	await process_frame
+	await process_frame
+	var hint: GroundInfo = _main._hud._ground_info
+	_check(hint.visible and hint.get_global_rect().end.y < _main._hud.minimap.global_position.y, "der Hinweis steht über der Übersichtskarte")
+	_main.set_process(true)
+	_check(_simulation.ground_at(Vector2(tank.position.x, tank.position.z), -1).effects.is_empty(), "ohne Auswahl gibt es nur eine Beschreibung")
 	_check(forest.knock(tank.position, 9.0) > 0, "Bäume lassen sich fällen")
 	_main.map = Landscapes.MAPS[0]
 

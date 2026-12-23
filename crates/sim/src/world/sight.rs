@@ -6,7 +6,7 @@ use super::{
     World, find, progress,
 };
 use crate::cells::CellSet;
-use crate::map::{Area, Map};
+use crate::map::{Area, Costs, Map, Terrain};
 use crate::num::Vec2;
 use crate::rules::Rules;
 
@@ -15,12 +15,16 @@ const SITE_SIGHT: i32 = 6;
 /// Wer kein Gebäude mehr hat, wird überall gesehen, so viele Zellen weit um jedes Fahrzeug.
 /// Sonst müsste man am Ende einer Partie einzelne versteckte Fahrzeuge suchen.
 const EXPOSED_SIGHT: i32 = 2;
+/// Aus dieser Nähe entdeckt jeder auch getarnte Einheiten, in Zellen.
+const REVEAL_SIGHT: i32 = 7;
 
 /// Wissen eines Spielers über die Karte.
 #[derive(Clone, Debug, Hash)]
 pub(super) struct Sight {
     /// Gerade einsehbar.
     visible: CellSet,
+    /// Nah genug, um auch Getarntes zu entdecken. Teil von `visible`.
+    revealed: CellSet,
     /// Schon einmal gesehen.
     explored: CellSet,
     /// Fremde Gebäude, so wie sie zuletzt aussahen. Sichtbare sind immer aktuell.
@@ -33,6 +37,7 @@ impl Sight {
     pub(super) fn new(map: &Map) -> Self {
         Self {
             visible: CellSet::new(map),
+            revealed: CellSet::new(map),
             explored: CellSet::new(map),
             structures: Vec::new(),
             depots: Vec::new(),
@@ -41,6 +46,16 @@ impl Sight {
 
     pub(super) fn sees(&self, pos: Vec2) -> bool {
         self.visible.contains(pos)
+    }
+
+    /// Sieht der Spieler eine Einheit, die hier steht? `hidden` heißt, dass sie getarnt ist.
+    pub(super) fn spots(&self, pos: Vec2, hidden: bool) -> bool {
+        let set = if hidden {
+            &self.revealed
+        } else {
+            &self.visible
+        };
+        set.contains(pos)
     }
 
     pub(super) fn sees_part_of(&self, area: Area) -> bool {
@@ -71,7 +86,7 @@ impl Sight {
         known.map(|s| Place::Area(s.area)).or_else(|| {
             let contact = find(contacts, target)?;
             match contact.place {
-                Place::Point(pos) if self.sees(pos) => Some(contact.place),
+                Place::Point(pos) if self.spots(pos, contact.hidden) => Some(contact.place),
                 _ => None,
             }
         })
@@ -100,21 +115,32 @@ impl World {
             depots,
             players,
             sights,
+            map,
             ..
         } = self;
+        for unit in units.iter_mut() {
+            unit.exposed = unit.exposed.saturating_sub(1);
+            let conceals = rules.units[unit.kind].footing(map, unit.pos).conceals;
+            unit.hidden = conceals && unit.exposed == 0;
+        }
         for (index, sight) in sights.iter_mut().enumerate() {
             let player = PlayerId(index as u8);
             sight.visible.clear();
+            sight.revealed.clear();
+            let mut look = |at: Vec2, radius: i32| {
+                sight.visible.add_disc(at, radius);
+                sight.revealed.add_disc(at, radius.min(REVEAL_SIGHT));
+            };
             for unit in units.iter() {
                 let radius = if unit.owner == player {
-                    let bonus = progress::bonus_of(rules, players, unit);
+                    let bonus = progress::bonus_of(rules, players, map, unit);
                     rules.units[unit.kind].sight * (100 + bonus.sight) / 100
                 } else if structures.iter().any(|s| s.owner == unit.owner) {
                     continue;
                 } else {
                     EXPOSED_SIGHT
                 };
-                sight.visible.add_disc(unit.pos, radius);
+                look(unit.pos, radius);
             }
             for structure in structures.iter().filter(|s| s.owner == player) {
                 let radius = if structure.is_complete(rules) {
@@ -122,7 +148,7 @@ impl World {
                 } else {
                     SITE_SIGHT
                 };
-                sight.visible.add_disc(structure.area.centre(), radius);
+                look(structure.area.centre(), radius);
             }
             sight.explored.add_all(&sight.visible);
 
@@ -182,13 +208,18 @@ impl<'a> View<'a> {
         self.world.map.starts()
     }
 
+    /// Art des Bodens, sie ist wie die ganze Landschaft von Anfang an bekannt.
+    pub fn terrain_at(self, pos: Vec2) -> Terrain {
+        self.world.map.terrain_at(pos)
+    }
+
     pub fn centre(self) -> Vec2 {
         self.world.map.centre()
     }
 
     /// Weg wie in [`Map::find_path`], das Ziel steht vorne.
     pub fn find_path(self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        self.world.map.find_path(from, to)
+        self.world.map.find_path(from, to, &Costs::PLAIN)
     }
 
     pub fn tick(self) -> u32 {
@@ -232,7 +263,7 @@ impl<'a> View<'a> {
     /// Eigene und sichtbare fremde Einheiten.
     pub fn units(self) -> impl Iterator<Item = &'a Unit> {
         let units = self.world.units().iter();
-        units.filter(move |u| u.owner == self.player || self.sees(u.pos))
+        units.filter(move |u| u.owner == self.player || self.sight.spots(u.pos, u.hidden))
     }
 
     /// Eigene Gebäude, danach fremde, so wie sie zuletzt aussahen.

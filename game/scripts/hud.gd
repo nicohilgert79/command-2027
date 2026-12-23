@@ -27,6 +27,7 @@ var _deliveries: Array[Vector2i] = []
 ## Knöpfe für Schläge nach Waffe.
 var _strike_buttons: Dictionary[int, ActionButton] = {}
 var _can_develop := false
+var _ground_info := GroundInfo.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
@@ -53,6 +54,10 @@ var _can_develop := false
 
 
 func _ready() -> void:
+	add_child(_ground_info)
+	move_child(_ground_info, minimap.get_index())
+	# Die Höhe des Textes steht erst nach dem Umbruch fest.
+	_ground_info.resized.connect(_place_ground_info)
 	_start.pressed.connect(_request_start)
 	_resume.pressed.connect(pause_requested.emit)
 	(%Pause as Button).pressed.connect(pause_requested.emit)
@@ -221,6 +226,16 @@ func show_strikes(strikes: Array[Dictionary], weapons: Array[Dictionary], aiming
 		@warning_ignore("integer_division")
 		button.note = "%d:%02d" % [left / 60, left % 60] if left else ""
 		button.active = strike.weapon == aiming
+
+
+## Hinweis zum Boden unter der Maus, über der Übersichtskarte.
+func show_ground(ground: Dictionary, who: String) -> void:
+	_ground_info.show_ground(ground, who)
+	_place_ground_info()
+
+
+func _place_ground_info() -> void:
+	_ground_info.position = Vector2(minimap.get_rect().end.x - _ground_info.size.x, minimap.position.y - _ground_info.size.y - 8.0)
 
 
 ## Kurze Meldung in der Mitte, für alles, was sofort wichtig ist.

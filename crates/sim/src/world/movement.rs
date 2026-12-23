@@ -156,8 +156,8 @@ impl World {
             let others = || taken.iter().flatten().copied();
             let kind = &rules.units[unit.kind];
             let sight = &sights[usize::from(unit.owner.0)];
-            let bonus = progress::bonus_of(rules, players, unit);
-            unit.pace = 100 + bonus.speed;
+            let bonus = progress::bonus_of(rules, players, map, unit);
+            unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
                 Order::Idle if !kind.fits(map, unit.pos) => {
@@ -338,7 +338,7 @@ impl Unit {
             route.path = match goal {
                 Place::Point(pos) => kind.find_path(map, self.pos, pos),
                 Place::Area(area) if kind.flies() => vec![area.nearest_point(self.pos)],
-                Place::Area(area) => map.find_path_beside(self.pos, area, taken),
+                Place::Area(area) => map.find_path_beside(self.pos, area, taken, &kind.costs),
             };
             route.renew_in = RENEW_INTERVAL;
         }
@@ -409,7 +409,7 @@ impl UnitType {
         if self.flies() {
             vec![map.clamp(to)]
         } else {
-            map.find_path(from, to)
+            map.find_path(from, to, &self.costs)
         }
     }
 }
@@ -447,6 +447,7 @@ mod tests {
         damage: include_str!("../../../../game/data/damage.ron"),
         structures: include_str!("../../../../game/data/structures.ron"),
         upgrades: include_str!("../../../../game/data/upgrades.ron"),
+        terrain: include_str!("../../../../game/data/terrain.ron"),
     };
     const MAP: &str = include_str!("testdata/engstelle.txt");
 

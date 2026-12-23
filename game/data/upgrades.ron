@@ -476,8 +476,9 @@
             ),
             (
                 id: "ua_usa_2", name: "Abrams und Paladin", cost: 130,
-                text: "Gibt den Kampfpanzer M1A1 SA Abrams und die Panzerhaubitze M109A6 frei.",
+                text: "Gibt M1A1 SA Abrams und M109A6 frei. Bergepanzer M88 setzen Fahrzeuge instand.",
                 unlocks: ["ua_abrams", "ua_m109a6"],
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 45))],
                 reality: (
                     status: InService,
                     armament: "M1A1 SA mit 120-mm-Kanone, M109A6 mit 155-mm-Haubitze",
@@ -550,8 +551,9 @@
             ),
             (
                 id: "ua_europe_2", name: "Leopard und PzH 2000", cost: 130,
-                text: "Gibt den Kampfpanzer Leopard 2A6 und die Panzerhaubitze 2000 frei.",
+                text: "Gibt Leopard 2A6 und Panzerhaubitze 2000 frei. Bergepanzer 2 setzen Fahrzeuge instand.",
                 unlocks: ["ua_leopard", "ua_pzh_2000"],
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 45))],
                 reality: (
                     status: InService,
                     armament: "Leopard 2A6 mit 120-mm-Kanone, Panzerhaubitze 2000 mit 155-mm-Haubitze",

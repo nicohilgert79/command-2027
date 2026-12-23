@@ -157,10 +157,11 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 			vehicles[id].id = id
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
-		var at := i * 6
+		var at := i * 7
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
+		vehicle.concealed = poses[at + 6] > 0.0
 		vehicle.show_damage()
 		if delta > 0.0:
 			vehicle.leave_traces(effects, delta)

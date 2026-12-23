@@ -1,0 +1,38 @@
+// Wirkung des Geländes auf alles, was am Boden ist. Was fehlt, ist wie auf offenem Boden. Alle Werte
+// sind Prozent.
+//
+// `pace` ist das mögliche Tempo je Fortbewegung, danach richtet sich auch die Wegfindung.
+// `sight` und `range` sind Zuschläge auf Sicht und Reichweite. `shelter` ist so viel weniger
+// Schaden, je nachdem, woher er kommt: `air` von Fluggeräten und Schlägen, `blast` von Artillerie,
+// `direct` von allem anderen. Negative Werte bedeuten mehr Schaden.
+// `conceals`: Wer hier steht und nicht schießt, ist nur aus der Nähe zu sehen.
+[
+    (
+        terrain: Road, name: "Straße",
+        text: "Alle kommen schneller voran, Radfahrzeuge am meisten.",
+        pace: {Wheeled: 130, Tracked: 112, Foot: 108},
+    ),
+    (
+        terrain: Forest, name: "Wald",
+        text: "Tarnt und schützt vor Angriffen aus der Luft, bremst aber. Trupps trifft Artillerie härter, weil Granaten in den Baumkronen zerspringen.",
+        pace: {Wheeled: 62, Tracked: 76, Foot: 88},
+        conceals: true,
+        shelter: [
+            ([Heavy, Light, None], (air: 40)),
+            ([Infantry], (air: 40, direct: 30, blast: -15)),
+        ],
+    ),
+    (
+        terrain: Hill, name: "Anhöhe",
+        text: "Weiter Blick und mehr Reichweite, aber mühsam zu befahren.",
+        pace: {Wheeled: 75, Tracked: 86, Foot: 84},
+        sight: 20, range: 8,
+        shelter: [([Infantry], (direct: 10))],
+    ),
+    (
+        terrain: Soft, name: "Weicher Boden",
+        text: "Bremst vor allem Radfahrzeuge. Granaten sinken ein und wirken schwächer.",
+        pace: {Wheeled: 66, Tracked: 90, Foot: 86},
+        shelter: [([Heavy, Light, None, Infantry], (blast: 20))],
+    ),
+]

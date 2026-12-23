@@ -6,6 +6,7 @@ extends Control
 const DRAG_THRESHOLD := 8.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
+const HIDDEN := preload("res://assets/icons/hidden.svg")
 
 var player := 0
 var camera: RtsCamera
@@ -357,6 +358,22 @@ func _ground(at: Vector2) -> Vector2:
 	return Vector2(point.x, point.z)
 
 
+## Einheitentyp, für den die Hinweise zum Boden gelten sollen: der erste ausgewählte, der nicht
+## fliegt, oder -1.
+func grounded_kind() -> int:
+	for vehicle in selection():
+		if not vehicle.type.flies:
+			return vehicle.kind
+	return -1
+
+
+## Ort unter der Maus, `Vector2.INF` über Bedienfeldern.
+func pointed_at() -> Vector2:
+	if not enabled or placing >= 0 or aiming >= 0 or get_viewport().gui_get_hovered_control() != self:
+		return Vector2.INF
+	return _ground(get_local_mouse_position())
+
+
 func _is_on_screen(view: EntityView) -> bool:
 	return camera.camera.is_position_in_frustum(view.global_position)
 
@@ -371,6 +388,10 @@ func _draw() -> void:
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
+		if vehicle.concealed and vehicle.player == player and _is_on_screen(vehicle):
+			var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
+			draw_circle(top + Vector2(0.0, -16.0), 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
+			draw_texture_rect(HIDDEN, Rect2(top + Vector2(-10.0, -26.0), Vector2(20, 20)), false, LINE_COLOR)
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)

@@ -18,6 +18,9 @@ var cargo := 0.0:
 			for i in _crates.size():
 				_crates[i].visible = i < roundi(value * _crates.size())
 
+## Steht getarnt, der Gegner sieht sie nur aus der Nähe.
+var concealed := false
+
 ## Geschwindigkeit in m/s, geglättet, und Beschleunigung in m/s².
 var speed := 0.0
 var pull := 0.0

@@ -483,7 +483,7 @@
         id: "t_64bv", name: "T-64BV (2017)",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 505, speed_cm_s: 1050, acceleration_cm_s2: 430, turn_deg_s: 80, radius_cm: 320,
-        sight_m: 80, cost: 1000, build_s: 12,
+        sight_m: 80, cost: 950, build_s: 12,
         weapon: "2a46m1",
         reality: (
             status: InService,
@@ -495,7 +495,7 @@
         id: "bmp_2", name: "BMP-2",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 280, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 700, build_s: 10,
+        sight_m: 92, cost: 670, build_s: 10,
         weapon: "2a42",
         reality: (
             status: InService,

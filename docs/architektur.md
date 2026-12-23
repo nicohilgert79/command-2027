@@ -78,6 +78,18 @@ schlagen Panzerabwehrtrupps, Flugabwehr schlägt Hubschrauber und ist am Boden w
 
 Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Höhe gibt es nur in der Anzeige.
 
+## Vor- und Nachteile des Geländes
+
+- **Werte** stehen in `terrain.ron`. Beim Laden trägt `ground::load` bei jedem Einheitentyp ein, was jede Art von
+  Boden für ihn bedeutet (`Footing`), Fluggeräte bekommen überall den neutralen Wert.
+- **Tempo** bestimmt auch die Wegfindung: `Costs` macht langsamen Boden teurer. Beim Begradigen bleibt ein Weg
+  auf der Straße, solange die Abkürzung mehr als 3 % kosten würde.
+- **Schutz** hängt davon ab, woher ein Treffer kommt (`Threat`): aus der Luft, von Artillerie oder direkt. Fahrzeuge
+  sind im Wald vor direktem Feuer nicht besser geschützt, sonst hielten Panzer dort mehr Treffer aus.
+- **Tarnung:** `Sight` merkt sich neben den einsehbaren Zellen die, die jemand aus höchstens sieben Zellen
+  sieht. Getarnte Einheiten sind nur dort zu sehen. Ein Schuss verrät sie drei Sekunden lang.
+- **Sicht und Reichweite** kommen als Zuschlag zu denen aus der Entwicklung (`bonus_of`).
+
 ## Entwicklung und Schläge
 
 - **Punkte** bekommt, wer zuletzt getroffen hat: einen je 100 Nachschub, die das Zerstörte gekostet hat. Dafür merkt
@@ -231,10 +243,10 @@ Was dabei zählt, von stark nach schwach:
   Partien. „Schwer“ schlägt „Mittel“ von oben rechts fast immer, von unten links aber nur in gut der
   Hälfte der Partien. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
-- Felsen und Wald verdecken die Sicht nicht.
+- Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
 - Alle Fraktionen bauen dieselben Gebäude.
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen.
-- Für die Simulation ist das Gelände eben, Hindernisse blockieren keine Schüsse.
+- Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst

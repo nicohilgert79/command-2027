@@ -36,7 +36,8 @@ func _ready() -> void:
 		FileAccess.get_file_as_string("res://data/weapons.ron"),
 		FileAccess.get_file_as_string("res://data/damage.ron"),
 		FileAccess.get_file_as_string("res://data/structures.ron"),
-		FileAccess.get_file_as_string("res://data/upgrades.ron")
+		FileAccess.get_file_as_string("res://data/upgrades.ron"),
+		FileAccess.get_file_as_string("res://data/terrain.ron")
 	)
 	if error:
 		_hud.show_menu(error)
@@ -261,7 +262,18 @@ func _update_interface() -> void:
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	_hud.panel.show_selection(_commander.selection(), _commander.selected_structure())
+	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
+
+
+func _show_ground() -> void:
+	var at := _commander.pointed_at()
+	var kind := _commander.grounded_kind()
+	# Wer nur Fluggeräte führt, muss auf den Boden nicht achten.
+	if at == Vector2.INF or kind < 0 and not _commander.selection().is_empty():
+		_hud.show_ground({}, "")
+	else:
+		_hud.show_ground(_simulation.ground_at(at, kind), _world.unit_types[kind].name if kind >= 0 else "")
 
 
 func _celebrate(index: int) -> void:

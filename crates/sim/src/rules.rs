@@ -9,7 +9,8 @@ use ron::extensions::Extensions;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::map::CELL_SIZE;
+use crate::ground::{self, Footing, Ground};
+use crate::map::{CELL_SIZE, Costs, Terrain};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Upgrade};
 use crate::world::TICKS_PER_SECOND;
@@ -157,7 +158,7 @@ pub enum Targets {
 }
 
 /// Womit sich eine Einheit fortbewegt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Deserialize)]
 pub enum Mobility {
     Tracked,
     Wheeled,
@@ -313,6 +314,10 @@ pub struct UnitType {
     pub cargo: u32,
     /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
     pub unlocked_by: Option<usize>,
+    /// Vor- und Nachteile je Gelände, siehe [`UnitType::footing`].
+    pub(crate) footings: [Footing; Terrain::COUNT],
+    /// Danach sucht sich die Einheit ihren Weg.
+    pub costs: Costs,
     pub reality: Reality,
 }
 
@@ -391,6 +396,7 @@ pub struct RuleFiles<'a> {
     pub damage: &'a str,
     pub structures: &'a str,
     pub upgrades: &'a str,
+    pub terrain: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -400,6 +406,8 @@ pub struct Rules {
     pub weapons: Vec<WeaponType>,
     pub paths: Vec<Path>,
     pub upgrades: Vec<Upgrade>,
+    /// Gelände, das sich von offenem Boden unterscheidet.
+    pub grounds: Vec<Ground>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -423,6 +431,7 @@ impl Rules {
             .collect::<Result<_, _>>()?;
         require_unique("units.ron", units.iter().map(|u| u.id.as_str()))?;
         let (paths, upgrades) = upgrades::load(files.upgrades, &mut units, &weapons)?;
+        let grounds = ground::load(files.terrain, &mut units)?;
 
         for weapon in &weapons {
             for armor in units.iter().map(|u| u.armor).chain([Armor::Building]) {
@@ -450,6 +459,7 @@ impl Rules {
             weapons,
             paths,
             upgrades,
+            grounds,
             damage,
         };
         for structure in &rules.structures {
@@ -667,6 +677,8 @@ impl UnitFile {
             weapon,
             cargo: self.cargo,
             unlocked_by: None,
+            footings: [Footing::PLAIN; Terrain::COUNT],
+            costs: Costs::PLAIN,
             reality: self.reality,
         })
     }

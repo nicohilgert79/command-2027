@@ -4,6 +4,8 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
+use serde::Deserialize;
+
 use crate::num::{Fx, Vec2};
 use crate::rules::DataError;
 
@@ -15,7 +17,7 @@ pub const PARKING_DISTANCE: Fx = Fx::const_from_int(7);
 /// Seite eine Zelle Abstand.
 pub const CLEARANCE: i32 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
 pub enum Terrain {
     Ground,
     Rock,
@@ -29,6 +31,8 @@ pub enum Terrain {
 }
 
 impl Terrain {
+    pub const COUNT: usize = 7;
+
     /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten.
     fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
@@ -45,6 +49,32 @@ impl Terrain {
 
     fn is_passable(self) -> bool {
         !matches!(self, Self::Rock | Self::Water)
+    }
+}
+
+/// Was es kostet, eine Zelle weit über jede Art von Boden zu fahren. Je langsamer, desto teurer.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Costs([u32; Terrain::COUNT]);
+
+impl Costs {
+    const NORMAL: u32 = 10;
+    /// Überall gleich schnell
+    pub const PLAIN: Self = Self([Self::NORMAL; Terrain::COUNT]);
+
+    /// `paces` ist das Tempo in Prozent in der Reihenfolge von [`Terrain`].
+    pub fn from_paces(paces: [i32; Terrain::COUNT]) -> Self {
+        Self(paces.map(|pace| {
+            let pace = pace.max(1).unsigned_abs();
+            ((Self::NORMAL * 100 + pace / 2) / pace).max(1)
+        }))
+    }
+
+    fn of(&self, terrain: Terrain) -> u32 {
+        self.0[terrain as usize]
+    }
+
+    fn lowest(&self) -> u32 {
+        self.0.into_iter().min().unwrap_or(Self::NORMAL)
     }
 }
 
@@ -147,6 +177,9 @@ pub struct Map {
     starts: Vec<Vec2>,
     depots: Vec<Vec2>,
 }
+
+/// So viel teurer darf ein gerades Stück Weg sein als das eckige aus der Suche.
+const DETOUR: Fx = Fx::lit("1.03");
 
 /// Nachbarn mit Kosten, die geraden Schritte zuerst.
 const NEIGHBOURS: [(i32, i32, u32); 8] = [
@@ -361,14 +394,15 @@ impl Map {
     }
 
     /// Weg von `from` nach `to` als Wegpunkte in umgekehrter Reihenfolge, der nächste steht also
-    /// am Ende. Ist das Ziel nicht erreichbar, endet der Weg so nah wie möglich davor.
-    pub fn find_path(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
+    /// am Ende. Ist das Ziel nicht erreichbar, endet der Weg so nah wie möglich davor. Umwege lohnen
+    /// sich, wenn der Boden dort laut `costs` besser ist.
+    pub fn find_path(&self, from: Vec2, to: Vec2, costs: &Costs) -> Vec<Vec2> {
         let (Some(start), Some(goal)) = (self.way_out(from), self.nearest_open(to)) else {
             return Vec::new();
         };
-        let cells = self.search(start, Area::cell(goal), |_| true);
+        let cells = self.search(start, Area::cell(goal), costs, |_| true);
         let exact = (cells[0] == goal && self.is_open(to)).then_some(to);
-        self.smooth(from, &cells, exact)
+        self.smooth(from, &cells, exact, costs)
     }
 
     /// Weg bis dicht an ein Gebäude oder Lager heran, aufgebaut wie bei [`Self::find_path`].
@@ -378,6 +412,7 @@ impl Map {
         from: Vec2,
         area: Area,
         taken: impl Iterator<Item = Vec2>,
+        costs: &Costs,
     ) -> Vec<Vec2> {
         let Some(start) = self.way_out(from) else {
             return Vec::new();
@@ -391,28 +426,35 @@ impl Map {
         let full = !area
             .cells()
             .any(|c| self.is_open_cell(c) && is_free(cell_centre(c)));
-        let cells = self.search(start, area, |pos| full || is_free(pos));
-        self.smooth(from, &cells, None)
+        let cells = self.search(start, area, costs, |pos| full || is_free(pos));
+        self.smooth(from, &cells, None, costs)
     }
 
     /// Macht aus den Zellen von [`Self::search`] Wegpunkte. `end` ersetzt die Mitte der letzten.
-    fn smooth(&self, from: Vec2, cells: &[Cell], end: Option<Vec2>) -> Vec<Vec2> {
+    fn smooth(&self, from: Vec2, cells: &[Cell], end: Option<Vec2>, costs: &Costs) -> Vec<Vec2> {
         let mut points: Vec<Vec2> = cells.iter().map(|c| cell_centre(*c)).collect();
         points[0] = end.unwrap_or(points[0]);
         if points.len() > 1 && self.is_open(from) {
             points.pop();
         }
         points.push(from);
-        self.straighten(&points)
+        self.straighten(&points, costs)
     }
 
     /// A* über das Raster zu einer beliebigen Zelle in `goal`, deren Mitte `is_free` ist.
     /// Liefert die Zellen vom Ziel zurück zum Start.
-    fn search(&self, start: Cell, goal: Area, is_free: impl Fn(Vec2) -> bool) -> Vec<Cell> {
+    fn search(
+        &self,
+        start: Cell,
+        goal: Area,
+        costs: &Costs,
+        is_free: impl Fn(Vec2) -> bool,
+    ) -> Vec<Cell> {
         const UNSEEN: u32 = u32::MAX;
+        let lowest = costs.lowest();
         let estimate = |cell: Cell| {
             let (dx, dy) = goal.distance_to_cell(cell);
-            (10 * dx.max(dy) + 4 * dx.min(dy)) as u32
+            (10 * dx.max(dy) + 4 * dx.min(dy)) as u32 * lowest
         };
         let mut cost = vec![UNSEEN; self.terrain.len()];
         let mut parent = vec![start; self.terrain.len()];
@@ -448,7 +490,7 @@ impl Map {
                     continue;
                 }
                 let next_index = self.index(next);
-                let next_cost = cost[index] + step;
+                let next_cost = cost[index] + step * costs.of(self.terrain[next_index]);
                 if next_cost < cost[next_index] {
                     cost[next_index] = next_cost;
                     parent[next_index] = cell;
@@ -467,13 +509,24 @@ impl Map {
         cells
     }
 
-    /// Entfernt Zwischenpunkte, die sich auf gerader Linie überspringen lassen.
-    fn straighten(&self, points: &[Vec2]) -> Vec<Vec2> {
+    /// Entfernt Zwischenpunkte, die sich auf gerader Linie überspringen lassen, ohne dass der Weg
+    /// dadurch über schlechteren Boden führt.
+    fn straighten(&self, points: &[Vec2], costs: &Costs) -> Vec<Vec2> {
+        // Kosten von jedem Punkt bis zum Ziel
+        let mut left = vec![Fx::ZERO; points.len()];
+        for i in 1..points.len() {
+            left[i] = left[i - 1] + self.price(points[i], points[i - 1], costs);
+        }
+        let is_shortcut = |from: usize, to: usize| {
+            let allowed = (left[from] - left[to]) * DETOUR + Fx::from_num(CELL_SIZE);
+            self.is_clear(points[from], points[to])
+                && self.price(points[from], points[to], costs) <= allowed
+        };
         let mut result = Vec::new();
         let mut anchor = points.len() - 1;
         while anchor > 0 {
             let mut next = anchor - 1;
-            while next > 0 && self.is_clear(points[anchor], points[next - 1]) {
+            while next > 0 && is_shortcut(anchor, next - 1) {
                 next -= 1;
             }
             result.push(points[next]);
@@ -484,6 +537,17 @@ impl Map {
         }
         result.reverse();
         result
+    }
+
+    /// Kosten der geraden Strecke, Hindernisse zählen nicht. Der Boden wird jeden Meter geprüft.
+    fn price(&self, from: Vec2, to: Vec2, costs: &Costs) -> Fx {
+        let delta = to - from;
+        let length = delta.length();
+        let steps = length.to_num::<i32>() + 1;
+        let step = delta / Fx::from_num(steps);
+        let cost = |i: i32| costs.of(self.terrain_at(from + step * Fx::from_num(i)));
+        let sum: u32 = (1..=steps).map(cost).sum();
+        length * Fx::from_num(sum) / Fx::from_num(steps * Costs::NORMAL as i32)
     }
 
     /// Ist ein Weg in der Form von [`Self::find_path`] noch frei?
@@ -588,7 +652,7 @@ mod tests {
     fn path_leads_around_the_wall() {
         let map = Map::from_text(WALL).unwrap();
         let (from, to) = (map.starts()[0], map.starts()[1]);
-        let mut path = map.find_path(from, to);
+        let mut path = map.find_path(from, to, &Costs::PLAIN);
         assert_eq!(path[0], to);
         assert!(path.len() > 1, "die Mauer erzwingt einen Umweg");
         path.push(from);
@@ -601,7 +665,10 @@ mod tests {
     fn straight_path_has_a_single_waypoint() {
         let map = Map::from_text(WALL).unwrap();
         let to = Vec2::from_metres(15, 30);
-        assert_eq!(map.find_path(Vec2::from_metres(9, 9), to), [to]);
+        assert_eq!(
+            map.find_path(Vec2::from_metres(9, 9), to, &Costs::PLAIN),
+            [to]
+        );
     }
 
     #[test]
@@ -609,7 +676,7 @@ mod tests {
         let closed = WALL.replace("................\n", ".......#........\n");
         let map = Map::from_text(&closed).unwrap();
         let from = map.starts()[0];
-        let end = map.find_path(from, map.starts()[1])[0];
+        let end = map.find_path(from, map.starts()[1], &Costs::PLAIN)[0];
         assert!(map.is_open(end));
         assert!(end.x < 28 && end.x > from.x);
     }
@@ -617,7 +684,7 @@ mod tests {
     #[test]
     fn goal_inside_an_obstacle_moves_to_open_ground() {
         let map = Map::from_text(WALL).unwrap();
-        let end = map.find_path(map.starts()[0], Vec2::from_metres(30, 10))[0];
+        let end = map.find_path(map.starts()[0], Vec2::from_metres(30, 10), &Costs::PLAIN)[0];
         assert!(map.is_open(end));
     }
 
@@ -636,25 +703,25 @@ mod tests {
     fn paths_avoid_buildings_until_they_are_gone() {
         let mut map = open_ground(20);
         let (from, to) = (Vec2::from_metres(14, 40), Vec2::from_metres(66, 40));
-        assert_eq!(map.find_path(from, to), [to]);
+        assert_eq!(map.find_path(from, to, &Costs::PLAIN), [to]);
 
         let area = Area::around(map.centre(), (3, 5));
         assert!(map.is_buildable(area));
         map.set_occupied(area, true);
         assert!(!map.is_buildable(area));
-        let path = map.find_path(from, to);
+        let path = map.find_path(from, to, &Costs::PLAIN);
         assert!(path.len() > 1 && map.is_path_clear(from, &path));
         assert!(!map.is_path_clear(from, &[to]));
 
-        let beside = map.find_path_beside(from, area, [].into_iter())[0];
+        let beside = map.find_path_beside(from, area, [].into_iter(), &Costs::PLAIN)[0];
         assert!(map.is_open(beside) && area.is_within(beside, Fx::from_num(9)));
 
-        let second = map.find_path_beside(from, area, [beside].into_iter())[0];
+        let second = map.find_path_beside(from, area, [beside].into_iter(), &Costs::PLAIN)[0];
         assert!(!second.is_within(beside, PARKING_DISTANCE));
         assert!(map.is_open(second) && area.is_within(second, Fx::from_num(9)));
 
         map.set_occupied(area, false);
-        assert_eq!(map.find_path(from, to), [to]);
+        assert_eq!(map.find_path(from, to, &Costs::PLAIN), [to]);
     }
 
     #[test]
@@ -663,7 +730,7 @@ mod tests {
         let area = Area::around(map.centre(), (5, 5));
         map.set_occupied(area, true);
         // Das Ziel liegt oben, das Tor unten.
-        let path = map.find_path(area.centre(), Vec2::from_metres(40, 10));
+        let path = map.find_path(area.centre(), Vec2::from_metres(40, 10), &Costs::PLAIN);
         let gate = path[path.len() - 1];
         assert!(map.is_open(gate) && gate.y - area.centre().y > 10);
         assert_eq!(gate.x, area.centre().x);

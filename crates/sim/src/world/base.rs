@@ -165,7 +165,8 @@ impl World {
             return Err(Refusal::NearDepot);
         }
         // Eigene Fahrzeuge machen Platz, fremde nicht.
-        let foreign = |u: &Unit| u.owner != player && !self.flies(u) && sight.sees(u.pos);
+        let foreign =
+            |u: &Unit| u.owner != player && !self.flies(u) && sight.spots(u.pos, u.hidden);
         let mut foreign = self.units.iter().filter(|u| foreign(u));
         if sight.remembers_obstacle(area.grown(CLEARANCE))
             || foreign.any(|u| area.grown(1).contains(u.pos))

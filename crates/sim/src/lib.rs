@@ -14,6 +14,7 @@
 
 pub mod cells;
 pub mod computer;
+pub mod ground;
 pub mod hash;
 pub mod map;
 pub mod num;
