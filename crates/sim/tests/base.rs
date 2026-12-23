@@ -156,6 +156,8 @@ fn factory_produces_queued_vehicles_and_refunds_cancelled_ones() {
     supply_centre(&mut world);
     let at = near_base(&world, 2, -10);
     let factory = build(&mut world, "vehicle_factory", at);
+    let at = near_base(&world, -8, -4);
+    build(&mut world, "power_plant", at);
 
     let kinds: Vec<usize> = world.products(world.structure(factory).unwrap()).collect();
     assert_eq!(kinds.len(), 2);
@@ -196,6 +198,42 @@ fn factory_produces_queued_vehicles_and_refunds_cancelled_ones() {
             "{unit:?} fehlt am Sammelpunkt"
         );
     }
+}
+
+#[test]
+fn factories_slow_down_without_enough_power() {
+    let mut world = peaceful();
+    let structure = supply_centre(&mut world);
+    assert!(
+        !world.power(ME).is_short(),
+        "die Zentrale versorgt das Erste"
+    );
+    let at = near_base(&world, 2, -10);
+    let factory = build(&mut world, "vehicle_factory", at);
+    assert!(world.power(ME).is_short());
+
+    let truck = world.products(world.structure(structure).unwrap()).next();
+    let kind = truck.unwrap();
+    let duration = world.rules().units[kind].build_ticks;
+    let produce = |world: &mut World| {
+        let trucks = with_role(world, 0, Role::SupplyTruck).len();
+        world.step(&[by(0, Command::Produce { structure, kind })]);
+        run_until(world, 4 * duration, |w| {
+            with_role(w, 0, Role::SupplyTruck).len() > trucks
+        })
+    };
+    let slow = produce(&mut world);
+    assert!(slow > 2 * duration && slow <= 3 * duration, "{slow} Ticks");
+
+    let at = near_base(&world, -8, -4);
+    let plant = build(&mut world, "power_plant", at);
+    assert!(!world.power(ME).is_short());
+    let fast = produce(&mut world);
+    assert!(fast <= duration, "{fast} Ticks");
+    for structure in [plant, factory] {
+        world.step(&[by(0, Command::Sell { structure })]);
+    }
+    assert!(!world.power(ME).is_short());
 }
 
 #[test]

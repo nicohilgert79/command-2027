@@ -234,6 +234,18 @@ layout_mode = 2
 theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
+[node name="PowerCaption" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
+layout_mode = 2
+theme_override_colors/font_color = Color(0.75, 0.79, 0.73, 1)
+text = "Strom"
+
+[node name="Power" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
+unique_name_in_owner = true
+custom_minimum_size = Vector2(80, 0)
+layout_mode = 2
+theme_override_font_sizes/font_size = 24
+horizontal_alignment = 2
+
 [node name="Minimap" type="PanelContainer" parent="Interface/Hud"]
 layout_mode = 1
 anchors_preset = 3

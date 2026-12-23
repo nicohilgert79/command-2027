@@ -9,7 +9,7 @@ signal produce_requested(kind: int)
 signal cancel_requested(index: int)
 signal sell_requested
 
-const ACTION_KEYS: Array[Key] = [KEY_C, KEY_V, KEY_B]
+const ACTION_KEYS: Array[Key] = [KEY_C, KEY_V, KEY_B, KEY_N]
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
@@ -100,6 +100,8 @@ func _begin(description: String) -> bool:
 func _add_action(type: Dictionary, requires: int, pressed: Callable) -> void:
 	var key: Key = ACTION_KEYS[_actions.size()] if _actions.size() < ACTION_KEYS.size() else KEY_NONE
 	var hint := "%s Sekunden" % type.seconds
+	if type.get("power", 0):
+		hint += "\n%s %d Strom" % ["Erzeugt" if type.power > 0 else "Verbraucht", absi(type.power)]
 	var button := _add_button("%s\n%s" % [type.name, Hud.format_number(type.cost)], key, hint, pressed)
 	_actions.append({button = button, cost = type.cost, requires = requires, hint = hint})
 

@@ -221,6 +221,7 @@ impl RtsSimulation {
                     "name" => structure.name.as_str(),
                     "cost" => structure.cost,
                     "seconds" => structure.build_ticks / TICKS_PER_SECOND,
+                    "power" => structure.power,
                     "requires" => index(structure.requires),
                     "takes_supplies" => structure.takes_supplies,
                     "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
@@ -274,6 +275,14 @@ impl RtsSimulation {
         let game = self.game.as_ref();
         let player = game.and_then(|g| g.world.player(PlayerId(player)));
         player.map_or(0, |p| p.supplies.into())
+    }
+
+    /// Strom eines Spielers: erzeugt und verbraucht.
+    #[func]
+    fn power(&self, player: u8) -> Vector2i {
+        let game = self.game.as_ref();
+        let power = game.map_or(Default::default(), |g| g.world.power(PlayerId(player)));
+        Vector2i::new(power.produced, power.used)
     }
 
     /// Prüft einen Bauplatz. `position` ist die am Raster ausgerichtete Mitte, `problem` der

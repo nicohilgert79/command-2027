@@ -42,6 +42,30 @@ pub struct Structure {
     pub rally: Option<Vec2>,
 }
 
+/// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub struct Power {
+    pub produced: i32,
+    pub used: i32,
+}
+
+impl Power {
+    pub fn is_short(self) -> bool {
+        self.produced < self.used
+    }
+
+    /// Arbeiten die Werke in diesem Tick? Bei Strommangel nur in dem Anteil der Ticks, für den der
+    /// Strom reicht, mindestens aber in jedem dritten.
+    fn runs(self, tick: u32) -> bool {
+        if !self.is_short() {
+            return true;
+        }
+        let (used, tick) = (i64::from(self.used), i64::from(tick));
+        let produced = i64::from(self.produced).max((used + 2) / 3);
+        (tick + 1) * produced / used > tick * produced / used
+    }
+}
+
 /// Warum sich ein Gebäude nicht anlegen lässt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Refusal {
@@ -297,9 +321,27 @@ impl World {
         *self.supplies_of(player) += refund;
     }
 
+    pub fn power(&self, player: PlayerId) -> Power {
+        let mut power = Power::default();
+        let own = self.structures.iter().filter(|s| s.owner == player);
+        for structure in own.filter(|s| s.is_complete(&self.rules)) {
+            let amount = structure.kind(&self.rules).power;
+            power.produced += amount.max(0);
+            power.used -= amount.min(0);
+        }
+        power
+    }
+
     /// Lässt alle Warteschlangen einen Tick laufen.
     pub(super) fn produce(&mut self) {
+        let players = 0..self.players.len();
+        let running: Vec<bool> = players
+            .map(|p| self.power(PlayerId(p as u8)).runs(self.tick))
+            .collect();
         for index in 0..self.structures.len() {
+            if !running[usize::from(self.structures[index].owner.0)] {
+                continue;
+            }
             let structure = &mut self.structures[index];
             let Some(kind) = structure.queue.front().copied() else {
                 continue;

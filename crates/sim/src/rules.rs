@@ -150,6 +150,9 @@ struct StructureFile {
     sight_m: u32,
     cost: u32,
     build_s: u32,
+    /// Erzeugter Strom, negativ beim Verbrauch.
+    #[serde(default)]
+    power: i32,
     #[serde(default)]
     requires: Option<String>,
     #[serde(default)]
@@ -215,6 +218,8 @@ pub struct StructureType {
     pub sight: i32,
     pub cost: u32,
     pub build_ticks: u32,
+    /// Erzeugter Strom, negativ beim Verbrauch.
+    pub power: i32,
     /// Index des Gebäudes, das vorher fertig sein muss.
     pub requires: Option<usize>,
     pub produces: Vec<Role>,
@@ -496,6 +501,7 @@ impl StructureFile {
             sight: cells_from_metres(self.sight_m),
             cost: self.cost,
             build_ticks: self.build_s * TICKS_PER_SECOND,
+            power: self.power,
             requires,
             produces: self.produces,
             comes_with: self.comes_with,

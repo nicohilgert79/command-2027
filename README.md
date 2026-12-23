@@ -5,8 +5,8 @@ China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Ziel
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft, noch mit
-Platzhaltergrafik. Es gibt drei Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
-Kampf- und Schützenpanzer. Es herrscht Nebel des Krieges, auch für den Computer. Strom fehlt noch.
+Platzhaltergrafik. Es gibt vier Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter,
+Kampf- und Schützenpanzer. Es herrscht Nebel des Krieges, auch für den Computer.
 
 ## Starten
 
@@ -31,6 +31,7 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 2. Im Nachschubzentrum weitere Transporter bestellen. Leere Lager verschwinden, dann muss man sich
    auf der Karte ausbreiten.
 3. Das **Fahrzeugwerk** bauen, es liefert Kampf- und Schützenpanzer.
+4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer.
 
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
 aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
@@ -50,7 +51,7 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
-| C, V, B | Gebäude oder Fahrzeug aus der Leiste unten bauen |
+| C, V, B, N | Gebäude oder Fahrzeug aus der Leiste unten bauen |
 | Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
 | F, dann Linksklick | Angriffsmarsch |
 | X, T | Halt, alle Kampffahrzeuge auswählen |

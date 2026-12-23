@@ -2,7 +2,7 @@
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
 use super::{
-    Contact, Depot, EntityId, Place, Player, PlayerId, Refusal, Structure, Unit, World, find,
+    Contact, Depot, EntityId, Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, Map};
@@ -194,6 +194,10 @@ impl<'a> View<'a> {
 
     pub fn player(self) -> &'a Player {
         self.state
+    }
+
+    pub fn power(self) -> Power {
+        self.world.power(self.player)
     }
 
     pub fn sees(self, pos: Vec2) -> bool {

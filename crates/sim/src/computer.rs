@@ -514,6 +514,8 @@ impl<'a> Turn<'a> {
             self.build_centre()?;
         }
         self.produce_trucks(2)?;
+        let factory_power = self.structure_kind(is_factory).map_or(0, |(_, t)| t.power);
+        self.build_power(if factories == 0 { factory_power } else { 0 })?;
         if factories == 0 {
             self.build_factory()?;
         }
@@ -534,6 +536,7 @@ impl<'a> Turn<'a> {
         if (1..self.style.factories).contains(&factories) {
             let cost = self.structure_kind(is_factory).map(|(_, t)| t.cost);
             if cost.is_some_and(|cost| self.supplies >= cost + FACTORY_RESERVE) {
+                self.build_power(factory_power)?;
                 self.build_factory()?;
             }
         }
@@ -665,6 +668,21 @@ impl<'a> Turn<'a> {
             |t| t.takes_supplies,
             depot,
             move |site| (site - home).length() / 4,
+        )
+    }
+
+    /// Kraftwerk, falls der Strom für alle Gebäude samt Baustellen nicht reicht. `planned` ist der
+    /// Bedarf des nächsten Gebäudes, als negative Zahl.
+    fn build_power(&mut self, planned: i32) -> Option<()> {
+        let kinds = self.structures(|_| true).into_iter();
+        let current: i32 = kinds.map(|s| self.rules.structures[s.kind].power).sum();
+        if current + planned >= 0 {
+            return Some(());
+        }
+        self.build(
+            |t| t.power > 0 && t.requires.is_some(),
+            self.home,
+            |_| Fx::ZERO,
         )
     }
 

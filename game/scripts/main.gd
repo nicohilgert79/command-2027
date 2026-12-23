@@ -10,6 +10,7 @@ var _simulation := RtsSimulation.new()
 var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
 var _next_alarm := 0
+var _power_short := false
 
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
@@ -141,6 +142,11 @@ func _set_running(value: bool) -> void:
 func _update_interface() -> void:
 	var supplies := _simulation.supplies(PLAYER)
 	_hud.show_supplies(supplies)
+	var power := _simulation.power(PLAYER)
+	_hud.show_power(power)
+	if power.x < power.y and not _power_short:
+		_hud.notify("Strommangel! Deine Werke arbeiten langsamer.")
+	_power_short = power.x < power.y
 	_hud.panel.show_selection(_commander.selection(), _commander.selected_structure())
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
 

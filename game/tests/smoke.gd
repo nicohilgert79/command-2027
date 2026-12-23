@@ -102,8 +102,8 @@ func _test_base_building() -> void:
 	var engineer := _own("builds")[0]
 	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
 	await process_frame
-	_check(_panel.visible and _panel._actions.size() == 3, "der Pionier bietet drei Gebäude an")
-	_check(_panel._actions[2].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
+	_check(_panel.visible and _panel._actions.size() == 4, "der Pionier bietet vier Gebäude an")
+	_check(_panel._actions[3].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 
 	await _press(KEY_V)
 	_check(_commander.placing == 1, "V sucht einen Platz für das Nachschubzentrum")
@@ -147,14 +147,23 @@ func _test_production() -> void:
 
 	_commander._select(_own("builds"), false)
 	await process_frame
-	_check(not _panel._actions[2].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
-	_commander.placing = 2
+	_check(not _panel._actions[3].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
+	_commander.placing = 3
 	await _click_at(_structure("headquarters").position + Vector3(2.0, 0.0, -10.0) * CELL, MOUSE_BUTTON_LEFT)
 	_advance(300)
 	var factory := _structure("vehicle_factory")
 	_check(factory and factory.is_complete(), "das Fahrzeugwerk steht")
 	if not factory:
 		return
+	await process_frame
+	var power: Label = _main.get_node("Interface/Hud").get_node("%Power")
+	_check(power.text == "2 / 6", "ohne Kraftwerk wird der Strom knapp")
+	_commander._select(_own("builds"), false)
+	_commander.placing = 2
+	await _click_at(_structure("headquarters").position + Vector3(-8.0, 0.0, -4.0) * CELL, MOUSE_BUTTON_LEFT)
+	_advance(150)
+	await process_frame
+	_check(power.text == "10 / 6", "ein Kraftwerk behebt den Mangel")
 	var tanks := _own("heavy").size()
 	await _click_at(factory.position + Vector3(9.0, 3.0, 0.0), MOUSE_BUTTON_LEFT)
 	await process_frame

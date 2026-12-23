@@ -16,6 +16,7 @@ var _notice_tween: Tween
 @onready var _difficulty: OptionButton = %Difficulty
 @onready var _start: Button = %Start
 @onready var _supplies: Label = %Supplies
+@onready var _power: Label = %Power
 @onready var _notice: Label = $Notice
 
 
@@ -54,6 +55,12 @@ func hide_menu() -> void:
 
 func show_supplies(amount: int) -> void:
 	_supplies.text = format_number(amount)
+
+
+## `power` ist der erzeugte und der verbrauchte Strom.
+func show_power(power: Vector2i) -> void:
+	_power.text = "%d / %d" % [power.x, power.y]
+	_power.modulate = Color(1.0, 0.45, 0.35) if power.x < power.y else Color.WHITE
 
 
 func notify(text: String) -> void:

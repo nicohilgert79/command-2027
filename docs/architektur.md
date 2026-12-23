@@ -52,6 +52,8 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   steht, fährt zuerst hinaus, auch nach einem Haltbefehl oder während eines Angriffsmarsches.
 - **Stau:** Fahrzeuge schieben einander weg. Wer anderthalb Sekunden festsitzt, darf sich drei Sekunden
   lang an eigenen Fahrzeugen vorbeischieben, sonst blockieren sich Kolonnen an Engstellen für immer.
+- **Strom:** Kraftwerke erzeugen, andere Gebäude verbrauchen (`power` in `structures.ron`). Bei Mangel
+  läuft die Fertigung nur in dem Anteil der Ticks, für den der Strom reicht, mindestens in jedem dritten.
 - **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
@@ -143,6 +145,7 @@ Was dabei zählt, von stark nach schwach:
 
 ## Bekannte Lücken
 
+- Seit dem Strom ist der Ausgleich nicht neu eingestellt. Das folgt nach den neuen Einheiten.
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
 - Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt unten links etwa 60 % der
@@ -150,7 +153,7 @@ Was dabei zählt, von stark nach schwach:
   Hälfte der Partien. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht nicht.
-- Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
+- Alle Fraktionen bauen dieselben Gebäude.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
 - Das Gelände ist eben, Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.

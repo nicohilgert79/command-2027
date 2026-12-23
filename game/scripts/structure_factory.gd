@@ -21,6 +21,8 @@ static func build(id: String, size: Vector2, faction: int) -> Dictionary:
 			height = _headquarters(kit, size)
 		"supply_centre":
 			height = _supply_centre(kit, size)
+		"power_plant":
+			height = _power_plant(kit, size)
 		"vehicle_factory":
 			height = _vehicle_factory(kit, size)
 	return {
@@ -169,6 +171,34 @@ static func _supply_centre(kit: MeshKit, size: Vector2) -> float:
 	kit.box(&"stripe", Vector3(hall.x * 1.3, 0.4, 0.5), Vector3(0.0, hall.y + 4.5, -3.0))
 	kit.box(&"metal", Vector3(1.0, 0.7, 0.9), Vector3(2.2, hall.y + 4.1, -3.0))
 	return hall.y + 5.0
+
+
+## Gasturbinenkraftwerk: zwei Turbinen mit Kaminen, davor die Umspannanlage.
+static func _power_plant(kit: MeshKit, size: Vector2) -> float:
+	for side: float in [-1.0, 1.0]:
+		var x := side * size.x * 0.22
+		kit.box(&"wall", Vector3(5.4, 3.6, 10.0), Vector3(x, 1.95, -2.6))
+		kit.box(&"roof", Vector3(5.7, 0.25, 10.3), Vector3(x, 3.85, -2.6))
+		kit.box(&"team", Vector3(5.45, 0.4, 0.1), Vector3(x, 3.3, 2.44))
+		kit.box(&"dark", Vector3(4.2, 2.0, 0.12), Vector3(x, 1.7, 2.43))
+		# Ansaugung mit Lamellen und Abgaskamin
+		kit.box(&"metal", Vector3(3.6, 2.2, 3.0), Vector3(x, 5.0, 0.4))
+		for i in 5:
+			kit.box(&"dark", Vector3(3.2, 0.16, 0.08), Vector3(x, 4.3 + i * 0.36, 1.93))
+		kit.tube(&"metal", 1.25, 8.5, Vector3(x, 7.0, -5.6), Vector3.UP, 1.05, 18)
+		kit.tube(&"stripe", 1.12, 0.5, Vector3(x, 10.4, -5.6), Vector3.UP, 1.08, 18)
+		kit.tube(&"dark", 0.9, 0.12, Vector3(x, 11.26, -5.6), Vector3.UP, 0.9, 18)
+	for i in 3:
+		var at := Vector3((i - 1) * 4.6, 0.0, 6.0)
+		kit.box(&"metal", Vector3(2.4, 2.0, 1.9), at + Vector3.UP * 1.15)
+		for j in 3:
+			kit.tube(&"concrete", 0.14, 1.1, at + Vector3((j - 1) * 0.7, 2.7, 0.0), Vector3.UP, 0.1, 8)
+		for fin in 6:
+			kit.box(&"dark", Vector3(0.06, 1.5, 0.35), at + Vector3(-1.0 + fin * 0.4, 1.15, 1.05))
+	for x: float in [-7.6, 7.6]:
+		kit.tube(&"metal", 0.16, 7.0, Vector3(x, 3.5, 7.4), Vector3.UP, 0.1, 6)
+	kit.box(&"metal", Vector3(15.4, 0.16, 0.16), Vector3(0.0, 6.6, 7.4))
+	return 11.4
 
 
 static func _vehicle_factory(kit: MeshKit, size: Vector2) -> float:

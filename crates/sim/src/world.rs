@@ -10,7 +10,7 @@ mod supply;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-pub use base::{Refusal, Structure};
+pub use base::{Power, Refusal, Structure};
 pub use movement::{Order, Route};
 pub use sight::View;
 pub use supply::{BOX_VALUE, Depot};
