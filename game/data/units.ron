@@ -1,11 +1,13 @@
 // Einheiten. Jede braucht unter `reality` einen Beleg, dass sie heute bei der Truppe ist.
-// Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe.
+// Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe. Ohne
+// `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt.
 [
     // --- USA ---
     (
         id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
         faction: Usa, role: MainBattleTank, armor: Heavy,
         hit_points: 520, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
+        cost: 1200, build_s: 15,
         weapon: "m256",
         reality: (
             status: InService,
@@ -17,6 +19,7 @@
         id: "m2a4", name: "M2A4 Bradley",
         faction: Usa, role: InfantryFightingVehicle, armor: Light,
         hit_points: 280, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
+        cost: 800, build_s: 11,
         weapon: "m242",
         reality: (
             status: InService,
@@ -24,11 +27,34 @@
             source: "https://www.army.mil/article/255980/us_army_equips_first_unit_with_modernized_bradley",
         ),
     ),
+    (
+        id: "m9_ace", name: "M9 ACE",
+        faction: Usa, role: Engineer, armor: Light,
+        hit_points: 260, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 90, radius_cm: 310,
+        cost: 1000, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet",
+            source: "https://en.wikipedia.org/wiki/M9_armored_combat_earthmover",
+        ),
+    ),
+    (
+        id: "hemtt_a4", name: "HEMTT A4",
+        faction: Usa, role: SupplyTruck, armor: None,
+        hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
+        cost: 600, build_s: 9, cargo: 4,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet",
+            source: "https://www.army.mil/article/289388/support_operations_in_an_abct_maintenance_and_mobility_with_the_hercules_and_let",
+        ),
+    ),
     // --- Europa ---
     (
         id: "leopard_2a7v", name: "Leopard 2A7V",
         faction: Europe, role: MainBattleTank, armor: Heavy,
         hit_points: 500, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
+        cost: 1200, build_s: 15,
         weapon: "l55a1",
         reality: (
             status: InService,
@@ -40,6 +66,7 @@
         id: "puma", name: "Puma",
         faction: Europe, role: InfantryFightingVehicle, armor: Light,
         hit_points: 320, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
+        cost: 900, build_s: 12,
         weapon: "mk30_2",
         reality: (
             status: InService,
@@ -47,11 +74,34 @@
             source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/schuetzenpanzer-puma",
         ),
     ),
+    (
+        id: "dachs", name: "Pionierpanzer Dachs",
+        faction: Europe, role: Engineer, armor: Light,
+        hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
+        cost: 1000, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "7,62-mm-MG MG3",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/pionierpanzer-dachs",
+        ),
+    ),
+    (
+        id: "hx2", name: "MAN HX2",
+        faction: Europe, role: SupplyTruck, armor: None,
+        hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
+        cost: 600, build_s: 9, cargo: 4,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet",
+            source: "https://esut.de/2025/08/fachbeitraege/62102/rheinmetall-liefer-logistik-lkw/",
+        ),
+    ),
     // --- China ---
     (
         id: "type_99a", name: "Type 99A",
         faction: China, role: MainBattleTank, armor: Heavy,
         hit_points: 480, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
+        cost: 1050, build_s: 13,
         weapon: "zpt98",
         reality: (
             status: InService,
@@ -63,6 +113,7 @@
         id: "zbd_04a", name: "ZBD-04A",
         faction: China, role: InfantryFightingVehicle, armor: Light,
         hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        cost: 700, build_s: 10,
         weapon: "zbd04a_30mm",
         reality: (
             status: InService,
@@ -70,11 +121,34 @@
             source: "https://www.army-technology.com/projects/zbd-04a-tracked-infantry-fighting-vehicle/",
         ),
     ),
+    (
+        id: "gcz_110", name: "GCZ-110",
+        faction: China, role: Engineer, armor: Light,
+        hit_points: 300, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
+        cost: 1000, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "Bewaffnung nicht belegt",
+            source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_People's_Liberation_Army_Ground_Force",
+        ),
+    ),
+    (
+        id: "sx2306", name: "Shaanxi SX2306",
+        faction: China, role: SupplyTruck, armor: None,
+        hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
+        cost: 600, build_s: 9, cargo: 4,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet",
+            source: "https://en.wikipedia.org/wiki/Shaanxi_HMV3",
+        ),
+    ),
     // --- Russland ---
     (
         id: "t_90m", name: "T-90M Proryw",
         faction: Russia, role: MainBattleTank, armor: Heavy,
         hit_points: 480, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
+        cost: 1050, build_s: 13,
         weapon: "2a46m5",
         reality: (
             status: InService,
@@ -86,11 +160,34 @@
         id: "bmp_3", name: "BMP-3",
         faction: Russia, role: InfantryFightingVehicle, armor: Light,
         hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        cost: 700, build_s: 10,
         weapon: "2a72",
         reality: (
             status: InService,
             armament: "100-mm-Kanone 2A70, 30-mm-Maschinenkanone 2A72, 7,62-mm-MG PKTM",
             source: "https://armyrecognition.com/news/army-news/2026/russia-increases-bmp-3-ifv-production-40-with-new-drone-and-mine-protection-for-ukraine-war",
+        ),
+    ),
+    (
+        id: "imr_3m", name: "IMR-3M",
+        faction: Russia, role: Engineer, armor: Light,
+        hit_points: 320, speed_cm_s: 900, acceleration_cm_s2: 400, turn_deg_s: 80, radius_cm: 340,
+        cost: 1000, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "12,7-mm-MG in fernbedienter Lafette",
+            source: "https://defensemirror.com/news/40935/Russia_Delivers_IMR_3M_Obstacle_Clearing_Vehicles_to_Defense_Ministry",
+        ),
+    ),
+    (
+        id: "kamaz_6350", name: "KamAZ-6350",
+        faction: Russia, role: SupplyTruck, armor: None,
+        hit_points: 180, speed_cm_s: 1250, acceleration_cm_s2: 450, turn_deg_s: 80, radius_cm: 360,
+        cost: 600, build_s: 9, cargo: 4,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet",
+            source: "https://weaponsystems.net/system/1280-KamAZ-6350",
         ),
     ),
 ]

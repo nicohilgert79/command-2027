@@ -2,6 +2,10 @@
 {
     (Penetrator, Heavy): 100,
     (Penetrator, Light): 110,
+    (Penetrator, None): 120,
+    (Penetrator, Building): 90,
     (Autocannon, Heavy): 25,
     (Autocannon, Light): 100,
+    (Autocannon, None): 130,
+    (Autocannon, Building): 40,
 }

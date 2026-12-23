@@ -11,8 +11,8 @@ use std::sync::Arc;
 use std::time::Instant;
 
 use rts_sim::rng::Rng;
-use rts_sim::rules::Faction;
-use rts_sim::{Command, Map, PlayerCommand, PlayerId, Rules, Scenario, UnitId, Vec2, World};
+use rts_sim::rules::{Faction, Role, RuleFiles};
+use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
 
 const USAGE: &str = "\
 Aufruf: rts-headless <determinism|bench> [Optionen]
@@ -21,8 +21,8 @@ Aufruf: rts-headless <determinism|bench> [Optionen]
   bench           Rechenzeit pro Tick messen
 
   --data PFAD     Verzeichnis mit den Spieldaten (Vorgabe: game/data)
-  --ticks ZAHL    Länge jeder Partie (Vorgabe: 3000)
-  --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 6)";
+  --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
+  --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)";
 
 struct Options {
     mode: String,
@@ -51,8 +51,8 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
     let mut options = Options {
         mode: args.next().ok_or(USAGE)?,
         data: "game/data".into(),
-        ticks: 3000,
-        units: 6,
+        ticks: 6000,
+        units: 3,
     };
     while let Some(name) = args.next() {
         let value = args.next().ok_or(format!("{name}: Wert fehlt"))?;
@@ -73,7 +73,7 @@ fn read(data: &Path, file: &str) -> Result<String, Box<dyn Error>> {
 
 struct Setup {
     rules: Arc<Rules>,
-    map: Arc<Map>,
+    map: Map,
     scenario: Scenario,
 }
 
@@ -85,15 +85,13 @@ impl Setup {
             squad.count = options.units;
         }
         Ok(Self {
-            rules: Arc::new(Rules::from_ron(
-                &read(data, "units.ron")?,
-                &read(data, "weapons.ron")?,
-                &read(data, "damage.ron")?,
-            )?),
-            map: Arc::new(Map::from_text(&read(
-                data,
-                &format!("maps/{}.txt", scenario.map),
-            )?)?),
+            rules: Arc::new(Rules::from_ron(&RuleFiles {
+                units: &read(data, "units.ron")?,
+                weapons: &read(data, "weapons.ron")?,
+                damage: &read(data, "damage.ron")?,
+                structures: &read(data, "structures.ron")?,
+            })?),
+            map: Map::from_text(&read(data, &format!("maps/{}.txt", scenario.map))?)?,
             scenario,
         })
     }
@@ -107,35 +105,141 @@ impl Setup {
 }
 
 /// Ein Spieler, der wahllos, aber wiederholbar Befehle gibt.
-fn random_command(world: &World, rng: &mut Rng) -> PlayerCommand {
-    let player = PlayerId(rng.below(2) as u8);
-    let pick = |mine: bool| -> Vec<UnitId> {
-        let units = world.units().iter();
+struct RandomPlayer {
+    id: PlayerId,
+    rng: Rng,
+}
+
+impl RandomPlayer {
+    fn pair(seed: u64) -> [Self; 2] {
+        [0, 1].map(|id| Self {
+            id: PlayerId(id),
+            rng: Rng::new(seed * 2 + u64::from(id)),
+        })
+    }
+
+    fn command(&mut self, world: &World) -> PlayerCommand {
+        // Zuerst die Wirtschaft, sonst kämen Produktion und Verkauf kaum einmal vor.
+        let command = match self.rng.below(3) {
+            0 => self.order_army(world),
+            1 => self.build(world),
+            _ => self.manage(world),
+        };
+        PlayerCommand {
+            player: self.id,
+            command,
+        }
+    }
+
+    fn pick<T>(&mut self, items: &[T]) -> Option<usize> {
+        let count = items.len() as u32;
+        (count > 0).then(|| self.rng.below(count) as usize)
+    }
+
+    fn units(&self, world: &World, wanted: impl Fn(Role) -> bool) -> Vec<EntityId> {
+        let units = world.units().iter().filter(|u| u.owner == self.id);
         units
-            .filter(|u| (u.owner == player) == mine)
+            .filter(|u| wanted(world.rules().units[u.kind].role))
             .map(|u| u.id)
             .collect()
-    };
-    let mut units = pick(true);
-    let enemies = pick(false);
-    units.retain(|_| rng.below(3) > 0);
-    let metres = |cells: i32| cells as u32 * rts_sim::map::CELL_SIZE as u32;
-    let command = match rng.below(10) {
-        0 => Command::Stop { units },
-        1..=3 if !enemies.is_empty() => Command::Attack {
-            units,
-            target: enemies[rng.below(enemies.len() as u32) as usize],
-        },
-        kind => Command::Move {
-            units,
-            to: Vec2::from_metres(
-                rng.below(metres(world.map().width())) as i32,
-                rng.below(metres(world.map().height())) as i32,
-            ),
-            attack: kind > 5,
-        },
-    };
-    PlayerCommand { player, command }
+    }
+
+    fn structures(&self, world: &World) -> Vec<EntityId> {
+        let structures = world.structures().iter().filter(|s| s.owner == self.id);
+        structures.map(|s| s.id).collect()
+    }
+
+    fn position(&mut self, world: &World) -> Vec2 {
+        let map = world.map();
+        let mut metres = |cells: i32| {
+            let metres = cells * rts_sim::map::CELL_SIZE;
+            self.rng.below(metres as u32) as i32
+        };
+        Vec2::from_metres(metres(map.width()), metres(map.height()))
+    }
+
+    fn order_army(&mut self, world: &World) -> Command {
+        let mut units = self.units(world, |role| {
+            !matches!(role, Role::Engineer | Role::SupplyTruck)
+        });
+        units.retain(|_| self.rng.below(3) > 0);
+        let foreign_units = world.units().iter().filter(|u| u.owner != self.id);
+        let foreign_structures = world.structures().iter().filter(|s| s.owner != self.id);
+        let targets: Vec<EntityId> = foreign_units
+            .map(|u| u.id)
+            .chain(foreign_structures.map(|s| s.id))
+            .collect();
+        let kind = self.rng.below(10);
+        match self.pick(&targets) {
+            _ if kind == 0 => Command::Stop { units },
+            Some(index) if kind < 4 => Command::Attack {
+                units,
+                target: targets[index],
+            },
+            _ => Command::Move {
+                units,
+                to: self.position(world),
+                attack: kind > 5,
+            },
+        }
+    }
+
+    fn build(&mut self, world: &World) -> Command {
+        let units = self.units(world, |role| role == Role::Engineer);
+        let structures = self.structures(world);
+        if let Some(index) = self.pick(&structures).filter(|_| self.rng.below(3) == 0) {
+            let structure = structures[index];
+            return Command::Work { units, structure };
+        }
+        let kind = self.rng.below(world.rules().structures.len() as u32) as usize;
+        // Ein paar Versuche, damit oft genug ein zulässiger Bauplatz dabei ist
+        let mut at = self.position(world);
+        for _ in 0..20 {
+            if world.placement(self.id, kind, at).is_ok() {
+                break;
+            }
+            at = self.position(world);
+        }
+        Command::Build { units, kind, at }
+    }
+
+    fn manage(&mut self, world: &World) -> Command {
+        let structures = self.structures(world);
+        let Some(index) = self.pick(&structures) else {
+            return self.order_army(world);
+        };
+        let structure = structures[index];
+        let kinds: Vec<usize> = world
+            .structure(structure)
+            .map_or(Vec::new(), |s| world.products(s).collect());
+        let product = self.pick(&kinds).map(|i| kinds[i]);
+        match (self.rng.below(12), product) {
+            (0, _) => Command::Sell { structure },
+            (1, _) => Command::Cancel {
+                structure,
+                index: 0,
+            },
+            (2, _) => Command::Rally {
+                structure,
+                to: self.position(world),
+            },
+            (3..=9, Some(kind)) => Command::Produce { structure, kind },
+            _ => {
+                let depots = world.depots();
+                let at = self.pick(depots).map_or(structure, |i| depots[i].id);
+                let units = self.units(world, |role| role == Role::SupplyTruck);
+                Command::Supply { units, at }
+            }
+        }
+    }
+}
+
+/// Beide Spieler geben alle anderthalb Sekunden einen Befehl.
+fn commands(players: &mut [RandomPlayer; 2], world: &World) -> Vec<PlayerCommand> {
+    if !world.tick().is_multiple_of(45) {
+        return Vec::new();
+    }
+    players.iter_mut().map(|p| p.command(world)).collect()
 }
 
 fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
@@ -145,21 +249,18 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
         for b in Faction::ALL.into_iter().skip(i + 1) {
             seed += 1;
             let mut world = setup.world([a, b], seed)?;
-            let mut rng = Rng::new(seed);
+            let mut players = RandomPlayer::pair(seed);
             println!("# {} gegen {}", a.name(), b.name());
             while world.tick() < options.ticks {
-                let commands = if world.tick().is_multiple_of(45) {
-                    vec![random_command(&world, &mut rng)]
-                } else {
-                    Vec::new()
-                };
+                let commands = commands(&mut players, &world);
                 world.step(&commands);
                 if world.tick().is_multiple_of(100) {
                     println!(
-                        "{:5} {:016x} {:3}",
+                        "{:5} {:016x} {:3} {:3}",
                         world.tick(),
                         world.state_hash(),
-                        world.units().len()
+                        world.units().len(),
+                        world.structures().len()
                     );
                 }
             }
@@ -171,15 +272,11 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
 fn bench(options: &Options) -> Result<(), Box<dyn Error>> {
     let setup = Setup::load(options)?;
     let mut world = setup.world([Faction::Usa, Faction::China], 1)?;
-    let mut rng = Rng::new(1);
+    let mut players = RandomPlayer::pair(1);
     let count = world.units().len();
     let mut times = Vec::new();
     while world.tick() < options.ticks {
-        let commands = if world.tick().is_multiple_of(45) {
-            vec![random_command(&world, &mut rng)]
-        } else {
-            Vec::new()
-        };
+        let commands = commands(&mut players, &world);
         let start = Instant::now();
         world.step(&commands);
         times.push(start.elapsed());

@@ -1,40 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Prüft die ausgelieferten Spieldaten und ganze Gefechte.
 
-use std::sync::Arc;
+mod common;
 
-use rts_sim::rules::{Faction, Role};
-use rts_sim::{Command, Event, Map, PlayerCommand, PlayerId, Rules, Scenario, UnitId, Vec2, World};
-
-const UNITS: &str = include_str!("../../../game/data/units.ron");
-const WEAPONS: &str = include_str!("../../../game/data/weapons.ron");
-const DAMAGE: &str = include_str!("../../../game/data/damage.ron");
-const SKIRMISH: &str = include_str!("../../../game/data/skirmish.ron");
-const MAP: &str = include_str!("../../../game/data/maps/flusstal.txt");
-
-fn rules() -> Rules {
-    Rules::from_ron(UNITS, WEAPONS, DAMAGE).unwrap()
-}
-
-fn world_with(change: impl FnOnce(&mut Scenario)) -> World {
-    let mut scenario = Scenario::from_ron(SKIRMISH).unwrap();
-    change(&mut scenario);
-    let map = Map::from_text(MAP).unwrap();
-    World::new(Arc::new(rules()), Arc::new(map), &scenario).unwrap()
-}
+use common::{FILES, by, rules, set_count, units_of, with_role, world_with};
+use rts_sim::rules::{Faction, Role, RuleFiles};
+use rts_sim::{Command, Event, PlayerCommand, Rules, Vec2, World};
 
 fn world() -> World {
     world_with(|_| {})
-}
-
-fn units_of(world: &World, player: u8) -> Vec<UnitId> {
-    let owned = world.units().iter().filter(|u| u.owner == PlayerId(player));
-    owned.map(|u| u.id).collect()
-}
-
-fn by(player: u8, command: Command) -> PlayerCommand {
-    let player = PlayerId(player);
-    PlayerCommand { player, command }
 }
 
 fn attack_move(world: &World, player: u8, to: Vec2) -> PlayerCommand {
@@ -70,10 +44,37 @@ fn unproven_or_broken_units_are_rejected() {
         ("weapon: \"m256\"", "weapon: \"railgun\""),
         ("id: \"m2a4\"", "id: \"m1a2_sepv3\""),
         ("hit_points: 520", "hit_points: 0"),
+        ("cargo: 4,", ""),
     ] {
-        let broken = UNITS.replacen(from, to, 1);
-        assert_ne!(broken, UNITS, "{from} kommt nicht vor");
-        assert!(Rules::from_ron(&broken, WEAPONS, DAMAGE).is_err(), "{to}");
+        let broken = FILES.units.replacen(from, to, 1);
+        assert_ne!(broken, FILES.units, "{from} kommt nicht vor");
+        let files = RuleFiles {
+            units: &broken,
+            ..FILES
+        };
+        assert!(Rules::from_ron(&files).is_err(), "{to}");
+    }
+}
+
+#[test]
+fn broken_structures_are_rejected() {
+    for (from, to) in [
+        ("requires: \"headquarters\"", "requires: \"barracks\""),
+        (
+            "requires: \"supply_centre\"",
+            "requires: \"vehicle_factory\"",
+        ),
+        ("id: \"supply_centre\"", "id: \"headquarters\""),
+        ("size: (5, 5)", "size: (0, 5)"),
+        ("build_s: 45", "build_s: 0"),
+    ] {
+        let broken = FILES.structures.replacen(from, to, 1);
+        assert_ne!(broken, FILES.structures, "{from} kommt nicht vor");
+        let files = RuleFiles {
+            structures: &broken,
+            ..FILES
+        };
+        assert!(Rules::from_ron(&files).is_err(), "{to}");
     }
 }
 
@@ -99,8 +100,8 @@ fn group_reaches_its_destination_without_overlap() {
 
 #[test]
 fn attackers_pursue_and_destroy_their_target() {
-    let mut world = world_with(|s| s.army.iter_mut().for_each(|squad| squad.count = 2));
-    let target = units_of(&world, 1)[0];
+    let mut world = world_with(|s| set_count(s, Role::MainBattleTank, 5));
+    let target = with_role(&world, 1, Role::MainBattleTank)[0];
     let units = units_of(&world, 0);
     world.step(&[by(0, Command::Attack { units, target })]);
     let mut destroyed = false;
@@ -109,14 +110,14 @@ fn attackers_pursue_and_destroy_their_target() {
         destroyed |= world
             .events()
             .iter()
-            .any(|e| matches!(e, Event::Destroyed { unit, .. } if *unit == target));
+            .any(|e| matches!(e, Event::Destroyed { id, .. } if *id == target));
     }
     assert!(destroyed, "Ziel hat überlebt");
 }
 
 #[test]
 fn battle_ends_with_a_winner() {
-    let mut world = world();
+    let mut world = world_with(|s| set_count(s, Role::MainBattleTank, 6));
     let commands = clash(&world);
     world.step(&commands);
     let end = (0..9000).find(|_| {

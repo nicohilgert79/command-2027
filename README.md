@@ -4,9 +4,9 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit vier Fraktionen: U
 China und Russland. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** erstes spielbares Gefecht mit Platzhaltergrafik. Fahrzeuge auswählen, bewegen und
-kämpfen lassen, je Fraktion ein Kampf- und ein Schützenpanzer. Basisbau, Wirtschaft, Nebel des
-Krieges und ein selbst angreifender Gegner fehlen noch.
+**Stand:** spielbares Gefecht mit Basisbau und Wirtschaft, noch mit Platzhaltergrafik. Es gibt drei
+Gebäude und je Fraktion vier Fahrzeuge: Pionierfahrzeug, Transporter, Kampf- und Schützenpanzer.
+Strom, Nebel des Krieges und ein Gegner, der selbst baut und angreift, fehlen noch.
 
 ## Starten
 
@@ -21,19 +21,36 @@ Mal selbst nach `.tools/`.
 
 Unter Windows die Befehle in der Git-Bash ausführen.
 
+## Spielablauf
+
+Jede Seite beginnt mit einer Kommandozentrale, einem Pionierfahrzeug, vier Panzern und 8.000
+Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
+
+1. Pionierfahrzeug wählen und ein **Nachschubzentrum** in die Nähe eines Lagers bauen. Ein
+   Transporter ist dabei und beginnt von selbst zu pendeln. Jede Fahrt bringt 300 Nachschub.
+2. Im Nachschubzentrum weitere Transporter bestellen. Leere Lager verschwinden, dann muss man sich
+   auf der Karte ausbreiten.
+3. Das **Fahrzeugwerk** bauen, es liefert Kampf- und Schützenpanzer.
+
+Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
+aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
+
 ## Bedienung
 
 | Eingabe | Wirkung |
 |---|---|
 | Linksklick, Rahmen | auswählen, mit Umschalt hinzufügen |
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
-| Rechtsklick | bewegen oder angreifen |
+| Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
+| Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
+| C, V, B | Gebäude oder Fahrzeug aus der Leiste unten bauen |
+| Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
 | F, dann Linksklick | Angriffsmarsch |
-| X, T | Halt, alle auswählen |
+| X, T | Halt, alle Kampffahrzeuge auswählen |
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen |
 | WASD, Pfeile, Bildschirmrand | Kamera verschieben |
 | Q/E, mittlere Maustaste, Mausrad | Kamera drehen, zoomen |
-| Esc | Pause |
+| Esc | Bauplatzsuche abbrechen, sonst Pause |
 
 ## Aufbau
 
@@ -42,16 +59,21 @@ Unter Windows die Befehle in der Git-Bash ausführen.
 | `crates/sim` | Simulationskern in Rust, ohne Godot und ohne Fließkommazahlen |
 | `crates/bridge` | Verbindung zu Godot |
 | `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit |
-| `game/data` | Einheiten, Waffen, Schadenstabelle, Szenario und Karten als Text |
+| `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
 
 Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md).
 
-## Neue Einheiten
+## Neue Inhalte
 
 Einheiten stehen in `game/data/units.ron`, Waffen in `weapons.ron`. Jede Einheit braucht unter
 `reality` ihre echte Bewaffnung und eine Quelle dafür, dass sie bei der Truppe eingeführt ist.
 Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legt `game/scripts/vehicle_factory.gd` fest.
+
+Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
+
+Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
+`#` Fels, `$` Nachschublager, `1` und `2` Startplätze.
 
 ## Lizenz und Herkunft
 

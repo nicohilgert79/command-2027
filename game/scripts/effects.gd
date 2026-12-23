@@ -68,6 +68,32 @@ func impact(at: Vector3, hit: bool, heavy: bool) -> void:
 		_burst(at, 12, 1.0, 1.1 * strength, 4.5 * strength, Color(0.5, 0.43, 0.32, 0.75), Color(0.5, 0.45, 0.36, 0.0))
 
 
+## Text, der kurz aufsteigt und verblasst, etwa der Wert einer Lieferung.
+func float_text(at: Vector3, text: String, color: Color) -> void:
+	var label := Label3D.new()
+	label.text = text
+	label.modulate = color
+	label.font_size = 64
+	label.outline_size = 16
+	label.pixel_size = 0.03
+	label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+	label.no_depth_test = true
+	label.position = at
+	add_child(label)
+	var tween := label.create_tween().set_parallel()
+	tween.tween_property(label, "position:y", at.y + 5.0, 1.6)
+	tween.tween_property(label, "modulate:a", 0.0, 0.6).set_delay(1.0)
+	tween.tween_property(label, "outline_modulate:a", 0.0, 0.6).set_delay(1.0)
+	tween.chain().tween_callback(label.queue_free)
+
+
+## Mehrere Explosionen über die Fläche eines Gebäudes verteilt.
+func collapse(at: Vector3, size: Vector2) -> void:
+	for i in 7:
+		var offset := Vector3(randf_range(-0.4, 0.4) * size.x, randf_range(0.0, 4.0), randf_range(-0.4, 0.4) * size.y)
+		get_tree().create_timer(i * 0.18).timeout.connect(explosion.bind(at + offset))
+
+
 func explosion(at: Vector3) -> void:
 	var centre := at + Vector3.UP * 1.5
 	_flash(centre, 14.0, 0.35)

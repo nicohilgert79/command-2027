@@ -77,15 +77,44 @@ const SHAPES: Dictionary[String, Dictionary] = {
 		],
 		taper = 0.68, gun = 3.2, calibre = 0.1, twin = true,
 	},
+	# Pionierfahrzeuge: Aufbau auf der Wanne statt eines Turms, vorne ein Räumschild
+	"m9_ace": {
+		size = Vector3(6.0, 1.75, 3.2), wheels = 4, blade = 1.35,
+		cabin = Vector3(1.5, 0.75, 1.2), cabin_at = Vector2(-1.5, -0.7),
+	},
+	"dachs": {
+		size = Vector3(7.0, 1.5, 3.6), wheels = 7, blade = 1.15, arm = true,
+		cabin = Vector3(3.3, 0.95, 2.0), cabin_at = Vector2(0.3, -0.6),
+	},
+	"gcz_110": {
+		size = Vector3(6.9, 1.4, 3.5), wheels = 6, blade = 1.1, arm = true,
+		cabin = Vector3(2.6, 1.05, 2.3), cabin_at = Vector2(0.9, -0.4),
+	},
+	"imr_3m": {
+		size = Vector3(6.8, 1.3, 3.7), wheels = 6, blade = 1.25, arm = true,
+		cabin = Vector3(1.8, 1.2, 1.9), cabin_at = Vector2(1.2, -0.7),
+	},
+	# Transporter: `cab` ist Länge und Höhe des Fahrerhauses, `slope` die Neigung der Scheibe
+	"hemtt_a4": {length = 9.0, width = 2.5, cab = Vector2(1.9, 1.75), slope = 0.75},
+	"hx2": {length = 8.8, width = 2.55, cab = Vector2(2.0, 2.15), slope = 0.15},
+	"sx2306": {length = 8.8, width = 2.55, cab = Vector2(2.2, 2.0), slope = 0.4},
+	"kamaz_6350": {length = 8.6, width = 2.5, cab = Vector2(1.9, 1.9), slope = 0.25},
 }
 
 
-## Modell eines Typs: `hull` und `turret` als Mesh, `mount` als Drehpunkt des Turms und
-## `muzzle` als Mündung im System des Turms.
+## Modell eines Typs: `hull` als Mesh. Bewaffnete Fahrzeuge haben zusätzlich `turret`, `mount`
+## als Drehpunkt des Turms und `muzzle` als Mündung im System des Turms, Transporter haben
+## `crates` mit den Plätzen der Kisten.
 static func build(id: String, faction: int) -> Dictionary:
 	var shape: Dictionary = SHAPES[id]
-	var size: Vector3 = shape.size
 	var materials := _materials(PAINT[faction])
+	if shape.has("cab"):
+		return _truck(shape, materials)
+	var size: Vector3 = shape.size
+	if shape.has("blade"):
+		var kit := _hull(size, shape.wheels)
+		_add_engineer_gear(kit, shape)
+		return {hull = kit.finish(materials)}
 	var mount := Vector3(shape.turret_x, size.y, 0.0)
 	return {
 		hull = _hull(size, shape.wheels).finish(materials),
@@ -197,3 +226,75 @@ static func _turret(shape: Dictionary) -> MeshKit:
 		kit.tube(&"metal", 0.02, 2.0, Vector3(back * 0.8, height + 1.0, z), Vector3(-0.12, 1.0, 0.0), 0.008, 5)
 	kit.box(&"team", Vector3(0.3, 0.05, width * 1.1), Vector3(back * 0.55, height + 0.025, 0.0))
 	return kit
+
+
+static func _add_engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
+	var size: Vector3 = shape.size
+	var front := size.x / 2.0
+	var cabin: Vector3 = shape.cabin
+	var at := Vector3(shape.cabin_at.x, size.y + cabin.y / 2.0, shape.cabin_at.y)
+	kit.box(&"paint", cabin, at)
+	kit.box(&"glass", Vector3(0.06, 0.26, cabin.z * 0.7), at + Vector3(cabin.x / 2.0 + 0.01, cabin.y * 0.2, 0.0))
+	kit.tube(&"shade", 0.34, 0.14, at + Vector3(-cabin.x * 0.15, cabin.y / 2.0 + 0.05, 0.0), Vector3.UP)
+	kit.box(&"team", Vector3(cabin.x * 0.5, 0.05, cabin.z * 0.35),
+		at + Vector3(cabin.x * 0.18, cabin.y / 2.0 + 0.03, cabin.z * 0.25))
+	# Räumschild an zwei Armen, leicht nach hinten geneigt
+	var height: float = shape.blade
+	kit.box(&"light", Vector3(0.16, height, size.z + 0.5), Vector3(front + 0.75, 0.2 + height / 2.0, 0.0),
+		Vector3(0.0, 0.0, 0.18))
+	kit.box(&"metal", Vector3(0.24, 0.14, size.z + 0.52), Vector3(front + 0.85, 0.2, 0.0))
+	for z: float in [-size.z * 0.3, size.z * 0.3]:
+		kit.box(&"shade", Vector3(1.3, 0.22, 0.24), Vector3(front + 0.15, 0.62, z))
+	if not shape.get("arm", false):
+		return
+	# Baggerarm, zur Fahrt nach hinten geklappt
+	var side := size.z * 0.3
+	var base := Vector3(front * 0.42, size.y, side)
+	var elbow := base + Vector3(-1.5, 1.75, 0.0)
+	var wrist := elbow + Vector3(-2.3, -0.75, 0.0)
+	kit.tube(&"shade", 0.42, 0.4, base + Vector3.UP * 0.2, Vector3.UP)
+	for bone: Array in [[base, elbow, 0.19], [elbow, wrist, 0.15]]:
+		var way: Vector3 = bone[1] - bone[0]
+		kit.tube(&"light", bone[2], way.length(), (bone[0] + bone[1]) / 2.0, way, bone[2] * 0.8, 6)
+	kit.box(&"metal", Vector3(0.65, 0.6, 0.85), wrist + Vector3(-0.1, -0.3, 0.0), Vector3(0.0, 0.0, 0.5))
+
+
+static func _truck(shape: Dictionary, materials: Dictionary[StringName, Material]) -> Dictionary:
+	var kit := MeshKit.new()
+	var front: float = shape.length / 2.0
+	var width: float = shape.width
+	var cab: Vector2 = shape.cab
+	var deck := 1.35
+	kit.box(&"metal", Vector3(shape.length - 0.5, 0.3, width * 0.42), Vector3(-0.1, 0.95, 0.0))
+	for axle: float in [0.72, 0.36, -0.42, -0.76]:
+		for z: float in [-1.0, 1.0]:
+			var hub := Vector3(front * axle, 0.6, z * (width / 2.0 - 0.22))
+			kit.tube(&"track", 0.6, 0.42, hub, Vector3.BACK, 0.6, 14)
+			kit.tube(&"shade", 0.27, 0.46, hub, Vector3.BACK, 0.27, 8)
+	# Fahrerhaus
+	var rear := front - cab.x
+	var roof := 0.85 + cab.y
+	kit.side_profile(&"paint", [
+		Vector2(rear, 0.85), Vector2(front, 0.85), Vector2(front, 0.85 + cab.y * 0.45),
+		Vector2(front - shape.slope, roof), Vector2(rear, roof),
+	], width)
+	var lean := atan2(float(shape.slope), cab.y * 0.55)
+	kit.box(&"glass", Vector3(0.06, cab.y * 0.42, width * 0.86),
+		Vector3(front - shape.slope * 0.5 + 0.02, 0.85 + cab.y * 0.73, 0.0), Vector3(0.0, 0.0, lean))
+	for z: float in [-width / 2.0, width / 2.0]:
+		kit.box(&"glass", Vector3(cab.x * 0.4, cab.y * 0.32, 0.05), Vector3(rear + cab.x * 0.42, 0.85 + cab.y * 0.7, z))
+		kit.box(&"metal", Vector3(0.1, 0.22, 0.4), Vector3(front + 0.02, 1.05, z * 0.72))
+	kit.box(&"shade", Vector3(0.25, 0.4, width), Vector3(front + 0.05, 0.7, 0.0))
+	kit.box(&"team", Vector3(cab.x * 0.35, 0.05, width * 0.7), Vector3(rear + cab.x * 0.3, roof + 0.03, 0.0))
+	# Pritsche mit Bordwänden
+	var bed := rear - 0.35 + front
+	var middle := (rear - 0.35 - front) / 2.0
+	kit.box(&"shade", Vector3(bed, 0.16, width), Vector3(middle, deck, 0.0))
+	for z: float in [-width / 2.0, width / 2.0]:
+		kit.box(&"paint", Vector3(bed, 0.42, 0.08), Vector3(middle, deck + 0.28, z))
+	for x: float in [-front, rear - 0.35]:
+		kit.box(&"paint", Vector3(0.08, 0.42 if x < 0.0 else 0.9, width), Vector3(x, deck + (0.28 if x < 0.0 else 0.5), 0.0))
+	var crates: Array[Vector3] = []
+	for i in 4:
+		crates.append(Vector3(rear - 1.15 - i * (bed - 1.6) / 3.0, deck + 0.08, 0.0))
+	return {hull = kit.finish(materials), crates = crates}

@@ -3,19 +3,21 @@ class_name Commander
 extends Control
 ## Auswahl und Befehle mit Maus und Tastatur, dazu Auswahlrahmen und Zustandsbalken.
 
-signal move_ordered(to: Vector3, attack: bool)
-signal attack_ordered(target: VehicleView)
-signal stop_ordered
-signal selection_changed
-
 const DRAG_THRESHOLD := 8.0
 const PICK_RADIUS := 34.0
+const LINE_COLOR := Color(0.75, 1.0, 0.7)
 
 var player := 0
 var camera: RtsCamera
-## Alle lebenden Fahrzeuge nach Kennung, gepflegt vom Hauptskript.
-var vehicles: Dictionary[int, VehicleView] = {}
-var enabled := false
+var world: WorldView
+var simulation: RtsSimulation
+var ghost: BuildGhost
+
+var enabled := false:
+	set(value):
+		enabled = value
+		if not value:
+			placing = -1
 
 ## Der nächste Linksklick ist ein Angriffsmarsch.
 var attack_move := false:
@@ -23,6 +25,16 @@ var attack_move := false:
 		attack_move = value
 		mouse_default_cursor_shape = CURSOR_CROSS if value else CURSOR_ARROW
 
+## Gebäudetyp, für den gerade ein Bauplatz gesucht wird, sonst -1.
+var placing := -1:
+	set(value):
+		placing = value
+		attack_move = false
+		if ghost and value < 0:
+			ghost.hide()
+
+## Bauplatz unter der Maus: `position` und `problem`.
+var _spot := {}
 var _drag_start := Vector2.ZERO
 var _dragging := false
 var _groups: Dictionary[int, PackedInt32Array] = {}
@@ -31,18 +43,34 @@ var _groups: Dictionary[int, PackedInt32Array] = {}
 func reset() -> void:
 	_groups.clear()
 	_dragging = false
-	attack_move = false
+	placing = -1
 
 
 func selection() -> Array[VehicleView]:
-	var result: Array[VehicleView] = []
-	for vehicle: VehicleView in vehicles.values():
-		if vehicle.selected:
-			result.append(vehicle)
-	return result
+	return _filter(world.vehicles.values(), func(v: VehicleView) -> bool: return v.selected)
+
+
+## Das ausgewählte Gebäude oder null.
+func selected_structure() -> StructureView:
+	for view: StructureView in world.structures.values():
+		if view.selected:
+			return view
+	return null
+
+
+## Beginnt die Suche nach einem Bauplatz.
+func place(kind: int) -> void:
+	placing = kind
+	ghost.show_model(world.structure_model(kind, player))
+	_update_ghost()
 
 
 func _process(_delta: float) -> void:
+	if enabled and placing >= 0:
+		if _ids(selection(), "builds").is_empty():
+			placing = -1
+		else:
+			_update_ghost()
 	queue_redraw()
 
 
@@ -53,8 +81,8 @@ func _gui_input(event: InputEvent) -> void:
 			_left_button(button)
 			accept_event()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
-			if attack_move:
-				attack_move = false
+			if attack_move or placing >= 0:
+				placing = -1
 			else:
 				_order_at(button.position)
 			accept_event()
@@ -64,20 +92,26 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not enabled or event.is_echo() or not event.is_pressed():
 		return
 	if event.is_action("order_attack_move"):
-		attack_move = not selection().is_empty()
+		attack_move = not _ids(selection(), "armed").is_empty()
 	elif event.is_action("order_stop"):
-		stop_ordered.emit()
+		simulation.order_stop(player, _ids(selection()))
 	elif event.is_action("select_all"):
-		_select(_mine(), false)
+		_select(_armed(_mine()), false)
+	elif event.is_action("menu") and placing >= 0:
+		placing = -1
+		get_viewport().set_input_as_handled()
 	else:
 		_group_key(event as InputEventKey)
 
 
 func _left_button(button: InputEventMouseButton) -> void:
 	if button.pressed:
+		if placing >= 0:
+			_build(button.position, button.shift_pressed)
+			return
 		if attack_move:
 			attack_move = false
-			move_ordered.emit(camera.ground_point(button.position), true)
+			simulation.order_move(player, _ids(selection()), _ground(button.position), true)
 			return
 		_dragging = true
 		_drag_start = button.position
@@ -85,28 +119,70 @@ func _left_button(button: InputEventMouseButton) -> void:
 			_dragging = false
 			var clicked := _vehicle_at(button.position)
 			if clicked and clicked.player == player:
-				_select(_mine().filter(func(v: VehicleView) -> bool:
+				_select(_filter(_mine(), func(v: VehicleView) -> bool:
 					return v.kind == clicked.kind and _is_on_screen(v)), button.shift_pressed)
 	elif _dragging:
 		_dragging = false
 		var area := Rect2(_drag_start, button.position - _drag_start).abs()
 		if area.size.length() > DRAG_THRESHOLD:
-			_select(_mine().filter(func(v: VehicleView) -> bool:
-				return _is_on_screen(v) and area.has_point(_screen_position(v))), button.shift_pressed)
+			_select(_armed(_filter(_mine(), func(v: VehicleView) -> bool:
+				return _is_on_screen(v) and area.has_point(_screen_position(v)))), button.shift_pressed)
 		else:
-			var clicked := _vehicle_at(button.position)
-			var picked: Array[VehicleView] = []
-			if clicked and clicked.player == player:
-				picked.append(clicked)
-			_select(picked, button.shift_pressed)
+			_click(button.position, button.shift_pressed)
+
+
+func _click(at: Vector2, add: bool) -> void:
+	var vehicle := _vehicle_at(at)
+	if vehicle and vehicle.player == player:
+		_select([vehicle], add)
+		return
+	var structure := _structure_at(at)
+	_select([], add)
+	if structure and structure.player == player and not add:
+		structure.selected = true
 
 
 func _order_at(at: Vector2) -> void:
-	var target := _vehicle_at(at)
+	var structure := _structure_at(at)
+	var own := selected_structure()
+	if own:
+		simulation.order_rally(player, own.id, _ground(at))
+		return
+	var units := selection()
+	if units.is_empty():
+		return
+	var target: EntityView = _vehicle_at(at)
+	if not target:
+		target = structure
 	if target and target.player != player:
-		attack_ordered.emit(target)
-	else:
-		move_ordered.emit(camera.ground_point(at), false)
+		simulation.order_attack(player, _ids(units), target.id)
+		return
+
+	# Pioniere und Transporter arbeiten am angeklickten Gebäude, der Rest fährt nur hin.
+	var others := _ids(units)
+	var depot := _depot_at(at)
+	if depot or (structure and structure.type.takes_supplies):
+		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
+		others = _without(others, _ids(units, "hauls"))
+	if structure:
+		simulation.order_work(player, _ids(units, "builds"), structure.id)
+		others = _without(others, _ids(units, "builds"))
+	if not others.is_empty():
+		simulation.order_move(player, others, _ground(at), false)
+
+
+func _build(at: Vector2, again: bool) -> void:
+	_spot = simulation.placement(player, placing, _ground(at))
+	if _spot.problem:
+		return
+	simulation.order_build(player, _ids(selection(), "builds"), placing, _ground(at))
+	if not again:
+		placing = -1
+
+
+func _update_ghost() -> void:
+	_spot = simulation.placement(player, placing, _ground(get_local_mouse_position()))
+	ghost.place(_spot.position, _spot.problem.is_empty())
 
 
 ## Strg+1 bis 9 merkt sich die Auswahl, die Ziffer allein ruft sie ab.
@@ -115,33 +191,53 @@ func _group_key(key: InputEventKey) -> void:
 	if number < 1 or number > 9:
 		return
 	if key.ctrl_pressed:
-		var ids := PackedInt32Array()
-		for vehicle in selection():
-			ids.append(vehicle.id)
-		_groups[number] = ids
+		_groups[number] = _ids(selection())
 	elif _groups.has(number):
 		var members := _groups[number]
-		_select(_mine().filter(func(v: VehicleView) -> bool: return v.id in members), false)
+		_select(_filter(_mine(), func(v: VehicleView) -> bool: return v.id in members), false)
 
 
 func _select(picked: Array[VehicleView], add: bool) -> void:
 	for vehicle in _mine():
 		vehicle.selected = vehicle in picked or (add and vehicle.selected)
-	selection_changed.emit()
+	for structure: StructureView in world.structures.values():
+		structure.selected = false
 
 
 func _mine() -> Array[VehicleView]:
+	return _filter(world.vehicles.values(), func(v: VehicleView) -> bool: return v.player == player)
+
+
+## Nur die bewaffneten Fahrzeuge, damit ein Rahmen keine Transporter von der Arbeit abzieht.
+## Sind keine bewaffneten dabei, bleiben alle.
+func _armed(from: Array[VehicleView]) -> Array[VehicleView]:
+	var armed := _filter(from, func(v: VehicleView) -> bool: return v.type.armed)
+	return from if armed.is_empty() else armed
+
+
+func _filter(from: Array, condition: Callable) -> Array[VehicleView]:
 	var result: Array[VehicleView] = []
-	for vehicle: VehicleView in vehicles.values():
-		if vehicle.player == player:
-			result.append(vehicle)
+	result.assign(from.filter(condition))
 	return result
+
+
+## Kennungen der Fahrzeuge, auf Wunsch nur solche mit der Eigenschaft `trait_name` im Typ.
+func _ids(from: Array[VehicleView], trait_name := "") -> PackedInt32Array:
+	var ids := PackedInt32Array()
+	for vehicle in from:
+		if trait_name.is_empty() or vehicle.type[trait_name]:
+			ids.append(vehicle.id)
+	return ids
+
+
+func _without(ids: PackedInt32Array, removed: PackedInt32Array) -> PackedInt32Array:
+	return PackedInt32Array(Array(ids).filter(func(id: int) -> bool: return id not in removed))
 
 
 func _vehicle_at(at: Vector2) -> VehicleView:
 	var best: VehicleView = null
 	var best_distance := PICK_RADIUS
-	for vehicle: VehicleView in vehicles.values():
+	for vehicle: VehicleView in world.vehicles.values():
 		var distance := _screen_position(vehicle).distance_to(at)
 		if _is_on_screen(vehicle) and distance < best_distance:
 			best = vehicle
@@ -149,29 +245,85 @@ func _vehicle_at(at: Vector2) -> VehicleView:
 	return best
 
 
-func _is_on_screen(vehicle: VehicleView) -> bool:
-	return camera.camera.is_position_in_frustum(vehicle.global_position)
+func _structure_at(at: Vector2) -> StructureView:
+	return _hit(world.structures.values(), at) as StructureView
 
 
-func _screen_position(vehicle: VehicleView) -> Vector2:
-	return camera.camera.unproject_position(vehicle.global_position + Vector3.UP)
+func _depot_at(at: Vector2) -> DepotView:
+	return _hit(world.depots.values(), at) as DepotView
+
+
+## Getroffenes Gebäude oder Lager, das der Kamera am nächsten ist.
+func _hit(views: Array, at: Vector2) -> EntityView:
+	var origin := camera.camera.project_ray_origin(at)
+	var direction := camera.camera.project_ray_normal(at)
+	var hits := views.filter(func(view: EntityView) -> bool: return view.is_hit_by(origin, direction))
+	hits.sort_custom(func(a: EntityView, b: EntityView) -> bool:
+		return a.position.distance_to(origin) < b.position.distance_to(origin))
+	return hits[0] if hits else null
+
+
+func _ground(at: Vector2) -> Vector2:
+	var point := camera.ground_point(at)
+	return Vector2(point.x, point.z)
+
+
+func _is_on_screen(view: EntityView) -> bool:
+	return camera.camera.is_position_in_frustum(view.global_position)
+
+
+func _screen_position(view: EntityView) -> Vector2:
+	return camera.camera.unproject_position(view.global_position + Vector3.UP)
 
 
 func _draw() -> void:
 	if not enabled:
 		return
-	for vehicle: VehicleView in vehicles.values():
+	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
-			_draw_health(vehicle)
+			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, _health_color(vehicle.health))
+	for structure: StructureView in world.structures.values():
+		if _is_on_screen(structure):
+			_draw_structure(structure)
+	if placing >= 0 and _spot.problem:
+		_draw_text(get_local_mouse_position() + Vector2(18, -10), _spot.problem, Color(1.0, 0.55, 0.45))
 	if _dragging:
 		var area := Rect2(_drag_start, get_local_mouse_position() - _drag_start).abs()
-		draw_rect(area, Color(0.75, 1.0, 0.7, 0.12))
-		draw_rect(area, Color(0.75, 1.0, 0.7, 0.9), false, 1.5)
+		draw_rect(area, Color(LINE_COLOR, 0.12))
+		draw_rect(area, Color(LINE_COLOR, 0.9), false, 1.5)
 
 
-func _draw_health(vehicle: VehicleView) -> void:
-	var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
-	var bar := Rect2(top - Vector2(22, 0), Vector2(44, 5))
-	var color := Color(0.85, 0.2, 0.15).lerp(Color(0.45, 0.85, 0.35), vehicle.health)
+func _draw_structure(structure: StructureView) -> void:
+	var top := structure.global_position + Vector3.UP * 10.0
+	if structure.selected or structure.health < 1.0 and structure.is_complete():
+		_draw_bar(top, 90.0, structure.health, _health_color(structure.health))
+	if not structure.is_complete():
+		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
+	if structure.selected and structure.state.has_rally:
+		var rally := Vector3(structure.state.rally.x, 0.0, structure.state.rally.y)
+		var gate := structure.global_position + Vector3(0.0, 0.0, structure.state.size.y / 2.0)
+		if _in_front(rally) and _in_front(gate):
+			var end := camera.camera.unproject_position(rally)
+			draw_dashed_line(camera.camera.unproject_position(gate), end, LINE_COLOR, 2.0, 8.0)
+			draw_circle(end, 6.0, LINE_COLOR)
+
+
+func _in_front(point: Vector3) -> bool:
+	return not camera.camera.is_position_behind(point)
+
+
+func _health_color(health: float) -> Color:
+	return Color(0.85, 0.2, 0.15).lerp(Color(0.45, 0.85, 0.35), health)
+
+
+func _draw_bar(at: Vector3, width: float, share: float, color: Color) -> void:
+	var top := camera.camera.unproject_position(at)
+	var bar := Rect2(top - Vector2(width / 2.0, 0.0), Vector2(width, 5.0))
 	draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.65))
-	draw_rect(Rect2(bar.position, Vector2(bar.size.x * vehicle.health, bar.size.y)), color)
+	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), color)
+
+
+func _draw_text(at: Vector2, text: String, color: Color) -> void:
+	var font := get_theme_default_font()
+	draw_string_outline(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, 6, Color(0, 0, 0, 0.8))
+	draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, 16, color)

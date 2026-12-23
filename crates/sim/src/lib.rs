@@ -20,8 +20,8 @@ pub mod rules;
 pub mod scenario;
 pub mod world;
 
-pub use map::Map;
+pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;
 pub use scenario::Scenario;
-pub use world::{Command, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, UnitId, World};
+pub use world::{Command, EntityId, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, World};

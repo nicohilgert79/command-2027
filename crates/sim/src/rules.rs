@@ -5,6 +5,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
 
+use ron::extensions::Extensions;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -23,7 +24,11 @@ impl fmt::Display for DataError {
 impl std::error::Error for DataError {}
 
 pub(crate) fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, DataError> {
-    ron::from_str(text).map_err(|e| DataError(format!("{file}: {e}")))
+    // Damit lassen sich optionale Felder ohne `Some(…)` schreiben.
+    let options = ron::Options::default().with_default_extension(Extensions::IMPLICIT_SOME);
+    options
+        .from_str(text)
+        .map_err(|e| DataError(format!("{file}: {e}")))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
@@ -49,15 +54,26 @@ impl Faction {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
 pub enum Role {
+    /// Errichtet und repariert Gebäude.
+    Engineer,
+    /// Holt Kisten aus den Nachschublagern.
+    SupplyTruck,
     MainBattleTank,
     InfantryFightingVehicle,
 }
 
 impl Role {
-    pub const ALL: [Self; 2] = [Self::MainBattleTank, Self::InfantryFightingVehicle];
+    pub const ALL: [Self; 4] = [
+        Self::Engineer,
+        Self::SupplyTruck,
+        Self::MainBattleTank,
+        Self::InfantryFightingVehicle,
+    ];
 
     pub fn name(self) -> &'static str {
         match self {
+            Self::Engineer => "Pionierfahrzeug",
+            Self::SupplyTruck => "Transporter",
             Self::MainBattleTank => "Kampfpanzer",
             Self::InfantryFightingVehicle => "Schützenpanzer",
         }
@@ -76,6 +92,9 @@ pub enum DamageKind {
 pub enum Armor {
     Heavy,
     Light,
+    /// Ungepanzert, zum Beispiel Lastwagen.
+    None,
+    Building,
 }
 
 /// Es gibt absichtlich keinen Wert für Prototypen: Was nicht bei der Truppe ist, kommt nicht
@@ -107,8 +126,35 @@ struct UnitFile {
     acceleration_cm_s2: u32,
     turn_deg_s: u32,
     radius_cm: u32,
-    weapon: String,
+    cost: u32,
+    build_s: u32,
+    /// Fehlt bei unbewaffneten Fahrzeugen.
+    #[serde(default)]
+    weapon: Option<String>,
+    /// Kisten, die ein Transporter fasst.
+    #[serde(default)]
+    cargo: u32,
     reality: Reality,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct StructureFile {
+    id: String,
+    name: String,
+    /// Breite und Tiefe in Zellen.
+    size: (i32, i32),
+    hit_points: i32,
+    cost: u32,
+    build_s: u32,
+    #[serde(default)]
+    requires: Option<String>,
+    #[serde(default)]
+    produces: Vec<Role>,
+    #[serde(default)]
+    comes_with: Option<Role>,
+    #[serde(default)]
+    takes_supplies: bool,
 }
 
 #[derive(Deserialize)]
@@ -143,9 +189,32 @@ pub struct UnitType {
     /// Drehung pro Tick in der Einheit von [`Angle`].
     pub turn: u32,
     pub radius: Fx,
+    pub cost: u32,
+    pub build_ticks: u32,
     /// Index in [`Rules::weapons`].
-    pub weapon: usize,
+    pub weapon: Option<usize>,
+    /// Kisten, die das Fahrzeug fasst. Nur bei Transportern größer als 0.
+    pub cargo: u32,
     pub reality: Reality,
+}
+
+/// Gebäude. Alle Fraktionen bauen dieselben, was darin entsteht, hängt von der Fraktion ab.
+#[derive(Clone, Debug)]
+pub struct StructureType {
+    pub id: String,
+    pub name: String,
+    /// Breite und Tiefe in Zellen.
+    pub size: (i32, i32),
+    pub hit_points: i32,
+    pub cost: u32,
+    pub build_ticks: u32,
+    /// Index des Gebäudes, das vorher fertig sein muss.
+    pub requires: Option<usize>,
+    pub produces: Vec<Role>,
+    /// Fahrzeug, das es zur Fertigstellung gratis dazugibt.
+    pub comes_with: Option<Role>,
+    /// Transporter liefern hier ihre Kisten ab.
+    pub takes_supplies: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -165,19 +234,30 @@ pub struct WeaponType {
     pub burst_interval: u32,
 }
 
+/// Inhalt der Regeldateien.
+#[derive(Clone, Copy, Debug)]
+pub struct RuleFiles<'a> {
+    pub units: &'a str,
+    pub weapons: &'a str,
+    pub damage: &'a str,
+    pub structures: &'a str,
+}
+
 #[derive(Clone, Debug)]
 pub struct Rules {
     pub units: Vec<UnitType>,
+    pub structures: Vec<StructureType>,
     pub weapons: Vec<WeaponType>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
 
 impl Rules {
-    pub fn from_ron(units: &str, weapons: &str, damage: &str) -> Result<Self, DataError> {
-        let units: Vec<UnitFile> = parse("units.ron", units)?;
-        let weapons: Vec<WeaponFile> = parse("weapons.ron", weapons)?;
-        let damage: BTreeMap<(DamageKind, Armor), i32> = parse("damage.ron", damage)?;
+    pub fn from_ron(files: &RuleFiles) -> Result<Self, DataError> {
+        let units: Vec<UnitFile> = parse("units.ron", files.units)?;
+        let weapons: Vec<WeaponFile> = parse("weapons.ron", files.weapons)?;
+        let damage: BTreeMap<(DamageKind, Armor), i32> = parse("damage.ron", files.damage)?;
+        let structures: Vec<StructureFile> = parse("structures.ron", files.structures)?;
 
         let weapons: Vec<WeaponType> = weapons
             .into_iter()
@@ -192,20 +272,37 @@ impl Rules {
         require_unique("units.ron", units.iter().map(|u| u.id.as_str()))?;
 
         for weapon in &weapons {
-            for unit in &units {
-                if !damage.contains_key(&(weapon.damage_kind, unit.armor)) {
+            for armor in units.iter().map(|u| u.armor).chain([Armor::Building]) {
+                if !damage.contains_key(&(weapon.damage_kind, armor)) {
                     return Err(DataError(format!(
-                        "damage.ron: Eintrag für {:?} gegen {:?} fehlt",
-                        weapon.damage_kind, unit.armor
+                        "damage.ron: Eintrag für {:?} gegen {armor:?} fehlt",
+                        weapon.damage_kind
                     )));
                 }
             }
         }
-        Ok(Self {
+
+        let ids: Vec<String> = structures.iter().map(|s| s.id.clone()).collect();
+        require_unique("structures.ron", ids.iter().map(String::as_str))?;
+        let structures: Vec<StructureType> = structures
+            .into_iter()
+            .map(|s| s.check(&ids))
+            .collect::<Result<_, _>>()?;
+
+        let rules = Self {
             units,
+            structures,
             weapons,
             damage,
-        })
+        };
+        for structure in &rules.structures {
+            for role in structure.produces.iter().chain(&structure.comes_with) {
+                for faction in Faction::ALL {
+                    rules.require(faction, *role)?;
+                }
+            }
+        }
+        Ok(rules)
     }
 
     pub fn damage_against(&self, weapon: &WeaponType, armor: Armor) -> i32 {
@@ -217,6 +314,16 @@ impl Rules {
         self.units
             .iter()
             .position(|u| u.faction == faction && u.role == role)
+    }
+
+    /// Wie [`Self::find`], aber eine fehlende Einheit ist ein Fehler in den Spieldaten.
+    pub(crate) fn require(&self, faction: Faction, role: Role) -> Result<usize, DataError> {
+        self.find(faction, role)
+            .ok_or_else(|| DataError(format!("{} hat keinen {}", faction.name(), role.name())))
+    }
+
+    pub fn find_structure(&self, id: &str) -> Option<usize> {
+        self.structures.iter().position(|s| s.id == id)
     }
 }
 
@@ -292,8 +399,15 @@ impl UnitFile {
                 ("acceleration_cm_s2", self.acceleration_cm_s2.into()),
                 ("turn_deg_s", self.turn_deg_s.into()),
                 ("radius_cm", self.radius_cm.into()),
+                ("cost", self.cost.into()),
+                ("build_s", self.build_s.into()),
             ],
         )?;
+        if (self.role == Role::SupplyTruck) != (self.cargo > 0) {
+            return Err(DataError(format!(
+                "{owner}: cargo gehört zu Transportern und nur zu ihnen"
+            )));
+        }
         // Die Wegfindung hält genau eine Zelle Abstand zu Hindernissen.
         if self.radius_cm > crate::map::CELL_SIZE as u32 * 100 {
             return Err(DataError(format!(
@@ -305,10 +419,11 @@ impl UnitFile {
                 "{owner}: Bewaffnung und Quelle müssen belegt sein"
             )));
         }
-        let weapon = weapons
-            .iter()
-            .position(|w| w.id == self.weapon)
-            .ok_or_else(|| DataError(format!("{owner}: Waffe „{}“ gibt es nicht", self.weapon)))?;
+        let find_weapon = |id: &String| {
+            let index = weapons.iter().position(|w| w.id == *id);
+            index.ok_or_else(|| DataError(format!("{owner}: Waffe „{id}“ gibt es nicht")))
+        };
+        let weapon = self.weapon.as_ref().map(find_weapon).transpose()?;
         let ticks = Fx::from_num(TICKS_PER_SECOND);
         Ok(UnitType {
             id: self.id,
@@ -321,8 +436,46 @@ impl UnitFile {
             acceleration: metres_from_cm(self.acceleration_cm_s2) / ticks / ticks,
             turn: turn_per_tick(self.turn_deg_s),
             radius: metres_from_cm(self.radius_cm),
+            cost: self.cost,
+            build_ticks: self.build_s * TICKS_PER_SECOND,
             weapon,
+            cargo: self.cargo,
             reality: self.reality,
+        })
+    }
+}
+
+impl StructureFile {
+    /// `ids` sind die Kennungen aller Gebäude in der Reihenfolge der Datei.
+    fn check(self, ids: &[String]) -> Result<StructureType, DataError> {
+        let owner = format!("structures.ron, {}", self.id);
+        require_positive(
+            &owner,
+            &[
+                ("size", self.size.0.min(self.size.1).into()),
+                ("hit_points", self.hit_points.into()),
+                ("cost", self.cost.into()),
+                ("build_s", self.build_s.into()),
+            ],
+        )?;
+        let find = |id: &String| {
+            let index = ids.iter().position(|other| other == id);
+            index
+                .filter(|_| *id != self.id)
+                .ok_or_else(|| DataError(format!("{owner}: Voraussetzung „{id}“ gibt es nicht")))
+        };
+        let requires = self.requires.as_ref().map(find).transpose()?;
+        Ok(StructureType {
+            id: self.id,
+            name: self.name,
+            size: self.size,
+            hit_points: self.hit_points,
+            cost: self.cost,
+            build_ticks: self.build_s * TICKS_PER_SECOND,
+            requires,
+            produces: self.produces,
+            comes_with: self.comes_with,
+            takes_supplies: self.takes_supplies,
         })
     }
 }

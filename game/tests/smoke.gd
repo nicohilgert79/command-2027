@@ -1,9 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 extends SceneTree
-## Spielt eine Partie ohne Fenster durch, vom Menü über echte Eingaben bis zum Sieger:
-## godot --headless --path game --script res://tests/smoke.gd
+## Spielt eine Partie ohne Fenster durch, vom Menü über Basisbau mit echten Eingaben bis zum
+## Sieger: godot --headless --path game --script res://tests/smoke.gd
+
+const CELL := Battlefield.CELL
 
 var _failures := 0
+var _main: Node3D
+var _world: WorldView
+var _commander: Commander
+var _simulation: RtsSimulation
+var _panel: CommandPanel
 
 
 func _initialize() -> void:
@@ -12,34 +19,47 @@ func _initialize() -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1600, 900)
-	var main: Node3D = load("res://scenes/main.tscn").instantiate()
-	root.add_child(main)
+	_main = load("res://scenes/main.tscn").instantiate()
+	root.add_child(_main)
 	await process_frame
-	var commander: Commander = main.get_node("Interface/Commander")
-	var camera: RtsCamera = main.get_node("CameraRig")
+	_world = _main.get_node("World")
+	_commander = _main.get_node("Interface/Commander")
+	_simulation = _main._simulation
+	_panel = _main.get_node("Interface/Hud").panel
+	var camera: RtsCamera = _main.get_node("CameraRig")
 	camera.edge_scroll = false  # ohne Fenster steht die Maus immer in der Ecke
-	var menu: Control = main.get_node("Interface/Hud/Menu")
-	var simulation: RtsSimulation = main._simulation
 
+	await _test_menu_and_selection(camera)
+	await _test_base_building()
+	await _test_production()
+	await _test_victory()
+
+	_main.queue_free()
+	await process_frame
+	quit(1 if _failures > 0 else 0)
+
+
+func _test_menu_and_selection(camera: RtsCamera) -> void:
+	var menu: Control = _main.get_node("Interface/Hud/Menu")
 	_check(menu.visible, "das Spiel beginnt mit dem Menü")
-	_check(simulation.tick() == 0, "vor dem Start steht die Zeit still")
+	_check(_simulation.tick() == 0, "vor dem Start steht die Zeit still")
 	for own in 4:
-		main.start(own, 3 - own)
+		_main.start(own, 3 - own)
 		await process_frame
-		_check(commander.vehicles.size() == 18, "Partie mit Fraktion %d startet" % own)
+		_check(_world.vehicles.size() == 10 and _world.structures.size() == 2 and _world.depots.size() == 6,
+			"Partie mit Fraktion %d startet" % own)
 	_check(not menu.visible, "beim Start verschwindet das Menü")
 
-	# Bedienung mit Maus und Tastatur
-	var own := commander._mine()
-	await _click(commander._screen_position(own[0]), MOUSE_BUTTON_LEFT)
-	_check(commander.selection() == [own[0]], "ein Klick wählt das Fahrzeug darunter")
+	var tank := _own("heavy")[0]
+	await _click(_commander._screen_position(tank), MOUSE_BUTTON_LEFT)
+	_check(_commander.selection() == [tank], "ein Klick wählt das Fahrzeug darunter")
 	await _drag(Vector2(2, 2), root.get_visible_rect().size - Vector2(2, 2))
-	_check(commander.selection().size() == 9, "ein Rahmen wählt alle eigenen Fahrzeuge")
-	await _click(commander._screen_position(own[0]), MOUSE_BUTTON_LEFT)
-	var start := own[0].position
+	_check(_commander.selection().size() == 4, "ein Rahmen wählt die bewaffneten Fahrzeuge")
+	await _click(_commander._screen_position(tank), MOUSE_BUTTON_LEFT)
+	var start := tank.position
 	await _click(root.get_visible_rect().size * Vector2(0.5, 0.2), MOUSE_BUTTON_RIGHT)
-	_advance(main, 20)
-	_check(start.distance_to(own[0].position) > 5.0, "ein Rechtsklick schickt es los")
+	_advance(20)
+	_check(start.distance_to(tank.position) > 5.0, "ein Rechtsklick schickt es los")
 	var distance := camera._wanted_distance
 	await _click(Vector2(400, 300), MOUSE_BUTTON_WHEEL_UP)
 	_check(camera._wanted_distance < distance, "das Mausrad zoomt")
@@ -47,30 +67,121 @@ func _run() -> void:
 	_check(menu.visible, "Esc hält das Spiel an")
 	await _press(KEY_ESCAPE)
 	_check(not menu.visible, "Esc setzt es fort")
-
-	# Mit allen Fahrzeugen per Angriffsmarsch zum Gegner
-	var enemies := commander.vehicles.values().filter(
-		func(v: VehicleView) -> bool: return v.player != 0)
 	await _press(KEY_T)
-	_check(commander.selection().size() == 9, "T wählt alle eigenen Fahrzeuge")
+	_check(_commander.selection().size() == 4, "T wählt alle Kampffahrzeuge")
 	await _press(KEY_F)
-	_check(commander.attack_move, "F bereitet den Angriffsmarsch vor")
-	commander.attack_move = false
-	commander.move_ordered.emit(enemies[0].position, true)
-	_advance(main, 1200)
-	_check(simulation.winner() >= 0, "das Gefecht hat einen Sieger")
-	_check(commander.vehicles.size() < 18, "zerstörte Fahrzeuge sind nicht mehr wählbar")
+	_check(_commander.attack_move, "F bereitet den Angriffsmarsch vor")
+	_commander.attack_move = false
+
+
+func _test_base_building() -> void:
+	var base := _structure("headquarters")
+	var engineer := _own("builds")[0]
+	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
+	await process_frame
+	_check(_panel.visible and _panel._actions.size() == 3, "der Pionier bietet drei Gebäude an")
+	_check(_panel._actions[2].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
+
+	await _press(KEY_V)
+	_check(_commander.placing == 1, "V sucht einen Platz für das Nachschubzentrum")
+	await _press(KEY_ESCAPE)
+	_check(_commander.placing == -1 and _main._running, "Esc bricht nur die Suche ab")
+	await _press(KEY_V)
+	await _click_at(base.position, MOUSE_BUTTON_LEFT)
+	_check(_world.structures.size() == 2 and _commander.placing == 1, "auf der Zentrale lässt sich nicht bauen")
+	var before := _simulation.supplies(0)
+	await _click_at(base.position + Vector3(9.0 * CELL, 0.0, 0.0), MOUSE_BUTTON_LEFT)
+	_advance(1)
+	_check(_world.structures.size() == 3 and _commander.placing == -1, "ein Klick legt die Baustelle an")
+	_check(_simulation.supplies(0) == before - 1800, "sie kostet sofort ihren Preis")
+	var centre := _structure("supply_centre")
+	_check(centre and not centre.is_complete(), "das Gebäude ist noch im Bau")
+	_advance(200)
+	_check(centre.is_complete(), "der Pionier stellt es fertig")
+	_check(_own("hauls").size() == 1, "ein Transporter ist dabei")
+	before = _simulation.supplies(0)
+	_advance(200)
+	_check(_simulation.supplies(0) > before, "er bringt Nachschub")
+
+
+func _test_production() -> void:
+	var centre := _structure("supply_centre")
+	await _click_at(centre.position + Vector3(5.0, 3.0, 0.0), MOUSE_BUTTON_LEFT)
+	await process_frame
+	_check(_commander.selected_structure() == centre, "ein Klick wählt das Gebäude")
+	await _press(KEY_C)
+	_advance(1)
+	await process_frame
+	_check(centre.state.queue.size() == 1, "C bestellt einen Transporter")
+	var before := _simulation.supplies(0)
+	await _click(_panel._queue.get_child(0).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	_advance(1)
+	_check(centre.state.queue.is_empty() and _simulation.supplies(0) >= before + 600,
+		"ein Klick in der Warteschlange streicht ihn wieder")
+	await _click_at(centre.position + Vector3(22.0, 0.0, -8.0), MOUSE_BUTTON_RIGHT)
+	_advance(1)
+	_check(centre.state.has_rally, "ein Rechtsklick setzt den Sammelpunkt")
+
+	_commander._select(_own("builds"), false)
+	await process_frame
+	_check(not _panel._actions[2].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
+	_commander.placing = 2
+	await _click_at(_structure("headquarters").position + Vector3(2.0, 0.0, -10.0) * CELL, MOUSE_BUTTON_LEFT)
+	_advance(300)
+	var factory := _structure("vehicle_factory")
+	_check(factory and factory.is_complete(), "das Fahrzeugwerk steht")
+	if not factory:
+		return
+	var tanks := _own("heavy").size()
+	await _click_at(factory.position + Vector3(9.0, 3.0, 0.0), MOUSE_BUTTON_LEFT)
+	await process_frame
+	for i in 3:
+		await _press(KEY_C)
+	_advance(330)
+	_check(_own("heavy").size() == tanks + 3, "es liefert drei Kampfpanzer")
+
+
+func _test_victory() -> void:
+	var menu: Control = _main.get_node("Interface/Hud/Menu")
+	var enemy_base: StructureView = null
+	for view: StructureView in _world.structures.values():
+		if view.player != 0:
+			enemy_base = view
+	await _press(KEY_T)
+	var at := Vector2(enemy_base.position.x, enemy_base.position.z)
+	_simulation.order_move(0, _commander._ids(_commander.selection()), at, true)
+	for i in 30:
+		_advance(50)
+		await process_frame
+		if _simulation.winner() >= 0:
+			break
+	_check(_simulation.winner() == 0, "die gegnerische Basis fällt")
+	_check(_world.structures.values().all(func(v: StructureView) -> bool: return v.player == 0),
+		"zerstörte Gebäude verschwinden")
 	_check(menu.visible, "am Ende erscheint das Menü")
 
-	main.queue_free()
-	await process_frame
-	quit(1 if _failures > 0 else 0)
+
+func _own(property: String) -> Array[VehicleView]:
+	return _commander._filter(_commander._mine(), func(v: VehicleView) -> bool: return v.type[property])
+
+
+func _structure(id: String) -> StructureView:
+	for view: StructureView in _world.structures.values():
+		if view.player == 0 and view.type.id == id:
+			return view
+	return null
+
+
+## Schwenkt die Kamera zu einem Punkt und klickt darauf.
+func _click_at(at: Vector3, button: MouseButton) -> void:
+	_commander.camera.look_at_point(Vector3(at.x, 0.0, at.z), 0.0)
+	await _click(_commander.camera.camera.unproject_position(at), button)
 
 
 ## Ein Schritt entspricht fünf Ticks, mehr holt die Brücke pro Bild nicht auf.
-func _advance(main: Node3D, steps: int) -> void:
+func _advance(steps: int) -> void:
 	for i in steps:
-		main._process(5.0 / 30.0)
+		_main._process(5.0 / 30.0)
 
 
 func _mouse(at: Vector2, button: MouseButton, pressed: bool) -> void:

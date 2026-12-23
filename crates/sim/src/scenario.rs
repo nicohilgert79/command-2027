@@ -14,6 +14,12 @@ pub struct Scenario {
     pub seed: u64,
     /// Der erste Eintrag beginnt am Startpunkt 1 der Karte, der zweite an Punkt 2 und so weiter.
     pub players: Vec<Faction>,
+    /// Nachschub, mit dem jeder Spieler beginnt.
+    pub supplies: u32,
+    /// Kisten in jedem Lager der Karte.
+    pub depot_boxes: u32,
+    /// Kennung des Gebäudes, das am Startpunkt steht.
+    pub base: String,
     /// Truppe, mit der jeder Spieler beginnt.
     pub army: Vec<Squad>,
 }

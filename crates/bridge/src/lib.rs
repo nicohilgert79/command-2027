@@ -11,10 +11,12 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use godot::prelude::*;
-use rts_sim::rules::{DataError, Faction};
+use rts_sim::map::CELL_SIZE;
+use rts_sim::rules::{DataError, Faction, Role, RuleFiles};
+use rts_sim::world::{Refusal, Structure};
 use rts_sim::{
-    Angle, Command, Event, Fx, Map, PlayerCommand, PlayerId, Rules, Scenario, TICKS_PER_SECOND,
-    UnitId, Vec2, World,
+    Angle, Area, Command, EntityId, Event, Fx, Map, PlayerCommand, PlayerId, Rules, Scenario,
+    TICKS_PER_SECOND, Vec2, World,
 };
 
 struct RtsExtension;
@@ -28,7 +30,7 @@ const MAX_CATCH_UP: f64 = 5.0;
 
 /// Lage einer Einheit am Ende des vorigen Ticks, zum Überblenden zwischen zwei Ticks.
 struct Pose {
-    id: UnitId,
+    id: EntityId,
     pos: Vec2,
     heading: Angle,
     turret: Angle,
@@ -55,8 +57,19 @@ struct RtsSimulation {
 #[godot_api]
 impl RtsSimulation {
     #[func]
-    fn load_rules(&mut self, units: String, weapons: String, damage: String) -> GString {
-        match Rules::from_ron(&units, &weapons, &damage) {
+    fn load_rules(
+        &mut self,
+        units: String,
+        weapons: String,
+        damage: String,
+        structures: String,
+    ) -> GString {
+        match Rules::from_ron(&RuleFiles {
+            units: &units,
+            weapons: &weapons,
+            damage: &damage,
+            structures: &structures,
+        }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
                 GString::new()
@@ -116,22 +129,113 @@ impl RtsSimulation {
             .units
             .iter()
             .map(|unit| {
-                let weapon = &rules.weapons[unit.weapon];
+                let weapon = unit.weapon.map(|w| rules.weapons[w].name.as_str());
                 vdict! {
                     "id" => unit.id.as_str(),
                     "name" => unit.name.as_str(),
                     "faction" => unit.faction as i32,
                     "role" => unit.role.name(),
-                    "hit_points" => unit.hit_points,
+                    "builds" => unit.role == Role::Engineer,
+                    "hauls" => unit.role == Role::SupplyTruck,
+                    "armed" => unit.weapon.is_some(),
+                    "heavy" => unit.role == Role::MainBattleTank,
                     "radius" => unit.radius.to_num::<f32>(),
-                    "weapon" => weapon.name.as_str(),
-                    "weapon_index" => unit.weapon as i64,
-                    "range" => weapon.range.to_num::<f32>(),
+                    "cost" => unit.cost,
+                    "seconds" => unit.build_ticks / TICKS_PER_SECOND,
+                    "weapon" => weapon.unwrap_or("unbewaffnet"),
+                    "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
                 }
             })
             .collect()
+    }
+
+    /// Eigenschaften aller Gebäudetypen. `size` ist in Metern, `requires` ist ein Index in dieselbe Liste oder -1.
+    #[func]
+    fn structure_types(&self) -> Array<VarDictionary> {
+        let Some(rules) = &self.rules else {
+            return Array::new();
+        };
+        rules
+            .structures
+            .iter()
+            .map(|structure| {
+                vdict! {
+                    "id" => structure.id.as_str(),
+                    "name" => structure.name.as_str(),
+                    "cost" => structure.cost,
+                    "seconds" => structure.build_ticks / TICKS_PER_SECOND,
+                    "requires" => index(structure.requires),
+                    "takes_supplies" => structure.takes_supplies,
+                    "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
+                        * CELL_SIZE as f32,
+                }
+            })
+            .collect()
+    }
+
+    /// Alle Gebäude. `size` ist die Fläche in Metern, `health`, `built` und `progress` gehen von
+    /// 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
+    #[func]
+    fn structures(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let structures = game.world.structures().iter();
+        structures
+            .map(|structure| structure_to_dict(&game.world, structure))
+            .collect()
+    }
+
+    /// Alle Nachschublager. `filling` geht von 0 bis 1.
+    #[func]
+    fn depots(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let depots = game.world.depots().iter();
+        depots
+            .map(|depot| {
+                vdict! {
+                    "id" => depot.id.0,
+                    "position" => point(depot.area.centre()),
+                    "size" => point(depot.area.size()),
+                    "boxes" => depot.boxes,
+                    "filling" => depot.boxes as f32 / depot.initial_boxes as f32,
+                }
+            })
+            .collect()
+    }
+
+    /// Nachschub eines Spielers.
+    #[func]
+    fn supplies(&self, player: u8) -> i64 {
+        let game = self.game.as_ref();
+        let player = game.and_then(|g| g.world.player(PlayerId(player)));
+        player.map_or(0, |p| p.supplies.into())
+    }
+
+    /// Prüft einen Bauplatz. `position` ist die am Raster ausgerichtete Mitte, `problem` der
+    /// Grund, warum es hier nicht geht, oder leer.
+    #[func]
+    fn placement(&self, player: u8, kind: u32, at: Vector2) -> VarDictionary {
+        let (Some(game), Some(at)) = (&self.game, to_vec2(at)) else {
+            return vdict! { "position" => at, "problem" => "Hier nicht" };
+        };
+        let types = &game.world.rules().structures;
+        let kind = kind as usize;
+        let snapped = types
+            .get(kind)
+            .map_or(at, |t| Area::around(at, t.size).centre());
+        let problem = match game.world.placement(PlayerId(player), kind, at) {
+            Ok(_) => String::new(),
+            Err(Refusal::Requires(other)) => format!("Zuerst nötig: {}", types[other].name),
+            Err(Refusal::Unaffordable) => "Zu wenig Nachschub".into(),
+            Err(Refusal::NearDepot) => "Zu nah am Nachschublager".into(),
+            Err(Refusal::Blocked) => "Hier ist kein Platz".into(),
+        };
+        vdict! { "position" => point(snapped), "problem" => problem.as_str() }
     }
 
     /// Je Einheit drei Zahlen: Kennung, Spieler, Typ.
@@ -146,14 +250,14 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Je Einheit fünf Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
-    /// Wanne, Drehung des Turms (beide um die Hochachse) und Zustand von 0 bis 1.
+    /// Je Einheit sechs Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
+    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1.
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
             return PackedFloat32Array::new();
         };
-        let mut values = Vec::with_capacity(game.world.units().len() * 5);
+        let mut values = Vec::with_capacity(game.world.units().len() * 6);
         for unit in game.world.units() {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
             let (pos, heading, turret) = match old {
@@ -163,12 +267,14 @@ impl RtsSimulation {
                 }
                 Err(_) => (unit.pos, unit.heading, unit.turret),
             };
+            let kind = &rules.units[unit.kind];
             values.extend([
                 blend(pos.x, unit.pos.x, game.clock),
                 blend(pos.y, unit.pos.y, game.clock),
                 blend_rotation(heading, unit.heading, game.clock),
                 blend_rotation(turret, unit.turret, game.clock),
-                unit.hit_points as f32 / rules.units[unit.kind].hit_points as f32,
+                unit.hit_points as f32 / kind.hit_points as f32,
+                unit.cargo as f32 / kind.cargo.max(1) as f32,
             ]);
         }
         values.into()
@@ -204,26 +310,78 @@ impl RtsSimulation {
 
     #[func]
     fn order_move(&mut self, player: u8, units: PackedInt32Array, to: Vector2, attack: bool) {
-        // Zu große oder ungültige Werte würden beim Umwandeln einen Abbruch auslösen.
-        if !to.is_finite() || to.length() > 100_000.0 {
-            return;
+        if let Some(to) = to_vec2(to) {
+            let units = id_list(&units);
+            self.order(player, Command::Move { units, to, attack });
         }
-        let units = unit_list(&units);
-        let to = Vec2::new(Fx::from_num(to.x), Fx::from_num(to.y));
-        self.order(player, Command::Move { units, to, attack });
     }
 
     #[func]
     fn order_attack(&mut self, player: u8, units: PackedInt32Array, target: u32) {
-        let units = unit_list(&units);
-        let target = UnitId(target);
+        let units = id_list(&units);
+        let target = EntityId(target);
         self.order(player, Command::Attack { units, target });
     }
 
     #[func]
     fn order_stop(&mut self, player: u8, units: PackedInt32Array) {
-        let units = unit_list(&units);
+        let units = id_list(&units);
         self.order(player, Command::Stop { units });
+    }
+
+    /// `kind` ist ein Index in [`Self::structure_types`].
+    #[func]
+    fn order_build(&mut self, player: u8, units: PackedInt32Array, kind: u32, at: Vector2) {
+        if let Some(at) = to_vec2(at) {
+            let units = id_list(&units);
+            let kind = kind as usize;
+            self.order(player, Command::Build { units, kind, at });
+        }
+    }
+
+    /// Baustelle fortsetzen oder Gebäude reparieren.
+    #[func]
+    fn order_work(&mut self, player: u8, units: PackedInt32Array, structure: u32) {
+        let units = id_list(&units);
+        let structure = EntityId(structure);
+        self.order(player, Command::Work { units, structure });
+    }
+
+    /// `at` ist ein Nachschublager oder ein eigenes Nachschubzentrum.
+    #[func]
+    fn order_supply(&mut self, player: u8, units: PackedInt32Array, at: u32) {
+        let units = id_list(&units);
+        let at = EntityId(at);
+        self.order(player, Command::Supply { units, at });
+    }
+
+    /// `kind` ist ein Index in [`Self::unit_types`].
+    #[func]
+    fn order_produce(&mut self, player: u8, structure: u32, kind: u32) {
+        let structure = EntityId(structure);
+        let kind = kind as usize;
+        self.order(player, Command::Produce { structure, kind });
+    }
+
+    #[func]
+    fn order_cancel(&mut self, player: u8, structure: u32, index: u32) {
+        let structure = EntityId(structure);
+        let index = index as usize;
+        self.order(player, Command::Cancel { structure, index });
+    }
+
+    #[func]
+    fn order_rally(&mut self, player: u8, structure: u32, to: Vector2) {
+        if let Some(to) = to_vec2(to) {
+            let structure = EntityId(structure);
+            self.order(player, Command::Rally { structure, to });
+        }
+    }
+
+    #[func]
+    fn order_sell(&mut self, player: u8, structure: u32) {
+        let structure = EntityId(structure);
+        self.order(player, Command::Sell { structure });
     }
 
     #[func]
@@ -270,7 +428,7 @@ impl RtsSimulation {
                 })
                 .collect::<Result<_, _>>()?;
         }
-        let world = World::new(rules, Arc::new(Map::from_text(map)?), &scenario)?;
+        let world = World::new(rules, Map::from_text(map)?, &scenario)?;
         self.game = Some(Game {
             previous: poses(&world),
             world,
@@ -289,12 +447,54 @@ impl RtsSimulation {
     }
 }
 
+fn structure_to_dict(world: &World, structure: &Structure) -> VarDictionary {
+    let rules = world.rules();
+    let kind = &rules.structures[structure.kind];
+    let share = |part: u32, whole: u32| part as f32 / whole as f32;
+    let current = structure.queue.front().map(|unit| &rules.units[*unit]);
+    let kinds = |list: &mut dyn Iterator<Item = usize>| -> PackedInt32Array {
+        list.map(|kind| kind as i32).collect()
+    };
+    vdict! {
+        "id" => structure.id.0,
+        "player" => i32::from(structure.owner.0),
+        "kind" => structure.kind as i64,
+        "position" => point(structure.area.centre()),
+        "size" => point(structure.area.size()),
+        "health" => structure.hit_points as f32 / kind.hit_points as f32,
+        "built" => share(structure.built, kind.build_ticks),
+        "progress" => current.map_or(0.0, |unit| share(structure.production, unit.build_ticks)),
+        "queue" => &kinds(&mut structure.queue.iter().copied()),
+        "products" => &kinds(&mut world.products(structure)),
+        "has_rally" => structure.rally.is_some(),
+        "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
+    }
+}
+
 fn message(error: &DataError) -> GString {
     GString::from(&error.to_string())
 }
 
-fn unit_list(ids: &PackedInt32Array) -> Vec<UnitId> {
-    ids.as_slice().iter().map(|id| UnitId(*id as u32)).collect()
+fn id_list(ids: &PackedInt32Array) -> Vec<EntityId> {
+    ids.as_slice()
+        .iter()
+        .map(|id| EntityId(*id as u32))
+        .collect()
+}
+
+/// Index für GDScript, -1 steht für „keiner“.
+fn index(index: Option<usize>) -> i64 {
+    index.map_or(-1, |i| i as i64)
+}
+
+fn point(pos: Vec2) -> Vector2 {
+    Vector2::new(pos.x.to_num(), pos.y.to_num())
+}
+
+/// Zu große oder ungültige Werte würden beim Umwandeln einen Abbruch auslösen.
+fn to_vec2(at: Vector2) -> Option<Vec2> {
+    (at.is_finite() && at.length() < 100_000.0)
+        .then(|| Vec2::new(Fx::from_num(at.x), Fx::from_num(at.y)))
 }
 
 fn poses(world: &World) -> Vec<Pose> {
@@ -325,7 +525,6 @@ fn blend_rotation(from: Angle, to: Angle, progress: f64) -> f32 {
 }
 
 fn event_to_dict(event: &Event) -> VarDictionary {
-    let point = |pos: &Vec2| Vector2::new(pos.x.to_num(), pos.y.to_num());
     match event {
         Event::Fired {
             unit,
@@ -339,14 +538,23 @@ fn event_to_dict(event: &Event) -> VarDictionary {
         },
         Event::Impact { pos, weapon, hit } => vdict! {
             "type" => "impact",
-            "position" => point(pos),
+            "position" => point(*pos),
             "weapon" => *weapon as i64,
             "hit" => hit.is_some(),
         },
-        Event::Destroyed { unit, pos } => vdict! {
+        Event::Destroyed { id, pos } => vdict! {
             "type" => "destroyed",
+            "id" => id.0,
+            "position" => point(*pos),
+        },
+        Event::Completed { structure } => vdict! {
+            "type" => "completed",
+            "structure" => structure.0,
+        },
+        Event::Delivered { unit, supplies } => vdict! {
+            "type" => "delivered",
             "unit" => unit.0,
-            "position" => point(pos),
+            "supplies" => *supplies,
         },
     }
 }

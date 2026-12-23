@@ -1,11 +1,15 @@
-// Erstes Gefecht. Die Fraktionen lassen sich im Startmenü ändern.
+// Gefecht zu zweit. Die Fraktionen lassen sich im Startmenü ändern.
 (
-    name: "Erstes Gefecht",
+    name: "Flusstal",
     map: "flusstal",
     seed: 2000,
     players: [Europe, Russia],
+    supplies: 8000,
+    depot_boxes: 320,
+    base: "headquarters",
     army: [
-        (role: MainBattleTank, count: 5),
-        (role: InfantryFightingVehicle, count: 4),
+        (role: Engineer, count: 1),
+        (role: MainBattleTank, count: 2),
+        (role: InfantryFightingVehicle, count: 2),
     ],
 )

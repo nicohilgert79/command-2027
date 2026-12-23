@@ -9,6 +9,11 @@ use crate::rules::DataError;
 
 /// Kantenlänge einer Zelle in Metern.
 pub const CELL_SIZE: i32 = 4;
+/// So weit müssen Parkplätze auseinanderliegen.
+pub const PARKING_DISTANCE: Fx = Fx::const_from_int(7);
+/// Freie Zellen, die zwischen zwei Gebäuden mindestens bleiben: eine Fahrspur und auf jeder
+/// Seite eine Zelle Abstand.
+pub const CLEARANCE: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Terrain {
@@ -19,15 +24,102 @@ pub enum Terrain {
 
 type Cell = (i32, i32);
 
+/// Rechteck aus ganzen Zellen, `max` gehört nicht mehr dazu.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub struct Area {
+    min: Cell,
+    max: Cell,
+}
+
+impl Area {
+    /// Fläche der angegebenen Größe, deren Mitte so nah wie möglich an `centre` liegt.
+    pub fn around(centre: Vec2, (width, height): (i32, i32)) -> Self {
+        // Gerade Größen haben ihre Mitte auf einer Zellgrenze, ungerade in einer Zelle.
+        let half = Vec2::from_metres(width * CELL_SIZE / 2, height * CELL_SIZE / 2);
+        let round = Vec2::from_metres(CELL_SIZE / 2, CELL_SIZE / 2);
+        let min = cell_at(centre - half + round);
+        Self {
+            min,
+            max: (min.0 + width, min.1 + height),
+        }
+    }
+
+    fn cell(cell: Cell) -> Self {
+        Self {
+            min: cell,
+            max: (cell.0 + 1, cell.1 + 1),
+        }
+    }
+
+    /// Nach allen Seiten um `cells` Zellen vergrößert.
+    pub fn grown(self, cells: i32) -> Self {
+        Self {
+            min: (self.min.0 - cells, self.min.1 - cells),
+            max: (self.max.0 + cells, self.max.1 + cells),
+        }
+    }
+
+    pub fn centre(self) -> Vec2 {
+        (cell_corner(self.min) + cell_corner(self.max)) / Fx::from_num(2)
+    }
+
+    /// Breite und Tiefe in Metern.
+    pub fn size(self) -> Vec2 {
+        cell_corner(self.max) - cell_corner(self.min)
+    }
+
+    pub fn contains(self, pos: Vec2) -> bool {
+        self.distance_to_cell(cell_at(pos)) == (0, 0)
+    }
+
+    pub fn overlaps(self, other: Self) -> bool {
+        self.min.0 < other.max.0
+            && other.min.0 < self.max.0
+            && self.min.1 < other.max.1
+            && other.min.1 < self.max.1
+    }
+
+    pub fn nearest_point(self, to: Vec2) -> Vec2 {
+        self.nearest_point_inside(to, Fx::ZERO)
+    }
+
+    /// Nächster Punkt, der mindestens `depth` Meter vom Rand entfernt in der Fläche liegt.
+    pub fn nearest_point_inside(self, to: Vec2, depth: Fx) -> Vec2 {
+        let inset = Vec2::new(depth, depth);
+        let (min, max) = (cell_corner(self.min) + inset, cell_corner(self.max) - inset);
+        Vec2::new(to.x.clamp(min.x, max.x), to.y.clamp(min.y, max.y))
+    }
+
+    pub fn is_within(self, pos: Vec2, range: Fx) -> bool {
+        self.nearest_point(pos).is_within(pos, range)
+    }
+
+    fn cells(self) -> impl Iterator<Item = Cell> {
+        (self.min.1..self.max.1).flat_map(move |y| (self.min.0..self.max.0).map(move |x| (x, y)))
+    }
+
+    /// Abstand einer Zelle in Spalten und Zeilen, innerhalb der Fläche null.
+    fn distance_to_cell(self, (x, y): Cell) -> (i32, i32) {
+        let outside = |v: i32, min: i32, max: i32| (min - v).max(v - max + 1).max(0);
+        (
+            outside(x, self.min.0, self.max.0),
+            outside(y, self.min.1, self.max.1),
+        )
+    }
+}
+
 #[derive(Clone, Debug)]
 pub struct Map {
     width: i32,
     height: i32,
     terrain: Vec<Terrain>,
+    /// Zellen, auf denen ein Gebäude oder Nachschublager steht.
+    occupied: Vec<bool>,
     /// Zellen, deren Mitte ein Fahrzeug nicht erreichen darf. Um jedes Hindernis und um den
     /// Kartenrand bleibt eine Zelle frei, damit niemand mit der Kette im Felsen steht.
     blocked: Vec<bool>,
     starts: Vec<Vec2>,
+    depots: Vec<Vec2>,
 }
 
 /// Nachbarn mit Kosten, die geraden Schritte zuerst.
@@ -43,7 +135,8 @@ const NEIGHBOURS: [(i32, i32, u32); 8] = [
 ];
 
 impl Map {
-    /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `1` bis `9` Startpunkte.
+    /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `$` Nachschublager, `1` bis `9`
+    /// Startpunkte.
     pub fn from_text(text: &str) -> Result<Self, DataError> {
         let error = |message: String| DataError(format!("Karte: {message}"));
         let rows: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
@@ -57,6 +150,7 @@ impl Map {
 
         let mut terrain = Vec::with_capacity(width * height);
         let mut starts = Vec::new();
+        let mut depots = Vec::new();
         for (y, row) in rows.iter().enumerate() {
             if row.chars().count() != width {
                 return Err(error(format!("Zeile {} hat eine andere Länge", y + 1)));
@@ -66,6 +160,10 @@ impl Map {
                     '.' => Terrain::Ground,
                     '#' => Terrain::Rock,
                     '~' => Terrain::Water,
+                    '$' => {
+                        depots.push(cell_centre((x as i32, y as i32)));
+                        Terrain::Ground
+                    }
                     '1'..='9' => {
                         starts.push((symbol, cell_centre((x as i32, y as i32))));
                         Terrain::Ground
@@ -82,20 +180,50 @@ impl Map {
         let mut map = Self {
             width: width as i32,
             height: height as i32,
+            occupied: vec![false; terrain.len()],
             blocked: vec![false; terrain.len()],
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
+            depots,
         };
-        for y in 0..map.height {
-            for x in 0..map.width {
-                let free = (-1..=1).all(|dy| {
-                    (-1..=1).all(|dx| map.terrain((x + dx, y + dy)) == Some(Terrain::Ground))
-                });
-                let index = map.index((x, y));
-                map.blocked[index] = !free;
+        map.update_blocked(Area {
+            min: (0, 0),
+            max: (map.width, map.height),
+        });
+        Ok(map)
+    }
+
+    /// Belegt die Fläche mit einem Gebäude oder gibt sie wieder frei.
+    pub fn set_occupied(&mut self, area: Area, occupied: bool) {
+        for cell in area.cells() {
+            if self.contains(cell) {
+                let index = self.index(cell);
+                self.occupied[index] = occupied;
             }
         }
-        Ok(map)
+        self.update_blocked(area.grown(1));
+    }
+
+    fn update_blocked(&mut self, area: Area) {
+        for cell in area.cells() {
+            if self.contains(cell) {
+                let index = self.index(cell);
+                self.blocked[index] = !Area::cell(cell).grown(1).cells().all(|c| self.is_free(c));
+            }
+        }
+    }
+
+    /// Ebener Boden ohne Gebäude?
+    fn is_free(&self, cell: Cell) -> bool {
+        self.contains(cell)
+            && self.terrain[self.index(cell)] == Terrain::Ground
+            && !self.occupied[self.index(cell)]
+    }
+
+    /// Lässt sich die Fläche bebauen? Bis zum nächsten Hindernis bleiben [`CLEARANCE`] Zellen
+    /// Abstand, dadurch gibt es um jedes Gebäude herum immer eine Fahrspur.
+    pub fn is_buildable(&self, area: Area) -> bool {
+        area.grown(CLEARANCE).cells().all(|c| self.is_free(c))
     }
 
     pub fn width(&self) -> i32 {
@@ -110,12 +238,13 @@ impl Map {
         &self.starts
     }
 
-    pub fn centre(&self) -> Vec2 {
-        Vec2::from_metres(self.width * CELL_SIZE / 2, self.height * CELL_SIZE / 2)
+    /// Mittelpunkte der Nachschublager.
+    pub fn depots(&self) -> &[Vec2] {
+        &self.depots
     }
 
-    pub fn terrain(&self, cell: Cell) -> Option<Terrain> {
-        self.contains(cell).then(|| self.terrain[self.index(cell)])
+    pub fn centre(&self) -> Vec2 {
+        Vec2::from_metres(self.width * CELL_SIZE / 2, self.height * CELL_SIZE / 2)
     }
 
     /// Darf der Mittelpunkt eines Fahrzeugs hier stehen?
@@ -149,30 +278,80 @@ impl Map {
             .min_by_key(|c| ((cell_centre(*c) - centre).length_sq_raw(), c.1, c.0))
     }
 
+    /// Wo ein Weg beginnt. Aus einem Gebäude geht es immer durch das Tor, also nach unten.
+    fn way_out(&self, from: Vec2) -> Option<Cell> {
+        let (x, y) = cell_at(from);
+        let gate = (y..)
+            .map(|y| (x, y))
+            .find(|c| !self.is_occupied(*c))
+            // Direkt am Gebäude ist die Zelle noch gesperrt, die nächste ist die Fahrspur.
+            .map(|(x, y)| (x, y + 1))
+            .filter(|c| self.is_occupied((x, y)) && self.is_open_cell(*c));
+        gate.or_else(|| self.nearest_open(from))
+    }
+
+    /// Nächster befahrbarer Punkt für jemanden, der in einem Gebäude steht.
+    pub fn exit(&self, from: Vec2) -> Option<Vec2> {
+        self.way_out(from).map(cell_centre)
+    }
+
+    fn is_occupied(&self, cell: Cell) -> bool {
+        self.contains(cell) && self.occupied[self.index(cell)]
+    }
+
     /// Weg von `from` nach `to` als Wegpunkte in umgekehrter Reihenfolge, der nächste steht also
     /// am Ende. Ist das Ziel nicht erreichbar, endet der Weg so nah wie möglich davor.
     pub fn find_path(&self, from: Vec2, to: Vec2) -> Vec<Vec2> {
-        let (Some(start), Some(goal)) = (self.nearest_open(from), self.nearest_open(to)) else {
+        let (Some(start), Some(goal)) = (self.way_out(from), self.nearest_open(to)) else {
             return Vec::new();
         };
-        let cells = self.search(start, goal);
-        let reached = cells[0] == goal;
+        let cells = self.search(start, Area::cell(goal), |_| true);
+        let exact = (cells[0] == goal && self.is_open(to)).then_some(to);
+        self.smooth(from, &cells, exact)
+    }
 
-        let mut points: Vec<Vec2> = cells.into_iter().map(cell_centre).collect();
-        if reached && self.is_open(to) {
-            points[0] = to;
+    /// Weg bis dicht an ein Gebäude oder Lager heran, aufgebaut wie bei [`Self::find_path`].
+    /// Der Platz am Ende hält Abstand zu allen Punkten in `taken`.
+    pub fn find_path_beside(
+        &self,
+        from: Vec2,
+        area: Area,
+        taken: impl Iterator<Item = Vec2>,
+    ) -> Vec<Vec2> {
+        let Some(start) = self.way_out(from) else {
+            return Vec::new();
+        };
+        let area = area.grown(2);
+        let taken: Vec<Vec2> = taken
+            .filter(|t| area.is_within(*t, PARKING_DISTANCE))
+            .collect();
+        let is_free = |pos| !taken.iter().any(|t| t.is_within(pos, PARKING_DISTANCE));
+        // Ist alles besetzt, stellt man sich dahinter an, statt die ganze Karte abzusuchen.
+        let full = !area
+            .cells()
+            .any(|c| self.is_open_cell(c) && is_free(cell_centre(c)));
+        let cells = self.search(start, area, |pos| full || is_free(pos));
+        self.smooth(from, &cells, None)
+    }
+
+    /// Macht aus den Zellen von [`Self::search`] Wegpunkte. `end` ersetzt die Mitte der letzten.
+    fn smooth(&self, from: Vec2, cells: &[Cell], end: Option<Vec2>) -> Vec<Vec2> {
+        let mut points: Vec<Vec2> = cells.iter().map(|c| cell_centre(*c)).collect();
+        points[0] = end.unwrap_or(points[0]);
+        if points.len() > 1 && self.is_open(from) {
+            points.pop();
         }
-        let first = points.len() - 1;
-        points[first] = from;
+        points.push(from);
         self.straighten(&points)
     }
 
-    /// A* über das Raster. Liefert die Zellen vom Ziel zurück zum Start.
-    fn search(&self, start: Cell, goal: Cell) -> Vec<Cell> {
+    /// A* über das Raster zu einer beliebigen Zelle in `goal`, deren Mitte `is_free` ist.
+    /// Liefert die Zellen vom Ziel zurück zum Start.
+    fn search(&self, start: Cell, goal: Area, is_free: impl Fn(Vec2) -> bool) -> Vec<Cell> {
         const UNSEEN: u32 = u32::MAX;
-        let estimate = |(x, y): Cell| {
-            let (dx, dy) = ((x - goal.0).unsigned_abs(), (y - goal.1).unsigned_abs());
-            10 * dx.max(dy) + 4 * dx.min(dy)
+        let estimate = |cell: Cell| {
+            let (dx, dy) = goal.distance_to_cell(cell);
+            (10 * dx.max(dy) + 4 * dx.min(dy)) as u32
         };
         let mut cost = vec![UNSEEN; self.terrain.len()];
         let mut parent = vec![start; self.terrain.len()];
@@ -194,7 +373,8 @@ impl Map {
             if remaining < best.0 {
                 best = (remaining, cell);
             }
-            if cell == goal {
+            if remaining == 0 && is_free(cell_centre(cell)) {
+                best = (remaining, cell);
                 break;
             }
             for (dx, dy, step) in NEIGHBOURS {
@@ -245,6 +425,14 @@ impl Map {
         result
     }
 
+    /// Ist ein Weg in der Form von [`Self::find_path`] noch frei?
+    pub fn is_path_clear(&self, from: Vec2, path: &[Vec2]) -> bool {
+        let starts = path.iter().skip(1).chain([&from]);
+        path.iter()
+            .zip(starts)
+            .all(|(to, from)| self.is_clear(*from, *to))
+    }
+
     /// Ist die gerade Strecke befahrbar? Geprüft wird alle halbe Meter.
     fn is_clear(&self, from: Vec2, to: Vec2) -> bool {
         let delta = to - from;
@@ -287,6 +475,10 @@ fn cell_at(pos: Vec2) -> Cell {
     (cell(pos.x.floor()), cell(pos.y.floor()))
 }
 
+fn cell_corner((x, y): Cell) -> Vec2 {
+    Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE)
+}
+
 fn cell_centre((x, y): Cell) -> Vec2 {
     let centre = |v: i32| v * CELL_SIZE + CELL_SIZE / 2;
     Vec2::from_metres(centre(x), centre(y))
@@ -308,6 +500,11 @@ mod tests {
         ................\n\
         ................\n\
         ................\n";
+
+    fn open_ground(size: usize) -> Map {
+        let row = ".".repeat(size);
+        Map::from_text(&vec![row; size].join("\n")).unwrap()
+    }
 
     #[test]
     fn path_leads_around_the_wall() {
@@ -355,6 +552,53 @@ mod tests {
             assert!(map.is_open(*slot));
             assert!(!slots[..i].contains(slot));
         }
+    }
+
+    #[test]
+    fn paths_avoid_buildings_until_they_are_gone() {
+        let mut map = open_ground(20);
+        let (from, to) = (Vec2::from_metres(14, 40), Vec2::from_metres(66, 40));
+        assert_eq!(map.find_path(from, to), [to]);
+
+        let area = Area::around(map.centre(), (3, 5));
+        assert!(map.is_buildable(area));
+        map.set_occupied(area, true);
+        assert!(!map.is_buildable(area));
+        let path = map.find_path(from, to);
+        assert!(path.len() > 1 && map.is_path_clear(from, &path));
+        assert!(!map.is_path_clear(from, &[to]));
+
+        let beside = map.find_path_beside(from, area, [].into_iter())[0];
+        assert!(map.is_open(beside) && area.is_within(beside, Fx::from_num(9)));
+
+        let second = map.find_path_beside(from, area, [beside].into_iter())[0];
+        assert!(!second.is_within(beside, PARKING_DISTANCE));
+        assert!(map.is_open(second) && area.is_within(second, Fx::from_num(9)));
+
+        map.set_occupied(area, false);
+        assert_eq!(map.find_path(from, to), [to]);
+    }
+
+    #[test]
+    fn buildings_are_left_through_the_gate() {
+        let mut map = open_ground(20);
+        let area = Area::around(map.centre(), (5, 5));
+        map.set_occupied(area, true);
+        // Das Ziel liegt oben, das Tor unten.
+        let path = map.find_path(area.centre(), Vec2::from_metres(40, 10));
+        let gate = path[path.len() - 1];
+        assert!(map.is_open(gate) && gate.y - area.centre().y > 10);
+        assert_eq!(gate.x, area.centre().x);
+    }
+
+    #[test]
+    fn buildings_need_room_all_around() {
+        let mut map = open_ground(30);
+        let at = |x, y| Area::around(cell_centre((x, y)), (5, 5));
+        map.set_occupied(at(12, 12), true);
+        assert!(!map.is_buildable(at(19, 12)), "zwei Zellen Abstand");
+        assert!(map.is_buildable(at(20, 12)), "drei Zellen Abstand");
+        assert!(!map.is_buildable(at(4, 24)), "zu nah am Kartenrand");
     }
 
     #[test]

@@ -1,0 +1,162 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name WorldView
+extends Node3D
+## Zeigt den Zustand der Simulation: legt Fahrzeuge, Gebäude und Lager an, bewegt und entfernt
+## sie und spielt die Effekte zu den Ereignissen ab.
+
+const WRECK_SECONDS := 25.0
+
+var effects: Effects
+var unit_types: Array[Dictionary] = []
+var structure_types: Array[Dictionary] = []
+
+## Alles Lebende nach Kennung.
+var vehicles: Dictionary[int, VehicleView] = {}
+var structures: Dictionary[int, StructureView] = {}
+var depots: Dictionary[int, DepotView] = {}
+
+var _factions: Array[int] = []
+var _vehicle_models: Dictionary[int, Dictionary] = {}
+## Nach Gebäudetyp und Fraktion.
+var _structure_models: Dictionary[Vector2i, Dictionary] = {}
+
+
+## `factions` ist die Fraktion jedes Spielers.
+func reset(factions: Array[int]) -> void:
+	_factions = factions
+	for child in get_children():
+		child.queue_free()
+	vehicles.clear()
+	structures.clear()
+	depots.clear()
+
+
+func sync(simulation: RtsSimulation) -> void:
+	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses())
+	_sync_structures(simulation.structures())
+	_sync_depots(simulation.depots())
+	effects.show_shells(simulation.projectiles())
+
+
+func show_event(event: Dictionary) -> void:
+	match event.type:
+		"fired":
+			# Schütze und Geschoss können im selben Bild schon wieder verschwunden sein.
+			var shooter: VehicleView = vehicles.get(event.unit)
+			if shooter:
+				shooter.recoil()
+				effects.muzzle_flash(shooter.muzzle_position(), shooter.type.heavy)
+		"impact":
+			effects.impact(_on_ground(event.position), event.hit, _is_heavy_weapon(event.weapon))
+		"destroyed":
+			if vehicles.has(event.id):
+				_leave_wreck(vehicles[event.id])
+			elif structures.has(event.id):
+				_remove_structure(structures[event.id], true)
+		"delivered":
+			var truck: VehicleView = vehicles.get(event.unit)
+			if truck:
+				effects.float_text(truck.position + Vector3.UP * 4.0, "+%d" % event.supplies,
+					EntityView.TEAM_COLORS[truck.player].lightened(0.4))
+
+
+func structure_model(kind: int, player: int) -> Dictionary:
+	var key := Vector2i(kind, _factions[player])
+	if not _structure_models.has(key):
+		var type := structure_types[kind]
+		_structure_models[key] = StructureFactory.build(type.id, type.size, key.y)
+	return _structure_models[key]
+
+
+## Hat der Spieler ein fertiges Gebäude dieses Typs?
+func has_structure(player: int, kind: int) -> bool:
+	return structures.values().any(func(view: StructureView) -> bool:
+		return view.player == player and view.kind == kind and view.is_complete())
+
+
+func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array) -> void:
+	@warning_ignore("integer_division")
+	for i in ids.size() / 3:
+		var id := ids[i * 3]
+		if not vehicles.has(id):
+			vehicles[id] = _create_vehicle(id, ids[i * 3 + 1], ids[i * 3 + 2])
+		var vehicle := vehicles[id]
+		var at := i * 6
+		vehicle.apply_pose(Vector3(poses[at], 0.0, poses[at + 1]), poses[at + 2], poses[at + 3])
+		vehicle.health = poses[at + 4]
+		vehicle.cargo = poses[at + 5]
+
+
+func _create_vehicle(id: int, player: int, kind: int) -> VehicleView:
+	var vehicle := VehicleView.new()
+	vehicle.id = id
+	vehicle.player = player
+	vehicle.kind = kind
+	vehicle.type = unit_types[kind]
+	if not _vehicle_models.has(kind):
+		_vehicle_models[kind] = VehicleFactory.build(vehicle.type.id, vehicle.type.faction)
+	vehicle.setup(_vehicle_models[kind])
+	add_child(vehicle)
+	return vehicle
+
+
+func _sync_structures(states: Array[Dictionary]) -> void:
+	var gone := structures.duplicate()
+	for state in states:
+		if not structures.has(state.id):
+			var view := StructureView.new()
+			view.id = state.id
+			view.player = state.player
+			view.kind = state.kind
+			view.type = structure_types[state.kind]
+			view.setup(structure_model(state.kind, state.player))
+			add_child(view)
+			structures[state.id] = view
+		structures[state.id].apply(state)
+		gone.erase(state.id)
+	# Zerstörte hat das Ereignis schon entfernt, hier bleiben nur verkaufte übrig.
+	for view: StructureView in gone.values():
+		_remove_structure(view, false)
+
+
+func _remove_structure(view: StructureView, destroyed: bool) -> void:
+	structures.erase(view.id)
+	if destroyed:
+		effects.collapse(view.position, view.state.size)
+	view.collapse(destroyed)
+
+
+func _sync_depots(states: Array[Dictionary]) -> void:
+	var gone := depots.duplicate()
+	for state in states:
+		if not depots.has(state.id):
+			var view := DepotView.new()
+			view.id = state.id
+			view.setup(state)
+			add_child(view)
+			depots[state.id] = view
+		depots[state.id].apply(state)
+		gone.erase(state.id)
+	for id: int in gone:
+		depots[id].queue_free()
+		depots.erase(id)
+
+
+func _leave_wreck(vehicle: VehicleView) -> void:
+	vehicles.erase(vehicle.id)
+	effects.explosion(vehicle.position)
+	vehicle.make_wreck()
+	effects.add_smoke(vehicle)
+	var tween := vehicle.create_tween()
+	tween.tween_interval(WRECK_SECONDS)
+	tween.tween_property(vehicle, "position:y", -3.5, 4.0)
+	tween.tween_callback(vehicle.queue_free)
+
+
+func _is_heavy_weapon(weapon: int) -> bool:
+	return unit_types.any(func(type: Dictionary) -> bool:
+		return type.heavy and type.weapon_index == weapon)
+
+
+func _on_ground(at: Vector2) -> Vector3:
+	return Vector3(at.x, 0.0, at.y)

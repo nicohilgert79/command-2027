@@ -7,7 +7,7 @@ Bildrate, Maus oder Uhrzeit. Er nimmt Befehle entgegen und rechnet 30 Ticks pro 
 
 ```
 Eingabe → Commander (GDScript) → RtsSimulation (Brücke) → World::step (Kern)
-Anzeige ← VehicleView, Effects ← Lage, Ereignisse       ← Zustand
+Anzeige ← WorldView, Effects   ← Lage, Ereignisse       ← Zustand
 ```
 
 Die Brücke überblendet zwischen den letzten beiden Ticks, dadurch läuft die Anzeige bei jeder
@@ -33,9 +33,25 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 1. Befehle ausführen
 2. Ziele wählen
 3. Fahren, danach überlappende Fahrzeuge auseinanderschieben
-4. Türme richten und feuern
-5. Geschosse bewegen, Treffer auswerten
-6. Zerstörte Einheiten entfernen
+4. Bauen und reparieren, Nachschub laden und abliefern, Fahrzeuge herstellen
+5. Türme richten und feuern
+6. Geschosse bewegen, Treffer auswerten
+7. Zerstörte Einheiten und Gebäude entfernen
+
+Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base` und
+`supply`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
+
+## Basisbau und Wirtschaft
+
+- **Bauplatz:** Zwischen Gebäuden und Hindernissen bleiben drei Zellen frei. So gibt es immer eine
+  Fahrspur, und niemand kann sich einmauern. `World::placement` prüft den Platz und nennt den Grund
+  einer Ablehnung, Vorschau und Baubefehl benutzen dieselbe Prüfung.
+- **Tor:** Fahrzeuge verlassen ein Gebäude immer nach unten, passend zum Modell. Wer in einem Gebäude
+  steht, fährt zuerst hinaus, auch nach einem Haltbefehl oder während eines Angriffsmarsches.
+- **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
+  sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
+  entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
 
 ## Vergleich mit dem Original
 
@@ -46,13 +62,16 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 | Zahlen | `float` | Festkomma |
 | Trennung von der Anzeige | über Header durchlässig | eigenes Crate, vom Compiler erzwungen |
 | Wegfindung | A* auf einem Raster mit Zonen | A* auf einem Raster, Zonen bei Bedarf |
+| Wirtschaft | Nachschublager, Transporter je Fraktion verschieden | Nachschublager, Transporter überall gleich stark |
 
 ## Bekannte Lücken
 
+- Kosten, Bauzeiten, Trefferpunkte und Schaden sind Schätzwerte und nicht ausbalanciert.
+- Alle Fraktionen bauen dieselben Gebäude, Strom gibt es noch nicht.
 - Eine Einheit hat nur eine Waffe. Lenkflugkörper und Zweitkanonen fehlen noch.
 - Das Gelände ist eben, Hindernisse blockieren keine Schüsse.
 - Wracks sind nur Dekoration, man fährt hindurch.
-- Der Gegner wehrt sich, greift aber nicht von selbst an.
+- Der Gegner wehrt sich, baut aber nicht und greift nicht von selbst an.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst
   auslässt.
