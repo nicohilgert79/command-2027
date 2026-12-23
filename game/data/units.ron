@@ -705,4 +705,65 @@
             source: "https://en.wikipedia.org/wiki/Bayraktar_TB2",
         ),
     ),
+    // --- Freigeschaltet in upgrades.ron ---
+    (
+        id: "mq_1c", name: "MQ-1C Gray Eagle",
+        faction: Usa, role: CombatDrone, armor: Aircraft, mobility: Air,
+        hit_points: 160, speed_cm_s: 1500, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 390,
+        sight_m: 96, cost: 1250, build_s: 15,
+        weapon: "hellfire_r",
+        reality: (
+            status: InService,
+            armament: "vier Lenkflugkörper AGM-114 Hellfire",
+            source: "https://en.wikipedia.org/wiki/General_Atomics_MQ-1C_Gray_Eagle",
+        ),
+    ),
+    (
+        id: "eu_tb2", name: "Bayraktar TB2",
+        faction: Europe, role: CombatDrone, armor: Aircraft, mobility: Air,
+        hit_points: 150, speed_cm_s: 1500, acceleration_cm_s2: 500, turn_deg_s: 110, radius_cm: 380,
+        sight_m: 96, cost: 1200, build_s: 15,
+        weapon: "mam_l",
+        reality: (
+            status: InService,
+            armament: "vier Gleitbomben MAM-L",
+            source: "https://www.janes.com/defence-intelligence-insights/defence-news/air/poland-completes-receipt-of-turkish-uavs",
+        ),
+    ),
+    (
+        id: "gj_2", name: "GJ-2",
+        faction: China, role: CombatDrone, armor: Aircraft, mobility: Air,
+        hit_points: 160, speed_cm_s: 1550, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 390,
+        sight_m: 96, cost: 1250, build_s: 15,
+        weapon: "akd_10_gj",
+        reality: (
+            status: InService,
+            armament: "Lenkflugkörper AKD-10, Lenkbomben",
+            source: "https://en.wikipedia.org/wiki/CAIG_Wing_Loong_II",
+        ),
+    ),
+    (
+        id: "orion", name: "Orion",
+        faction: Russia, role: CombatDrone, armor: Aircraft, mobility: Air,
+        hit_points: 150, speed_cm_s: 1450, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 380,
+        sight_m: 96, cost: 1150, build_s: 14,
+        weapon: "vikhr",
+        reality: (
+            status: InService,
+            armament: "vier Lenkflugkörper Wichr-1W oder Lenkbomben",
+            source: "https://en.wikipedia.org/wiki/Kronshtadt_Orion",
+        ),
+    ),
+    (
+        id: "bmpt", name: "BMPT Terminator",
+        faction: Russia, role: InfantryFightingVehicle, armor: Heavy, mobility: Tracked,
+        hit_points: 460, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
+        sight_m: 92, cost: 1250, build_s: 13,
+        weapon: "2a42_twin",
+        reality: (
+            status: InService,
+            armament: "zwei 30-mm-Maschinenkanonen 2A42, vier Lenkflugkörper Ataka",
+            source: "https://en.wikipedia.org/wiki/BMPT_Terminator",
+        ),
+    ),
 ]

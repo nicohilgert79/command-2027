@@ -104,6 +104,28 @@ fn the_second_step_closes_the_opposite_path() {
     assert_eq!(research(&mut world, "ua_own_2"), Ok(()));
 }
 
+/// Panzer und Drohnen schließen sich aus, ein dritter Weg passt zu beiden.
+#[test]
+fn every_nation_has_two_opposite_paths_and_a_free_one() {
+    let rules = common::rules();
+    for faction in Faction::ALL {
+        let paths: Vec<_> = rules
+            .paths
+            .iter()
+            .filter(|p| p.faction == faction)
+            .collect();
+        assert_eq!(paths.len(), 3, "{faction:?}");
+        let opposed = paths.iter().filter(|p| p.closes.len() == 1).count();
+        let free = paths.iter().filter(|p| p.closes.is_empty()).count();
+        assert_eq!((opposed, free), (2, 1), "{faction:?}");
+        for path in paths {
+            assert_eq!(path.steps.len(), 3, "{}", path.id);
+            let costs: Vec<u32> = path.steps.iter().map(|&s| rules.upgrades[s].cost).collect();
+            assert_eq!(costs, [60, 130, 220], "{}", path.id);
+        }
+    }
+}
+
 #[test]
 fn paths_belong_to_one_nation() {
     let mut world = world_with(|s| {

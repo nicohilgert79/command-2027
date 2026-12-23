@@ -92,6 +92,10 @@ Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Hö
 Die Stufen kosten 60, 130 und 220 Punkte. Zwischen Computern kommen nach fünf Minuten im Mittel 140 Punkte zusammen,
 nach zehn 390. Eine gewöhnliche Partie reicht also für etwa einen ganzen Weg.
 
+Jede Nation hat drei Wege: zwei, die einander ausschließen, und einen freien. Ein Test achtet darauf. Der
+Computergegner erwartet sie in der Reihenfolge Panzer, Drohnen, Fernwaffen. Bilder von Stufen, die nur
+Zuschläge geben, stehen in `Portraits.EXHIBITS`, sonst zeigt die Karte die erste verbesserte Einheit.
+
 ## Nebel des Krieges
 
 Der Kern führt für jeden Spieler Buch, welche Zellen er gerade einsieht, welche er schon einmal gesehen
@@ -193,7 +197,7 @@ Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 Was dabei zählt, von stark nach schwach:
 
 1. **Treffer bis zur Zerstörung.** Jeder Kampfpanzer hält fünf Treffer einer Panzerkanone aus, jeder
-   Schützenpanzer drei. Ein Test achtet darauf, denn ein Treffer Unterschied entscheidet fast jede
+   Schützenpanzer drei, der BMPT Terminator vier. Ein Test achtet darauf, denn ein Treffer Unterschied entscheidet fast jede
    Schlacht.
 2. **Reichweite.** Schon ein Meter ist zu spüren, deshalb liegen die Panzerkanonen bei 63 oder 64 m.
 3. **Preis** auf freiem Feld, **Nachladezeit** beim Computer.

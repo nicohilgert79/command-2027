@@ -229,7 +229,8 @@ impl RtsSimulation {
     }
 
     /// Stufen aller Entwicklungswege. `unlocks` sind Indizes in [`Self::unit_types`], `strike` ist
-    /// einer in [`Self::weapon_types`] oder -1, `effects` beschreibt die Zuschläge.
+    /// einer in [`Self::weapon_types`] oder -1, `effects` beschreibt die Zuschläge, `improves` ist
+    /// die erste Einheit, die sie bekommt, oder -1.
     #[func]
     fn upgrade_types(&self) -> Array<VarDictionary> {
         let Some(rules) = &self.rules else {
@@ -246,6 +247,9 @@ impl RtsSimulation {
                     })
                     .map(|line| GString::from(&line))
                     .collect();
+                let faction = rules.paths[upgrade.path].faction;
+                let improved = upgrade.boosts.first();
+                let improved = improved.and_then(|(role, _)| rules.find(faction, *role));
                 vdict! {
                     "id" => upgrade.id.as_str(),
                     "name" => upgrade.name.as_str(),
@@ -255,6 +259,7 @@ impl RtsSimulation {
                     "cost" => upgrade.cost,
                     "unlocks" => &indices(upgrade.unlocks.iter().copied()),
                     "effects" => &effects,
+                    "improves" => index(improved),
                     "strike" => index(upgrade.strike),
                     "armament" => upgrade.reality.armament.as_str(),
                     "source" => upgrade.reality.source.as_str(),

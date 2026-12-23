@@ -306,6 +306,17 @@ func _test_arms() -> void:
 
 ## Die Ukraine entwickelt sich weiter und führt einen Schlag.
 func _test_development() -> void:
+	for own in _simulation.faction_names().size():
+		_main.start(own, (own + 2) % 5, -1)
+		await process_frame
+		var shown: Development = _main.get_node("Interface/Hud").development
+		var steps: Array = shown._cards.keys().map(func(step: int) -> Dictionary: return _simulation.upgrade_types()[step])
+		_check(steps.size() == 9 and steps.all(func(of: Dictionary) -> bool: return shown.portraits.upgrade(of) != null),
+			"die Wege der Fraktion %d haben Bilder" % own)
+		_check(steps.all(func(of: Dictionary) -> bool: return of.strike < 0 or MissileFactory.has(_world.weapon_types[of.strike].id)),
+			"ihre Schläge haben Modelle")
+		_check(steps.all(func(of: Dictionary) -> bool: return not of.unlocks.is_empty() or of.strike >= 0 or of.improves >= 0),
+			"jede ihrer Stufen bewirkt etwas")
 	var original: String = _main._scenario
 	_main._scenario = original.replace("supplies:", "points: 260, supplies:")
 	_main.start(4, 3, -1)

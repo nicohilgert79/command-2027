@@ -6,6 +6,458 @@
 // Rollen um Prozentwerte, `strike` erlaubt einen Schlag mit dieser Waffe. Wie bei den Einheiten
 // braucht jede einen Beleg, dass es das Gerät bei der Truppe gibt.
 [
+    // --- USA ---
+    (
+        id: "us_armour", name: "Panzerverbände", faction: Usa,
+        text: "Bessere Munition, Schutzsysteme und Instandsetzung",
+        closes: ["us_drones"],
+        steps: [
+            (
+                id: "us_armour_1", name: "M829A4", cost: 60,
+                text: "Neue Pfeilmunition: Kampfpanzer richten mehr Schaden an.",
+                boosts: [([MainBattleTank], (damage: 15))],
+                reality: (
+                    status: InService,
+                    armament: "120-mm-Pfeilgeschoss M829A4",
+                    source: "https://en.wikipedia.org/wiki/M829",
+                ),
+            ),
+            (
+                id: "us_armour_2", name: "Trophy", cost: 130,
+                text: "Das Schutzsystem schießt anfliegende Lenkwaffen ab, bevor sie den Panzer treffen.",
+                boosts: [([MainBattleTank], (intercept: 55))],
+                reality: (
+                    status: InService,
+                    armament: "abstandsaktives Schutzsystem Trophy HV auf M1A2 Abrams",
+                    source: "https://en.wikipedia.org/wiki/Trophy_(countermeasure)",
+                ),
+            ),
+            (
+                id: "us_armour_3", name: "M88A2 Hercules", cost: 220,
+                text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                reality: (
+                    status: InService,
+                    armament: "Bergepanzer M88A2 Hercules",
+                    source: "https://en.wikipedia.org/wiki/M88_recovery_vehicle",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "us_drones", name: "Drohnenkrieg", faction: Usa,
+        text: "Lauernde Munition und bewaffnete Drohnen",
+        closes: ["us_armour"],
+        steps: [
+            (
+                id: "us_drones_1", name: "Switchblade 600", cost: 60,
+                text: "Eine Drohne mit panzerbrechendem Gefechtskopf stürzt sich auf das wertvollste Ziel an einem Ort.",
+                strike: "switchblade",
+                reality: (
+                    status: InService,
+                    armament: "lauernde Munition mit dem Gefechtskopf der Javelin",
+                    source: "https://en.wikipedia.org/wiki/AeroVironment_Switchblade",
+                ),
+            ),
+            (
+                id: "us_drones_2", name: "MQ-1C Gray Eagle", cost: 130,
+                text: "Gibt die Kampfdrohne MQ-1C frei. Aufklärungsdrohnen sehen weiter.",
+                unlocks: ["mq_1c"],
+                boosts: [([ReconDrone], (sight: 20))],
+                reality: (
+                    status: InService,
+                    armament: "vier Lenkflugkörper AGM-114 Hellfire",
+                    source: "https://en.wikipedia.org/wiki/General_Atomics_MQ-1C_Gray_Eagle",
+                ),
+            ),
+            (
+                id: "us_drones_3", name: "Switchblade-Salve", cost: 220,
+                text: "Fünf Switchblade auf einmal. Kampfdrohnen laden außerdem schneller nach.",
+                boosts: [([CombatDrone], (reload: 25))],
+                strike: "switchblade_salvo",
+                reality: (
+                    status: InService,
+                    armament: "mehrere Switchblade 600 gleichzeitig",
+                    source: "https://en.wikipedia.org/wiki/AeroVironment_Switchblade",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "us_fires", name: "Präzisionsfeuer", faction: Usa,
+        text: "Gelenkte Granaten, Raketen und Marschflugkörper",
+        steps: [
+            (
+                id: "us_fires_1", name: "M982 Excalibur", cost: 60,
+                text: "Satellitengelenkte Granaten: Haubitzen treffen genauer und schießen weiter.",
+                boosts: [([Artillery], (accuracy: 45, range: 12))],
+                reality: (
+                    status: InService,
+                    armament: "155-mm-Lenkgranate M982 Excalibur",
+                    source: "https://en.wikipedia.org/wiki/M982_Excalibur",
+                ),
+            ),
+            (
+                id: "us_fires_2", name: "HIMARS", cost: 130,
+                text: "Sechs gelenkte Raketen auf einen Ort deiner Wahl.",
+                strike: "himars",
+                reality: (
+                    status: InService,
+                    armament: "sechs gelenkte Raketen GMLRS je Behälter",
+                    source: "https://en.wikipedia.org/wiki/M142_HIMARS",
+                ),
+            ),
+            (
+                id: "us_fires_3", name: "Tomahawk", cost: 220,
+                text: "Marschflugkörper mit schwerem Gefechtskopf. Flugabwehr kann ihn abfangen.",
+                strike: "tomahawk",
+                reality: (
+                    status: InService,
+                    armament: "Marschflugkörper mit 450-kg-Gefechtskopf",
+                    source: "https://en.wikipedia.org/wiki/Tomahawk_missile",
+                ),
+            ),
+        ],
+    ),
+    // --- Europa ---
+    (
+        id: "eu_armour", name: "Panzertruppe", faction: Europe,
+        text: "Bessere Munition, Schutzsysteme und Instandsetzung",
+        closes: ["eu_drones"],
+        steps: [
+            (
+                id: "eu_armour_1", name: "DM63", cost: 60,
+                text: "Neue Pfeilmunition: Kampfpanzer richten mehr Schaden an.",
+                boosts: [([MainBattleTank], (damage: 15))],
+                reality: (
+                    status: InService,
+                    armament: "120-mm-Pfeilgeschoss DM63",
+                    source: "https://en.wikipedia.org/wiki/Rheinmetall_Rh-120",
+                ),
+            ),
+            (
+                id: "eu_armour_2", name: "Trophy", cost: 130,
+                text: "Das Schutzsystem schießt anfliegende Lenkwaffen ab, bevor sie den Panzer treffen.",
+                boosts: [([MainBattleTank], (intercept: 55))],
+                reality: (
+                    status: InService,
+                    armament: "abstandsaktives Schutzsystem Trophy auf Leopard 2A7A1",
+                    source: "https://en.wikipedia.org/wiki/Trophy_(countermeasure)",
+                ),
+            ),
+            (
+                id: "eu_armour_3", name: "Bergepanzer 3 Büffel", cost: 220,
+                text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                reality: (
+                    status: InService,
+                    armament: "Bergepanzer 3 Büffel mit Kran und Winde",
+                    source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/bergepanzer-3-bueffel",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "eu_drones", name: "Drohnenverbund", faction: Europe,
+        text: "Lauernde Munition und bewaffnete Drohnen",
+        closes: ["eu_armour"],
+        steps: [
+            (
+                id: "eu_drones_1", name: "Warmate", cost: 60,
+                text: "Zwei leichte Drohnen stürzen sich auf die wertvollsten Ziele an einem Ort.",
+                strike: "warmate",
+                reality: (
+                    status: InService,
+                    armament: "lauernde Munition Warmate der polnischen Streitkräfte",
+                    source: "https://en.wikipedia.org/wiki/WB_Electronics_Warmate",
+                ),
+            ),
+            (
+                id: "eu_drones_2", name: "Bayraktar TB2", cost: 130,
+                text: "Gibt die Kampfdrohne Bayraktar TB2 frei. Aufklärungsdrohnen sehen weiter.",
+                unlocks: ["eu_tb2"],
+                boosts: [([ReconDrone], (sight: 20))],
+                reality: (
+                    status: InService,
+                    armament: "vier Gleitbomben MAM-L, bei den polnischen Streitkräften",
+                    source: "https://www.gov.pl/web/national-defence/the-first-sets-of-bayraktar-drones-were-delivered-to-the-miroslawiec-base",
+                ),
+            ),
+            (
+                id: "eu_drones_3", name: "Warmate-Salve", cost: 220,
+                text: "Neun Warmate auf einmal. Kampfdrohnen laden außerdem schneller nach.",
+                boosts: [([CombatDrone], (reload: 25))],
+                strike: "warmate_salvo",
+                reality: (
+                    status: InService,
+                    armament: "mehrere Warmate gleichzeitig",
+                    source: "https://en.wikipedia.org/wiki/WB_Electronics_Warmate",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "eu_fires", name: "Weitreichendes Feuer", faction: Europe,
+        text: "Suchzündermunition, Raketen und Marschflugkörper",
+        steps: [
+            (
+                id: "eu_fires_1", name: "SMArt 155", cost: 60,
+                text: "Suchzündermunition: Haubitzen richten mehr Schaden an und treffen genauer.",
+                boosts: [([Artillery], (damage: 20, accuracy: 25))],
+                reality: (
+                    status: InService,
+                    armament: "155-mm-Suchzündermunition SMArt 155",
+                    source: "https://en.wikipedia.org/wiki/SMArt_155",
+                ),
+            ),
+            (
+                id: "eu_fires_2", name: "MARS II", cost: 130,
+                text: "Zwölf gelenkte Raketen decken eine große Fläche ein.",
+                strike: "mars_ii",
+                reality: (
+                    status: InService,
+                    armament: "zwölf gelenkte Raketen M31",
+                    source: "https://en.wikipedia.org/wiki/M270_Multiple_Launch_Rocket_System",
+                ),
+            ),
+            (
+                id: "eu_fires_3", name: "Taurus", cost: 220,
+                text: "Marschflugkörper mit schwerem Gefechtskopf, schneller und genauer als andere.",
+                strike: "taurus",
+                reality: (
+                    status: InService,
+                    armament: "Marschflugkörper Taurus KEPD 350 mit 480-kg-Gefechtskopf",
+                    source: "https://en.wikipedia.org/wiki/Taurus_KEPD_350",
+                ),
+            ),
+        ],
+    ),
+    // --- China ---
+    (
+        id: "cn_armour", name: "Panzerbrigaden", faction: China,
+        text: "Zusatzpanzerung, Schutzsysteme und Instandsetzung",
+        closes: ["cn_drones"],
+        steps: [
+            (
+                id: "cn_armour_1", name: "Reaktivpanzerung", cost: 60,
+                text: "Zusatzpanzerung: Kampfpanzer nehmen weniger Schaden.",
+                boosts: [([MainBattleTank], (armor: 20))],
+                reality: (
+                    status: InService,
+                    armament: "Reaktivpanzerung des Type 99A",
+                    source: "https://en.wikipedia.org/wiki/Type_99_tank",
+                ),
+            ),
+            (
+                id: "cn_armour_2", name: "GL-6", cost: 130,
+                text: "Das Schutzsystem schießt anfliegende Lenkwaffen ab, bevor sie den Panzer treffen.",
+                boosts: [([MainBattleTank], (intercept: 55))],
+                reality: (
+                    status: InService,
+                    armament: "abstandsaktives Schutzsystem GL-6",
+                    source: "https://en.wikipedia.org/wiki/Type_99_tank",
+                ),
+            ),
+            (
+                id: "cn_armour_3", name: "Bergepanzer", cost: 220,
+                text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                reality: (
+                    status: InService,
+                    armament: "Bergepanzer auf dem Fahrgestell des ZTQ-15",
+                    source: "https://www.shephardmedia.com/news/landwarfareintl/pla-fields-new-armoured-recovery-vehicle-based-on-ztq-15-tank/",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "cn_drones", name: "Drohnenkräfte", faction: China,
+        text: "Lauernde Munition und bewaffnete Drohnen",
+        closes: ["cn_armour"],
+        steps: [
+            (
+                id: "cn_drones_1", name: "ASN-301", cost: 60,
+                text: "Eine Drohne mit Splittergefechtskopf sucht sich das wertvollste Ziel an einem Ort.",
+                strike: "asn_301",
+                reality: (
+                    status: InService,
+                    armament: "lauernde Munition ASN-301 gegen Radaranlagen",
+                    source: "https://armyrecognition.com/news/army-news/army-news-2024/china-upgrades-faw-mv3-trucks-to-deploy-advanced-asn-301-loitering-munitions",
+                ),
+            ),
+            (
+                id: "cn_drones_2", name: "GJ-2", cost: 130,
+                text: "Gibt die Kampfdrohne GJ-2 frei. Aufklärungsdrohnen sehen weiter.",
+                unlocks: ["gj_2"],
+                boosts: [([ReconDrone], (sight: 20))],
+                reality: (
+                    status: InService,
+                    armament: "Lenkflugkörper AKD-10",
+                    source: "https://en.wikipedia.org/wiki/CAIG_Wing_Loong_II",
+                ),
+            ),
+            (
+                id: "cn_drones_3", name: "ASN-301-Salve", cost: 220,
+                text: "Ein ganzer Werfer mit sechs ASN-301. Kampfdrohnen laden außerdem schneller nach.",
+                boosts: [([CombatDrone], (reload: 25))],
+                strike: "asn_301_salvo",
+                reality: (
+                    status: InService,
+                    armament: "sechs ASN-301 je Startfahrzeug",
+                    source: "https://www.janes.com/defence-intelligence-insights/defence-news/defence/china-conducts-vehicle-launched-loitering-munition-live-fire-exercise",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "cn_fires", name: "Fernartillerie", faction: China,
+        text: "Gelenkte Granaten, Raketen und Marschflugkörper",
+        steps: [
+            (
+                id: "cn_fires_1", name: "WS-35", cost: 60,
+                text: "Satellitengelenkte Granaten: Haubitzen treffen genauer und schießen weiter.",
+                boosts: [([Artillery], (accuracy: 45, range: 12))],
+                reality: (
+                    status: InService,
+                    armament: "155-mm-Lenkgranate WS-35 mit BeiDou-Lenkung",
+                    source: "https://en.wikipedia.org/wiki/PLZ-05",
+                ),
+            ),
+            (
+                id: "cn_fires_2", name: "PHL-16", cost: 130,
+                text: "Acht schwere Raketen auf einen Ort deiner Wahl.",
+                strike: "phl_16",
+                reality: (
+                    status: InService,
+                    armament: "acht Raketen vom Kaliber 370 mm",
+                    source: "https://en.wikipedia.org/wiki/PHL-16",
+                ),
+            ),
+            (
+                id: "cn_fires_3", name: "CJ-10", cost: 220,
+                text: "Marschflugkörper mit schwerem Gefechtskopf. Flugabwehr kann ihn abfangen.",
+                strike: "cj_10",
+                reality: (
+                    status: InService,
+                    armament: "Marschflugkörper mit 500-kg-Gefechtskopf",
+                    source: "https://en.wikipedia.org/wiki/CJ-10_(missile)",
+                ),
+            ),
+        ],
+    ),
+    // --- Russland ---
+    (
+        id: "ru_armour", name: "Panzerarmee", faction: Russia,
+        text: "Zusatzpanzerung, Unterstützungspanzer und Instandsetzung",
+        closes: ["ru_drones"],
+        steps: [
+            (
+                id: "ru_armour_1", name: "Relikt", cost: 60,
+                text: "Zusatzpanzerung: Kampfpanzer nehmen weniger Schaden.",
+                boosts: [([MainBattleTank], (armor: 20))],
+                reality: (
+                    status: InService,
+                    armament: "Reaktivpanzerung Relikt des T-90M",
+                    source: "https://en.wikipedia.org/wiki/T-90",
+                ),
+            ),
+            (
+                id: "ru_armour_2", name: "BMPT Terminator", cost: 130,
+                text: "Gibt den Unterstützungspanzer BMPT frei: vier Rohre gegen Trupps, leichte Fahrzeuge und Hubschrauber.",
+                unlocks: ["bmpt"],
+                reality: (
+                    status: InService,
+                    armament: "zwei 30-mm-Maschinenkanonen 2A42, vier Lenkflugkörper Ataka",
+                    source: "https://en.wikipedia.org/wiki/BMPT_Terminator",
+                ),
+            ),
+            (
+                id: "ru_armour_3", name: "BREM-1M", cost: 220,
+                text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
+                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                reality: (
+                    status: InService,
+                    armament: "Bergepanzer BREM-1M",
+                    source: "https://armyrecognition.com/news/army-news/2023/russia-receives-new-batch-of-brem-1m-armored-recovery-vehicles",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "ru_drones", name: "Drohnentruppen", faction: Russia,
+        text: "Lauernde Munition und bewaffnete Drohnen",
+        closes: ["ru_armour"],
+        steps: [
+            (
+                id: "ru_drones_1", name: "Lancet", cost: 60,
+                text: "Eine Drohne mit Hohlladung stürzt sich auf das wertvollste Ziel an einem Ort.",
+                strike: "lancet",
+                reality: (
+                    status: InService,
+                    armament: "lauernde Munition Lancet mit 3 bis 5 kg Gefechtskopf",
+                    source: "https://en.wikipedia.org/wiki/ZALA_Lancet",
+                ),
+            ),
+            (
+                id: "ru_drones_2", name: "Orion", cost: 130,
+                text: "Gibt die Kampfdrohne Orion frei. Aufklärungsdrohnen sehen weiter.",
+                unlocks: ["orion"],
+                boosts: [([ReconDrone], (sight: 20))],
+                reality: (
+                    status: InService,
+                    armament: "vier Lenkflugkörper Wichr-1W oder Lenkbomben",
+                    source: "https://en.wikipedia.org/wiki/Kronshtadt_Orion",
+                ),
+            ),
+            (
+                id: "ru_drones_3", name: "Lancet-Salve", cost: 220,
+                text: "Fünf Lancet auf einmal. Kampfdrohnen laden außerdem schneller nach.",
+                boosts: [([CombatDrone], (reload: 25))],
+                strike: "lancet_salvo",
+                reality: (
+                    status: InService,
+                    armament: "mehrere Lancet gleichzeitig",
+                    source: "https://en.wikipedia.org/wiki/ZALA_Lancet",
+                ),
+            ),
+        ],
+    ),
+    (
+        id: "ru_fires", name: "Raketentruppen", faction: Russia,
+        text: "Gelenkte Granaten, Raketen und ballistische Lenkwaffen",
+        steps: [
+            (
+                id: "ru_fires_1", name: "Krasnopol", cost: 60,
+                text: "Lasergelenkte Granaten: Haubitzen treffen genauer und richten mehr Schaden an.",
+                boosts: [([Artillery], (accuracy: 50, damage: 12))],
+                reality: (
+                    status: InService,
+                    armament: "152-mm-Lenkgranate Krasnopol",
+                    source: "https://en.wikipedia.org/wiki/Krasnopol_(weapon_system)",
+                ),
+            ),
+            (
+                id: "ru_fires_2", name: "Tornado-S", cost: 130,
+                text: "Zwölf schwere Raketen decken eine große Fläche ein.",
+                strike: "tornado_s",
+                reality: (
+                    status: InService,
+                    armament: "zwölf Raketen vom Kaliber 300 mm",
+                    source: "https://en.wikipedia.org/wiki/Tornado_(multiple_rocket_launcher)",
+                ),
+            ),
+            (
+                id: "ru_fires_3", name: "Iskander-M", cost: 220,
+                text: "Ballistische Rakete: sehr schnell und kaum abzufangen.",
+                strike: "iskander",
+                reality: (
+                    status: InService,
+                    armament: "ballistische Kurzstreckenrakete mit 480 bis 700 kg Gefechtskopf",
+                    source: "https://en.wikipedia.org/wiki/9K720_Iskander",
+                ),
+            ),
+        ],
+    ),
     // --- Ukraine ---
     (
         id: "ua_usa", name: "Lieferungen aus den USA", faction: Ukraine,
@@ -108,7 +560,7 @@
             ),
             (
                 id: "ua_europe_3", name: "Storm Shadow", cost: 220,
-                text: "Marschflugkörper gegen Gebäude, schwer abzufangen.",
+                text: "Marschflugkörper mit schwerem Gefechtskopf, schneller und genauer als andere.",
                 strike: "storm_shadow",
                 reality: (
                     status: InService,

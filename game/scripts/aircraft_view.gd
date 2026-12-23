@@ -10,11 +10,12 @@ const DRONE_ALTITUDE := 24.0
 const LOITER_RADIUS := 11.0
 const LOITER_SPEED := 13.0
 
+## Klein, langsam und ohne Besatzung
+var is_drone := false
 var _rotors: Array[Node3D] = []
 var _spins: Array[Dictionary] = []
 var _muzzles: Array = []
 var _side := 0
-var _is_drone := false
 var _height := INF
 var _before := Vector2.INF
 var _velocity := Vector2.ZERO
@@ -29,7 +30,7 @@ var _was_facing := 0.0
 func setup(model: Dictionary) -> void:
 	_hull = _part(model.hull)
 	add_child(_hull)
-	_is_drone = model.get("drone", false)
+	is_drone = model.get("drone", false)
 	_muzzles = model.get("muzzles", [])
 	_spins.assign(model.rotors)
 	for rotor in _spins:
@@ -52,7 +53,7 @@ func _process(delta: float) -> void:
 
 ## Nebeneinander fliegende Maschinen sind gestaffelt, damit sich die Rotoren nicht berühren.
 func altitude() -> float:
-	return DRONE_ALTITUDE + id % 3 * 1.5 if _is_drone else ALTITUDE + (id % 3 - 1) * 2.6
+	return DRONE_ALTITUDE + id % 3 * 1.5 if is_drone else ALTITUDE + (id % 3 - 1) * 2.6
 
 
 func apply_pose(
@@ -74,7 +75,7 @@ func apply_pose(
 	var ground := maxf(terrain.at(x, z), terrain.at(ahead.x, ahead.y))
 	_height = ground if _height == INF else lerpf(_height, ground, 1.0 - exp(-1.2 * delta))
 	var facing := hull_rotation
-	if _is_drone:
+	if is_drone:
 		var waiting := smoothstep(6.0, 2.0, speed)
 		_loiter = move_toward(_loiter, waiting, delta * 0.5)
 		_angle = fposmod(_angle + LOITER_SPEED / LOITER_RADIUS * delta, TAU)
@@ -84,11 +85,11 @@ func apply_pose(
 	_was_facing = facing
 	var forward := Vector2(cos(facing), -sin(facing))
 	var lean := Vector2(clampf(speed * 0.008 + pull.dot(forward) * 0.05, -0.2, 0.3), clampf(turn * 0.22, -0.4, 0.4))
-	if _is_drone:
+	if is_drone:
 		lean = Vector2(0.0, lerpf(lean.y, 0.42, _loiter))
 	_tilt = _tilt.lerp(lean, 1.0 - exp(-3.0 * delta))
 	_sway += delta
-	var bob := Vector3(sin(_sway * 0.7), sin(_sway * 1.1) * 0.8, cos(_sway * 0.9)) * (0.12 if _is_drone else 0.22)
+	var bob := Vector3(sin(_sway * 0.7), sin(_sway * 1.1) * 0.8, cos(_sway * 0.9)) * (0.12 if is_drone else 0.22)
 	transform = Transform3D(
 		Basis(Vector3.UP, facing) * Basis(Vector3.BACK, -_tilt.x) * Basis(Vector3.RIGHT, -_tilt.y),
 		Vector3(here.x, _height + altitude(), here.y) + bob)
@@ -108,7 +109,7 @@ func muzzle_position() -> Vector3:
 
 ## Hubschrauber wirbeln am Boden Staub auf, beschädigte rauchen.
 func leave_traces(effects: Effects, delta: float) -> void:
-	if not _is_drone:
+	if not is_drone:
 		_wash -= delta
 		if _wash <= 0.0:
 			_wash = randf_range(0.07, 0.13)
@@ -122,16 +123,16 @@ func perish(effects: Effects) -> void:
 	_marker.free()
 	var from := position
 	var drift := Vector3(_velocity.x, 0.0, _velocity.y) * 0.6 + Vector3(randf_range(-2.0, 2.0), 0.0, randf_range(-2.0, 2.0))
-	var seconds := 1.5 if _is_drone else 1.9
+	var seconds := 1.5 if is_drone else 1.9
 	var ground := effects.battlefield.ground(from.x + drift.x * seconds, from.z + drift.z * seconds)
 	var start := basis.orthonormalized()
 	var spin := randf_range(5.0, 8.0) * (1.0 if randf() < 0.5 else -1.0)
-	effects.burst(from, 0.35 if _is_drone else 0.7)
-	if not _is_drone:
+	effects.burst(from, 0.35 if is_drone else 0.7)
+	if not is_drone:
 		effects.burn(self, Vector3(-1.0, 0.9, 0.0), 1.6, seconds, 0.2)
 	var fall := func(share: float) -> void:
 		position = from.lerp(ground, share)
-		position.y = lerpf(from.y, ground.y + (0.3 if _is_drone else 1.0), share * share)
+		position.y = lerpf(from.y, ground.y + (0.3 if is_drone else 1.0), share * share)
 		basis = Basis(Vector3.UP, spin * share * share * seconds * 0.5) * start * Basis(Vector3.BACK, -0.45 * share) * Basis(Vector3.RIGHT, 0.5 * share)
 	var crash := func() -> void:
 		set_process(false)
@@ -140,7 +141,7 @@ func perish(effects: Effects) -> void:
 		for rotor in _rotors:
 			rotor.rotation += Vector3(randf_range(-0.25, 0.25), 0.0, randf_range(-0.25, 0.25))
 			rotor.visible = randf() < 0.6
-		if _is_drone:
+		if is_drone:
 			effects.burst(position, 0.3)
 		else:
 			effects.explosion(ground, "fuel")
@@ -148,6 +149,6 @@ func perish(effects: Effects) -> void:
 	var tween := create_tween()
 	tween.tween_method(fall, 0.0, 1.0, seconds)
 	tween.tween_callback(crash)
-	tween.tween_interval(6.0 if _is_drone else WRECK_SECONDS)
+	tween.tween_interval(6.0 if is_drone else WRECK_SECONDS)
 	tween.tween_property(self, "position:y", ground.y - 3.5, 4.0)
 	tween.tween_callback(queue_free)

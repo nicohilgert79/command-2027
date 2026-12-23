@@ -111,6 +111,16 @@ const TRACKED: Dictionary[String, Dictionary] = {
 		gun = 5.1, calibre = 0.125, smoke = [0.1, 4], bricks = true, sight = [0.2, 0.5], searchlight = [1.0, -0.55],
 		machine_gun = [-0.5, 0.42], drums = true, log = true, cage = 2.3, grille = "rear",
 	},
+	"bmpt": {
+		size = Vector3(7.0, 1.4, 3.75), wheels = 6, wheel = 0.375, skirt = "era", turret_x = -0.1,
+		turret = [
+			[[Vector2(1.35, 0.0), Vector2(1.25, 0.6), Vector2(0.6, 1.15), Vector2(-1.2, 1.15), Vector2(-1.7, 0.8), Vector2(-1.7, 0.0)], 0.03],
+			[[Vector2(1.6, 0.0), Vector2(1.4, 0.7), Vector2(0.7, 1.25), Vector2(-1.25, 1.25), Vector2(-1.8, 0.85), Vector2(-1.8, 0.0)], 0.28],
+			[[Vector2(0.75, 0.0), Vector2(0.7, 0.45), Vector2(0.3, 0.8), Vector2(-1.1, 0.8), Vector2(-1.5, 0.55), Vector2(-1.5, 0.0)], 1.0],
+		],
+		gun = 3.6, calibre = 0.05, twin = true, smoke = [0.35, 6], sight = [0.15, 0.55], panorama = [-0.7, -0.3],
+		missile_box = [-1.55, 1.55], bricks = true, log = true, grille = "rear",
+	},
 	"bmp_2": {
 		size = Vector3(6.75, 1.45, 3.15), wheels = 6, wheel = 0.3, skirt = "none", turret_x = -0.1,
 		turret = [
@@ -200,6 +210,23 @@ const TRACKED: Dictionary[String, Dictionary] = {
 	"imr_3m": {
 		size = Vector3(6.8, 1.3, 3.7), wheels = 6, wheel = 0.375, skirt = "panels", blade = 1.25, arm = true, grille = "rear",
 		cabin = Vector3(1.8, 1.2, 1.9), cabin_at = Vector2(1.2, -0.7),
+	},
+	# Bergepanzer, nur für die Bilder in der Entwicklung
+	"m88a2": {
+		size = Vector3(8.2, 1.55, 3.45), wheels = 6, wheel = 0.33, skirt = "panels", blade = 0.95, crane = 0.0, grille = "rear",
+		cabin = Vector3(4.2, 1.3, 2.9), cabin_at = Vector2(1.0, 0.0),
+	},
+	"bueffel": {
+		size = Vector3(7.8, 1.5, 3.55), wheels = 7, wheel = 0.35, skirt = "heavy", blade = 0.9, crane = 1.25, grille = "round",
+		cabin = Vector3(3.6, 1.2, 1.9), cabin_at = Vector2(1.1, -0.65),
+	},
+	"cn_arv": {
+		size = Vector3(7.2, 1.35, 3.3), wheels = 6, wheel = 0.32, skirt = "panels", blade = 0.85, crane = 1.1, grille = "rear",
+		cabin = Vector3(3.0, 1.15, 1.9), cabin_at = Vector2(1.1, -0.5),
+	},
+	"brem_1m": {
+		size = Vector3(7.0, 1.25, 3.6), wheels = 6, wheel = 0.375, skirt = "era", blade = 0.9, crane = -1.2, drums = true, grille = "rear",
+		cabin = Vector3(2.6, 0.95, 2.0), cabin_at = Vector2(1.0, 0.55),
 	},
 	"imr_2": {
 		size = Vector3(6.8, 1.2, 3.55), wheels = 6, wheel = 0.375, skirt = "none", blade = 1.35, arm = true, drums = true, grille = "rear",
@@ -614,11 +641,11 @@ static func _turret(shape: Dictionary) -> MeshKit:
 			kit.box(&"dark", Vector3(0.03, 0.26, 0.2), Vector3(at[0] + 0.48, height * 0.62, (at[1] + 0.02) * flank), Vector3.ZERO, 0.01)
 			kit.box(&"shade", Vector3(0.06, 0.4, 0.44), Vector3(at[0] + 0.95, height * 0.66, (at[1] - 0.08) * flank), Vector3(0, -0.6 * flank, 0), 0.02)
 	if shape.has("missile_box"):
-		var z: float = shape.missile_box
-		kit.box(&"paint", Vector3(1.35, 0.44, 0.4), Vector3(-0.1, height * 0.72, z), Vector3(0, 0, 0.04), 0.03)
-		for offset: float in [-0.095, 0.095]:
-			kit.tube(&"dark", 0.075, 0.03, Vector3(0.58, height * 0.74, z + offset), Vector3.RIGHT, -1.0, 12)
-		kit.box(&"metal", Vector3(0.3, 0.12, 0.3), Vector3(-0.1, height * 0.5, z * 0.86))
+		for z: float in shape.missile_box if shape.missile_box is Array else [shape.missile_box]:
+			kit.box(&"paint", Vector3(1.35, 0.44, 0.4), Vector3(-0.1, height * 0.72, z), Vector3(0, 0, 0.04), 0.03)
+			for offset: float in [-0.095, 0.095]:
+				kit.tube(&"dark", 0.075, 0.03, Vector3(0.58, height * 0.74, z + offset), Vector3.RIGHT, -1.0, 12)
+			kit.box(&"metal", Vector3(0.3, 0.12, 0.3), Vector3(-0.1, height * 0.5, z * 0.86))
 	if shape.has("tube"):
 		# Startrohr der Lenkrakete auf dem Turmdach
 		var at := Vector3(0.0, height + 0.34, shape.tube)
@@ -778,6 +805,8 @@ static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
 		kit.box(&"shade", Vector3(1.35, 0.22, 0.22), Vector3(front + 0.12, 0.6, z))
 		kit.tube(&"paint", 0.075, 0.8, Vector3(front * 0.95, 1.12, z), Vector3(1.0, -0.5, 0.0), -1.0, 10)
 		kit.tube(&"metal", 0.045, 0.9, Vector3(front * 0.95 + 0.45, 0.9, z), Vector3(1.0, -0.5, 0.0), -1.0, 10)
+	if shape.has("crane"):
+		_crane(kit, shape)
 	if not shape.get("arm", false):
 		return
 	# Baggerarm, zur Fahrt nach hinten geklappt
@@ -795,6 +824,24 @@ static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
 	kit.box(&"metal", Vector3(0.65, 0.5, 0.85), wrist + Vector3(-0.1, -0.3, 0.0), Vector3(0.0, 0.0, 0.5), 0.05)
 	for i in 5:
 		kit.box(&"metal", Vector3(0.22, 0.05, 0.07), wrist + Vector3(-0.35, -0.6, (i - 2) * 0.19), Vector3(0, 0, 0.9), 0.01)
+
+
+## Kranausleger, zur Fahrt nach hinten gelegt, dazu Schleppstange und Seilwinde.
+static func _crane(kit: MeshKit, shape: Dictionary) -> void:
+	var size: Vector3 = shape.size
+	var top: float = size.y + shape.cabin.y
+	var side: float = shape.crane
+	var pivot := Vector3(size.x * 0.33, top * 0.94 if side == 0.0 else size.y + 0.75, side)
+	var tip := pivot + Vector3(-size.x * 0.68, 0.55, 0.0)
+	var way := tip - pivot
+	kit.tube(&"shade", 0.36, pivot.y - size.y + 0.15, Vector3(pivot.x, (pivot.y + size.y) / 2.0, side), Vector3.UP, 0.3, 18)
+	for offset: float in [-0.95, 0.95] if side == 0.0 else [0.0]:
+		kit.box(&"light", Vector3(way.length(), 0.3, 0.26), (pivot + tip) / 2.0 + Vector3(0.0, 0.0, offset * 0.6), Vector3(0.0, -0.13 * offset, atan2(way.y, way.x)), 0.03)
+	kit.tube(&"metal", 0.09, way.length() * 0.4, pivot + way * 0.25 + Vector3.DOWN * 0.28, way, -1.0, 12)
+	kit.tube(&"metal", 0.17, 0.3, tip, Vector3.BACK, -1.0, 14)
+	kit.tube(&"dark", 0.018, 0.75, tip + Vector3.DOWN * 0.4, Vector3.UP, -1.0, 6)
+	kit.box(&"metal", Vector3(0.18, 0.26, 0.14), tip + Vector3.DOWN * 0.85, Vector3.ZERO, 0.04)
+	kit.tube(&"metal", 0.05, size.x * 0.5, Vector3(-size.x * 0.12, size.y + 0.1, -size.z * 0.4), Vector3.RIGHT, -1.0, 8)
 
 
 ## Fahrgestell mit Rädern und Fahrerhaus. Liefert die Rückwand des Fahrerhauses.

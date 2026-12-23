@@ -4,7 +4,7 @@
 mod common;
 
 use common::{FILES, by, find_and_attack, rules, set_count, units_of, with_role, world_with};
-use rts_sim::rules::{Faction, Role, RuleFiles};
+use rts_sim::rules::{Armor, Faction, Role, RuleFiles};
 use rts_sim::{Command, Event, PlayerCommand, Rules, Vec2, World};
 
 fn world() -> World {
@@ -43,11 +43,13 @@ fn every_faction_has_every_role() {
 fn every_tank_takes_the_same_number_of_tank_shells() {
     let rules = rules();
     let units = |role| rules.units.iter().filter(move |u| u.role == role);
-    for (role, expected) in [
-        (Role::MainBattleTank, 5),
-        (Role::InfantryFightingVehicle, 3),
+    for (role, armor, expected) in [
+        (Role::MainBattleTank, Armor::Heavy, 5),
+        (Role::InfantryFightingVehicle, Armor::Light, 3),
+        // Unterstützungspanzer auf dem Fahrgestell eines Kampfpanzers
+        (Role::InfantryFightingVehicle, Armor::Heavy, 4),
     ] {
-        for target in units(role) {
+        for target in units(role).filter(|u| u.armor == armor) {
             for shooter in units(Role::MainBattleTank) {
                 let weapon = &rules.weapons[shooter.weapon.unwrap()];
                 let damage = rules.damage_against(weapon, target.armor, 100, 0);

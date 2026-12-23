@@ -54,7 +54,15 @@ Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer 
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
 Lieferungen aus den USA und aus Europa: Ab der zweiten Stufe des einen Wegs ist der andere verschlossen. Ihre eigenen
-Drohnen und Marschflugkörper passen zu beiden.
+Drohnen und Marschflugkörper passen zu beiden. Bei den anderen Nationen schließen sich Panzer und Drohnen aus, die
+Fernwaffen passen zu beiden:
+
+| Nation | Panzer | Drohnen | Fernwaffen |
+|---|---|---|---|
+| USA | M829A4 → Trophy → M88A2 Hercules | Switchblade 600 → MQ-1C Gray Eagle → Salve | Excalibur → HIMARS → Tomahawk |
+| Europa | DM63 → Trophy → Büffel | Warmate → Bayraktar TB2 → Salve | SMArt 155 → MARS II → Taurus |
+| China | Reaktivpanzerung → GL-6 → Bergepanzer | ASN-301 → GJ-2 → Salve | WS-35 → PHL-16 → CJ-10 |
+| Russland | Relikt → BMPT Terminator → BREM-1M | Lancet → Orion → Salve | Krasnopol → Tornado-S → Iskander-M |
 
 **Schläge** löst du mit den Knöpfen rechts oben aus und klickst dann auf das Ziel. Es muss erkundet sein. Beide Seiten
 werden gewarnt, und Flugabwehr in der Nähe der Flugbahn kann die Geschosse abfangen.

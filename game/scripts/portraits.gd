@@ -5,6 +5,14 @@ extends SubViewport
 ## im Spiel, sobald es das erste Mal gebraucht wird, höchstens eines je Bild.
 
 const PICTURE := Vector2i(384, 288)
+## Bilder von Stufen, die weder eine Einheit noch einen Schlag bringen: Modell der Munition oder
+## des Bergepanzers nach Kennung der Stufe.
+const EXHIBITS: Dictionary[String, String] = {
+	"us_armour_1": "m829a4", "us_armour_3": "m88a2", "us_fires_1": "excalibur",
+	"eu_armour_1": "dm63", "eu_armour_3": "bueffel", "eu_fires_1": "smart_155",
+	"cn_armour_3": "cn_arv", "cn_fires_1": "ws_35",
+	"ru_armour_3": "brem_1m", "ru_fires_1": "krasnopol",
+}
 ## Blick von schräg vorne.
 const FACING := -0.62
 const PITCH := 0.32
@@ -91,19 +99,33 @@ func structure(kind: int, player := 0) -> Texture2D:
 
 ## Bild des Geschosses, mit dem ein Schlag geführt wird.
 func missile(weapon: int) -> Texture2D:
-	return _picture(Vector3i(-1, weapon, 0), func() -> Node3D:
-		var view := MeshInstance3D.new()
-		view.mesh = world.missile_model(weapon).mesh
-		view.rotation = Vector3(0.0, FACING, 0.12)
-		view.set_meta("aloft", true)
-		return view)
+	return _picture(Vector3i(-1, weapon, 0), func() -> Node3D: return _exhibit(world.missile_model(weapon).mesh, true))
 
 
-## Bild einer Stufe aus `RtsSimulation.upgrade_types`: die freigegebene Einheit oder das Geschoss.
+## Bild einer Stufe aus `RtsSimulation.upgrade_types`: das Geschoss, die freigegebene Einheit, das
+## Ausstellungsstück oder die Einheit, die besser wird.
 func upgrade(of: Dictionary) -> Texture2D:
 	if of.strike >= 0:
 		return missile(of.strike)
-	return unit(of.unlocks[0])
+	if not of.unlocks.is_empty():
+		return unit(of.unlocks[0])
+	if not EXHIBITS.has(of.id):
+		return unit(of.improves)
+	var id := EXHIBITS[of.id]
+	return _picture(Vector3i(-2, hash(id), 0), func() -> Node3D:
+		if MissileFactory.has(id):
+			return _exhibit(MissileFactory.build(id).mesh, true)
+		return _exhibit(VehicleFactory.build(id, world.unit_types[of.improves].faction).hull, false))
+
+
+## Ein einzelnes Modell, bei `aloft` in der Luft.
+func _exhibit(mesh: Mesh, aloft: bool) -> Node3D:
+	var view := MeshInstance3D.new()
+	view.mesh = mesh
+	view.rotation = Vector3(0.0, FACING, 0.12 if aloft else 0.0)
+	view.position = Vector3(4.0, 0.0, 4.0)
+	view.set_meta("aloft", aloft)
+	return view
 
 
 func _picture(key: Vector3i, view: Callable) -> Texture2D:
@@ -145,13 +167,19 @@ func _aim_at(view: Node3D) -> void:
 	if bounds.size == Vector3.ZERO:
 		# Trupps bestehen nur aus MultiMeshes, deren Grenzen zu großzügig sind.
 		bounds = AABB(view.position + Vector3(-1.9, 0.0, -1.9), Vector3(3.8, 2.1, 3.8))
-	var flies := view is AircraftView or view.has_meta("aloft")
+	var flies: bool = view is AircraftView or view.get_meta("aloft", false)
 	_ground.visible = not flies
 	var pitch := 0.12 if flies else PITCH
 	var middle := bounds.get_center()
 	var back := Vector3(0.0, sin(pitch), cos(pitch))
 	# Lange Rohre und Rotoren dürfen angeschnitten sein.
-	var width := minf(bounds.size.x, bounds.size.z * 1.5 + 2.0) * (0.75 if flies else 0.84)
+	# Einzelne Geschosse sind ganz zu sehen, von breiten Drohnen vor allem der Rumpf.
+	var cut := 0.84
+	if view.get_meta("aloft", false):
+		cut = 1.12
+	elif flies:
+		cut = 0.55 if view.is_drone else 0.75
+	var width := minf(bounds.size.x, bounds.size.z * 1.5 + 2.0) * cut
 	var half := deg_to_rad(_camera.fov / 2.0)
 	var distance := maxf(width / 2.0 / (tan(half) * PICTURE.x / PICTURE.y), bounds.size.y * 0.72 / tan(half))
 	_camera.position = middle + back * (distance + bounds.size.z * 0.3)
