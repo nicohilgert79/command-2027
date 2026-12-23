@@ -6,6 +6,7 @@ extends Control
 const DRAG_THRESHOLD := 8.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
+const GOLD := Color(1.0, 0.82, 0.36)
 const HIDDEN := preload("res://assets/icons/hidden.svg")
 
 var player := 0
@@ -388,6 +389,8 @@ func _draw() -> void:
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
+		if vehicle.rank > 0 and _is_on_screen(vehicle):
+			_draw_rank(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(30.0, 7.0), vehicle.rank)
 		if vehicle.concealed and vehicle.player == player and _is_on_screen(vehicle):
 			var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
 			draw_circle(top + Vector2(0.0, -16.0), 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
@@ -452,6 +455,15 @@ func _draw_circle_on_ground(at: Vector2, radius: float, color: Color) -> void:
 
 func _in_front(point: Vector3) -> bool:
 	return not camera.camera.is_position_behind(point)
+
+
+## Ein Winkel je Rang, der oberste sitzt auf `at`.
+func _draw_rank(at: Vector2, rank: int) -> void:
+	for i in rank:
+		var tip := at - Vector2(0.0, i * 5.0)
+		var angle := PackedVector2Array([tip + Vector2(-6.0, 0.0), tip + Vector2(0.0, -5.0), tip + Vector2(6.0, 0.0)])
+		draw_polyline(angle, Color(0, 0, 0, 0.8), 5.0, true)
+		draw_polyline(angle, GOLD, 2.5, true)
 
 
 static func health_color(health: float) -> Color:

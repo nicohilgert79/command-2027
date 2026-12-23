@@ -126,6 +126,38 @@ impl Upgrade {
     }
 }
 
+/// Rang einer Einheit, die sich im Gefecht bewährt hat.
+#[derive(Clone, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct Rank {
+    pub name: String,
+    /// So viel müssen die zerstörten Gegner gekostet haben, in Prozent des eigenen Preises.
+    pub worth: u32,
+    /// Alle Zuschläge dieses Rangs, nicht zusätzlich zu denen davor.
+    pub bonus: Bonus,
+}
+
+/// Liest die Ränge in aufsteigender Reihenfolge.
+pub(crate) fn load_ranks(text: &str) -> Result<Vec<Rank>, DataError> {
+    let ranks: Vec<Rank> = parse("ranks.ron", text)?;
+    let mut last = 0;
+    for rank in &ranks {
+        let error = |message: &str| Err(DataError(format!("ranks.ron, {}: {message}", rank.name)));
+        if rank.worth <= last {
+            return error("worth muss von Rang zu Rang steigen");
+        }
+        if rank.bonus.values().iter().any(|v| !(0..=100).contains(v)) {
+            return error("Zuschläge liegen zwischen 0 und 100 Prozent");
+        }
+        // Wer weiter schießt, als er sieht, braucht jemanden, der ihm Ziele zeigt.
+        if rank.bonus.range > 0 {
+            return error("range gibt es nicht durch Ränge");
+        }
+        last = rank.worth;
+    }
+    Ok(ranks)
+}
+
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct PathFile {

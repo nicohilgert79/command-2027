@@ -74,6 +74,10 @@ Fernwaffen passen zu beiden:
 | China | Reaktivpanzerung → GL-6 → Bergepanzer | ASN-301 → GJ-2 → Salve | WS-35 → PHL-16 → CJ-10 |
 | Russland | Relikt → BMPT Terminator → BREM-1M | Lancet → Orion → Salve | Krasnopol → Tornado-S → Iskander-M |
 
+**Ränge:** Wer Gegner zerstört, sammelt Erfahrung. Hat eine Einheit so viel zerstört, wie sie selbst gekostet hat,
+ist sie „Erfahren“, später „Veteran“ und „Elite“. Sie trifft besser und schießt schneller, Elite hält auch mehr aus und
+setzt sich schneller instand. Winkel über der Einheit zeigen den Rang.
+
 **Schläge** löst du mit den Knöpfen rechts oben aus und klickst dann auf das Ziel. Es muss erkundet sein. Beide Seiten
 werden gewarnt, und Flugabwehr in der Nähe der Flugbahn kann die Geschosse abfangen.
 
@@ -86,6 +90,8 @@ Schützenpanzer sehen am weitesten. Der Gegner beginnt in der Ecke gegenüber.
 
 Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
 „Mittel“ nach vier, auf „Schwer“ nach zwei. Seine Angriffe werden mit der Zeit größer.
+
+Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstärke und deine erfolgreichste Einheit.
 
 ## Bedienung
 
@@ -135,7 +141,7 @@ Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
 
-Was Gelände bewirkt, steht in `game/data/terrain.ron`.
+Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `1` und `2` Startplätze.

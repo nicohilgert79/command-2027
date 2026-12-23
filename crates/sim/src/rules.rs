@@ -12,7 +12,7 @@ use serde::de::DeserializeOwned;
 use crate::ground::{self, Footing, Ground};
 use crate::map::{CELL_SIZE, Costs, Terrain};
 use crate::num::{Angle, Fx};
-use crate::upgrades::{self, Path, Upgrade};
+use crate::upgrades::{self, Path, Rank, Upgrade};
 use crate::world::TICKS_PER_SECOND;
 
 #[derive(Debug)]
@@ -397,6 +397,7 @@ pub struct RuleFiles<'a> {
     pub structures: &'a str,
     pub upgrades: &'a str,
     pub terrain: &'a str,
+    pub ranks: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -408,6 +409,8 @@ pub struct Rules {
     pub upgrades: Vec<Upgrade>,
     /// Gelände, das sich von offenem Boden unterscheidet.
     pub grounds: Vec<Ground>,
+    /// Ränge in aufsteigender Reihenfolge.
+    pub ranks: Vec<Rank>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -460,6 +463,7 @@ impl Rules {
             paths,
             upgrades,
             grounds,
+            ranks: upgrades::load_ranks(files.ranks)?,
             damage,
         };
         for structure in &rules.structures {
@@ -527,6 +531,13 @@ impl Rules {
     pub(crate) fn require(&self, faction: Faction, role: Role) -> Result<usize, DataError> {
         self.find(faction, role)
             .ok_or_else(|| DataError(format!("{}: {} fehlt", faction.name(), role.name())))
+    }
+
+    /// Rang für zerstörte Gegner im Wert von `experience`, gezählt ab 1. 0 heißt noch keiner.
+    pub fn rank_of(&self, kind: usize, experience: u32) -> usize {
+        let cost = u64::from(self.units[kind].cost);
+        let has_earned = |r: &&Rank| u64::from(experience) * 100 >= cost * u64::from(r.worth);
+        self.ranks.iter().take_while(has_earned).count()
     }
 
     pub fn find_structure(&self, id: &str) -> Option<usize> {

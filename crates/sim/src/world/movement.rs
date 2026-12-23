@@ -448,6 +448,7 @@ mod tests {
         structures: include_str!("../../../../game/data/structures.ron"),
         upgrades: include_str!("../../../../game/data/upgrades.ron"),
         terrain: include_str!("../../../../game/data/terrain.ron"),
+        ranks: include_str!("../../../../game/data/ranks.ron"),
     };
     const MAP: &str = include_str!("testdata/engstelle.txt");
 

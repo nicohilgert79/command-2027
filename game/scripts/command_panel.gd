@@ -19,6 +19,8 @@ const QUEUE_SIZE := Vector2(58, 44)
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+## Aus `RtsSimulation.ranks`
+var ranks: Array[Dictionary] = []
 var portraits: Portraits
 
 ## Beschreibt, was gerade angezeigt wird. Ändert es sich nicht, bleiben die Knöpfe stehen.
@@ -70,13 +72,17 @@ func _show_units(units: Array[VehicleView]) -> void:
 	for vehicle in units:
 		counts[vehicle.kind] = counts.get(vehicle.kind, 0) + 1
 		healths[vehicle.kind] = healths.get(vehicle.kind, 0.0) + vehicle.health
-	if _begin(str(counts)):
+	var rank := units[0].rank if units.size() == 1 else 0
+	if _begin("%s %d" % [counts, rank]):
 		_single.visible = counts.size() == 1
 		_group.visible = counts.size() > 1
 		if counts.size() == 1:
 			var type := units[0].type
 			var weapon := "%s, %d m" % [type.weapon, type.range] if type.armed else "unbewaffnet"
-			_introduce(portraits.unit(units[0].kind), type.name, "%s\n%s" % [type.role, weapon], units.size())
+			var details := "%s\n%s" % [type.role, weapon]
+			if rank > 0:
+				details += "\n%s: %s" % [ranks[rank - 1].name, ", ".join(ranks[rank - 1].effects)]
+			_introduce(portraits.unit(units[0].kind), type.name, details, units.size())
 		else:
 			for kind in counts:
 				_add_member(kind, counts[kind])

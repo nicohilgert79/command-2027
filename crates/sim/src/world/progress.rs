@@ -65,6 +65,30 @@ pub struct Wound {
     pub tick: u32,
 }
 
+/// Bilanz eines Spielers für die Auswertung am Ende.
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+pub struct Record {
+    /// Ausgelieferte Einheiten
+    pub produced: u32,
+    pub units_lost: u32,
+    pub units_destroyed: u32,
+    pub structures_lost: u32,
+    pub structures_destroyed: u32,
+    /// Abgelieferter Nachschub
+    pub delivered: u32,
+    /// Typ (Index in [`Rules::units`]) und Erfahrung der erfolgreichsten Einheit, auch wenn sie
+    /// inzwischen gefallen ist.
+    pub best: Option<(usize, u32)>,
+}
+
+/// Etwas, das gerade zerstört wurde.
+pub(super) struct Loss {
+    pub(super) owner: PlayerId,
+    pub(super) wound: Option<Wound>,
+    pub(super) cost: u32,
+    pub(super) is_unit: bool,
+}
+
 impl Player {
     pub fn has(&self, upgrade: usize) -> bool {
         self.upgrades.contains(&upgrade)
@@ -107,7 +131,8 @@ impl Player {
     }
 }
 
-/// Zuschläge, die gerade für eine Einheit gelten: aus der Entwicklung und durch ihren Standort.
+/// Zuschläge, die gerade für eine Einheit gelten: aus der Entwicklung, durch ihren Rang und ihren
+/// Standort.
 pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit) -> Bonus {
     let player = &players[usize::from(unit.owner.0)];
     let kind = &rules.units[unit.kind];
@@ -117,7 +142,8 @@ pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit
         range: footing.range,
         ..Bonus::default()
     };
-    player.bonuses[kind.role as usize] + ground
+    let rank = unit.rank.checked_sub(1).map(|r| rules.ranks[r].bonus);
+    player.bonuses[kind.role as usize] + ground + rank.unwrap_or_default()
 }
 
 impl World {
@@ -303,10 +329,44 @@ impl World {
         });
     }
 
-    /// Punkte für den, der etwas im Wert von `cost` zerstört hat.
-    pub(super) fn award(players: &mut [Player], wound: Option<Wound>, cost: u32) {
-        if let Some(wound) = wound {
-            players[usize::from(wound.owner.0)].points += cost / WORTH_OF_POINT;
+    /// Punkte für den Spieler und Erfahrung für die Einheit, die etwas zerstört hat.
+    pub(super) fn award(&mut self, losses: &[Loss]) {
+        for loss in losses {
+            let record = &mut self.players[usize::from(loss.owner.0)].record;
+            if loss.is_unit {
+                record.units_lost += 1;
+            } else {
+                record.structures_lost += 1;
+            }
+            let Some(wound) = loss.wound else {
+                continue;
+            };
+            let victor = &mut self.players[usize::from(wound.owner.0)];
+            victor.points += loss.cost / WORTH_OF_POINT;
+            if loss.is_unit {
+                victor.record.units_destroyed += 1;
+            } else {
+                victor.record.structures_destroyed += 1;
+            }
+            // Schläge, Gebäude und Gefallene sammeln keine Erfahrung.
+            let Some(index) = self.unit_index(wound.shooter) else {
+                continue;
+            };
+            let unit = &mut self.units[index];
+            unit.experience += loss.cost;
+            let best = &mut self.players[usize::from(unit.owner.0)].record.best;
+            if best.is_none_or(|(_, experience)| experience < unit.experience) {
+                *best = Some((unit.kind, unit.experience));
+            }
+            let rank = self.rules.rank_of(unit.kind, unit.experience);
+            if rank > unit.rank {
+                unit.rank = rank;
+                self.events.push(Event::Promoted {
+                    unit: unit.id,
+                    owner: unit.owner,
+                    rank,
+                });
+            }
         }
     }
 

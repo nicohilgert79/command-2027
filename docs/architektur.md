@@ -96,6 +96,10 @@ Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Hö
   sich jede Einheit und jedes Gebäude die letzte Verwundung (`Wound`).
 - **Wege** stehen in `upgrades.ron`, ihre Stufen folgen aufeinander. Ab der zweiten Stufe verschließt ein Weg die unter
   `closes` genannten. `Player::barrier` prüft einen Kauf und nennt den Grund einer Ablehnung.
+- **Erfahrung** sammelt die Einheit, die zuletzt getroffen hat, in Höhe des Preises. `ranks.ron` nennt die Schwellen in
+  Prozent ihres eigenen Preises, sonst stiegen billige Einheiten kaum auf. Schläge und Gebäude sammeln keine.
+- **Bilanz:** `Record` zählt je Spieler für die Auswertung mit. Den Verlauf der Truppenstärke misst die Brücke,
+  er gehört nicht zum Zustand der Simulation.
 - **Stufen** geben Einheiten frei (`unlocks`), verbessern Rollen um Prozentwerte (`boosts`) oder erlauben einen Schlag
   (`strike`). Zuschläge stehen fertig zusammengerechnet in `Player::bonuses`.
 - **Schläge** sind Waffen ohne Schützen. Ihre Geschosse starten 70 m hinter der eigenen Basis. Jede Flugabwehr, an der
@@ -163,7 +167,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   über Einheiten wird das Laub durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
-  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
   Grafikkarte beginnt das Spiel mit „Mittel“.
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Zielen, Schießen, Schaden.
 
+use super::progress::Loss;
 use super::{
     Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure,
     TICKS_PER_SECOND, Unit, World, Wound, find, progress,
@@ -363,10 +364,16 @@ impl World {
     }
 
     pub(super) fn remove_destroyed(&mut self) {
-        let (rules, players, events) = (&self.rules, &mut self.players, &mut self.events);
+        let (rules, events) = (&self.rules, &mut self.events);
+        let mut losses = Vec::new();
         self.units.retain(|u| {
             if u.hit_points <= 0 {
-                Self::award(players, u.wound, rules.units[u.kind].cost);
+                losses.push(Loss {
+                    owner: u.owner,
+                    wound: u.wound,
+                    cost: rules.units[u.kind].cost,
+                    is_unit: true,
+                });
                 events.push(Event::Destroyed {
                     id: u.id,
                     owner: u.owner,
@@ -379,7 +386,12 @@ impl World {
         self.structures.retain(|s| {
             if s.hit_points <= 0 {
                 map.set_occupied(s.area, false);
-                Self::award(players, s.wound, rules.structures[s.kind].cost);
+                losses.push(Loss {
+                    owner: s.owner,
+                    wound: s.wound,
+                    cost: rules.structures[s.kind].cost,
+                    is_unit: false,
+                });
                 events.push(Event::Destroyed {
                     id: s.id,
                     owner: s.owner,
@@ -388,6 +400,7 @@ impl World {
             }
             s.hit_points > 0
         });
+        self.award(&losses);
     }
 }
 

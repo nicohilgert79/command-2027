@@ -15,7 +15,7 @@ use std::sync::Arc;
 pub use base::{Power, Refusal, Structure};
 pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
-pub use progress::{Barrier, Hold, Strike, Wound};
+pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use supply::{BOX_VALUE, Depot};
 
@@ -139,6 +139,12 @@ pub enum Event {
     Completed { structure: EntityId },
     /// Bestellte Einheit ausgeliefert.
     Produced { unit: EntityId, owner: PlayerId },
+    /// Einheit im Rang gestiegen.
+    Promoted {
+        unit: EntityId,
+        owner: PlayerId,
+        rank: usize,
+    },
     /// Kisten abgeliefert.
     Delivered { unit: EntityId, supplies: u32 },
     /// Stufe eines Entwicklungswegs erworben.
@@ -170,6 +176,8 @@ pub struct Player {
     pub upgrades: BTreeSet<usize>,
     /// Schläge, die der Spieler anfordern kann.
     pub strikes: Vec<Strike>,
+    /// Bilanz der bisherigen Partie.
+    pub record: Record,
     /// Zuschläge aus den erworbenen Stufen, je Rolle.
     bonuses: [Bonus; Role::ALL.len()],
 }
@@ -192,6 +200,10 @@ pub struct Unit {
     pub cargo: u32,
     /// Letzter Treffer.
     pub wound: Option<Wound>,
+    /// Preis der Gegner, die sie zerstört hat.
+    pub experience: u32,
+    /// Rang, gezählt ab 1. 0 heißt noch keiner. Die Ränge stehen in [`Rules::ranks`].
+    pub rank: usize,
     /// Steht getarnt und ist nur aus der Nähe zu entdecken.
     pub hidden: bool,
     /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
@@ -302,6 +314,7 @@ impl World {
                 points: scenario.points,
                 upgrades: BTreeSet::new(),
                 strikes: Vec::new(),
+                record: Record::default(),
                 bonuses: Default::default(),
             });
             let area = Area::around(start, world.rules.structures[base].size);
@@ -350,6 +363,8 @@ impl World {
             order: Order::Idle,
             cargo: 0,
             wound: None,
+            experience: 0,
+            rank: 0,
             hidden: false,
             exposed: 0,
             speed: Fx::ZERO,

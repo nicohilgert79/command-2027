@@ -150,10 +150,10 @@ func has_structure(player: int, kind: int) -> bool:
 func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: float) -> void:
 	var gone := vehicles.duplicate()
 	@warning_ignore("integer_division")
-	for i in ids.size() / 3:
-		var id := ids[i * 3]
+	for i in ids.size() / 4:
+		var id := ids[i * 4]
 		if not vehicles.has(id):
-			vehicles[id] = new_unit_view(ids[i * 3 + 2], ids[i * 3 + 1])
+			vehicles[id] = new_unit_view(ids[i * 4 + 2], ids[i * 4 + 1])
 			vehicles[id].id = id
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
@@ -162,6 +162,7 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
 		vehicle.concealed = poses[at + 6] > 0.0
+		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0:
 			vehicle.leave_traces(effects, delta)

@@ -15,8 +15,8 @@ use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
 use rts_sim::world::{Barrier, Depot, Hold, Order, Refusal, Structure, Unit, View};
 use rts_sim::{
-    Angle, Area, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map, PlayerCommand,
-    PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Bonus, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map,
+    PlayerCommand, PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
 };
 
 struct RtsExtension;
@@ -34,6 +34,8 @@ const EXPLORED: f32 = 0.42;
 const VISIBLE: f32 = 1.0;
 /// So viel ändert sich die Helligkeit pro Sekunde.
 const FADE_SPEED: f32 = 1.6;
+/// Ticks zwischen zwei Messungen der Truppenstärke.
+const HISTORY_INTERVAL: u32 = 5 * TICKS_PER_SECOND;
 
 /// Lage einer Einheit am Ende des vorigen Ticks, zum Überblenden zwischen zwei Ticks.
 struct Pose {
@@ -53,6 +55,8 @@ struct Game {
     fog: Vec<f32>,
     /// Vergangene, noch nicht simulierte Zeit in Ticks.
     clock: f64,
+    /// Truppenstärke je Spieler, siehe [`RtsSimulation::history`].
+    history: Vec<Vec<f32>>,
 }
 
 /// Eine laufende Partie. Methoden mit Text als Ergebnis liefern bei Erfolg einen leeren Text,
@@ -69,23 +73,22 @@ struct RtsSimulation {
 
 #[godot_api]
 impl RtsSimulation {
+    /// Liest die Spielregeln. `files` ordnet den Namen der Dateien aus `game/data` ohne Endung ihren
+    /// Inhalt zu.
     #[func]
-    fn load_rules(
-        &mut self,
-        units: String,
-        weapons: String,
-        damage: String,
-        structures: String,
-        upgrades: String,
-        terrain: String,
-    ) -> GString {
+    fn load_rules(&mut self, files: VarDictionary) -> GString {
+        let text = |name: &str| {
+            let text = files.get(name).and_then(|t| t.try_to::<String>().ok());
+            text.unwrap_or_default()
+        };
         match Rules::from_ron(&RuleFiles {
-            units: &units,
-            weapons: &weapons,
-            damage: &damage,
-            structures: &structures,
-            upgrades: &upgrades,
-            terrain: &terrain,
+            units: &text("units"),
+            weapons: &text("weapons"),
+            damage: &text("damage"),
+            structures: &text("structures"),
+            upgrades: &text("upgrades"),
+            terrain: &text("terrain"),
+            ranks: &text("ranks"),
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -98,6 +101,53 @@ impl RtsSimulation {
     #[func]
     fn faction_names(&self) -> PackedStringArray {
         Faction::ALL.iter().map(|f| f.name().into()).collect()
+    }
+
+    /// Abstand der Werte aus [`Self::history`].
+    #[constant]
+    const HISTORY_SECONDS: i32 = (HISTORY_INTERVAL / TICKS_PER_SECOND) as i32;
+
+    /// Ränge in aufsteigender Reihenfolge: `name` und `effects`, ein Text je Zuschlag.
+    #[func]
+    fn ranks(&self) -> Array<VarDictionary> {
+        let ranks = self.rules.iter().flat_map(|r| &r.ranks);
+        ranks
+            .map(|rank| {
+                vdict! {
+                    "name" => rank.name.as_str(),
+                    "effects" => &describe(rank.bonus),
+                }
+            })
+            .collect()
+    }
+
+    /// Bilanz eines Spielers. `best_kind` ist der Typ seiner erfolgreichsten Einheit oder -1.
+    #[func]
+    fn record(&self, player: u8) -> VarDictionary {
+        let game = self.game.as_ref();
+        let Some(player) = game.and_then(|g| g.world.player(PlayerId(player))) else {
+            return VarDictionary::new();
+        };
+        let record = &player.record;
+        vdict! {
+            "produced" => record.produced,
+            "units_lost" => record.units_lost,
+            "units_destroyed" => record.units_destroyed,
+            "structures_lost" => record.structures_lost,
+            "structures_destroyed" => record.structures_destroyed,
+            "delivered" => record.delivered,
+            "best_kind" => index(record.best.map(|(kind, _)| kind)),
+            "best_worth" => record.best.map_or(0, |(_, worth)| worth),
+        }
+    }
+
+    /// Wert der bewaffneten Einheiten eines Spielers, gemessen alle [`Self::HISTORY_SECONDS`]
+    /// Sekunden seit Beginn. Beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist.
+    #[func]
+    fn history(&self, player: u8) -> PackedFloat32Array {
+        let game = self.game.as_ref();
+        let values = game.and_then(|g| g.history.get(usize::from(player)));
+        values.map_or(PackedFloat32Array::new(), |v| v.as_slice().into())
     }
 
     /// Schwierigkeitsgrade für [`Self::start`].
@@ -140,6 +190,7 @@ impl RtsSimulation {
             }
             let known = game.known_structures(viewer);
             game.world.step(&commands);
+            game.measure();
             let view = game.view(viewer);
             let events = game.world.events().iter();
             let noticed: Vec<VarDictionary> = events
@@ -493,7 +544,7 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Je sichtbarer Einheit drei Zahlen: Kennung, Spieler, Typ.
+    /// Je sichtbarer Einheit vier Zahlen: Kennung, Spieler, Typ und Rang, 0 ohne Rang.
     #[func]
     fn unit_ids(&self) -> PackedInt32Array {
         let Some(game) = &self.game else {
@@ -501,7 +552,10 @@ impl RtsSimulation {
         };
         let units = game.units(self.viewer).into_iter();
         units
-            .flat_map(|u| [u.id.0 as i32, i32::from(u.owner.0), u.kind as i32])
+            .flat_map(|u| {
+                let owner = i32::from(u.owner.0);
+                [u.id.0 as i32, owner, u.kind as i32, u.rank as i32]
+            })
             .collect()
     }
 
@@ -767,7 +821,9 @@ impl RtsSimulation {
             events: Array::new(),
             fog: Vec::new(),
             clock: 0.0,
+            history: vec![Vec::new(); scenario.players.len()],
         };
+        game.measure();
         game.fog = game.brightness(self.viewer);
         self.game = Some(game);
         Ok(())
@@ -786,6 +842,23 @@ impl Game {
     fn view(&self, viewer: i32) -> Option<View<'_>> {
         let player = u8::try_from(viewer).ok()?;
         self.world.view(PlayerId(player))
+    }
+
+    /// Hält in festen Abständen fest, wie stark die Truppen sind.
+    fn measure(&mut self) {
+        if !self.world.tick().is_multiple_of(HISTORY_INTERVAL) {
+            return;
+        }
+        let rules = self.world.rules();
+        for (player, values) in self.history.iter_mut().enumerate() {
+            let units = self.world.units().iter();
+            let own = units.filter(|u| usize::from(u.owner.0) == player);
+            let worth = own.map(|u| (&rules.units[u.kind], u)).map(|(kind, u)| {
+                let armed = f32::from(u8::from(kind.weapon.is_some()));
+                armed * kind.cost as f32 * u.hit_points as f32 / kind.hit_points as f32
+            });
+            values.push(worth.sum());
+        }
     }
 
     fn units(&self, viewer: i32) -> Vec<&Unit> {
@@ -850,7 +923,7 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
                 || known.contains(id) && view.structure(*id).is_none()
         }
         Event::Completed { structure } => is_own(*structure),
-        Event::Produced { owner, .. } => *owner == view.id(),
+        Event::Produced { owner, .. } | Event::Promoted { owner, .. } => *owner == view.id(),
         Event::Researched { player, .. } => *player == view.id(),
         // Vor Schlägen werden alle gewarnt.
         Event::Strike { .. } => true,
@@ -902,6 +975,14 @@ fn identifier(variant: &impl std::fmt::Debug) -> String {
         name.extend(letter.to_lowercase());
     }
     name
+}
+
+/// Ein Text je Zuschlag, zum Beispiel „+8 % Schaden“.
+fn describe(bonus: Bonus) -> PackedStringArray {
+    let entries = bonus.entries();
+    entries
+        .map(|(name, value)| GString::from(&format!("+{value} % {name}")))
+        .collect()
 }
 
 fn indices(list: impl Iterator<Item = usize>) -> PackedInt32Array {
@@ -987,6 +1068,11 @@ fn event_to_dict(event: &Event) -> VarDictionary {
         Event::Produced { unit, .. } => vdict! {
             "type" => "produced",
             "unit" => unit.0,
+        },
+        Event::Promoted { unit, rank, .. } => vdict! {
+            "type" => "promoted",
+            "unit" => unit.0,
+            "rank" => *rank as i64,
         },
         Event::Delivered { unit, supplies } => vdict! {
             "type" => "delivered",

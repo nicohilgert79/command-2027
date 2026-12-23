@@ -68,6 +68,57 @@ fn destroyed_enemies_pay_points_to_the_one_who_shot_last() {
 }
 
 #[test]
+fn victories_raise_the_rank() {
+    let mut world = world_with(|s| {
+        s.army = vec![Squad {
+            role: Role::MainBattleTank,
+            count: 4,
+        }];
+    });
+    for target in with_role(&world, 1, Role::MainBattleTank) {
+        let units = with_role(&world, 0, Role::MainBattleTank);
+        if units.is_empty() || world.unit(target).is_none() {
+            break;
+        }
+        common::find_and_attack(&mut world, 0, units, target);
+        run_until(&mut world, 3000, |w| {
+            w.unit(target).is_none() || with_role(w, 0, Role::MainBattleTank).is_empty()
+        });
+    }
+    let rules = world.rules();
+    let mut promoted = 0;
+    for unit in world.units() {
+        assert_eq!(unit.rank, rules.rank_of(unit.kind, unit.experience));
+        promoted += usize::from(unit.rank > 0);
+    }
+    assert!(promoted > 0);
+    let [own, foe] = [0, 1].map(|p| &world.player(PlayerId(p)).unwrap().record);
+    assert_eq!(own.units_lost, foe.units_destroyed);
+    assert_eq!(foe.units_lost, own.units_destroyed);
+    assert!(own.units_lost + foe.units_lost >= 4);
+    assert!(own.best.is_some_and(|(_, worth)| worth >= 1000));
+}
+
+#[test]
+fn ranks_need_growing_success() {
+    let rules = common::rules();
+    let tank = rules.find(Faction::Usa, Role::MainBattleTank).unwrap();
+    let cost = rules.units[tank].cost;
+    assert_eq!(rules.rank_of(tank, 0), 0);
+    assert_eq!(rules.rank_of(tank, cost), 1);
+    assert_eq!(rules.rank_of(tank, cost * 100), rules.ranks.len());
+    for (from, to) in [("worth: 250", "worth: 90"), ("damage: 6", "range: 6")] {
+        let broken = FILES.ranks.replacen(from, to, 1);
+        assert_ne!(broken, FILES.ranks, "{from} kommt nicht vor");
+        let files = RuleFiles {
+            ranks: &broken,
+            ..FILES
+        };
+        assert!(Rules::from_ron(&files).is_err(), "{to}");
+    }
+}
+
+#[test]
 fn steps_come_in_order_and_cost_points() {
     let mut world = rich_ukraine(1, &[(Role::Engineer, 1)]);
     let first = upgrade(&world, "ua_usa_1");

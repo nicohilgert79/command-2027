@@ -2,8 +2,11 @@
 extends SceneTree
 ## Spielt eine Partie ohne Fenster durch, vom Menü über Basisbau mit echten Eingaben bis zum
 ## Sieger: godot --headless --path game --script res://tests/smoke.gd
+## Mit `-- base`, `-- opponent` und so weiter laufen nur einzelne Teile, siehe `PARTS`. So lassen
+## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
+const PARTS: Array[String] = ["base", "opponent", "arms", "development", "landscapes", "results"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -31,20 +34,57 @@ func _run() -> void:
 	var camera: RtsCamera = _main.get_node("CameraRig")
 	camera.edge_scroll = false  # ohne Fenster steht die Maus immer in der Ecke
 
-	await _test_menu_and_selection(camera)
-	await _test_minimap(camera)
-	await _test_base_building()
-	await _test_production()
-	await _test_victory()
-	await _test_opponent()
-	await _test_fog()
-	await _test_arms()
-	await _test_development()
-	await _test_landscapes()
+	var wanted := OS.get_cmdline_user_args()
+	for part in PARTS:
+		if not wanted.is_empty() and part not in wanted:
+			continue
+		match part:
+			"base":
+				await _test_menu_and_selection(camera)
+				await _test_minimap(camera)
+				await _test_base_building()
+				await _test_production()
+				await _test_victory()
+			"opponent":
+				await _test_opponent()
+				await _test_fog()
+			"arms":
+				await _test_arms()
+			"development":
+				await _test_development()
+			"landscapes":
+				await _test_landscapes()
+			"results":
+				await _test_results()
 
 	_main.queue_free()
 	await process_frame
 	quit(1 if _failures > 0 else 0)
+
+
+## Der Gegner überrennt einen untätigen Spieler.
+func _test_results() -> void:
+	_main.match_seed = 5
+	_main.start(0, 3, 2)
+	var promoted := false
+	for i in 9000:
+		_main._process(5.0 / 30.0)
+		promoted = promoted or _world.vehicles.values().any(func(v: VehicleView) -> bool: return v.rank > 0)
+		if _simulation.winner() >= 0:
+			break
+	_main.match_seed = -1
+	_check(_simulation.winner() == 1, "der Gegner gewinnt")
+	_check(promoted, "bewährte Einheiten steigen im Rang")
+	var hud: Hud = _main.get_node("Interface/Hud")
+	await process_frame
+	_check(hud.results.visible and not hud._menu.visible, "danach kommt die Auswertung")
+	_check(root.get_visible_rect().encloses(hud.results.get_global_rect()), "sie passt auf den Bildschirm")
+	_check(_simulation.history(0).size() == _simulation.history(1).size() and _simulation.history(0)[-1] == 0.0
+		and _simulation.history(1)[-1] > 0.0, "sie kennt den Verlauf beider Seiten")
+	_check(_simulation.record(1).units_destroyed == _simulation.record(0).units_lost, "die Bilanzen passen zueinander")
+	hud.results.hide()
+	hud.results.closed.emit()
+	_check(hud._menu.visible, "danach geht es zum Menü")
 
 
 func _test_landscapes() -> void:
@@ -232,7 +272,6 @@ func _test_production() -> void:
 
 
 func _test_victory() -> void:
-	var menu: Control = _main.get_node("Interface/Hud/Menu")
 	_check(not _enemy_base(), "die gegnerische Basis liegt im Nebel")
 	await _press(KEY_T)
 	_simulation.order_move(0, _commander._ids(_commander.selection()), ENEMY_BASE, true)
@@ -247,7 +286,7 @@ func _test_victory() -> void:
 	_check(_simulation.winner() == 0, "die gegnerische Basis fällt")
 	_check(_world.structures.values().all(func(v: StructureView) -> bool: return v.player == 0),
 		"zerstörte Gebäude verschwinden")
-	_check(menu.visible, "am Ende erscheint das Menü")
+	_check(_main._hud.results.visible, "am Ende erscheint die Auswertung")
 
 
 func _test_opponent() -> void:
@@ -274,8 +313,7 @@ func _test_opponent() -> void:
 			break
 	_check(warned, "bei einem Angriff kommt eine Warnung")
 	_check(_simulation.winner() == 1, "wer nichts tut, verliert")
-	var message: Label = _main.get_node("Interface/Hud").get_node("%Message")
-	_check("Niederlage" in message.text, "das Menü meldet die Niederlage")
+	_check(_main._hud.results._title.text == "Niederlage", "die Auswertung meldet die Niederlage")
 	_check(_enemy_base() != null and _simulation.fog().count(255) == _simulation.fog().size(),
 		"nach dem Ende lichtet sich der Nebel")
 
@@ -299,7 +337,7 @@ func _test_arms() -> void:
 		for player in 2:
 			var ids := _simulation.unit_ids()
 			var own := PackedInt32Array()
-			for i in range(0, ids.size(), 3):
+			for i in range(0, ids.size(), 4):
 				if ids[i + 1] == player:
 					own.append(ids[i])
 			_simulation.order_move(player, own, Vector2(192, 128), true)

@@ -1,0 +1,8 @@
+// Ränge für Einheiten, die sich im Gefecht bewähren. Wer Gegner zerstört, sammelt deren Preis als
+// Erfahrung. `worth` ist die nötige Summe in Prozent des eigenen Preises. `bonus` sind die Zuschläge in
+// Prozent, die mit diesem Rang gelten, nicht zusätzlich zu denen davor.
+[
+    (name: "Erfahren", worth: 100, bonus: (reload: 8, accuracy: 10)),
+    (name: "Veteran", worth: 250, bonus: (damage: 6, reload: 14, accuracy: 20)),
+    (name: "Elite", worth: 500, bonus: (damage: 10, armor: 8, reload: 20, accuracy: 30, repair: 30)),
+]

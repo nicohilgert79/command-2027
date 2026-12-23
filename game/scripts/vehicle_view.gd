@@ -20,6 +20,8 @@ var cargo := 0.0:
 
 ## Steht getarnt, der Gegner sieht sie nur aus der Nähe.
 var concealed := false
+## Rang, 0 ohne Rang.
+var rank := 0
 
 ## Geschwindigkeit in m/s, geglättet, und Beschleunigung in m/s².
 var speed := 0.0

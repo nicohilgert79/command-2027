@@ -391,6 +391,7 @@ impl World {
             .flatten();
         let spot = self.free_spot(structure.rally.unwrap_or(structure.in_front()));
 
+        self.players[usize::from(owner.0)].record.produced += 1;
         self.spawn(owner, kind, centre, Angle::from_degrees(90));
         let unit = self.units.last_mut().expect("gerade angefügt");
         self.events.push(Event::Produced {

@@ -139,7 +139,9 @@ impl World {
                     unit: unit.id,
                     supplies,
                 });
-                self.players[usize::from(unit.owner.0)].supplies += supplies;
+                let player = &mut self.players[usize::from(unit.owner.0)];
+                player.supplies += supplies;
+                player.record.delivered += supplies;
             }
         } else if let Some(depot) = found.filter(|_| *waited >= LOAD_TICKS_PER_BOX) {
             depot.boxes -= 1;

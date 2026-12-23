@@ -6,6 +6,8 @@ const PLAYER := 0
 ## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
 const ALARM_PAUSE := 20 * 30
 
+const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks"]
+
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
 var match_seed := -1
 
@@ -15,6 +17,8 @@ var _running := false
 var _next_alarm := 0
 var _power_short := false
 var _settings := Settings.new()
+## Fraktion jedes Spielers der laufenden Partie
+var _factions: Array[int] = []
 ## Karte der nächsten Partie, eine aus `Landscapes.MAPS`.
 var map := Landscapes.MAPS[0]
 
@@ -31,14 +35,10 @@ var _last_idle := -1
 
 
 func _ready() -> void:
-	var error := _simulation.load_rules(
-		FileAccess.get_file_as_string("res://data/units.ron"),
-		FileAccess.get_file_as_string("res://data/weapons.ron"),
-		FileAccess.get_file_as_string("res://data/damage.ron"),
-		FileAccess.get_file_as_string("res://data/structures.ron"),
-		FileAccess.get_file_as_string("res://data/upgrades.ron"),
-		FileAccess.get_file_as_string("res://data/terrain.ron")
-	)
+	var files := {}
+	for file in RULE_FILES:
+		files[file] = FileAccess.get_file_as_string("res://data/%s.ron" % file)
+	var error := _simulation.load_rules(files)
 	if error:
 		_hud.show_menu(error)
 		return
@@ -64,6 +64,7 @@ func _ready() -> void:
 		start(own, enemy, difficulty))
 	_hud.pause_requested.connect(_toggle_pause)
 	_hud.idle_requested.connect(_next_idle)
+	_hud.results_closed.connect(_hud.show_menu.bind("Bereit für das nächste Gefecht?"))
 	_hud.jump_requested.connect(_jump)
 	_hud.strike_requested.connect(_commander.aim)
 	_hud.set_settings(_settings)
@@ -80,6 +81,7 @@ func _connect_panel() -> void:
 	var panel := _hud.panel
 	panel.unit_types = _world.unit_types
 	panel.structure_types = _world.structure_types
+	panel.ranks = _simulation.ranks()
 	panel.portraits = _portraits
 	_portraits.world = _world
 	_hud.development.paths = _simulation.paths()
@@ -122,7 +124,8 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	if error:
 		_hud.show_menu(error)
 		return
-	_world.reset([own_faction, enemy_faction])
+	_factions = [own_faction, enemy_faction]
+	_world.reset(_factions)
 	_world.prepare_models()
 	_commander.reset()
 	_hud.reset(own_faction)
@@ -164,6 +167,8 @@ func _process(delta: float) -> void:
 				_mourn(event.id)
 			"produced":
 				produced.append(event.unit)
+			"promoted":
+				_promote(event)
 			"researched":
 				_celebrate(event.upgrade)
 			"strike":
@@ -184,7 +189,30 @@ func _process(delta: float) -> void:
 	if winner >= 0:
 		_set_running(false)
 		_reveal()
-		_hud.show_menu("Sieg! Der Gegner hat nichts mehr." if winner == PLAYER else "Niederlage. Du hast alles verloren.")
+		_show_results(winner == PLAYER)
+
+
+func _show_results(won: bool) -> void:
+	var names := PackedStringArray()
+	var records: Array[Dictionary] = []
+	var histories: Array[PackedFloat32Array] = []
+	for player in 2:
+		names.append(_simulation.faction_names()[_factions[player]])
+		records.append(_simulation.record(player))
+		histories.append(_simulation.history(player))
+	if names[0] == names[1]:
+		names[1] += " (Gegner)"
+	var best := ""
+	var own := records[PLAYER]
+	if own.best_kind >= 0:
+		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
+	_hud.results.show_results(won, _seconds(), names, records, histories, best)
+
+
+func _promote(event: Dictionary) -> void:
+	if _world.vehicles.has(event.unit):
+		var rank: Dictionary = _hud.panel.ranks[event.rank - 1]
+		_report(UpgradeCard.STAR, "%%s: %s" % rank.name, _world.vehicles[event.unit])
 
 
 ## Am Ende lichtet sich der Nebel, und man sieht, was der Gegner hatte.

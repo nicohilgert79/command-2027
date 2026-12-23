@@ -10,6 +10,8 @@ signal jump_requested(at: Vector2)
 signal settings_changed
 ## Ein Knopf für einen Schlag wurde gedrückt.
 signal strike_requested(weapon: int)
+## Die Auswertung wurde geschlossen.
+signal results_closed
 
 ## Tasten für Schläge, eine Reihe über den Tasten zum Bauen
 const STRIKE_KEYS: Array[Key] = [KEY_Y, KEY_U, KEY_I, KEY_O]
@@ -28,6 +30,7 @@ var _deliveries: Array[Vector2i] = []
 var _strike_buttons: Dictionary[int, ActionButton] = {}
 var _can_develop := false
 var _ground_info := GroundInfo.new()
+var results := Results.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
@@ -54,6 +57,8 @@ var _ground_info := GroundInfo.new()
 
 
 func _ready() -> void:
+	add_child(results)
+	results.closed.connect(results_closed.emit)
 	add_child(_ground_info)
 	move_child(_ground_info, minimap.get_index())
 	# Die Höhe des Textes steht erst nach dem Umbruch fest.
@@ -139,6 +144,7 @@ func show_menu(message: String, can_resume := false) -> void:
 
 func hide_menu() -> void:
 	_menu.hide()
+	results.hide()
 
 
 ## Vergisst alles aus der vorigen Partie. `faction` ist die Fraktion des Spielers.
