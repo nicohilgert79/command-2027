@@ -1,0 +1,57 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Briefing
+extends RefCounted
+## Kurze Texte für den Spieler: wofür eine Einheit, ein Gebäude oder eine Fraktion gut ist.
+
+## Je Rolle (`category` in `RtsSimulation.unit_types`), wogegen sie stark und wogegen schwach ist.
+const ROLES: Dictionary[String, Dictionary] = {
+	"engineer": {good = "Errichtet und repariert Gebäude.", bad = "Unbewaffnet."},
+	"supply_truck": {good = "Holt Nachschub von den Lagern.", bad = "Unbewaffnet und ungeschützt."},
+	"main_battle_tank": {good = "Fahrzeuge aller Art und Schützengruppen.", bad = "Panzerabwehrtrupps, Hubschrauber."},
+	"infantry_fighting_vehicle": {good = "Schützengruppen und Hubschrauber. Sieht weit.", bad = "Kampfpanzer, Panzerabwehrtrupps."},
+	"artillery": {good = "Gebäude und Gruppen aus 150 m. Braucht jemanden, der das Ziel sieht.", bad = "Alles, was nah herankommt."},
+	"air_defence": {good = "Hubschrauber und Drohnen.", bad = "Alles am Boden, dort ist sie wehrlos."},
+	"infantry": {good = "Andere Trupps. Billig und schnell ausgebildet.", bad = "Panzer aller Art, Artillerie."},
+	"anti_tank_team": {good = "Panzer aller Art, auch auf große Entfernung.", bad = "Schützengruppen, Hubschrauber."},
+	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
+	"recon_drone": {good = "Sieht am weitesten und lenkt die Artillerie.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
+}
+
+## Je Gebäude (`id` in `structures.ron`).
+const STRUCTURES: Dictionary[String, String] = {
+	"headquarters": "Stellt Pionierfahrzeuge her und liefert etwas Strom.",
+	"supply_centre": "Hier laden Transporter ab. Ein Transporter ist dabei. Baue es in die Nähe eines Lagers.",
+	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
+	"vehicle_factory": "Stellt Panzer, Haubitzen und Flugabwehr her.",
+	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus.",
+	"airfield": "Stellt Kampfhubschrauber und Aufklärungsdrohnen bereit.",
+	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
+	"air_defence_post": "Schützt vor Hubschraubern und Drohnen. Schweigt bei Strommangel.",
+}
+
+## Je Fraktion in der Reihenfolge von `RtsSimulation.faction_names`: Flagge und Eigenart.
+const FACTIONS: Array[Dictionary] = [
+	{flag = preload("res://assets/icons/flag_usa.svg"), text = "Die widerstandsfähigsten Fahrzeuge."},
+	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Schnelle, genaue Kanonen, dafür lange Bauzeiten."},
+	{flag = preload("res://assets/icons/flag_china.svg"), text = "Die schnellsten Fahrzeuge."},
+	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Billig und schnell gebaut, lädt langsamer nach."},
+]
+
+
+## Hinweis zu einer Einheit in BBCode.
+static func of_unit(type: Dictionary) -> String:
+	var text := "[b]%s[/b]\n[color=#a9b5a6]%s · %d s[/color]" % [type.name, type.role, type.seconds]
+	var notes := ROLES[type.category]
+	text += "\n\n[color=#9fd08a]%s[/color] %s" % ["Stark gegen:" if type.armed else "Aufgabe:", notes.good]
+	text += "\n[color=#e59a7f]%s[/color] %s" % ["Vorsicht vor:" if type.armed else "Schwäche:", notes.bad]
+	if type.armed:
+		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
+	return text + "\n[color=#a9b5a6]Vorbild: %s[/color]" % type.armament
+
+
+## Hinweis zu einem Gebäude in BBCode.
+static func of_structure(type: Dictionary) -> String:
+	var facts := "%d s" % type.seconds
+	if type.power:
+		facts += " · %s %d Strom" % ["erzeugt" if type.power > 0 else "braucht", absi(type.power)]
+	return "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]

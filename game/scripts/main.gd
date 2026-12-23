@@ -14,6 +14,9 @@ var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
 var _next_alarm := 0
 var _power_short := false
+var _settings := Settings.new()
+## Zuletzt mit Tab gewählter Arbeiter.
+var _last_idle := -1
 
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
@@ -21,6 +24,7 @@ var _power_short := false
 @onready var _camera: RtsCamera = $CameraRig
 @onready var _commander: Commander = $Interface/Commander
 @onready var _hud: Hud = $Interface/Hud
+@onready var _portraits: Portraits = $Portraits
 
 
 func _ready() -> void:
@@ -50,18 +54,29 @@ func _ready() -> void:
 	_hud.minimap.world = _world
 	_hud.minimap.order_requested.connect(_commander.order_to)
 	_connect_panel()
-	_hud.set_choices(_simulation.faction_names(), _simulation.difficulty_names())
 	_hud.start_requested.connect(start)
+	_hud.pause_requested.connect(_toggle_pause)
+	_hud.idle_requested.connect(_next_idle)
+	_hud.jump_requested.connect(_jump)
+	_hud.set_settings(_settings)
+	_hud.settings_changed.connect(_apply_settings)
+	_apply_settings()
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
 	start(1, 3, 1)
 	_set_running(false)
-	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört. Er beginnt in der Ecke gegenüber.")
+	_hud.set_choices(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
+	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört.")
 
 
 func _connect_panel() -> void:
 	var panel := _hud.panel
 	panel.unit_types = _world.unit_types
 	panel.structure_types = _world.structure_types
+	panel.portraits = _portraits
+	_portraits.world = _world
+	panel.attack_move_requested.connect(_commander.prepare_attack_move)
+	panel.stop_requested.connect(_commander.stop)
+	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)
 	panel.produce_requested.connect(func(kind: int) -> void:
 		_simulation.order_produce(PLAYER, _commander.selected_structure().id, kind))
@@ -69,6 +84,21 @@ func _connect_panel() -> void:
 		_simulation.order_cancel(PLAYER, _commander.selected_structure().id, index))
 	panel.sell_requested.connect(func() -> void:
 		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
+
+
+## Je Fraktion ein Bild ihres Kampfpanzers.
+func _faction_pictures() -> Array[Texture2D]:
+	var pictures: Array[Texture2D] = []
+	for faction in _simulation.faction_names().size():
+		for kind in _world.unit_types.size():
+			var type := _world.unit_types[kind]
+			if type.faction == faction and type.category == "main_battle_tank":
+				pictures.append(_portraits.unit(kind))
+	return pictures
+
+
+func _apply_settings() -> void:
+	_settings.apply(get_window(), ($Environment as WorldEnvironment).environment, $Sun, _battlefield, _camera)
 
 
 ## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
@@ -82,6 +112,7 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_world.reset([own_faction, enemy_faction])
 	_world.prepare_models()
 	_commander.reset()
+	_hud.reset()
 	_next_alarm = 0
 	_battlefield.build(map)
 	_world.effects.reset()
@@ -106,14 +137,25 @@ func _process(delta: float) -> void:
 		return
 	_simulation.advance(delta)
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
+	var produced: Array[int] = []
 	for event: Dictionary in _simulation.take_events():
-		_world.show_event(event)
 		match event.type:
 			"completed":
 				_announce(event.structure)
 			"impact":
 				_warn(event.hit)
+			"destroyed":
+				_mourn(event.id)
+			"produced":
+				produced.append(event.unit)
+			"delivered":
+				if _world.vehicles.has(event.unit) and _world.vehicles[event.unit].player == PLAYER:
+					_hud.add_income(event.supplies, _seconds())
+		_world.show_event(event)
 	_world.sync(_simulation, delta)
+	for id in produced:
+		if _world.vehicles.has(id):
+			_report(preload("res://assets/icons/done.svg"), "%s bereit", _world.vehicles[id])
 	_world.effects.advance(delta)
 	_fog.show_light(_simulation.fog())
 	_update_interface()
@@ -134,12 +176,40 @@ func _reveal() -> void:
 
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("show_alarm") and _running and _hud.minimap.last_alarm() != null:
-		var at: Vector2 = _hud.minimap.last_alarm()
-		_camera.position = Vector3(at.x, 0.0, at.y)
-	if event.is_action_pressed("menu") and not _world.structure_types.is_empty() and _simulation.winner() < 0:
+		_jump(_hud.minimap.last_alarm())
+	if event.is_action_pressed("next_idle") and _running:
+		_next_idle()
+		get_viewport().set_input_as_handled()
+	if event.is_action_pressed("menu"):
+		_toggle_pause()
+
+
+func _toggle_pause() -> void:
+	if not _world.structure_types.is_empty() and _simulation.winner() < 0:
 		_set_running(not _running)
 		if not _running:
-			_hud.show_menu("Pause. Esc setzt das Gefecht fort.")
+			_hud.show_menu("Pause. Esc setzt das Gefecht fort.", true)
+
+
+func _jump(at: Vector2) -> void:
+	_camera.position = Vector3(at.x, 0.0, at.y)
+
+
+## Wählt reihum Pioniere und Transporter aus, die nichts zu tun haben.
+func _next_idle() -> void:
+	var ids := Array(_simulation.idle_workers(PLAYER)).filter(func(id: int) -> bool: return _world.vehicles.has(id))
+	if ids.is_empty():
+		return
+	var later := ids.filter(func(id: int) -> bool: return id > _last_idle)
+	_last_idle = later[0] if later else ids[0]
+	var worker := _world.vehicles[_last_idle]
+	_commander.pick(worker)
+	_jump(Vector2(worker.position.x, worker.position.z))
+
+
+func _seconds() -> int:
+	@warning_ignore("integer_division")
+	return _simulation.tick() / 30
 
 
 func _set_running(value: bool) -> void:
@@ -155,6 +225,9 @@ func _set_running(value: bool) -> void:
 func _update_interface() -> void:
 	var supplies := _simulation.supplies(PLAYER)
 	_hud.show_supplies(supplies)
+	_hud.show_time(_seconds())
+	var own := _world.vehicles.values().filter(func(v: VehicleView) -> bool: return v.player == PLAYER)
+	_hud.show_units(own.size(), _simulation.idle_workers(PLAYER).size())
 	var power := _simulation.power(PLAYER)
 	_hud.show_power(power)
 	if power.x < power.y and not _power_short:
@@ -167,7 +240,20 @@ func _update_interface() -> void:
 func _announce(id: int) -> void:
 	var structure: StructureView = _world.structures.get(id)
 	if structure and structure.player == PLAYER:
-		_hud.notify("%s fertiggestellt" % structure.type.name)
+		_report(preload("res://assets/icons/done.svg"), "%s fertiggestellt", structure)
+
+
+## Meldet den Verlust eigener Einheiten und Gebäude.
+func _mourn(id: int) -> void:
+	var lost: EntityView = _world.vehicles.get(id)
+	if not lost:
+		lost = _world.structures.get(id)
+	if lost and lost.player == PLAYER:
+		_report(preload("res://assets/icons/lost.svg"), "%s verloren", lost, Hud.BAD)
+
+
+func _report(symbol: Texture2D, text: String, view: EntityView, color := Hud.GOOD) -> void:
+	_hud.report(symbol, text % view.type.name, Vector2(view.position.x, view.position.z), color)
 
 
 ## Meldet Treffer auf eigene Gebäude und Transporter, die man vielleicht gerade nicht im Blick hat.

@@ -122,6 +122,8 @@ pub enum Event {
     },
     /// Gebäude fertiggestellt.
     Completed { structure: EntityId },
+    /// Bestellte Einheit ausgeliefert.
+    Produced { unit: EntityId, owner: PlayerId },
     /// Kisten abgeliefert.
     Delivered { unit: EntityId, supplies: u32 },
 }

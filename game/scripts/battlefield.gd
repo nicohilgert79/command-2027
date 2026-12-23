@@ -30,6 +30,15 @@ var _built_changed := false
 ## Werte für alle Shader, die das Gelände kennen müssen.
 var _shared: Dictionary[String, Variant] = {}
 
+## Anteil der Grasbüschel, die gezeichnet werden.
+var grass_share := 1.0:
+	set(value):
+		grass_share = value
+		for tile: MultiMeshInstance3D in _grass:
+			tile.multimesh.visible_instance_count = int(tile.multimesh.instance_count * value)
+
+var _grass: Array[MultiMeshInstance3D] = []
+
 
 func build(map: String) -> void:
 	for child in get_children():
@@ -247,6 +256,7 @@ func _tree_meshes() -> Array[Mesh]:
 
 
 func _add_grass() -> void:
+	_grass.clear()
 	if look.grass_count == 0:
 		return
 	var material := shaded(GRASS_SHADER)
@@ -276,7 +286,9 @@ func _add_grass() -> void:
 			instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 			instance.custom_aabb = AABB(Vector3(-1.0, -4.0, -1.0), Vector3(TILE + 2.0, 20.0, TILE + 2.0))
 			instance.visibility_range_end = 190.0
+			multimesh.visible_instance_count = int(multimesh.instance_count * grass_share)
 			add_child(instance)
+			_grass.append(instance)
 
 
 ## Verteilt die Plätze auf die Formen und fasst sie in Kacheln zusammen, damit nicht immer alles

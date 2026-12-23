@@ -1,16 +1,15 @@
-[gd_scene load_steps=24 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/main.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/battlefield.gd" id="2"]
 [ext_resource type="Script" path="res://scripts/effects.gd" id="3"]
 [ext_resource type="Script" path="res://scripts/rts_camera.gd" id="4"]
 [ext_resource type="Script" path="res://scripts/commander.gd" id="5"]
-[ext_resource type="Script" path="res://scripts/hud.gd" id="6"]
+[ext_resource type="PackedScene" path="res://scenes/hud.tscn" id="6"]
 [ext_resource type="Script" path="res://scripts/world_view.gd" id="7"]
 [ext_resource type="Script" path="res://scripts/build_ghost.gd" id="8"]
-[ext_resource type="Script" path="res://scripts/command_panel.gd" id="9"]
+[ext_resource type="Script" path="res://scripts/portraits.gd" id="9"]
 [ext_resource type="Script" path="res://scripts/fog.gd" id="10"]
-[ext_resource type="Script" path="res://scripts/minimap.gd" id="11"]
 
 [sub_resource type="ProceduralSkyMaterial" id="sky_material"]
 sky_top_color = Color(0.2, 0.36, 0.62, 1)
@@ -49,74 +48,6 @@ fog_sky_affect = 0.0
 adjustment_enabled = true
 adjustment_contrast = 1.12
 adjustment_saturation = 1.08
-
-[sub_resource type="StyleBoxFlat" id="panel"]
-content_margin_left = 24.0
-content_margin_top = 18.0
-content_margin_right = 24.0
-content_margin_bottom = 18.0
-bg_color = Color(0.07, 0.085, 0.08, 0.88)
-border_width_left = 3
-border_color = Color(0.55, 0.75, 0.45, 1)
-corner_radius_top_right = 6
-corner_radius_bottom_right = 6
-
-[sub_resource type="StyleBoxFlat" id="map_frame"]
-content_margin_left = 6.0
-content_margin_top = 6.0
-content_margin_right = 6.0
-content_margin_bottom = 6.0
-bg_color = Color(0.07, 0.085, 0.08, 0.92)
-border_width_right = 3
-border_color = Color(0.55, 0.75, 0.45, 1)
-corner_radius_top_left = 6
-corner_radius_bottom_left = 6
-
-[sub_resource type="StyleBoxFlat" id="button"]
-content_margin_left = 12.0
-content_margin_top = 6.0
-content_margin_right = 12.0
-content_margin_bottom = 6.0
-bg_color = Color(0.2, 0.25, 0.2, 1)
-border_width_bottom = 2
-border_color = Color(0.4, 0.52, 0.35, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="button_hover"]
-content_margin_left = 12.0
-content_margin_top = 6.0
-content_margin_right = 12.0
-content_margin_bottom = 6.0
-bg_color = Color(0.3, 0.38, 0.28, 1)
-border_width_bottom = 2
-border_color = Color(0.6, 0.8, 0.5, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="StyleBoxFlat" id="button_disabled"]
-content_margin_left = 12.0
-content_margin_top = 6.0
-content_margin_right = 12.0
-content_margin_bottom = 6.0
-bg_color = Color(0.12, 0.14, 0.12, 1)
-corner_radius_top_left = 3
-corner_radius_top_right = 3
-corner_radius_bottom_right = 3
-corner_radius_bottom_left = 3
-
-[sub_resource type="Theme" id="theme"]
-Button/styles/disabled = SubResource("button_disabled")
-Button/styles/hover = SubResource("button_hover")
-Button/styles/normal = SubResource("button")
-Button/styles/pressed = SubResource("button_disabled")
-OptionButton/styles/hover = SubResource("button_hover")
-OptionButton/styles/normal = SubResource("button")
-OptionButton/styles/pressed = SubResource("button_disabled")
 
 [node name="Main" type="Node3D"]
 script = ExtResource("1")
@@ -169,208 +100,8 @@ anchor_bottom = 1.0
 mouse_filter = 1
 script = ExtResource("5")
 
-[node name="Hud" type="Control" parent="Interface"]
-layout_mode = 3
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-theme = SubResource("theme")
-script = ExtResource("6")
-
-[node name="Selection" type="PanelContainer" parent="Interface/Hud"]
-visible = false
+[node name="Hud" parent="Interface" instance=ExtResource("6")]
 layout_mode = 1
-anchors_preset = 2
-anchor_top = 1.0
-anchor_bottom = 1.0
-offset_top = -24.0
-offset_bottom = -24.0
-grow_vertical = 0
-theme_override_styles/panel = SubResource("panel")
+
+[node name="Portraits" type="SubViewport" parent="."]
 script = ExtResource("9")
-
-[node name="Lines" type="VBoxContainer" parent="Interface/Hud/Selection"]
-layout_mode = 2
-mouse_filter = 2
-
-[node name="Summary" type="Label" parent="Interface/Hud/Selection/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 20
-
-[node name="Details" type="Label" parent="Interface/Hud/Selection/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.79, 0.73, 1)
-theme_override_font_sizes/font_size = 14
-
-[node name="Actions" type="GridContainer" parent="Interface/Hud/Selection/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/h_separation = 8
-theme_override_constants/v_separation = 8
-columns = 4
-
-[node name="Queue" type="HBoxContainer" parent="Interface/Hud/Selection/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-mouse_filter = 2
-
-[node name="SuppliesPanel" type="PanelContainer" parent="Interface/Hud"]
-layout_mode = 1
-anchors_preset = 1
-anchor_left = 1.0
-anchor_right = 1.0
-offset_left = -24.0
-offset_top = 20.0
-offset_right = -24.0
-grow_horizontal = 0
-mouse_filter = 2
-theme_override_styles/panel = SubResource("panel")
-
-[node name="Line" type="HBoxContainer" parent="Interface/Hud/SuppliesPanel"]
-layout_mode = 2
-mouse_filter = 2
-theme_override_constants/separation = 14
-
-[node name="Caption" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.79, 0.73, 1)
-text = "Nachschub"
-
-[node name="Supplies" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(80, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-horizontal_alignment = 2
-
-[node name="PowerCaption" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.75, 0.79, 0.73, 1)
-text = "Strom"
-
-[node name="Power" type="Label" parent="Interface/Hud/SuppliesPanel/Line"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(80, 0)
-layout_mode = 2
-theme_override_font_sizes/font_size = 24
-horizontal_alignment = 2
-
-[node name="Minimap" type="PanelContainer" parent="Interface/Hud"]
-layout_mode = 1
-anchors_preset = 3
-anchor_left = 1.0
-anchor_top = 1.0
-anchor_right = 1.0
-anchor_bottom = 1.0
-offset_left = -24.0
-offset_top = -24.0
-offset_right = -24.0
-offset_bottom = -24.0
-grow_horizontal = 0
-grow_vertical = 0
-theme_override_styles/panel = SubResource("map_frame")
-script = ExtResource("11")
-
-[node name="Ground" type="TextureRect" parent="Interface/Hud/Minimap"]
-layout_mode = 2
-expand_mode = 1
-clip_contents = true
-
-[node name="Marks" type="Control" parent="Interface/Hud/Minimap/Ground"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-mouse_filter = 2
-
-[node name="Notice" type="Label" parent="Interface/Hud"]
-modulate = Color(1, 1, 1, 0)
-layout_mode = 1
-anchors_preset = 10
-anchor_right = 1.0
-offset_top = 90.0
-mouse_filter = 2
-theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
-theme_override_constants/outline_size = 8
-theme_override_font_sizes/font_size = 22
-horizontal_alignment = 1
-
-[node name="Menu" type="CenterContainer" parent="Interface/Hud"]
-layout_mode = 1
-anchors_preset = 15
-anchor_right = 1.0
-anchor_bottom = 1.0
-
-[node name="Panel" type="PanelContainer" parent="Interface/Hud/Menu"]
-layout_mode = 2
-theme_override_styles/panel = SubResource("panel")
-
-[node name="Lines" type="VBoxContainer" parent="Interface/Hud/Menu/Panel"]
-layout_mode = 2
-theme_override_constants/separation = 14
-
-[node name="Title" type="Label" parent="Interface/Hud/Menu/Panel/Lines"]
-layout_mode = 2
-theme_override_font_sizes/font_size = 30
-text = "Command 2000"
-
-[node name="Message" type="Label" parent="Interface/Hud/Menu/Panel/Lines"]
-unique_name_in_owner = true
-custom_minimum_size = Vector2(440, 0)
-layout_mode = 2
-autowrap_mode = 3
-
-[node name="Choices" type="GridContainer" parent="Interface/Hud/Menu/Panel/Lines"]
-layout_mode = 2
-theme_override_constants/h_separation = 18
-theme_override_constants/v_separation = 8
-columns = 2
-
-[node name="OwnLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-layout_mode = 2
-text = "Deine Fraktion"
-
-[node name="OwnFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="EnemyLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-layout_mode = 2
-text = "Gegner"
-
-[node name="EnemyFaction" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="DifficultyLabel" type="Label" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-layout_mode = 2
-text = "Schwierigkeit"
-
-[node name="Difficulty" type="OptionButton" parent="Interface/Hud/Menu/Panel/Lines/Choices"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_horizontal = 3
-
-[node name="Start" type="Button" parent="Interface/Hud/Menu/Panel/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-theme_override_font_sizes/font_size = 18
-text = "Gefecht beginnen"
-
-[node name="Help" type="Label" parent="Interface/Hud/Menu/Panel/Lines"]
-layout_mode = 2
-theme_override_colors/font_color = Color(0.68, 0.72, 0.66, 1)
-theme_override_font_sizes/font_size = 13
-text = "Linksklick / Rahmen: auswählen · Doppelklick: alle dieses Typs · T: alle Kampffahrzeuge
-Rechtsklick: bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren
-Bauen: Pionierfahrzeug wählen, unten Gebäude anklicken, Platz bestimmen
-Rechtsklick bei gewähltem Gebäude: Sammelpunkt · F, dann Klick: Angriffsmarsch · X: Halt
-WASD, Pfeile oder Bildschirmrand: Kamera · Q/E oder mittlere Maustaste: drehen
-Mausrad: Zoom · Strg+1–9: Gruppe merken · 1–9: Gruppe wählen · Esc: Pause
-Übersichtskarte: Linksklick springt hin, Rechtsklick befiehlt · Leertaste: letzter Angriff"

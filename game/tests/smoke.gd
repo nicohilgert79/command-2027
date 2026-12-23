@@ -80,6 +80,13 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _press(KEY_F)
 	_check(_commander.attack_move, "F bereitet den Angriffsmarsch vor")
 	_commander.attack_move = false
+	await process_frame
+	_check(_panel._members.size() == 2, "die Leiste zeigt je Typ ein Bild")
+	_panel._members.values()[0].pressed.emit()
+	await process_frame
+	_check(_commander.selection().size() == 2, "ein Klick darauf behält nur diesen Typ")
+	await _press(KEY_TAB)
+	_check(_commander.selection() == _own("builds"), "Tab wählt den untätigen Pionier")
 
 
 func _test_minimap(camera: RtsCamera) -> void:
@@ -123,6 +130,7 @@ func _test_base_building() -> void:
 	_check(centre and not centre.is_complete(), "das Gebäude ist noch im Bau")
 	_advance(200)
 	_check(centre.is_complete(), "der Pionier stellt es fertig")
+	_check(_main.get_node("Interface/Hud").get_node("%Feed").get_child_count() > 0, "eine Meldung sagt es dem Spieler")
 	_check(_own("hauls").size() == 1, "ein Transporter ist dabei")
 	before = _simulation.supplies(0)
 	_advance(200)
@@ -143,6 +151,12 @@ func _test_production() -> void:
 	_advance(1)
 	_check(centre.state.queue.is_empty() and _simulation.supplies(0) >= before + 600,
 		"ein Klick in der Warteschlange streicht ihn wieder")
+	await _press(KEY_C)
+	_advance(1)
+	await process_frame
+	_panel._actions[0].button.right_pressed.emit()
+	_advance(1)
+	_check(centre.state.queue.is_empty(), "ein Rechtsklick auf das Bild ebenso")
 	await _click_at(centre.position + Vector3(22.0, 0.0, -8.0), MOUSE_BUTTON_RIGHT)
 	_advance(1)
 	_check(centre.state.has_rally, "ein Rechtsklick setzt den Sammelpunkt")

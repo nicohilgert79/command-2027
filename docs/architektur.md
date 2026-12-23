@@ -124,6 +124,12 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Gras nieder.
 - **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser und Farbe des Schmutzes.
 
+- **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
+  `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
+  also nie nachgezogen werden. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+- **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
+  Grafikkarte beginnt das Spiel mit „Mittel“.
+
 ## Computergegner
 
 `crates/sim/src/computer.rs` sieht die Welt durch denselben Nebel wie ein Mensch und gibt dieselben

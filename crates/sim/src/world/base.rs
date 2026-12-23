@@ -386,6 +386,10 @@ impl World {
 
         self.spawn(owner, kind, centre, Angle::from_degrees(90));
         let unit = self.units.last_mut().expect("gerade angefügt");
+        self.events.push(Event::Produced {
+            unit: unit.id,
+            owner,
+        });
         match supply_run {
             Some(order) => unit.order = order,
             None => unit.drive_to(&self.rules.units[kind], &self.map, spot, false),

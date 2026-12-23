@@ -134,7 +134,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 	for i in ids.size() / 3:
 		var id := ids[i * 3]
 		if not vehicles.has(id):
-			vehicles[id] = _create_vehicle(id, ids[i * 3 + 1], ids[i * 3 + 2])
+			vehicles[id] = new_unit_view(ids[i * 3 + 2], ids[i * 3 + 1])
+			vehicles[id].id = id
+			add_child(vehicles[id])
 		var vehicle := vehicles[id]
 		var at := i * 6
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
@@ -150,7 +152,8 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicles.erase(id)
 
 
-func _create_vehicle(id: int, player: int, kind: int) -> VehicleView:
+## Neue Darstellung einer Einheit. Einfügen muss sie, wer sie haben will.
+func new_unit_view(kind: int, player: int) -> VehicleView:
 	var type := unit_types[kind]
 	var vehicle: VehicleView
 	if type.infantry:
@@ -159,25 +162,32 @@ func _create_vehicle(id: int, player: int, kind: int) -> VehicleView:
 		vehicle = AircraftView.new()
 	else:
 		vehicle = VehicleView.new()
-	vehicle.id = id
 	vehicle.player = player
 	vehicle.kind = kind
 	vehicle.type = type
 	vehicle.setup(unit_model(kind))
-	add_child(vehicle)
 	return vehicle
+
+
+func new_structure_view(kind: int, player: int) -> StructureView:
+	var view := StructureView.new()
+	view.player = player
+	view.kind = kind
+	view.type = structure_types[kind]
+	view.setup(structure_model(kind, player))
+	return view
+
+
+func faction_of(player: int) -> int:
+	return _factions[player]
 
 
 func _sync_structures(states: Array[Dictionary]) -> void:
 	var gone := structures.duplicate()
 	for state in states:
 		if not structures.has(state.id):
-			var view := StructureView.new()
+			var view := new_structure_view(state.kind, state.player)
 			view.id = state.id
-			view.player = state.player
-			view.kind = state.kind
-			view.type = structure_types[state.kind]
-			view.setup(structure_model(state.kind, state.player))
 			view.position = battlefield.level(state.position, state.size)
 			add_child(view)
 			structures[state.id] = view

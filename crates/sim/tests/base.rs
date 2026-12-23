@@ -46,10 +46,18 @@ fn engineer_erects_a_building_that_starts_the_economy() {
     let structure = world.structure(site).unwrap();
     let full = world.rules().structures[kind].hit_points;
     assert_eq!(structure.hit_points, full);
-    assert_eq!(world.events(), [Event::Completed { structure: site }]);
 
     // Der mitgelieferte Transporter arbeitet ohne Befehl los.
-    assert_eq!(with_role(&world, 0, Role::SupplyTruck).len(), 1);
+    let trucks = with_role(&world, 0, Role::SupplyTruck);
+    assert_eq!(trucks.len(), 1);
+    let expected = [
+        Event::Completed { structure: site },
+        Event::Produced {
+            unit: trucks[0],
+            owner: PlayerId(0),
+        },
+    ];
+    assert_eq!(world.events(), expected);
     let before = supplies(&world);
     run_until(&mut world, 1500, |w| supplies(w) == before + 4 * BOX_VALUE);
     let second = run_until(&mut world, 1500, |w| supplies(w) == before + 8 * BOX_VALUE);

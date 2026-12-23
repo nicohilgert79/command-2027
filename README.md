@@ -69,9 +69,11 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
 | C, V, B, N, G, H, J, K | Gebäude oder Einheit aus der Leiste unten bauen |
+| Umschalt + Klick auf das Bild, Rechtsklick darauf | fünf bestellen, eine Bestellung streichen |
 | Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
 | F, dann Linksklick | Angriffsmarsch |
 | X, T | Halt, alle Kampffahrzeuge auswählen |
+| Tab | nächsten untätigen Pionier oder Transporter auswählen |
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen |
 | WASD, Pfeile, Bildschirmrand | Kamera verschieben |
 | Q/E, mittlere Maustaste, Mausrad | Kamera drehen, zoomen |
@@ -89,7 +91,7 @@ Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leich
 | `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
-| `game/assets`, `art` | Texturen und die Skripte, die sie aus freien Vorlagen erzeugen |
+| `game/assets`, `art` | Texturen, Symbole und die Skripte, die sie erzeugen |
 
 Warum das so aufgeteilt ist, steht in [docs/architektur.md](docs/architektur.md).
 
@@ -106,7 +108,7 @@ Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: 
 
 ## Lizenz und Herkunft
 
-Die Texturen beruhen auf Fotografien von ambientCG (CC0), siehe
+Die Texturen beruhen auf Fotografien von ambientCG (CC0), die Schrift ist Barlow (SIL Open Font License), siehe
 [game/assets/QUELLEN.md](game/assets/QUELLEN.md). Aus dem Original stammt keine Grafik.
 
 GPL-3.0-or-later, siehe [LICENSE](LICENSE).

@@ -1,28 +1,53 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Hud
 extends Control
-## Menü, Nachschubanzeige und kurze Meldungen.
+## Startmenü, Anzeige der Vorräte, Meldungen.
 
 signal start_requested(own_faction: int, enemy_faction: int, difficulty: int)
+signal pause_requested
+signal idle_requested
+signal jump_requested(at: Vector2)
+signal settings_changed
 
+const FEED_SECONDS := 7.0
+const FEED_LINES := 6
+const GOOD := Color(0.65, 0.88, 0.56)
+const BAD := Color(1.0, 0.52, 0.42)
+
+var settings: Settings
 var _notice_tween: Tween
+var _faction_group := ButtonGroup.new()
+## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
+var _deliveries: Array[Vector2i] = []
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
 @onready var _menu: Control = $Menu
 @onready var _message: Label = %Message
-@onready var _own: OptionButton = %OwnFaction
+@onready var _factions: HBoxContainer = %Factions
 @onready var _enemy: OptionButton = %EnemyFaction
 @onready var _difficulty: OptionButton = %Difficulty
 @onready var _start: Button = %Start
+@onready var _resume: Button = %Resume
 @onready var _supplies: Label = %Supplies
+@onready var _income: Label = %Income
 @onready var _power: Label = %Power
+@onready var _load: ProgressBar = %Load
+@onready var _units: Label = %Units
+@onready var _clock: Label = %Clock
+@onready var _idle: Button = %Idle
+@onready var _feed: VBoxContainer = %Feed
 @onready var _notice: Label = $Notice
 
 
 func _ready() -> void:
-	_start.pressed.connect(func() -> void:
-		start_requested.emit(_own.selected, _enemy.selected, _difficulty.selected))
+	_start.pressed.connect(_request_start)
+	_resume.pressed.connect(pause_requested.emit)
+	(%Pause as Button).pressed.connect(pause_requested.emit)
+	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit())
+	(%ShowHelp as Button).toggled.connect(func(on: bool) -> void: (%Help as Label).visible = on)
+	(%ShowSettings as Button).toggled.connect(func(on: bool) -> void: (%Settings as Control).visible = on)
+	_idle.pressed.connect(idle_requested.emit)
 
 
 ## Zahl mit Punkt als Tausendertrennung.
@@ -33,19 +58,60 @@ static func format_number(value: int) -> String:
 	return text
 
 
-func set_choices(factions: PackedStringArray, difficulties: PackedStringArray) -> void:
-	for faction in factions:
-		_own.add_item(faction)
-		_enemy.add_item(faction)
-	_own.select(1)
-	_enemy.select(3)
+## `pictures` zeigt je Fraktion ein typisches Fahrzeug.
+func set_choices(factions: PackedStringArray, pictures: Array[Texture2D], difficulties: PackedStringArray) -> void:
+	for i in factions.size():
+		var card := FactionCard.new(factions[i], Briefing.FACTIONS[i], pictures[i], _faction_group)
+		_factions.add_child(card)
+		_enemy.add_icon_item(Briefing.FACTIONS[i].flag, factions[i])
+	_enemy.add_item("Zufällig")
+	(_factions.get_child(1) as FactionCard).button_pressed = true
+	_enemy.select(_enemy.item_count - 1)
 	for difficulty in difficulties:
 		_difficulty.add_item(difficulty)
 	_difficulty.select(1)
 
 
-func show_menu(message: String) -> void:
+func set_settings(value: Settings) -> void:
+	settings = value
+	var quality: OptionButton = %Quality
+	for title in Settings.QUALITIES:
+		quality.add_item(title)
+	quality.select(settings.quality)
+	quality.item_selected.connect(func(index: int) -> void: _change("quality", index))
+	var scales: OptionButton = %Scale
+	for step in Settings.SCALES:
+		scales.add_item("%d %%" % roundi(step * 100))
+		if is_equal_approx(step, settings.scale):
+			scales.select(scales.item_count - 1)
+	scales.item_selected.connect(func(index: int) -> void: _change("scale", Settings.SCALES[index]))
+	var fullscreen: CheckBox = %Fullscreen
+	fullscreen.button_pressed = settings.fullscreen
+	fullscreen.toggled.connect(func(on: bool) -> void: _change("fullscreen", on))
+	var edge: CheckBox = %EdgeScroll
+	edge.button_pressed = settings.edge_scroll
+	edge.toggled.connect(func(on: bool) -> void: _change("edge_scroll", on))
+
+
+func _change(key: String, value: Variant) -> void:
+	settings.set(key, value)
+	settings.save()
+	settings_changed.emit()
+
+
+func _request_start() -> void:
+	var own := _faction_group.get_pressed_button().get_index()
+	var enemy := _enemy.selected
+	if enemy == _enemy.item_count - 1:
+		enemy = randi() % (_enemy.item_count - 1)
+	start_requested.emit(own, enemy, _difficulty.selected)
+
+
+## `can_resume` bietet an, die laufende Partie fortzusetzen.
+func show_menu(message: String, can_resume := false) -> void:
 	_message.text = message
+	_resume.visible = can_resume
+	_start.text = "Neues Gefecht" if can_resume else "Gefecht beginnen"
 	_menu.show()
 
 
@@ -53,16 +119,48 @@ func hide_menu() -> void:
 	_menu.hide()
 
 
+## Vergisst alles aus der vorigen Partie.
+func reset() -> void:
+	_deliveries.clear()
+	for line in _feed.get_children():
+		line.queue_free()
+
+
 func show_supplies(amount: int) -> void:
 	_supplies.text = format_number(amount)
 
 
+func add_income(amount: int, seconds: int) -> void:
+	_deliveries.append(Vector2i(seconds, amount))
+
+
+func show_time(seconds: int) -> void:
+	@warning_ignore("integer_division")
+	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
+	while _deliveries and _deliveries[0].x < seconds - 60:
+		_deliveries.pop_front()
+	var income := 0
+	for delivery in _deliveries:
+		income += delivery.y
+	_income.text = "+%s/min" % format_number(income) if income else ""
+
+
+func show_units(count: int, idle: int) -> void:
+	_units.text = str(count)
+	_idle.visible = idle > 0
+	_idle.text = str(idle)
+
+
 ## `power` ist der erzeugte und der verbrauchte Strom.
 func show_power(power: Vector2i) -> void:
+	var is_short := power.x < power.y
 	_power.text = "%d / %d" % [power.x, power.y]
-	_power.modulate = Color(1.0, 0.45, 0.35) if power.x < power.y else Color.WHITE
+	_power.modulate = BAD if is_short else Color.WHITE
+	_load.value = power.y / maxf(power.x, 1.0)
+	_load.modulate = BAD if is_short else Color.WHITE
 
 
+## Kurze Meldung in der Mitte, für alles, was sofort wichtig ist.
 func notify(text: String) -> void:
 	_notice.text = text
 	_notice.modulate.a = 1.0
@@ -71,3 +169,24 @@ func notify(text: String) -> void:
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(2.5)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.8)
+
+
+## Zeile links oben. Ein Klick darauf springt dorthin, wo es passiert ist.
+func report(symbol: Texture2D, text: String, at: Vector2, color := GOOD) -> void:
+	var line := Button.new()
+	line.icon = symbol
+	line.text = text
+	line.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	line.focus_mode = Control.FOCUS_NONE
+	line.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	line.add_theme_constant_override("icon_max_width", 18)
+	line.add_theme_font_size_override("font_size", 15)
+	line.add_theme_color_override("icon_normal_color", color)
+	line.pressed.connect(jump_requested.emit.bind(at))
+	_feed.add_child(line)
+	if _feed.get_child_count() > FEED_LINES:
+		_feed.get_child(0).free()
+	var tween := line.create_tween()
+	tween.tween_interval(FEED_SECONDS)
+	tween.tween_property(line, "modulate:a", 0.0, 1.0)
+	tween.tween_callback(line.queue_free)

@@ -75,6 +75,25 @@ func order_to(to: Vector2) -> void:
 	attack_move = false
 
 
+## Der nächste Linksklick wird ein Angriffsmarsch, wenn jemand Bewaffnetes ausgewählt ist.
+func prepare_attack_move() -> void:
+	attack_move = not _ids(selection(), "armed").is_empty()
+
+
+func stop() -> void:
+	simulation.order_stop(player, _ids(selection()))
+
+
+## Behält von der Auswahl nur Einheiten dieses Typs.
+func narrow(kind: int) -> void:
+	_select(_filter(selection(), func(v: VehicleView) -> bool: return v.kind == kind), false)
+
+
+## Wählt nur diese Einheit aus.
+func pick(unit: VehicleView) -> void:
+	_select([unit], false)
+
+
 func _process(_delta: float) -> void:
 	if enabled and placing >= 0:
 		if _ids(selection(), "builds").is_empty():
@@ -102,9 +121,9 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not enabled or event.is_echo() or not event.is_pressed():
 		return
 	if event.is_action("order_attack_move"):
-		attack_move = not _ids(selection(), "armed").is_empty()
+		prepare_attack_move()
 	elif event.is_action("order_stop"):
-		simulation.order_stop(player, _ids(selection()))
+		stop()
 	elif event.is_action("select_all"):
 		_select(_armed(_mine()), false)
 	elif event.is_action("menu") and placing >= 0:
@@ -291,7 +310,7 @@ func _draw() -> void:
 		return
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
-			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, _health_color(vehicle.health))
+			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
@@ -308,7 +327,7 @@ func _draw_structure(structure: StructureView) -> void:
 		return
 	var top := structure.global_position + Vector3.UP * 10.0
 	if structure.selected or structure.health < 1.0 and structure.is_complete():
-		_draw_bar(top, 90.0, structure.health, _health_color(structure.health))
+		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
 	if structure.selected and structure.state.has_rally:
@@ -324,7 +343,7 @@ func _in_front(point: Vector3) -> bool:
 	return not camera.camera.is_position_behind(point)
 
 
-func _health_color(health: float) -> Color:
+static func health_color(health: float) -> Color:
 	return Color(0.85, 0.2, 0.15).lerp(Color(0.45, 0.85, 0.35), health)
 
 

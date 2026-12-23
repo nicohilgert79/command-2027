@@ -1,0 +1,141 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Portraits
+extends SubViewport
+## Macht Bilder aller Einheiten und Gebäude für Knöpfe und Anzeigen. Jedes entsteht aus dem Modell
+## im Spiel, sobald es das erste Mal gebraucht wird, höchstens eines je Bild.
+
+const PICTURE := Vector2i(384, 288)
+## Blick von schräg vorne.
+const FACING := -0.62
+const PITCH := 0.32
+
+var world: WorldView
+
+var _pictures: Dictionary[Vector3i, ImageTexture] = {}
+## Offene Aufträge: `picture` und `view`, eine Funktion, die das Modell aufstellt.
+var _jobs: Array[Dictionary] = []
+var _busy := false
+var _flat: Terrain
+var _camera := Camera3D.new()
+var _ground := MeshInstance3D.new()
+
+
+func _ready() -> void:
+	size = PICTURE
+	own_world_3d = true
+	msaa_3d = Viewport.MSAA_4X
+	render_target_update_mode = UPDATE_DISABLED
+	_flat = Terrain.new(Image.create_empty(2, 2, false, Image.FORMAT_RGB8), Vector2(8, 8), 0.0,
+		{seed = 0, relief = 0.0, horizon = 0.0})
+
+	var sky_material := ProceduralSkyMaterial.new()
+	sky_material.sky_top_color = Color(0.36, 0.5, 0.66)
+	sky_material.sky_horizon_color = Color(0.8, 0.84, 0.86)
+	sky_material.ground_horizon_color = Color(0.6, 0.62, 0.6)
+	sky_material.ground_bottom_color = Color(0.36, 0.36, 0.34)
+	var environment := Environment.new()
+	environment.sky = Sky.new()
+	environment.sky.sky_material = sky_material
+	environment.background_mode = Environment.BG_SKY
+	environment.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	environment.ambient_light_energy = 1.7
+	environment.tonemap_mode = Environment.TONE_MAPPER_AGX
+	environment.tonemap_exposure = 1.45
+	environment.adjustment_enabled = true
+	environment.adjustment_contrast = 1.15
+	environment.adjustment_saturation = 1.15
+	environment.fog_enabled = true
+	environment.fog_mode = Environment.FOG_MODE_DEPTH
+	environment.fog_light_color = Color(0.76, 0.8, 0.82)
+	environment.fog_depth_begin = 45.0
+	environment.fog_depth_end = 200.0
+	_camera.environment = environment
+	_camera.fov = 26.0
+	add_child(_camera)
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-42, 28, 0)
+	sun.light_color = Color(1.0, 0.94, 0.82)
+	sun.light_energy = 2.6
+	sun.shadow_enabled = true
+	sun.directional_shadow_max_distance = 200.0
+	add_child(sun)
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(900, 900)
+	var soil := StandardMaterial3D.new()
+	soil.albedo_color = Color(0.5, 0.53, 0.5)
+	soil.albedo_texture = preload("res://assets/textures/concrete_c.webp")
+	soil.uv1_scale = Vector3.ONE * 90.0
+	soil.roughness = 1.0
+	plane.material = soil
+	_ground.mesh = plane
+	add_child(_ground)
+
+
+## Bild eines Einheitentyps in der Farbe des Spielers.
+func unit(kind: int, player := 0) -> Texture2D:
+	return _picture(Vector3i(0, kind, player), func() -> Node3D:
+		var view := world.new_unit_view(kind, player)
+		view.apply_pose(_flat, 4.0, 4.0, FACING, FACING + 0.3)
+		return view)
+
+
+## Bild eines Gebäudetyps in der Bauweise des Spielers.
+func structure(kind: int, player := 0) -> Texture2D:
+	return _picture(Vector3i(1 + world.faction_of(player), kind, player), func() -> Node3D:
+		var view := world.new_structure_view(kind, player)
+		view.apply({health = 1.0, built = 1.0, gun = 0.5, visible = true})
+		view.position = Vector3(4.0, 0.0, 4.0)
+		view.rotation.y = 0.5
+		return view)
+
+
+func _picture(key: Vector3i, view: Callable) -> Texture2D:
+	if not _pictures.has(key):
+		var blank := Image.create_empty(PICTURE.x, PICTURE.y, true, Image.FORMAT_RGBA8)
+		_pictures[key] = ImageTexture.create_from_image(blank)
+		_jobs.append({picture = _pictures[key], view = view})
+		# Ohne Grafik, etwa bei den Tests, bleiben die Bilder leer.
+		if not _busy and DisplayServer.get_name() != "headless":
+			_work()
+	return _pictures[key]
+
+
+func _work() -> void:
+	_busy = true
+	while not _jobs.is_empty():
+		var job: Dictionary = _jobs.pop_front()
+		var view: Node3D = job.view.call()
+		add_child(view)
+		_aim_at(view)
+		render_target_update_mode = UPDATE_ONCE
+		await RenderingServer.frame_post_draw
+		var image := get_texture().get_image()
+		view.free()
+		if image:
+			image.convert(Image.FORMAT_RGBA8)
+			image.generate_mipmaps()
+			(job.picture as ImageTexture).set_image(image)
+	_busy = false
+
+
+## Stellt die Kamera so, dass das Modell das Bild füllt.
+func _aim_at(view: Node3D) -> void:
+	var bounds := AABB()
+	for mesh: VisualInstance3D in view.find_children("*", "VisualInstance3D", true, false):
+		if mesh.visible and not mesh is MultiMeshInstance3D:
+			var box := mesh.global_transform * mesh.get_aabb()
+			bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
+	if bounds.size == Vector3.ZERO:
+		# Trupps bestehen nur aus MultiMeshes, deren Grenzen zu großzügig sind.
+		bounds = AABB(view.position + Vector3(-1.9, 0.0, -1.9), Vector3(3.8, 2.1, 3.8))
+	var flies := view is AircraftView
+	_ground.visible = not flies
+	var pitch := 0.12 if flies else PITCH
+	var middle := bounds.get_center()
+	var back := Vector3(0.0, sin(pitch), cos(pitch))
+	# Lange Rohre und Rotoren dürfen angeschnitten sein.
+	var width := minf(bounds.size.x, bounds.size.z * 1.5 + 2.0) * (0.75 if flies else 0.84)
+	var half := deg_to_rad(_camera.fov / 2.0)
+	var distance := maxf(width / 2.0 / (tan(half) * PICTURE.x / PICTURE.y), bounds.size.y * 0.72 / tan(half))
+	_camera.position = middle + back * (distance + bounds.size.z * 0.3)
+	_camera.look_at(middle)

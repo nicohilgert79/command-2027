@@ -1,0 +1,78 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Zeichnet Symbole und Flaggen der Oberfläche als SVG nach game/assets/icons.
+
+Aufruf: python3 art/icons.py
+Symbole sind weiß auf durchsichtigem Grund, das Spiel färbt sie ein. Flaggen haben das
+Seitenverhältnis 3:2 und sind so vereinfacht, dass man sie auch klein erkennt.
+"""
+
+import math
+from pathlib import Path
+
+OUT = Path(__file__).parent.parent / "game/assets/icons"
+
+# Auf einem Raster von 24 mal 24. L zeichnet Linien, F füllt.
+SYMBOLS = {
+    "supplies": [("L", "M3 8 12 3.5 21 8v9L12 21.5 3 17zM3 8l9 4.5L21 8M12 12.5v9M7.5 5.8l9 4.4v3.3")],
+    "power": [("F", "M13.5 2 5 13.5h5.5L9 22l9.5-12.5h-6z")],
+    "time": [("L", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 7.2V12l3.4 2.4")],
+    "units": [("F", "M8 4.2a2.8 2.8 0 1 1 0 5.6 2.8 2.8 0 0 1 0-5.6zM2.5 19c0-4.600 2.200-7 5.500-7s5.500 2.400 5.500 7zM16.200 5.400a2.400 2.400 0 1 1 0 4.800 2.400 2.400 0 0 1 0-4.800zM14.600 12.300c4.200-.900 6.900 1.700 6.900 6.700h-6c0-2.800-.300-4.900-.900-6.700z")],
+    "attack": [("L", "M12 5.200a6.800 6.800 0 1 0 0 13.600 6.800 6.800 0 0 0 0-13.600zM12 2v5M12 17v5M2 12h5M17 12h5"), ("F", "M12 10.600a1.400 1.400 0 1 0 0 2.800 1.400 1.400 0 0 0 0-2.800z")],
+    "stop": [("L", "M8.300 3h7.400L21 8.300v7.400L15.700 21H8.300L3 15.700V8.300zM8 12h8")],
+    "sell": [("L", "M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM15.500 8.600A4.600 4.600 0 1 0 15.500 15.400M6.800 10.800h6.400M6.800 13.200h6.400")],
+    "cancel": [("L", "M5.500 5.500l13 13M18.500 5.500l-13 13")],
+    "lock": [("F", "M5 10.500h14V21H5z"), ("L", "M8 10.500V7.500a4 4 0 0 1 8 0v3")],
+    "work": [("F", "M20.800 6.600a5.400 5.400 0 0 1-7.200 6.600l-6.900 6.900a2.200 2.200 0 0 1-3.100-3.100l6.900-6.900a5.400 5.400 0 0 1 6.600-7.200l-3.200 3.200.600 2.700 2.700.600z")],
+    "settings": [("L", "M12 8.500a3.500 3.500 0 1 0 0 7 3.500 3.500 0 0 0 0-7zM12 2.500v3M12 18.500v3M2.500 12h3M18.500 12h3M5.300 5.300l2.100 2.100M16.600 16.600l2.100 2.100M18.700 5.300l-2.100 2.100M7.400 16.600l-2.100 2.100")],
+    "alert": [("L", "M12 3.500 22 20.500H2z"), ("F", "M11 9.500h2v6h-2zM11 16.800h2v2h-2z")],
+    "done": [("L", "M4 12.500l5.500 5.500L20 6.500")],
+    "lost": [("L", "M12 3a8 8 0 0 0-5 14.200V20.500h10V17.200A8 8 0 0 0 12 3zM10 20.500v-2.500M14 20.500v-2.500"), ("F", "M8.700 9.600a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600zM15.300 9.600a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600z")],
+    "rally": [("L", "M6 21.500V3"), ("F", "M6 3.500 19 7.700 6 12z")],
+    "star": [("F", "M12 2.500l2.900 6.300 6.900.800-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.800z")],
+}
+
+
+def star(x, y, radius, color, turn=0.0):
+    points = []
+    for i in range(10):
+        reach = radius if i % 2 == 0 else radius * 0.382
+        angle = turn + i * math.pi / 5
+        points.append(f"{x + reach * math.sin(angle):.2f},{y - reach * math.cos(angle):.2f}")
+    return f'<polygon points="{" ".join(points)}" fill="{color}"/>'
+
+
+def rect(x, y, width, height, color):
+    return f'<rect x="{x}" y="{y}" width="{width}" height="{height}" fill="{color}"/>'
+
+
+def flags():
+    stripe = 60 / 13
+    usa = [rect(0, 0, 90, 60, "#fff")]
+    usa += [rect(0, round(i * stripe, 3), 90, round(stripe, 3), "#b22234") for i in range(0, 13, 2)]
+    usa += [rect(0, 0, 40, round(stripe * 7, 3), "#3c3b6e")]
+    usa += [star(5 + 7.5 * i, 5 + 7.5 * j, 2.4, "#fff") for i in range(5) for j in range(4)]
+    ring = [(45 + 19 * math.sin(i * math.pi / 6), 30 - 19 * math.cos(i * math.pi / 6)) for i in range(12)]
+    europe = [rect(0, 0, 90, 60, "#039")] + [star(x, y, 4.4, "#fc0") for x, y in ring]
+    china = [rect(0, 0, 90, 60, "#de2910"), star(16, 16, 10, "#ffde00")]
+    for x, y in [(31, 6), (37, 13), (37, 21), (31, 28)]:
+        china.append(star(x, y, 3.4, "#ffde00", math.atan2(16 - x, y - 16)))
+    russia = [rect(0, i * 20, 90, 20, color) for i, color in enumerate(["#fff", "#0039a6", "#d52b1e"])]
+    ukraine = [rect(0, 0, 90, 30, "#0057b7"), rect(0, 30, 90, 30, "#ffd700")]
+    return {"usa": usa, "europe": europe, "china": china, "russia": russia, "ukraine": ukraine}
+
+
+def write(name, view, size, parts):
+    head = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view}" width="{size[0]}" height="{size[1]}">'
+    (OUT / f"{name}.svg").write_text(head + "".join(parts) + "</svg>\n")
+
+
+OUT.mkdir(parents=True, exist_ok=True)
+for name, shapes in SYMBOLS.items():
+    parts = [
+        f'<path d="{path}" fill="#fff"/>' if kind == "F"
+        else f'<path d="{path}" fill="none" stroke="#fff" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"/>'
+        for kind, path in shapes
+    ]
+    write(name, "24 24", (96, 96), parts)
+for name, parts in flags().items():
+    write(f"flag_{name}", "90 60", (270, 180), parts)

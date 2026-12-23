@@ -13,7 +13,7 @@ use std::sync::Arc;
 use godot::prelude::*;
 use rts_sim::map::CELL_SIZE;
 use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
-use rts_sim::world::{Depot, Refusal, Structure, Unit, View};
+use rts_sim::world::{Depot, Order, Refusal, Structure, Unit, View};
 use rts_sim::{
     Angle, Area, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map, PlayerCommand,
     PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
@@ -349,6 +349,23 @@ impl RtsSimulation {
         vdict! { "position" => point(snapped), "problem" => problem.as_str() }
     }
 
+    /// Kennungen der Pioniere und Transporter eines Spielers, die nichts zu tun haben.
+    #[func]
+    fn idle_workers(&self, player: u8) -> PackedInt32Array {
+        let Some(game) = &self.game else {
+            return PackedInt32Array::new();
+        };
+        let units = game.world.units().iter();
+        units
+            .filter(|u| u.owner == PlayerId(player) && matches!(u.order, Order::Idle))
+            .filter(|u| {
+                let role = game.world.rules().units[u.kind].role;
+                matches!(role, Role::Engineer | Role::SupplyTruck)
+            })
+            .map(|u| u.id.0 as i32)
+            .collect()
+    }
+
     /// Je sichtbarer Einheit drei Zahlen: Kennung, Spieler, Typ.
     #[func]
     fn unit_ids(&self) -> PackedInt32Array {
@@ -660,6 +677,7 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
                 || known.contains(id) && view.structure(*id).is_none()
         }
         Event::Completed { structure } => is_own(*structure),
+        Event::Produced { owner, .. } => *owner == view.id(),
     }
 }
 
@@ -787,6 +805,10 @@ fn event_to_dict(event: &Event) -> VarDictionary {
         Event::Completed { structure } => vdict! {
             "type" => "completed",
             "structure" => structure.0,
+        },
+        Event::Produced { unit, .. } => vdict! {
+            "type" => "produced",
+            "unit" => unit.0,
         },
         Event::Delivered { unit, supplies } => vdict! {
             "type" => "delivered",

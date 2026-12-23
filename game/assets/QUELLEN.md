@@ -7,3 +7,8 @@ herunter und erzeugen die Dateien neu.
 
 `noise.webp` ist gerechnet (`art/noise.py`), ebenso `fireball`, `puff`, `dirt` und `flame` mit einer eigenen
 Gassimulation (`art/fluid`, `art/blasts.py`). Modelle, Bäume und Felsen entstehen beim Start im Code.
+
+Symbole und Flaggen in `icons/` zeichnet `art/icons.py`.
+
+Die Schrift in `fonts/` ist [Barlow Semi Condensed](https://github.com/jpt/barlow) von The Barlow Project Authors unter der
+SIL Open Font License 1.1, deren Text in `fonts/OFL.txt` steht.
