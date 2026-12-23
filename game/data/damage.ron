@@ -1,0 +1,7 @@
+// Wirkung in Prozent: (Schadensart, Panzerung): Wert
+{
+    (Penetrator, Heavy): 100,
+    (Penetrator, Light): 110,
+    (Autocannon, Heavy): 25,
+    (Autocannon, Light): 100,
+}

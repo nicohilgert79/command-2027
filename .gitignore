@@ -1,0 +1,7 @@
+/target/
+/.tools/
+/build/
+game/.godot/
+*.tmp
+.idea/
+.vscode/

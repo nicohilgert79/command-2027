@@ -1,0 +1,96 @@
+// Einheiten. Jede braucht unter `reality` einen Beleg, dass sie heute bei der Truppe ist.
+// Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe.
+[
+    // --- USA ---
+    (
+        id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
+        faction: Usa, role: MainBattleTank, armor: Heavy,
+        hit_points: 520, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
+        weapon: "m256",
+        reality: (
+            status: InService,
+            armament: "120-mm-Glattrohrkanone M256",
+            source: "https://www.dote.osd.mil/Portals/97/pub/reports/FY2020/army/2020abrams-m1a2.pdf",
+        ),
+    ),
+    (
+        id: "m2a4", name: "M2A4 Bradley",
+        faction: Usa, role: InfantryFightingVehicle, armor: Light,
+        hit_points: 280, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
+        weapon: "m242",
+        reality: (
+            status: InService,
+            armament: "25-mm-Maschinenkanone M242, Doppelstarter für TOW, 7,62-mm-MG",
+            source: "https://www.army.mil/article/255980/us_army_equips_first_unit_with_modernized_bradley",
+        ),
+    ),
+    // --- Europa ---
+    (
+        id: "leopard_2a7v", name: "Leopard 2A7V",
+        faction: Europe, role: MainBattleTank, armor: Heavy,
+        hit_points: 500, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
+        weapon: "l55a1",
+        reality: (
+            status: InService,
+            armament: "120-mm-Glattrohrkanone L55A1, zwei MG3",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/leopard-2",
+        ),
+    ),
+    (
+        id: "puma", name: "Puma",
+        faction: Europe, role: InfantryFightingVehicle, armor: Light,
+        hit_points: 320, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
+        weapon: "mk30_2",
+        reality: (
+            status: InService,
+            armament: "30-mm-Maschinenkanone MK 30-2/ABM, MG4A1",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/schuetzenpanzer-puma",
+        ),
+    ),
+    // --- China ---
+    (
+        id: "type_99a", name: "Type 99A",
+        faction: China, role: MainBattleTank, armor: Heavy,
+        hit_points: 480, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
+        weapon: "zpt98",
+        reality: (
+            status: InService,
+            armament: "125-mm-Glattrohrkanone ZPT-98 mit Ladeautomat",
+            source: "https://en.wikipedia.org/wiki/Type_99_tank",
+        ),
+    ),
+    (
+        id: "zbd_04a", name: "ZBD-04A",
+        faction: China, role: InfantryFightingVehicle, armor: Light,
+        hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        weapon: "zbd04a_30mm",
+        reality: (
+            status: InService,
+            armament: "100-mm-Kanone, koaxiale 30-mm-Maschinenkanone, 7,62-mm-MG",
+            source: "https://www.army-technology.com/projects/zbd-04a-tracked-infantry-fighting-vehicle/",
+        ),
+    ),
+    // --- Russland ---
+    (
+        id: "t_90m", name: "T-90M Proryw",
+        faction: Russia, role: MainBattleTank, armor: Heavy,
+        hit_points: 480, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
+        weapon: "2a46m5",
+        reality: (
+            status: InService,
+            armament: "125-mm-Glattrohrkanone 2A46M-5 mit Ladeautomat",
+            source: "https://rostec.ru/en/news/russian-army-receives-first-t-90m-proryv-tanks/",
+        ),
+    ),
+    (
+        id: "bmp_3", name: "BMP-3",
+        faction: Russia, role: InfantryFightingVehicle, armor: Light,
+        hit_points: 260, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
+        weapon: "2a72",
+        reality: (
+            status: InService,
+            armament: "100-mm-Kanone 2A70, 30-mm-Maschinenkanone 2A72, 7,62-mm-MG PKTM",
+            source: "https://armyrecognition.com/news/army-news/2026/russia-increases-bmp-3-ifv-production-40-with-new-drone-and-mine-protection-for-ukraine-war",
+        ),
+    ),
+]

@@ -1,0 +1,16 @@
+[package]
+name = "rts-sim"
+description = "Deterministischer Simulationskern: Regeln, Karte, Einheiten, Gefecht"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+fixed.workspace = true
+ron.workspace = true
+serde.workspace = true
+
+[lints]
+workspace = true

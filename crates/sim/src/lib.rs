@@ -1,0 +1,27 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Deterministischer Simulationskern.
+//!
+//! Gleiche Regeln, gleiche Karte, gleicher Startwert und gleiche Befehle ergeben auf jedem
+//! Rechner Tick für Tick denselben Zustand. Darauf bauen Mehrspieler (Lockstep) und Replays
+//! auf. Deshalb gilt hier:
+//!
+//! - keine Fließkommazahlen, sondern Festkomma ([`num::Fx`]),
+//! - keine Container mit zufälliger Reihenfolge,
+//! - keine Uhrzeit, Zufall nur aus [`rng::Rng`],
+//! - keine Abhängigkeit von Godot oder einer anderen Darstellung.
+#![forbid(unsafe_code)]
+#![deny(clippy::float_arithmetic, clippy::disallowed_types)]
+
+pub mod hash;
+pub mod map;
+pub mod num;
+pub mod rng;
+pub mod rules;
+pub mod scenario;
+pub mod world;
+
+pub use map::Map;
+pub use num::{Angle, Fx, Vec2};
+pub use rules::Rules;
+pub use scenario::Scenario;
+pub use world::{Command, Event, PlayerCommand, PlayerId, TICKS_PER_SECOND, UnitId, World};

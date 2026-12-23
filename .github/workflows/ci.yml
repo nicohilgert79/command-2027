@@ -1,0 +1,52 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: cargo fmt --all --check
+      - run: cargo clippy --workspace --all-targets -- -D warnings
+
+  # Baut und testet auf allen drei Zielsystemen, inklusive Partie ohne Fenster.
+  test:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: ./run.sh test
+      - name: Prüfsummen der Simulation
+        run: cargo run --release -p rts-headless -- determinism > ${{ matrix.os }}.txt
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-${{ matrix.os }}
+          path: ${{ matrix.os }}.txt
+
+  # Mehrspieler per Lockstep funktioniert nur, wenn alle Systeme exakt gleich rechnen.
+  determinism:
+    needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hashes-*
+          merge-multiple: true
+      - run: |
+          diff ubuntu-latest.txt windows-latest.txt
+          diff ubuntu-latest.txt macos-latest.txt

@@ -1,0 +1,85 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name RtsCamera
+extends Node3D
+## Kamera, die einem Punkt am Boden folgt: verschieben, drehen, zoomen.
+
+const EDGE := 6.0
+
+@export var min_distance := 28.0
+@export var max_distance := 130.0
+@export var near_pitch := 38.0
+@export var far_pitch := 58.0
+## Verschiebt die Kamera, wenn die Maus am Bildschirmrand steht.
+@export var edge_scroll := true
+
+## Bereich, in dem der Blickpunkt bleiben muss.
+var bounds := Rect2(0, 0, 100, 100)
+var enabled := false
+
+var _distance := 75.0
+var _wanted_distance := 75.0
+var _turning := false
+
+@onready var camera: Camera3D = $Camera
+
+
+func look_at_point(point: Vector3, facing: float) -> void:
+	position = point
+	rotation.y = facing
+	_place()
+
+
+func _process(delta: float) -> void:
+	if enabled:
+		var move := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")
+		if move == Vector2.ZERO and edge_scroll and not _turning and get_window().has_focus():
+			move = _edge_direction()
+		var step := move * _distance * 0.95 * delta
+		position += Basis(Vector3.UP, rotation.y) * Vector3(step.x, 0.0, step.y)
+		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
+		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
+		rotation.y += Input.get_axis("camera_turn_right", "camera_turn_left") * 1.8 * delta
+	_distance = lerpf(_distance, _wanted_distance, 1.0 - exp(-12.0 * delta))
+	_place()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if not enabled:
+		return
+	var button := event as InputEventMouseButton
+	if button:
+		match button.button_index:
+			MOUSE_BUTTON_WHEEL_UP when button.pressed:
+				_wanted_distance = maxf(_wanted_distance * 0.88, min_distance)
+			MOUSE_BUTTON_WHEEL_DOWN when button.pressed:
+				_wanted_distance = minf(_wanted_distance / 0.88, max_distance)
+			MOUSE_BUTTON_MIDDLE:
+				_turning = button.pressed
+	var motion := event as InputEventMouseMotion
+	if motion and _turning:
+		rotation.y -= motion.relative.x * 0.006
+
+
+## Punkt am Boden unter einer Bildschirmposition.
+func ground_point(screen: Vector2) -> Vector3:
+	var origin := camera.project_ray_origin(screen)
+	var hit: Variant = Plane.PLANE_XZ.intersects_ray(origin, camera.project_ray_normal(screen))
+	return hit if hit != null else position
+
+
+func _edge_direction() -> Vector2:
+	var view := get_viewport().get_visible_rect()
+	var mouse := get_viewport().get_mouse_position()
+	if not view.has_point(mouse):
+		return Vector2.ZERO
+	return Vector2(
+		float(mouse.x > view.end.x - EDGE) - float(mouse.x < EDGE),
+		float(mouse.y > view.end.y - EDGE) - float(mouse.y < EDGE)
+	)
+
+
+func _place() -> void:
+	var zoom := inverse_lerp(min_distance, max_distance, _distance)
+	var pitch := deg_to_rad(lerpf(near_pitch, far_pitch, zoom))
+	camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * _distance
+	camera.rotation = Vector3(-pitch, 0.0, 0.0)

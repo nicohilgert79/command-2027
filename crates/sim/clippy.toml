@@ -1,0 +1,7 @@
+# Alles, was auf verschiedenen Rechnern verschieden ausfallen kann, ist im Kern verboten.
+disallowed-types = [
+    { path = "std::collections::HashMap", reason = "zufällige Reihenfolge, BTreeMap verwenden" },
+    { path = "std::collections::HashSet", reason = "zufällige Reihenfolge, BTreeSet verwenden" },
+    { path = "std::time::Instant", reason = "Simulationszeit sind Ticks" },
+    { path = "std::time::SystemTime", reason = "Simulationszeit sind Ticks" },
+]

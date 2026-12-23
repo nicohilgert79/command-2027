@@ -1,0 +1,11 @@
+// Erstes Gefecht. Die Fraktionen lassen sich im Startmenü ändern.
+(
+    name: "Erstes Gefecht",
+    map: "flusstal",
+    seed: 2000,
+    players: [Europe, Russia],
+    army: [
+        (role: MainBattleTank, count: 5),
+        (role: InfantryFightingVehicle, count: 4),
+    ],
+)
