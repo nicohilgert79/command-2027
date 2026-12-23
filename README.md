@@ -4,7 +4,7 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: 
 China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht gegen den Computer mit Basisbau und Wirtschaft.
+**Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf vier Karten.
 Es gibt acht Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
 und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
