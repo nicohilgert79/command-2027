@@ -1,0 +1,68 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Die ausgelieferten Karten.
+
+mod common;
+
+use std::sync::Arc;
+
+use common::*;
+use rts_sim::num::Fx;
+use rts_sim::{Map, Vec2, World};
+
+fn shipped() -> Vec<(String, Map)> {
+    let folder = concat!(env!("CARGO_MANIFEST_DIR"), "/../../game/data/maps");
+    let files = std::fs::read_dir(folder)
+        .unwrap()
+        .map(|f| f.unwrap().path());
+    let texts = files.map(|f| {
+        (
+            f.display().to_string(),
+            std::fs::read_to_string(&f).unwrap(),
+        )
+    });
+    let maps: Vec<_> = texts
+        .map(|(name, text)| (name, Map::from_text(&text).unwrap()))
+        .collect();
+    assert!(maps.len() >= 4);
+    maps
+}
+
+/// Länge des Wegs in Metern.
+fn distance(map: &Map, from: Vec2, to: Vec2) -> Option<Fx> {
+    let mut points = map.find_path(from, to);
+    let arrives = points[0].is_within(to, Fx::from_num(8));
+    points.push(from);
+    let legs = points.windows(2).map(|leg| (leg[0] - leg[1]).length());
+    arrives.then(|| legs.fold(Fx::ZERO, |sum, leg| sum + leg))
+}
+
+/// Beide Seiten haben gleich weite Wege zu allen Lagern.
+#[test]
+fn maps_are_fair_and_connected() {
+    for (name, map) in shipped() {
+        let starts = map.starts();
+        assert_eq!(starts.len(), 2, "{name}");
+        assert!(distance(&map, starts[0], starts[1]).is_some(), "{name}");
+        let ways = |start: Vec2| {
+            let all = map.depots().iter().map(|d| distance(&map, start, *d));
+            let mut ways: Vec<Fx> = all.map(|way| way.expect(&name)).collect();
+            ways.sort_unstable();
+            ways
+        };
+        for (a, b) in ways(starts[0]).into_iter().zip(ways(starts[1])) {
+            assert!((a - b).abs() < 12, "{name}: {a} und {b} Meter");
+        }
+    }
+}
+
+/// Lager, Zentralen und die Truppe des Szenarios finden überall Platz.
+#[test]
+fn matches_start_on_every_map() {
+    let rules = Arc::new(rules());
+    for (name, map) in shipped() {
+        let scenario = scenario();
+        if let Err(error) = World::new(rules.clone(), map, &scenario) {
+            panic!("{name}: {error}");
+        }
+    }
+}

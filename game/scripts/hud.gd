@@ -3,7 +3,7 @@ class_name Hud
 extends Control
 ## Startmenü, Anzeige der Vorräte, Meldungen.
 
-signal start_requested(own_faction: int, enemy_faction: int, difficulty: int)
+signal start_requested(own_faction: int, enemy_faction: int, difficulty: int, map: String)
 signal pause_requested
 signal idle_requested
 signal jump_requested(at: Vector2)
@@ -17,6 +17,7 @@ const BAD := Color(1.0, 0.52, 0.42)
 var settings: Settings
 var _notice_tween: Tween
 var _faction_group := ButtonGroup.new()
+var _map_group := ButtonGroup.new()
 ## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
 var _deliveries: Array[Vector2i] = []
 
@@ -25,6 +26,7 @@ var _deliveries: Array[Vector2i] = []
 @onready var _menu: Control = $Menu
 @onready var _message: Label = %Message
 @onready var _factions: HBoxContainer = %Factions
+@onready var _maps: HBoxContainer = %Maps
 @onready var _enemy: OptionButton = %EnemyFaction
 @onready var _difficulty: OptionButton = %Difficulty
 @onready var _start: Button = %Start
@@ -70,6 +72,9 @@ func set_choices(factions: PackedStringArray, pictures: Array[Texture2D], diffic
 	for difficulty in difficulties:
 		_difficulty.add_item(difficulty)
 	_difficulty.select(1)
+	for map in Landscapes.MAPS:
+		_maps.add_child(MapCard.new(Landscapes.read(map), _map_group))
+	(_maps.get_child(0) as MapCard).button_pressed = true
 
 
 func set_settings(value: Settings) -> void:
@@ -104,7 +109,7 @@ func _request_start() -> void:
 	var enemy := _enemy.selected
 	if enemy == _enemy.item_count - 1:
 		enemy = randi() % (_enemy.item_count - 1)
-	start_requested.emit(own, enemy, _difficulty.selected)
+	start_requested.emit(own, enemy, _difficulty.selected, Landscapes.MAPS[_map_group.get_pressed_button().get_index()])
 
 
 ## `can_resume` bietet an, die laufende Partie fortzusetzen.

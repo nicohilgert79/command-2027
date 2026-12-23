@@ -1,7 +1,6 @@
-// Gefecht zu zweit. Die Fraktionen lassen sich im Startmenü ändern.
+// Gefecht zu zweit. Karte und Fraktionen wählt man im Startmenü.
 (
-    name: "Flusstal",
-    map: "flusstal",
+    name: "Gefecht",
     seed: 2000,
     players: [Europe, Russia],
     supplies: 8000,

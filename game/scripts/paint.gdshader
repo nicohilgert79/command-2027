@@ -13,6 +13,8 @@ uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 uniform sampler2D detail_map : filter_linear_mipmap, repeat_enable;
 
 global uniform vec4 mud_color;
+// Anstrich für die Landschaft, etwa Weiß im Winter. Alpha ist seine Deckung.
+global uniform vec4 camo_color;
 // Ruß von 0 bis 1: Beschädigung, ganz ausgebrannt bei 1
 instance uniform float soot : instance_index(0) = 0.0;
 
@@ -38,6 +40,9 @@ void fragment() {
 		color = mix(color, second, smoothstep(0.5 - edge, 0.5 + edge, one));
 		color = mix(color, third, smoothstep(0.6 - edge, 0.6 + edge, two));
 	}
+
+	// Flüchtig aufgetragen: An einigen Stellen bleibt die alte Farbe stehen.
+	color = mix(color, camo_color.rgb, camo_color.a * smoothstep(0.62, 0.5, camo.a * 0.6 + camo_fine.b * 0.4));
 
 	vec2 skin = abs(facing.y) > 0.6 ? place.xz : (abs(facing.x) > 0.6 ? place.zy : place.xy);
 	vec4 grain = texture(noise_map, skin / 1.9);

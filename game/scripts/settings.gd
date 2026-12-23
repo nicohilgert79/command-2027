@@ -49,6 +49,7 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
 	][quality])
 	battlefield.grass_share = [0.35, 0.7, 1.0][quality]
+	battlefield.show_weather = quality >= 1
 	window.content_scale_factor = scale
 	camera.edge_scroll = edge_scroll
 	if DisplayServer.get_name() != "headless":

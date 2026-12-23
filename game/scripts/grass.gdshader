@@ -19,7 +19,10 @@ void vertex() {
 	float size = 1.0 - smoothstep(0.25, 0.6, max(shares.y, max(shares.z, shares.w * 0.7)));
 	vec4 worn = textureLod(built, at / map_size, 0.0);
 	size *= (1.0 - smoothstep(0.02, 0.3, worn.r)) * (1.0 - 0.9 * worn.g);
-	size *= mix(1.0, 0.62, shares.x);
+	vec2 way = paving(at);
+	vec3 crop = field(at);
+	size *= mix(mix(1.0, 0.62, shares.x), 1.25, crop.y);
+	size *= (1.0 - max(way.x, way.y * 0.85)) * (1.0 - crop.x);
 	VERTEX *= size;
 	vec3 world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
 	float gust = textureLod(noise_map, at / 60.0 + TIME * vec2(0.035, 0.02), 0.0).r - 0.45;
@@ -27,7 +30,7 @@ void vertex() {
 	world.xz += vec2(0.55, 0.3) * sway;
 	world.y += height(at) - 0.04;
 	VERTEX = (inverse(MODEL_MATRIX) * vec4(world, 1.0)).xyz;
-	tone = mix(fresh, withered, shares.x * 0.85 + 0.1 * INSTANCE_CUSTOM.x)
+	tone = mix(fresh, withered, max(shares.x * 0.85, crop.y) + 0.1 * INSTANCE_CUSTOM.x)
 		* variation(at) * mix(0.9, 1.25, 1.0 - UV.y);
 }
 

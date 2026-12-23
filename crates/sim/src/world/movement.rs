@@ -443,9 +443,9 @@ mod tests {
         damage: include_str!("../../../../game/data/damage.ron"),
         structures: include_str!("../../../../game/data/structures.ron"),
     };
-    const MAP: &str = include_str!("../../../../game/data/maps/flusstal.txt");
+    const MAP: &str = include_str!("testdata/engstelle.txt");
 
-    /// In dieser Stellung an der engsten Stelle der Karte standen in einer Partie zwischen
+    /// In dieser Stellung an der engsten Stelle einer früheren Karte standen in einer Partie zwischen
     /// Transportern und Panzern alle für immer still.
     #[test]
     fn jam_in_a_narrow_gap_dissolves() {
@@ -454,7 +454,6 @@ mod tests {
         rows[14].replace_range(46..47, "1");
         let scenario = Scenario {
             name: "Stau".into(),
-            map: String::new(),
             seed: 1,
             players: vec![Faction::Russia],
             supplies: 0,

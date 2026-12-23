@@ -37,6 +37,15 @@ var grass_share := 1.0:
 		for tile: MultiMeshInstance3D in _grass:
 			tile.multimesh.visible_instance_count = int(tile.multimesh.instance_count * value)
 
+var forest: Forest
+## Schneefall oder Sandschleier, je nach Landschaft auch `null`.
+var weather: Weather
+var show_weather := true:
+	set(value):
+		show_weather = value
+		if weather:
+			weather.visible = value
+
 var _grass: Array[MultiMeshInstance3D] = []
 
 
@@ -44,44 +53,63 @@ func build(map: String) -> void:
 	for child in get_children():
 		child.queue_free()
 	_random.seed = hash(map)
-	look = Landscapes.look("temperate")
+	look = Landscapes.look(map)
 
 	# Globale Werte rechnet Godot nicht in lineare Farben um.
-	RenderingServer.global_shader_parameter_set("mud_color", look.mud.srgb_to_linear())
+	RenderingServer.global_shader_parameter_set("mud_color", (look.mud as Color).srgb_to_linear())
+	RenderingServer.global_shader_parameter_set("camo_color", (look.camo as Color).srgb_to_linear())
+	RenderingServer.global_shader_parameter_set("weather_cover", (look.cover as Color).srgb_to_linear())
 
-	var rows := map.strip_edges().split("\n")
+	var rows := Landscapes.rows(map)
 	var cells := Vector2i(rows[0].length(), rows.size())
 	size = Vector2(cells) * CELL
+	overview = Landscapes.overview(map)
 	# Weich gefiltert entstehen daraus Ufer, Geröllränder und Waldsäume.
 	var mask := Image.create(cells.x, cells.y, false, Image.FORMAT_RGBA8)
 	mask.fill(Color(0, 0, 0, 0))
+	var paths := Image.create(cells.x, cells.y, false, Image.FORMAT_RGBA8)
+	paths.fill(Color(0, 0, 0, 0))
 	var rocks: Array[Vector2i] = []
-	overview = Image.create(cells.x, cells.y, false, Image.FORMAT_RGB8)
-	overview.fill(look.overview)
+	var wooded: Array[Vector2i] = []
 	for y in cells.y:
 		for x in cells.x:
 			match rows[y][x]:
 				"~":
 					mask.set_pixel(x, y, Color(1, 0, 0, 0))
-					overview.set_pixel(x, y, look.water_shallow.lightened(0.1))
 				"#":
 					mask.set_pixel(x, y, Color(0, 1, 0, 0))
-					overview.set_pixel(x, y, Color(0.5, 0.48, 0.45))
 					rocks.append(Vector2i(x, y))
-	mask = _natural(mask)
-	terrain = Terrain.new(mask, size, MARGIN, look)
+				"^":
+					mask.set_pixel(x, y, Color(0, 0, 1, 0))
+				"f":
+					mask.set_pixel(x, y, Color(0, 0, 0, 1))
+					wooded.append(Vector2i(x, y))
+				"=":
+					paths.set_pixel(x, y, Color(1, 0, 0, 0))
+				":":
+					paths.set_pixel(x, y, Color(0, 1, 0, 0))
+	mask = _natural(mask, 3.6)
+	# Straßen bekommen glatte Ränder.
+	paths = _natural(_blurred(paths), 0.8)
+	terrain = Terrain.new(mask, paths, size, MARGIN, look)
 	_built = Image.create(cells.x * WORN, cells.y * WORN, false, Image.FORMAT_RG8)
 	_built_texture = ImageTexture.create_from_image(_built)
 	_shared = {
 		"map_size": size, "margin": MARGIN, "height_step": Terrain.STEP, "heights": terrain.texture,
-		"mask": ImageTexture.create_from_image(mask), "built": _built_texture, "noise_map": NOISE,
+		"mask": ImageTexture.create_from_image(mask), "paths": ImageTexture.create_from_image(paths),
+		"built": _built_texture, "noise_map": NOISE, "fields": look.fields,
 	}
 
 	_add_ground()
 	_add_water()
 	_add_rocks(rocks)
-	_add_trees(mask)
+	_add_trees(mask, cells, wooded)
 	_add_grass()
+	weather = null
+	if look.weather:
+		weather = Weather.new(look.weather)
+		weather.visible = show_weather
+		add_child(weather)
 
 
 ## Punkt auf dem Boden.
@@ -97,8 +125,24 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
 
 
-## Macht aus den Zellen runde, unregelmäßige Umrisse. Vier Bildpunkte je Zelle.
-func _natural(cells: Image) -> Image:
+## Mittelt jeden Bildpunkt mit seinen acht Nachbarn.
+func _blurred(picture: Image) -> Image:
+	var result := picture.duplicate() as Image
+	var last := picture.get_size() - Vector2i.ONE
+	for y in picture.get_height():
+		for x in picture.get_width():
+			var sum := Color(0, 0, 0, 0)
+			for j in range(-1, 2):
+				for i in range(-1, 2):
+					var at := Vector2i(x + i, y + j).clamp(Vector2i.ZERO, last)
+					sum += picture.get_pixelv(at) * (2 - absi(i)) * (2 - absi(j)) / 16.0
+			result.set_pixel(x, y, sum)
+	return result
+
+
+## Macht aus den Zellen runde, um bis zu `rough` Bildpunkte verbogene Umrisse. Vier Bildpunkte je
+## Zelle.
+func _natural(cells: Image, rough: float) -> Image:
 	var fine := cells.duplicate() as Image
 	fine.resize(cells.get_width() * 2, cells.get_height() * 2, Image.INTERPOLATE_NEAREST)
 	var extent := fine.get_size()
@@ -120,7 +164,7 @@ func _natural(cells: Image) -> Image:
 	var result := fine.duplicate() as Image
 	for y in extent.y:
 		for x in extent.x:
-			var bend := Vector2(noise.get_noise_2d(x, y), noise.get_noise_2d(x + 500.0, y)) * 3.6
+			var bend := Vector2(noise.get_noise_2d(x, y), noise.get_noise_2d(x + 500.0, y)) * rough
 			var from := Vector2i((Vector2(x, y) + bend).round()).clamp(Vector2i.ZERO, extent - Vector2i.ONE)
 			if from.x != x or from.y != y:
 				result.set_pixel(x, y, fine.get_pixelv(from))
@@ -158,10 +202,11 @@ func shaded(shader: Shader) -> ShaderMaterial:
 
 func _add_ground() -> void:
 	var material := shaded(GROUND_SHADER)
-	for i in look.layers.size():
-		material.set_shader_parameter("color_%d" % i, Landscapes.texture(look.layers[i], "c"))
-		material.set_shader_parameter("normal_%d" % i, Landscapes.texture(look.layers[i], "n"))
-		material.set_shader_parameter("tint_%d" % i, look.tints[i])
+	material.set_shader_parameter("colors", Landscapes.stack(look.layers, "c"))
+	material.set_shader_parameter("normals", Landscapes.stack(look.layers, "n"))
+	material.set_shader_parameter("tints", PackedColorArray(look.tints))
+	material.set_shader_parameter("sizes", PackedFloat32Array(look.sizes))
+	material.set_shader_parameter("wetness", look.wetness)
 	_add_plane("Boden", size + Vector2.ONE * MARGIN * 2.0, 0.0, Terrain.STEP, material)
 
 
@@ -169,7 +214,7 @@ func _add_water() -> void:
 	var material := shaded(WATER_SHADER)
 	material.set_shader_parameter("deep", look.water_deep)
 	material.set_shader_parameter("shallow", look.water_shallow)
-	material.set_shader_parameter("frozen", look.get("frozen", 0.0))
+	material.set_shader_parameter("floes", look.floes)
 	var plane := _add_plane("Wasser", size + Vector2(0.0, MARGIN * 2.0), WATER_LEVEL, 60.0, material)
 	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
@@ -221,29 +266,39 @@ func _add_rocks(cells: Array[Vector2i]) -> void:
 	_scatter("Steine", small_forms, pebbles)
 
 
-func _add_trees(mask: Image) -> void:
+func _add_trees(mask: Image, cells: Vector2i, wooded: Array[Vector2i]) -> void:
 	var places: Array[Transform3D] = []
 	var area := Rect2(Vector2.ZERO, size).grow(5.0)
-	var forest := FastNoiseLite.new()
-	forest.seed = _random.randi()
-	forest.frequency = 0.02
+	var density := FastNoiseLite.new()
+	density.seed = _random.randi()
+	density.frequency = 0.02
 	for attempt in 14000:
 		if places.size() >= look.tree_count:
 			break
 		var at := Vector2(
 			_random.randf_range(-MARGIN, size.x + MARGIN), _random.randf_range(-MARGIN, size.y + MARGIN)
 		)
-		if area.has_point(at) or forest.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
+		if area.has_point(at) or density.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
 			continue
 		var edge := Vector2i(at / size * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
 		if mask.get_pixelv(edge).r > 0.05:
 			continue
-		places.append(_tree_place(at))
-	_scatter("Wald", _tree_meshes(), places)
+		places.append(_tree_place(at, _random.randf_range(0.72, 1.25)))
+	var meshes := _tree_meshes()
+	forest = Forest.new(cells, wooded)
+	forest.dress(meshes, size)
+	add_child(forest)
+	_scatter("Wald", meshes, places)
+	# Auf der Karte stehen kleinere Bäume, damit man sieht, was darunter fährt.
+	places.clear()
+	for cell in wooded:
+		for i in 2 if _random.randf() < 0.3 else 1:
+			var at := (Vector2(cell) + Vector2(_random.randf(), _random.randf())) * CELL
+			places.append(_tree_place(at, _random.randf_range(0.5, 0.85)))
+	_scatter("Hain", meshes, places, forest.add)
 
 
-func _tree_place(at: Vector2) -> Transform3D:
-	var growth := _random.randf_range(0.72, 1.25)
+func _tree_place(at: Vector2, growth: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * growth), ground(at.x, at.y) - Vector3.UP * 0.2)
 
 
@@ -276,7 +331,7 @@ func _add_grass() -> void:
 			for i in multimesh.instance_count:
 				var at := Vector3(_random.randf(), 0.0, _random.randf()) * TILE
 				var growth := Vector3.ONE * _random.randf_range(0.28, 0.62)
-				growth.y *= _random.randf_range(0.6, 1.0)
+				growth.y *= _random.randf_range(0.6, 1.0) * look.grass_height
 				multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(growth), at))
 				multimesh.set_instance_custom_data(i, Color(_random.randf(), 0, 0))
 			var instance := MultiMeshInstance3D.new()
@@ -292,8 +347,8 @@ func _add_grass() -> void:
 
 
 ## Verteilt die Plätze auf die Formen und fasst sie in Kacheln zusammen, damit nicht immer alles
-## gezeichnet wird.
-func _scatter(title: String, meshes: Array[Mesh], places: Array[Transform3D]) -> void:
+## gezeichnet wird. `note` erfährt von jedem Platz, wo er gelandet ist.
+func _scatter(title: String, meshes: Array[Mesh], places: Array[Transform3D], note := Callable()) -> void:
 	const TILE := 96.0
 	var groups: Dictionary[Vector3i, Array] = {}
 	for place in places:
@@ -308,6 +363,8 @@ func _scatter(title: String, meshes: Array[Mesh], places: Array[Transform3D]) ->
 		multimesh.instance_count = groups[key].size()
 		for i in multimesh.instance_count:
 			multimesh.set_instance_transform(i, groups[key][i])
+			if note.is_valid():
+				note.call(multimesh, i, groups[key][i])
 		var instance := MultiMeshInstance3D.new()
 		instance.name = "%s %d %d %d" % [title, key.x, key.y, key.z]
 		instance.multimesh = multimesh

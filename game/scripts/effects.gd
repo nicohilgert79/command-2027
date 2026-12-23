@@ -385,6 +385,15 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 		Color(vehicle.track_width / (vehicle.gauge + vehicle.track_width), run, 0.0, 0.62))
 	for side: float in [-0.5, 0.5]:
 		battlefield.trample(here + aside.normalized() * vehicle.gauge * side, 0.6)
+	var ahead: Vector3 = here + way.normalized() * vehicle.type.radius * 0.8
+	if battlefield.forest.is_wooded(ahead):
+		_fell(ahead, vehicle.gauge * 0.75, way.normalized())
+
+
+## Fällt Bäume, dabei fliegen Laub und Staub auf.
+func _fell(at: Vector3, radius: float, way := Vector3.ZERO) -> void:
+	for i in battlefield.forest.knock(at, radius, way) * 3:
+		_puff(_smoke, at + way * 3.0 + _any(1.5) + Vector3.UP, _any(1.5), Vector2(1.0, 3.6), randf_range(1.0, 2.2), 1.4, 0.2, _dust_color(0.3))
 
 
 ## Explosion mit Feuerball, Trümmern, Druckwelle und Brandfleck. Größe 1 passt zu einem Panzer.
@@ -407,6 +416,7 @@ func _blast(at: Vector3, size: float) -> void:
 			randf_range(3.5, 6.5), 0.5, 0.8, Color(0.13, 0.125, 0.12, 0.42))
 	_scar(ground, 4.6 * size, 2.0, 0.85)
 	battlefield.trample(ground, 3.4 * size)
+	_fell(ground, 5.5 * size)
 	if camera:
 		camera.shake(at, size)
 
@@ -422,6 +432,7 @@ func _ground_burst(at: Vector3, strength: float) -> void:
 	if strength > 0.6:
 		_scar(at, 2.1 * strength + 0.6, 3.0, 0.9)
 		battlefield.trample(at, 1.3 * strength)
+		_fell(at, 2.6 * strength)
 
 
 func _scatter_shards(at: Vector3, count: int, speed: float, color: Color, size: float, heat: float) -> void:

@@ -26,6 +26,14 @@ mud_color={
 "type": "color",
 "value": Color(0.36, 0.29, 0.2, 1)
 }
+camo_color={
+"type": "color",
+"value": Color(0, 0, 0, 0)
+}
+weather_cover={
+"type": "color",
+"value": Color(0, 0, 0, 0)
+}
 
 [importer_defaults]
 

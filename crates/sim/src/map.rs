@@ -20,6 +20,32 @@ pub enum Terrain {
     Ground,
     Rock,
     Water,
+    /// Befahrbar, aber nicht bebaubar.
+    Forest,
+    Hill,
+    Road,
+    /// Loser Sand, tiefer Schnee oder Schlamm.
+    Soft,
+}
+
+impl Terrain {
+    /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten.
+    fn from_symbol(symbol: char) -> Option<Self> {
+        Some(match symbol {
+            '.' => Self::Ground,
+            '#' => Self::Rock,
+            '~' => Self::Water,
+            'f' => Self::Forest,
+            '^' => Self::Hill,
+            '=' => Self::Road,
+            ':' => Self::Soft,
+            _ => return None,
+        })
+    }
+
+    fn is_passable(self) -> bool {
+        !matches!(self, Self::Rock | Self::Water)
+    }
 }
 
 type Cell = (i32, i32);
@@ -135,11 +161,13 @@ const NEIGHBOURS: [(i32, i32, u32); 8] = [
 ];
 
 impl Map {
-    /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `$` Nachschublager, `1` bis `9`
-    /// Startpunkte.
+    /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `f` Wald, `^` Hügel, `=` Straße, `:`
+    /// weicher Boden, `$` Nachschublager, `1` bis `9` Startpunkte. Zeilen, die mit `!` beginnen,
+    /// beschreiben die Karte nur für die Anzeige.
     pub fn from_text(text: &str) -> Result<Self, DataError> {
         let error = |message: String| DataError(format!("Karte: {message}"));
-        let rows: Vec<&str> = text.lines().filter(|l| !l.trim().is_empty()).collect();
+        let is_row = |line: &&str| !line.trim().is_empty() && !line.starts_with('!');
+        let rows: Vec<&str> = text.lines().filter(is_row).collect();
         let height = rows.len();
         let width = rows.first().map_or(0, |r| r.chars().count());
         if !(8..=512).contains(&width) || !(8..=512).contains(&height) {
@@ -157,9 +185,6 @@ impl Map {
             }
             for (x, symbol) in row.chars().enumerate() {
                 terrain.push(match symbol {
-                    '.' => Terrain::Ground,
-                    '#' => Terrain::Rock,
-                    '~' => Terrain::Water,
                     '$' => {
                         depots.push(cell_centre((x as i32, y as i32)));
                         Terrain::Ground
@@ -168,7 +193,8 @@ impl Map {
                         starts.push((symbol, cell_centre((x as i32, y as i32))));
                         Terrain::Ground
                     }
-                    _ => return Err(error(format!("unbekanntes Zeichen „{symbol}“"))),
+                    _ => Terrain::from_symbol(symbol)
+                        .ok_or_else(|| error(format!("unbekanntes Zeichen „{symbol}“")))?,
                 });
             }
         }
@@ -213,10 +239,23 @@ impl Map {
         }
     }
 
-    /// Ebener Boden ohne Gebäude?
+    /// Art des Bodens. Neben der Karte ist alles Fels.
+    pub fn terrain_at(&self, pos: Vec2) -> Terrain {
+        self.terrain_of(cell_at(pos))
+    }
+
+    fn terrain_of(&self, cell: Cell) -> Terrain {
+        if self.contains(cell) {
+            self.terrain[self.index(cell)]
+        } else {
+            Terrain::Rock
+        }
+    }
+
+    /// Befahrbarer Boden ohne Gebäude?
     fn is_free(&self, cell: Cell) -> bool {
         self.contains(cell)
-            && self.terrain[self.index(cell)] == Terrain::Ground
+            && self.terrain[self.index(cell)].is_passable()
             && !self.occupied[self.index(cell)]
     }
 
@@ -230,11 +269,12 @@ impl Map {
     pub fn is_buildable_without(&self, area: Area, ignored: &[Area]) -> bool {
         let is_ignored = |cell| {
             self.contains(cell)
-                && self.terrain[self.index(cell)] == Terrain::Ground
+                && self.terrain[self.index(cell)].is_passable()
                 && ignored.iter().any(|a| a.distance_to_cell(cell) == (0, 0))
         };
         let mut cells = area.grown(CLEARANCE).cells();
         cells.all(|c| self.is_free(c) || is_ignored(c))
+            && area.cells().all(|c| self.terrain_of(c) != Terrain::Forest)
     }
 
     pub fn width(&self) -> i32 {
@@ -637,6 +677,19 @@ mod tests {
         assert!(!map.is_buildable(at(19, 12)), "zwei Zellen Abstand");
         assert!(map.is_buildable(at(20, 12)), "drei Zellen Abstand");
         assert!(!map.is_buildable(at(4, 24)), "zu nah am Kartenrand");
+    }
+
+    #[test]
+    fn forests_are_open_to_traffic_but_not_to_buildings() {
+        let mut rows = vec![".".repeat(30); 30];
+        rows[12].replace_range(10..15, "ff:^=");
+        let text = format!("!name Probe\n{}", rows.join("\n"));
+        let map = Map::from_text(&text).unwrap();
+        let at = |x, y| cell_centre((x, y));
+        assert_eq!(map.terrain_at(at(11, 12)), Terrain::Forest);
+        assert!(map.is_open(at(11, 12)));
+        assert!(!map.is_buildable(Area::around(at(11, 12), (3, 3))));
+        assert!(map.is_buildable(Area::around(at(13, 12), (3, 3))));
     }
 
     #[test]

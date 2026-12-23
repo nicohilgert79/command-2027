@@ -48,6 +48,11 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
 	effects.show_shells(simulation.projectiles(), weapon_types, delta)
+	var grounded: Array[Vector3] = []
+	for vehicle: VehicleView in vehicles.values():
+		if not vehicle.type.flies:
+			grounded.append(vehicle.position)
+	battlefield.forest.reveal(grounded, delta)
 
 
 func show_event(event: Dictionary) -> void:

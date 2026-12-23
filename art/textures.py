@@ -39,6 +39,7 @@ MATERIALS = {
     "snow_patchy": ("Snow014", 1024),
     "snow_soil": ("Snow012", 1024),
     "ice_rock": ("Rock058", 1024),
+    "road": ("Asphalt031", 1024),
     # Bauten und Fahrzeuge
     "concrete": ("Concrete036", 512),
     "slabs": ("Concrete031", 512),

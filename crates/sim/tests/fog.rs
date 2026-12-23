@@ -151,7 +151,7 @@ fn placement_neither_reveals_nor_ignores_what_is_hidden() {
 
     // Einen Platz erkunden und wieder verlassen
     let engineer = with_role(&world, 0, Role::Engineer);
-    let place = Vec2::from_metres(322, 226);
+    let place = Vec2::from_metres(350, 194);
     move_to(&mut world, 0, &engineer, place);
     settle(&mut world, ME);
     let home = world.map().starts()[0];
@@ -282,7 +282,7 @@ fn computer_scouts_for_more_depots() {
 fn computer_finds_a_relocated_base() {
     let mut world = world();
     let units = with_role(&world, 0, Role::Engineer);
-    let site = Vec2::from_metres(26, 26);
+    let site = Vec2::from_metres(30, 58);
     move_to(&mut world, 0, &units, site);
     settle(&mut world, ME);
     let kind = world.rules().find_structure("supply_centre").unwrap();

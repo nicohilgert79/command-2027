@@ -9,8 +9,6 @@ use crate::rules::{DataError, Faction, Role, parse};
 #[serde(deny_unknown_fields)]
 pub struct Scenario {
     pub name: String,
-    /// Name der Kartendatei ohne Endung.
-    pub map: String,
     pub seed: u64,
     /// Der erste Eintrag beginnt am Startpunkt 1 der Karte, der zweite an Punkt 2 und so weiter.
     pub players: Vec<Faction>,

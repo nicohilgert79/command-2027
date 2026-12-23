@@ -22,8 +22,12 @@ pub fn rules() -> Rules {
     Rules::from_ron(&FILES).unwrap()
 }
 
+pub fn scenario() -> Scenario {
+    Scenario::from_ron(SKIRMISH).unwrap()
+}
+
 pub fn world_with(change: impl FnOnce(&mut Scenario)) -> World {
-    let mut scenario = Scenario::from_ron(SKIRMISH).unwrap();
+    let mut scenario = scenario();
     change(&mut scenario);
     let map = Map::from_text(MAP).unwrap();
     World::new(Arc::new(rules()), map, &scenario).unwrap()

@@ -26,6 +26,7 @@ Aufruf: rts-headless <determinism|bench|duel> [Optionen]
   duel            Siegquoten der Fraktionen, wenn der Computer gegen sich selbst spielt
 
   --data PFAD     Verzeichnis mit den Spieldaten (Vorgabe: game/data)
+  --map NAME      Nur diese Karte benutzen (Vorgabe: reihum alle)
   --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
   --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)
   --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50)";
@@ -33,6 +34,7 @@ Aufruf: rts-headless <determinism|bench|duel> [Optionen]
 struct Options {
     mode: String,
     data: PathBuf,
+    map: Option<String>,
     ticks: u32,
     units: u32,
     matches: u64,
@@ -59,6 +61,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
     let mut options = Options {
         mode: args.next().ok_or(USAGE)?,
         data: "game/data".into(),
+        map: None,
         ticks: 6000,
         units: 3,
         matches: 50,
@@ -67,6 +70,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
         let value = args.next().ok_or(format!("{name}: Wert fehlt"))?;
         match name.as_str() {
             "--data" => options.data = value.into(),
+            "--map" => options.map = Some(value),
             "--ticks" => options.ticks = value.parse()?,
             "--units" => options.units = value.parse()?,
             "--matches" => options.matches = value.parse::<u64>()?.max(1),
@@ -81,9 +85,31 @@ fn read(data: &Path, file: &str) -> Result<String, Box<dyn Error>> {
     std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()).into())
 }
 
+/// Alle Karten, nach Namen geordnet.
+fn read_maps(options: &Options) -> Result<Vec<Map>, Box<dyn Error>> {
+    let folder = options.data.join("maps");
+    let mut names = Vec::new();
+    for entry in std::fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))? {
+        let path = entry?.path();
+        let name = path.file_stem().unwrap_or_default().to_string_lossy();
+        if options.map.as_ref().is_none_or(|wanted| *wanted == name) {
+            names.push(name.into_owned());
+        }
+    }
+    if names.is_empty() {
+        return Err("Karte nicht gefunden".into());
+    }
+    names.sort_unstable();
+    let load = |name: &String| {
+        let text = read(&options.data, &format!("maps/{name}.txt"))?;
+        Ok(Map::from_text(&text)?)
+    };
+    names.iter().map(load).collect()
+}
+
 struct Setup {
     rules: Arc<Rules>,
-    map: Map,
+    maps: Vec<Map>,
     scenario: Scenario,
 }
 
@@ -101,7 +127,7 @@ impl Setup {
                 damage: &read(data, "damage.ron")?,
                 structures: &read(data, "structures.ron")?,
             })?),
-            map: Map::from_text(&read(data, &format!("maps/{}.txt", scenario.map))?)?,
+            maps: read_maps(options)?,
             scenario,
         })
     }
@@ -110,7 +136,8 @@ impl Setup {
         let mut scenario = self.scenario.clone();
         scenario.players = players.to_vec();
         scenario.seed = seed;
-        Ok(World::new(self.rules.clone(), self.map.clone(), &scenario)?)
+        let map = self.maps[seed as usize % self.maps.len()].clone();
+        Ok(World::new(self.rules.clone(), map, &scenario)?)
     }
 }
 

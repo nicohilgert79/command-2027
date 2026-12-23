@@ -25,8 +25,8 @@ func _ready() -> void:
 	own_world_3d = true
 	msaa_3d = Viewport.MSAA_4X
 	render_target_update_mode = UPDATE_DISABLED
-	_flat = Terrain.new(Image.create_empty(2, 2, false, Image.FORMAT_RGB8), Vector2(8, 8), 0.0,
-		{seed = 0, relief = 0.0, horizon = 0.0})
+	var blank := Image.create_empty(2, 2, false, Image.FORMAT_RGB8)
+	_flat = Terrain.new(blank, blank, Vector2(8, 8), 0.0, {seed = 0, relief = 0.0, horizon = 0.0, dunes = 0.0})
 
 	var sky_material := ProceduralSkyMaterial.new()
 	sky_material.sky_top_color = Color(0.36, 0.5, 0.66)

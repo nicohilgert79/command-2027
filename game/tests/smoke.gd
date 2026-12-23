@@ -39,10 +39,38 @@ func _run() -> void:
 	await _test_opponent()
 	await _test_fog()
 	await _test_arms()
+	await _test_landscapes()
 
 	_main.queue_free()
 	await process_frame
 	quit(1 if _failures > 0 else 0)
+
+
+func _test_landscapes() -> void:
+	for map in Landscapes.MAPS:
+		_main.map = map
+		_main.start(0, 1, -1)
+		await process_frame
+		var field: Battlefield = _main.get_node("Battlefield")
+		var cells := Landscapes.rows(Landscapes.read(map))
+		_check(field.size == Vector2(cells[0].length(), cells.size()) * CELL and field.look == Landscapes.look(Landscapes.read(map)),
+			"die Karte %s wird aufgebaut" % Landscapes.about(Landscapes.read(map)).name)
+	# Mit einem Panzer durch den nächsten Wald auf der letzten Karte
+	var forest: Forest = _main.get_node("Battlefield").forest
+	var tank := _own("heavy")[0]
+	var deep := func(cell: Vector2i) -> bool: return forest._is_wooded(cell + Vector2i.ONE) and forest._is_wooded(cell - Vector2i.ONE)
+	var trees: Array = forest._trees.keys().filter(deep).map(func(cell: Vector2i) -> Vector3:
+		return forest._trees[cell][0].place.origin)
+	trees.sort_custom(func(a: Vector3, b: Vector3) -> bool:
+		return a.distance_squared_to(tank.position) < b.distance_squared_to(tank.position))
+	_simulation.order_move(0, PackedInt32Array([tank.id]), Vector2(trees[0].x, trees[0].z), false)
+	for i in 60:
+		_advance(1)
+		if forest.is_wooded(tank.position):
+			break
+	_check(not forest._shown.is_empty(), "über ihm wird das Laub durchsichtig")
+	_check(forest.knock(tank.position, 9.0) > 0, "Bäume lassen sich fällen")
+	_main.map = Landscapes.MAPS[0]
 
 
 func _test_menu_and_selection(camera: RtsCamera) -> void:

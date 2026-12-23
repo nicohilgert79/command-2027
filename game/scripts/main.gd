@@ -15,6 +15,9 @@ var _running := false
 var _next_alarm := 0
 var _power_short := false
 var _settings := Settings.new()
+## Karte der nächsten Partie, eine aus `Landscapes.MAPS`.
+var map := Landscapes.MAPS[0]
+
 ## Zuletzt mit Tab gewählter Arbeiter.
 var _last_idle := -1
 
@@ -54,7 +57,9 @@ func _ready() -> void:
 	_hud.minimap.world = _world
 	_hud.minimap.order_requested.connect(_commander.order_to)
 	_connect_panel()
-	_hud.start_requested.connect(start)
+	_hud.start_requested.connect(func(own: int, enemy: int, difficulty: int, wanted: String) -> void:
+		map = wanted
+		start(own, enemy, difficulty))
 	_hud.pause_requested.connect(_toggle_pause)
 	_hud.idle_requested.connect(_next_idle)
 	_hud.jump_requested.connect(_jump)
@@ -104,8 +109,8 @@ func _apply_settings() -> void:
 ## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
 func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_simulation.viewer = PLAYER
-	var map := FileAccess.get_file_as_string("res://data/maps/%s.txt" % _simulation.map_name(_scenario))
-	var error := _simulation.start(_scenario, map, [own_faction, enemy_faction], difficulty, match_seed if match_seed >= 0 else randi())
+	var cells := Landscapes.read(map)
+	var error := _simulation.start(_scenario, cells, [own_faction, enemy_faction], difficulty, match_seed if match_seed >= 0 else randi())
 	if error:
 		_hud.show_menu(error)
 		return
@@ -114,7 +119,8 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_commander.reset()
 	_hud.reset()
 	_next_alarm = 0
-	_battlefield.build(map)
+	_battlefield.build(cells)
+	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
 	_world.effects.reset()
 	_camera.terrain = _battlefield.terrain
 	_fog.reset(_battlefield.size, _simulation.fog())

@@ -1,33 +1,162 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Landscapes
 extends RefCounted
-## Aussehen der Landschaften. Eine Karte nennt ihre Landschaft in der ersten Zeile, zum Beispiel
-## `!temperate`.
+## Karten und das Aussehen ihrer Landschaften. Kopfzeilen einer Karte beginnen mit `!` und nennen
+## Name, Landschaft und Beschreibung, zum Beispiel `!landscape desert`.
 
 const SURFACE := preload("res://scripts/surface.gdshader")
+const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord"]
 
+## Bodenschichten `layers`: Grundfläche, Abwechslung, kahle Stellen, Ufer und Geröll, Waldboden,
+## Straße, weicher Boden. `sizes` ist die Kachel jeder Schicht in Metern.
 const LOOKS: Dictionary[String, Dictionary] = {
 	"temperate": {
-		name = "Mitteleuropa",
-		# Bodenschichten: Grundfläche, Abwechslung, kahle Stellen, Ufer und Geröll, Waldboden
-		layers = ["grass", "meadow", "soil", "gravel", "forest_floor"],
-		tints = [Color(1.0, 0.96, 0.95), Color(0.78, 0.76, 0.66), Color(0.95, 0.95, 0.9), Color(1.1, 1.08, 1.0), Color(0.72, 0.76, 0.72)],
+		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
+		tints = [Color(1.0, 0.96, 0.95), Color(0.78, 0.76, 0.66), Color(0.95, 0.95, 0.9), Color(1.1, 1.08, 1.0), Color(0.72, 0.76, 0.72), Color(0.86, 0.84, 0.8), Color(0.62, 0.56, 0.5)],
+		sizes = [4.5, 6.5, 5.5, 4.5, 4.5, 5.0, 5.0],
 		rock = "rock", rock_tint = Color(1.25, 1.2, 1.1), rock_cover = Color(0.33, 0.36, 0.19, 0.45),
-		relief = 1.5, horizon = 22.0, seed = 7, snow = 0.0,
-		water_deep = Color(0.07, 0.12, 0.115), water_shallow = Color(0.2, 0.26, 0.2),
+		relief = 1.5, horizon = 22.0, seed = 7, snow = 0.0, dunes = 0.0, fields = 0.0, wetness = 0.7,
+		water_deep = Color(0.07, 0.12, 0.115), water_shallow = Color(0.2, 0.26, 0.2), floes = 0.0,
 		trees = ["spruce", "spruce", "pine", "oak", "birch"], tree_count = 1500,
-		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19),
-		mud = Color(0.36, 0.29, 0.2), dust = 0.7, overview = Color(0.33, 0.37, 0.19),
+		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19), grass_height = 1.0,
+		mud = Color(0.36, 0.29, 0.2), dust = 0.7,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.33, 0.37, 0.19), overview_forest = Color(0.16, 0.24, 0.12), overview_hill = Color(0.45, 0.47, 0.28),
+		overview_road = Color(0.55, 0.54, 0.5), overview_soft = Color(0.35, 0.28, 0.19), overview_rock = Color(0.5, 0.48, 0.45),
+		sky_top = Color(0.2, 0.36, 0.62), sky_horizon = Color(0.68, 0.74, 0.79), sky_ground = Color(0.17, 0.16, 0.13),
+		sun = Color(1, 0.94, 0.84), sun_energy = 2.1, sun_angle = Vector3(-48, -38, 0), ambient = 1.25,
+		haze = Color(0.66, 0.72, 0.78), haze_density = 0.0006,
+	},
+	"steppe": {
+		layers = ["meadow", "grass", "soil", "gravel", "forest_floor", "road", "soil"],
+		tints = [Color(0.95, 0.88, 0.68), Color(1.05, 0.95, 0.8), Color(0.62, 0.56, 0.5), Color(1.0, 0.96, 0.88), Color(0.74, 0.74, 0.66), Color(0.8, 0.77, 0.7), Color(0.4, 0.36, 0.33)],
+		sizes = [6.5, 4.5, 5.5, 4.5, 4.5, 5.0, 5.0],
+		rock = "rock", rock_tint = Color(1.2, 1.14, 1.0), rock_cover = Color(0.4, 0.37, 0.2, 0.35),
+		relief = 1.1, horizon = 7.0, seed = 19, snow = 0.0, dunes = 0.0, fields = 1.0, wetness = 0.9,
+		water_deep = Color(0.08, 0.11, 0.1), water_shallow = Color(0.22, 0.23, 0.16), floes = 0.0,
+		trees = ["oak", "oak", "birch", "shrub"], tree_count = 700,
+		grass_count = 1200, grass_fresh = Color(0.37, 0.37, 0.15), grass_withered = Color(0.56, 0.47, 0.21), grass_height = 1.25,
+		mud = Color(0.2, 0.165, 0.125), dust = 1.0,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.46, 0.43, 0.21), overview_forest = Color(0.2, 0.27, 0.12), overview_hill = Color(0.56, 0.53, 0.32),
+		overview_road = Color(0.62, 0.6, 0.55), overview_soft = Color(0.22, 0.18, 0.14), overview_rock = Color(0.52, 0.49, 0.44),
+		sky_top = Color(0.17, 0.35, 0.66), sky_horizon = Color(0.78, 0.78, 0.74), sky_ground = Color(0.2, 0.18, 0.13),
+		sun = Color(1, 0.9, 0.74), sun_energy = 2.2, sun_angle = Vector3(-41, -52, 0), ambient = 1.2,
+		haze = Color(0.76, 0.75, 0.7), haze_density = 0.0009,
+	},
+	"desert": {
+		layers = ["sand", "desert", "desert_gravel", "desert_gravel", "meadow", "road", "dunes"],
+		tints = [Color(1.02, 0.95, 0.84), Color(1.0, 0.92, 0.8), Color(1.05, 0.92, 0.78), Color(1.05, 0.93, 0.8), Color(0.62, 0.74, 0.5), Color(1.25, 1.1, 0.88), Color(1.0, 0.9, 0.74)],
+		sizes = [5.5, 6.0, 5.0, 4.5, 6.0, 5.0, 9.0],
+		rock = "desert_rock", rock_tint = Color(1.9, 1.55, 1.2), rock_cover = Color(0.62, 0.5, 0.33, 0.6),
+		relief = 1.9, horizon = 30.0, seed = 31, snow = 0.0, dunes = 1.0, fields = 0.0, wetness = 0.0,
+		water_deep = Color(0.05, 0.16, 0.16), water_shallow = Color(0.2, 0.34, 0.27), floes = 0.0,
+		trees = ["palm", "palm", "palm", "shrub"], tree_count = 220,
+		grass_count = 0, grass_fresh = Color(0.36, 0.36, 0.18), grass_withered = Color(0.5, 0.43, 0.25), grass_height = 1.3,
+		mud = Color(0.6, 0.48, 0.32), dust = 1.7,
+		camo = Color(0.6, 0.5, 0.35, 0.82), cover = Color(0.66, 0.54, 0.36, 0.45), weather = "sand",
+		overview = Color(0.68, 0.57, 0.39), overview_forest = Color(0.3, 0.36, 0.17), overview_hill = Color(0.78, 0.67, 0.49),
+		overview_road = Color(0.5, 0.45, 0.38), overview_soft = Color(0.82, 0.71, 0.48), overview_rock = Color(0.45, 0.35, 0.27),
+		sky_top = Color(0.22, 0.42, 0.7), sky_horizon = Color(0.86, 0.8, 0.68), sky_ground = Color(0.4, 0.33, 0.23),
+		sun = Color(1, 0.93, 0.8), sun_energy = 2.3, sun_angle = Vector3(-58, -30, 0), ambient = 1.0,
+		haze = Color(0.86, 0.76, 0.6), haze_density = 0.0016,
+	},
+	"arctic": {
+		layers = ["snow", "snow_patchy", "snow_soil", "snow_soil", "snow_patchy", "snow_soil", "snow"],
+		tints = [Color(0.94, 0.94, 0.94), Color(1.0, 1.0, 1.02), Color(0.95, 0.96, 1.0), Color(0.8, 0.83, 0.88), Color(0.82, 0.83, 0.86), Color(0.62, 0.62, 0.63), Color(0.95, 0.96, 0.98)],
+		sizes = [6.0, 7.0, 5.5, 4.5, 5.0, 4.0, 8.0],
+		rock = "ice_rock", rock_tint = Color(1.15, 1.17, 1.2), rock_cover = Color(0.8, 0.85, 0.92, 0.95),
+		relief = 1.7, horizon = 46.0, seed = 43, snow = 0.72, dunes = 0.35, fields = 0.0, wetness = 0.0,
+		water_deep = Color(0.02, 0.055, 0.075), water_shallow = Color(0.09, 0.16, 0.19), floes = 0.62,
+		trees = ["spruce", "spruce", "spruce", "pine", "bare"], tree_count = 1300,
+		grass_count = 0, grass_fresh = Color(0.5, 0.45, 0.33), grass_withered = Color(0.56, 0.5, 0.38), grass_height = 0.8,
+		mud = Color(0.53, 0.55, 0.59), dust = 0.9,
+		camo = Color(0.76, 0.79, 0.82, 0.88), cover = Color(0.82, 0.86, 0.92, 0.85), weather = "snow",
+		overview = Color(0.78, 0.82, 0.87), overview_forest = Color(0.33, 0.41, 0.4), overview_hill = Color(0.9, 0.93, 0.96),
+		overview_road = Color(0.47, 0.47, 0.48), overview_soft = Color(0.68, 0.75, 0.84), overview_rock = Color(0.38, 0.41, 0.45),
+		sky_top = Color(0.3, 0.42, 0.58), sky_horizon = Color(0.78, 0.82, 0.86), sky_ground = Color(0.5, 0.54, 0.6),
+		sun = Color(1, 0.9, 0.78), sun_energy = 2.0, sun_angle = Vector3(-31, -46, 0), ambient = 0.95,
+		haze = Color(0.76, 0.81, 0.87), haze_density = 0.0017,
 	},
 }
 
 
-static func look(id: String) -> Dictionary:
-	return LOOKS.get(id, LOOKS["temperate"])
+## Inhalt der Kartendatei.
+static func read(map: String) -> String:
+	return FileAccess.get_file_as_string("res://data/maps/%s.txt" % map)
+
+
+## Kopfzeilen: `name`, `landscape` und `text`.
+static func about(map: String) -> Dictionary[String, String]:
+	var notes: Dictionary[String, String] = {"name": "", "landscape": "temperate", "text": ""}
+	for line in map.split("\n"):
+		if line.begins_with("!"):
+			notes[line.get_slice(" ", 0).substr(1)] = line.substr(line.find(" ") + 1)
+	return notes
+
+
+## Zeilen mit den Zellen.
+static func rows(map: String) -> PackedStringArray:
+	var result := PackedStringArray()
+	for line in map.split("\n", false):
+		if not line.begins_with("!"):
+			result.append(line)
+	return result
+
+
+static func look(map: String) -> Dictionary:
+	return LOOKS[about(map).landscape]
+
+
+## Übersichtskarte mit einem Bildpunkt je Zelle.
+static func overview(map: String) -> Image:
+	var colors := look(map)
+	var lines := rows(map)
+	var picture := Image.create(lines[0].length(), lines.size(), false, Image.FORMAT_RGB8)
+	for y in picture.get_height():
+		for x in picture.get_width():
+			var color: Color = colors.overview
+			match lines[y][x]:
+				"~": color = (colors.water_shallow as Color).lightened(0.12)
+				"#": color = colors.overview_rock
+				"f": color = colors.overview_forest
+				"^": color = colors.overview_hill
+				"=": color = colors.overview_road
+				":": color = colors.overview_soft
+			picture.set_pixel(x, y, color)
+	return picture
+
+
+## Himmel, Licht und Dunst.
+static func light(look: Dictionary, environment: Environment, sun: DirectionalLight3D) -> void:
+	var sky := environment.sky.sky_material as ProceduralSkyMaterial
+	sky.sky_top_color = look.sky_top
+	sky.sky_horizon_color = look.sky_horizon
+	sky.ground_bottom_color = look.sky_ground
+	sky.ground_horizon_color = (look.sky_horizon as Color).darkened(0.15)
+	environment.ambient_light_energy = look.ambient
+	environment.fog_light_color = look.haze
+	environment.fog_density = look.haze_density
+	sun.light_color = look.sun
+	sun.light_energy = look.sun_energy
+	sun.rotation_degrees = look.sun_angle
 
 
 static func texture(material: String, kind: String) -> Texture2D:
 	return load("res://assets/textures/%s_%s.webp" % [material, kind])
+
+
+## Alle Bodenschichten in einer Textur, so genügen dem Shader zwei statt vierzehn.
+static func stack(materials: Array, kind: String) -> Texture2DArray:
+	var pictures: Array[Image] = []
+	for material: String in materials:
+		var picture := texture(material, kind).get_image()
+		if picture == null or picture.is_empty():
+			return null  # ohne Grafik gibt es keine Bilder
+		pictures.append(picture)
+	var result := Texture2DArray.new()
+	result.create_from_images(pictures)
+	return result
 
 
 ## Material aus einer fotografierten Oberfläche. `size` ist die Kachel in Metern, `cover` liegt auf

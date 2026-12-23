@@ -104,7 +104,9 @@ Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legen die Dateien `game/s
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
-`#` Fels, `$` Nachschublager, `1` und `2` Startplätze.
+`#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `1` und `2` Startplätze.
+Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
+Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 
 ## Lizenz und Herkunft
 

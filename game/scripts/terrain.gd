@@ -17,8 +17,8 @@ var _margin: float
 
 
 ## `mask` zeigt die Karte von oben: Rot Wasser, Grün Fels, Blau Hügel. `size` ist die Karte in
-## Metern, `margin` der Rand darum herum.
-func _init(mask: Image, size: Vector2, margin: float, look: Dictionary) -> void:
+## Metern, `margin` der Rand darum herum. `paths` zeigt in Grün weichen Boden.
+func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictionary) -> void:
 	_margin = margin
 	points = Vector2i((size + Vector2.ONE * margin * 2.0) / STEP) + Vector2i.ONE
 	var wide := _noise(look.seed, 1.0 / 95.0)
@@ -27,6 +27,8 @@ func _init(mask: Image, size: Vector2, margin: float, look: Dictionary) -> void:
 	# Stark verkleinert: So wirkt ein Ufer schon einige Meter vorher auf das Gelände.
 	var wide_mask := mask.duplicate() as Image
 	wide_mask.resize(ceili(size.x / 10.0), ceili(size.y / 10.0), Image.INTERPOLATE_LANCZOS)
+	var broad_mask := wide_mask.duplicate() as Image
+	broad_mask.resize(ceili(size.x / 20.0), ceili(size.y / 20.0), Image.INTERPOLATE_LANCZOS)
 	heights.resize(points.x * points.y)
 	for y in points.y:
 		for x in points.x:
@@ -36,7 +38,12 @@ func _init(mask: Image, size: Vector2, margin: float, look: Dictionary) -> void:
 			var height: float = wide.get_noise_2dv(at) * look.relief + fine.get_noise_2dv(at) * look.relief * 0.16
 			# Am Ufer laufen alle Wellen aus, damit das Wasser überall gleich hoch steht.
 			height *= 1.0 - smoothstep(0.0, 0.35, soft.r)
-			height += smoothstep(0.05, 0.9, soft.b) * 6.5 + soft.g * 1.3
+			height += smoothstep(0.0, 1.0, _sample(broad_mask, at / size).b) * 9.0 + soft.g * 1.3
+			if look.dunes > 0.0:
+				# Kämme quer zum Wind, auf losem Sand hoch, sonst nur angedeutet
+				var ridge := 1.0 - absf(sin((at.x * 0.8 + at.y * 0.35) * 0.15 + wide.get_noise_2dv(at) * 2.6))
+				var loose := 1.0 if Rect2(Vector2.ZERO, size).grow(8.0).has_point(at) == false else _sample(paths, at / size).g
+				height += ridge * ridge * look.dunes * lerpf(0.3, 3.4, loose) * (1.0 - smoothstep(0.0, 0.3, soft.r))
 			height -= smoothstep(0.25, 0.95, close.r) * RIVER_DEPTH
 			var outside := maxf(maxf(-at.x, at.x - size.x), maxf(-at.y, at.y - size.y))
 			if outside > 20.0:

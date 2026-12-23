@@ -15,6 +15,8 @@ uniform float metal = 0.0;
 uniform float grime = 0.5;
 // Moos, Sand oder Schnee auf allem, was nach oben zeigt
 uniform vec4 cover : source_color = vec4(0.0);
+// Dasselbe aus der Landschaft, für alles ohne eigenen Belag
+global uniform vec4 weather_cover;
 
 varying vec3 place;
 varying vec3 facing;
@@ -50,8 +52,9 @@ void fragment() {
 	float dirt = smoothstep(0.42, 0.75, noise.r) * 0.45 + smoothstep(1.6, 0.0, place.y) * 0.4;
 	albedo *= 1.0 - grime * dirt;
 	vec3 up = normalize(MODEL_NORMAL_MATRIX * normal);
-	float lying = cover.a * smoothstep(0.45, 0.8, up.y + (texture(noise_map, world.xz / 6.0).g - 0.5) * 0.9);
-	albedo = mix(albedo, cover.rgb * (0.7 + light * 0.6), lying);
+	vec4 top = cover.a > 0.0 ? cover : weather_cover;
+	float lying = top.a * smoothstep(0.45, 0.8, up.y + (texture(noise_map, world.xz / 6.0).g - 0.5) * 0.9);
+	albedo = mix(albedo, top.rgb * (0.7 + light * 0.6), lying);
 
 	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * normal, 0.0)).xyz);
 	ALBEDO = albedo;

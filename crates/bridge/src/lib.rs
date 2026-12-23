@@ -102,18 +102,6 @@ impl RtsSimulation {
         Difficulty::ALL.iter().map(|d| d.name().into()).collect()
     }
 
-    /// Name der Karte, die ein Szenario braucht. Leer, wenn das Szenario fehlerhaft ist.
-    #[func]
-    fn map_name(&self, scenario: String) -> GString {
-        match Scenario::from_ron(&scenario) {
-            Ok(scenario) => scenario.map.as_str().into(),
-            Err(error) => {
-                godot_error!("{error}");
-                GString::new()
-            }
-        }
-    }
-
     /// Beginnt eine Partie. `factions` ersetzt die Fraktionen aus dem Szenario, sofern gesetzt.
     /// Alle Spieler außer dem ersten steuert der Computer. Bei `difficulty` -1 gibt er keine
     /// Befehle, seine Einheiten wehren sich dann nur. `seed` bestimmt den Zufall und die Spielweise

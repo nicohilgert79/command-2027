@@ -106,7 +106,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 
 - **Gelände:** `Battlefield` baut die Landschaft aus derselben Textkarte wie der Kern. Der rechnet eben, das
   Relief gibt es nur im Bild: `Terrain` berechnet Höhen, `terrain.gdshaderinc` verteilt daraus und aus
-  Rauschen fünf fotografierte Bodenschichten. Fahrzeuge neigen sich mit dem Hang, unter Gebäuden wird der
+  Rauschen sieben fotografierte Bodenschichten, dazu in der Steppe Äcker und Getreide. Fahrzeuge neigen sich mit dem Hang, unter Gebäuden wird der
   Boden eingeebnet.
 - **Modelle** entstehen im Code (`MeshKit` und die Klassen mit der Endung `Factory`, dazu `Flora`). Für beide
   Fraktionen einer Partie werden sie vor dem Start gebaut. `MeshKit` schreibt in
@@ -122,8 +122,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   kosten auch Tausende kaum Rechenzeit. Feuerbälle, Rauch, Staub und Flammen sind Bildfolgen aus einer eigenen
   Gassimulation (`art/fluid`). Spuren, Brandflecken und Trichter liegen als Flächen auf dem Relief und drücken das
   Gras nieder.
-- **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser und Farbe des Schmutzes.
-
+- **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser, Licht, Wetter und Farbe
+  des Schmutzes. Eine Karte wählt ihre mit der Kopfzeile `!landscape`. Fahrzeuge und Soldaten bekommen über globale
+  Shaderwerte den passenden Anstrich, auf Dächern liegt Sand oder Schnee.
+- **Wald:** `Forest` kennt jeden Baum auf der Karte. Fahrzeuge walzen Bäume nieder, Explosionen knicken sie um, und
+  über Einheiten wird das Laub durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.

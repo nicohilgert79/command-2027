@@ -11,6 +11,7 @@ uniform vec3 base : source_color = vec3(0.4);
 uniform vec3 second : source_color = vec3(0.3);
 uniform vec3 third : source_color = vec3(0.2);
 uniform vec3 team : source_color = vec3(1.0);
+global uniform vec4 camo_color;
 uniform sampler2D noise_map : filter_linear_mipmap, repeat_enable;
 
 const float HIP = 0.92;
@@ -57,7 +58,8 @@ void fragment() {
 	} else if (COLOR.a < 0.75) {
 		vec4 camo = texture(noise_map, (place.xy + place.zy) / 0.6);
 		vec3 cloth = mix(base, second, smoothstep(0.49, 0.51, camo.r));
-		color = mix(cloth, third, smoothstep(0.6, 0.62, camo.g)) * COLOR.rgb;
+		cloth = mix(cloth, third, smoothstep(0.6, 0.62, camo.g));
+		color = mix(cloth, camo_color.rgb, camo_color.a * smoothstep(0.6, 0.5, camo.b)) * COLOR.rgb;
 	}
 	ALBEDO = color * tone;
 	ROUGHNESS = 0.92;

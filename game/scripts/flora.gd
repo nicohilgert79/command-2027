@@ -10,8 +10,8 @@ const FOLIAGE := preload("res://scripts/foliage.gdshader")
 const TONES: Dictionary[String, Array] = {
 	"spruce": [Color(0.5, 0.56, 0.42), Color(0.38, 0.5, 0.42), Color(0.62, 0.52, 0.45)],
 	"pine": [Color(0.62, 0.66, 0.5), Color(0.5, 0.6, 0.52), Color(0.95, 0.68, 0.5)],
-	"oak": [Color(0.62, 0.68, 0.42), Color(0.8, 0.74, 0.4), Color(0.7, 0.64, 0.58)],
-	"birch": [Color(0.86, 0.88, 0.5), Color(1.0, 0.86, 0.4), Color(1.7, 1.7, 1.65)],
+	"oak": [Color(0.5, 0.56, 0.36), Color(0.66, 0.62, 0.36), Color(0.7, 0.64, 0.58)],
+	"birch": [Color(0.66, 0.7, 0.42), Color(0.82, 0.74, 0.38), Color(1.7, 1.7, 1.65)],
 	"palm": [Color(0.95, 0.95, 0.7), Color(1.1, 0.95, 0.6), Color(0.95, 0.82, 0.68)],
 	"shrub": [Color(0.8, 0.76, 0.5), Color(0.95, 0.8, 0.52), Color(0.7, 0.6, 0.5)],
 	"bare": [Color.WHITE, Color.WHITE, Color(0.6, 0.56, 0.54)],

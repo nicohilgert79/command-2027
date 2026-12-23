@@ -1,0 +1,119 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Forest
+extends Node
+## Die Bäume auf der Karte. Fahrzeuge walzen sie nieder, Explosionen knicken sie um, und über
+## Einheiten wird ihr Laub durchsichtig.
+
+const FALL_SECONDS := 1.3
+
+## Je Zelle der Karte 1, wo Wald ist.
+var _wooded := PackedByteArray()
+var _width := 0
+## Bäume nach Zelle, je Baum `mesh`, `index`, `place` und, sobald er fällt, `axis` und `age`.
+var _trees: Dictionary[Vector2i, Array] = {}
+var _falling: Array[Dictionary] = []
+## Deckkraft der Einheiten unter den Bäumen, nach Zelle.
+var _shown: Dictionary[Vector2i, float] = {}
+var _presence: Image
+var _presence_texture: ImageTexture
+
+
+func _init(cells: Vector2i, wooded: Array[Vector2i]) -> void:
+	name = "Bäume"
+	_width = cells.x
+	_wooded.resize(cells.x * cells.y)
+	for cell in wooded:
+		_wooded[cell.y * _width + cell.x] = 1
+	_presence = Image.create(cells.x, cells.y, false, Image.FORMAT_R8)
+	_presence_texture = ImageTexture.create_from_image(_presence)
+
+
+func add(mesh: MultiMesh, index: int, place: Transform3D) -> void:
+	var cell := _cell(place.origin)
+	if not _trees.has(cell):
+		_trees[cell] = []
+	_trees[cell].append({mesh = mesh, index = index, place = place})
+
+
+## Die Blätter müssen wissen, wo Einheiten stehen.
+func dress(meshes: Array[Mesh], size: Vector2) -> void:
+	for mesh in meshes:
+		if mesh.get_surface_count() > 1:
+			var material := mesh.surface_get_material(1) as ShaderMaterial
+			material.set_shader_parameter("map_size", size)
+			material.set_shader_parameter("presence", _presence_texture)
+
+
+func is_wooded(at: Vector3) -> bool:
+	return _is_wooded(_cell(at))
+
+
+## Fällt alle Bäume im Umkreis. Sie kippen in Richtung `way`, bei `Vector3.ZERO` nach außen.
+## Liefert die Zahl der gefällten Bäume.
+func knock(at: Vector3, radius: float, way := Vector3.ZERO) -> int:
+	var count := 0
+	var reach := ceili(radius / Battlefield.CELL)
+	var middle := _cell(at)
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			for tree: Dictionary in _trees.get(middle + Vector2i(x, y), []):
+				var off: Vector3 = tree.place.origin - at
+				off.y = 0.0
+				if tree.has("age") or off.length() > radius:
+					continue
+				var fall := (way + off * (0.12 if way else 1.0)) * Vector3(1, 0, 1)
+				fall = (fall + Vector3(randf_range(-0.2, 0.2), 0.0, randf_range(-0.2, 0.2))).normalized()
+				tree.axis = Vector3.UP.cross(fall)
+				tree.age = 0.0
+				_falling.append(tree)
+				count += 1
+	return count
+
+
+## `units` sind die Orte aller sichtbaren Einheiten am Boden.
+func reveal(units: Array[Vector3], delta: float) -> void:
+	var wanted: Dictionary[Vector2i, bool] = {}
+	for at in units:
+		var middle := _cell(at)
+		if _is_wooded(middle) or _is_wooded(middle + Vector2i.DOWN):
+			for y in range(-1, 3):
+				for x in range(-1, 2):
+					wanted[middle + Vector2i(x, y)] = true
+	for cell in wanted:
+		if not _shown.has(cell) and _contains(cell):
+			_shown[cell] = 0.0
+	var changed := false
+	for cell: Vector2i in _shown.keys():
+		var goal := 1.0 if wanted.has(cell) else 0.0
+		if _shown[cell] != goal:
+			_shown[cell] = move_toward(_shown[cell], goal, delta * 3.0)
+			_presence.set_pixelv(cell, Color(_shown[cell], 0, 0))
+			changed = true
+		if _shown[cell] == 0.0 and goal == 0.0:
+			_shown.erase(cell)
+	if changed:
+		_presence_texture.update(_presence)
+
+
+func _process(delta: float) -> void:
+	for tree in _falling:
+		tree.age += delta / FALL_SECONDS
+		var share := minf(tree.age, 1.0)
+		# Erst langsam, dann immer schneller, am Ende federt er kurz nach.
+		var angle := deg_to_rad(84.0) * share * share - sin(share * PI * 3.0) * 0.05 * share
+		var place: Transform3D = tree.place
+		(tree.mesh as MultiMesh).set_instance_transform(tree.index,
+			Transform3D(Basis(tree.axis as Vector3, angle) * place.basis, place.origin))
+	_falling = _falling.filter(func(tree: Dictionary) -> bool: return tree.age < 1.0)
+
+
+func _cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
+
+
+func _contains(cell: Vector2i) -> bool:
+	return Rect2i(0, 0, _presence.get_width(), _presence.get_height()).has_point(cell)
+
+
+func _is_wooded(cell: Vector2i) -> bool:
+	return _contains(cell) and _wooded[cell.y * _width + cell.x] == 1
