@@ -9,7 +9,7 @@ const SCALES: Array[float] = [0.85, 1.0, 1.15, 1.3, 1.5]
 
 ## Index in `QUALITIES`.
 var quality := 2
-var fullscreen := false
+var fullscreen := true
 ## Kamera wandert, wenn die Maus am Bildschirmrand steht.
 var edge_scroll := true
 ## Größe der Oberfläche.
@@ -60,6 +60,21 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	# Das Ohr empfindet Lautstärke nicht linear.
 	AudioServer.set_bus_volume_linear(0, volume * volume)
 	if DisplayServer.get_name() != "headless":
-		var mode := Window.MODE_FULLSCREEN if fullscreen else Window.MODE_WINDOWED
-		if window.mode != mode and (fullscreen or window.mode == Window.MODE_FULLSCREEN):
-			window.mode = mode
+		_apply_mode(window)
+
+
+## Das Spiel startet laut Projekteinstellung im Vollbild, damit kein Fenster aufblitzt.
+func _apply_mode(window: Window) -> void:
+	var is_fullscreen := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
+	if fullscreen and not is_fullscreen:
+		window.mode = Window.MODE_FULLSCREEN
+	elif is_fullscreen and not fullscreen:
+		window.mode = Window.MODE_WINDOWED
+		# Ohne eigene Größe bliebe das Fenster so groß wie der Bildschirm.
+		var room := DisplayServer.screen_get_usable_rect(window.current_screen).size
+		window.size = Vector2i(_project_size("width"), _project_size("height")).min(room * 9 / 10)
+		window.move_to_center()
+
+
+func _project_size(side: String) -> int:
+	return ProjectSettings.get_setting("display/window/size/viewport_" + side)

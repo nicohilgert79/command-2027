@@ -231,6 +231,13 @@ func _reveal() -> void:
 	_fog.show_light(_simulation.fog())
 
 
+## Noch vor der Oberfläche, sonst drückte Alt+Enter im Menü auch den ausgewählten Knopf.
+func _input(event: InputEvent) -> void:
+	if event.is_action_pressed("toggle_fullscreen", false, true):
+		_hud.toggle_fullscreen()
+		get_viewport().set_input_as_handled()
+
+
 func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("show_alarm") and _running and _hud.minimap.last_alarm() != null:
 		_jump(_hud.minimap.last_alarm())
@@ -254,7 +261,7 @@ func _toggle_pause() -> void:
 
 
 func _jump(at: Vector2) -> void:
-	_camera.position = Vector3(at.x, 0.0, at.y)
+	_camera.jump_to(at)
 
 
 ## Wählt reihum Pioniere und Transporter aus, die nichts zu tun haben.

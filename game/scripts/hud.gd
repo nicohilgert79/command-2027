@@ -123,6 +123,11 @@ func set_settings(value: Settings) -> void:
 	edge.toggled.connect(func(on: bool) -> void: _change("edge_scroll", on))
 
 
+func toggle_fullscreen() -> void:
+	var fullscreen: CheckBox = %Fullscreen
+	fullscreen.button_pressed = not fullscreen.button_pressed
+
+
 func _change(key: String, value: Variant) -> void:
 	settings.set(key, value)
 	settings.save()

@@ -21,7 +21,7 @@ Mal selbst nach `.tools/`.
 ./run.sh test     # alle Tests
 ```
 
-Unter Windows die Befehle in der Git-Bash ausführen.
+Unter Windows die Befehle in der Git-Bash ausführen. Das Spiel startet im Vollbild, Alt+Enter wechselt zum Fenster.
 
 ## Spielablauf
 
@@ -117,6 +117,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Rechtsklick auf die Übersichtskarte | Auswahl dorthin schicken |
 | Leertaste | zum letzten Angriff springen |
 | Esc | Bauplatzsuche abbrechen, sonst Pause |
+| Alt+Enter | zwischen Vollbild und Fenster wechseln |
 
 ## Aufbau
 

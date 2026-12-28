@@ -17,6 +17,7 @@ gdscript/warnings/untyped_declaration=1
 
 window/size/viewport_width=1600
 window/size/viewport_height=900
+window/size/mode=3
 window/stretch/mode="canvas_items"
 window/stretch/aspect="expand"
 
@@ -89,6 +90,10 @@ next_idle={
 development={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":82)]
+}
+toggle_fullscreen={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"alt_pressed":true,"physical_keycode":4194309), Object(InputEventKey,"device":-1,"alt_pressed":true,"physical_keycode":4194310)]
 }
 show_alarm={
 "deadzone": 0.5,

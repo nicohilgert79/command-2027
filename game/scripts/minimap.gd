@@ -70,7 +70,7 @@ func _on_input(event: InputEvent) -> void:
 		order_requested.emit(at)
 	elif (button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT
 			or motion and motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
-		camera.position = Vector3(at.x, 0.0, at.y)
+		camera.jump_to(at)
 	_ground.accept_event()
 
 

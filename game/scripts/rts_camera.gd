@@ -33,6 +33,11 @@ func look_at_point(point: Vector3, facing: float) -> void:
 	_place()
 
 
+## Versetzt den Blick, ohne Drehung und Zoom zu ändern.
+func jump_to(at: Vector2) -> void:
+	position = Vector3(at.x, position.y, at.y)
+
+
 ## Lässt das Bild wackeln, je nach Stärke und Entfernung der Explosion.
 func shake(at: Vector3, strength: float) -> void:
 	var distance := position.distance_to(at) + _distance * 0.5
