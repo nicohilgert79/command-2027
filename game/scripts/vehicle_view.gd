@@ -8,6 +8,8 @@ extends EntityView
 const WRECK_SECONDS := 25.0
 ## So lange brauchen Mast und Antenne zum Ausfahren.
 const RIG_SECONDS := 1.8
+## So lange schwenkt der Baggerarm zur Baustelle.
+const TOIL_SECONDS := 1.4
 
 ## Flächen, deren Shader selbst Ruß zeigt.
 const SOOTY: Array[StringName] = [&"paint", &"shade", &"light", &"track"]
@@ -78,8 +80,27 @@ var _fixed := false
 var _crates: Array[MeshInstance3D] = []
 var _hull: MeshInstance3D
 var _soot := 0.0
+## Rohr, das beim Schuss um `_kick` Meter in den Turm zurückläuft
+var _barrel: MeshInstance3D
+var _kick := 0.0
 ## Rückstoß, klingt von 1 auf 0 ab.
 var _recoil := 0.0
+## Räumschild mit seiner Drehachse, 0 ist gesenkt
+var _blade: MeshInstance3D
+var _hinge: Vector3
+## Baggerarm aus `VehicleFactory`: Drehkranz, Ausleger und Stiel
+var _slew: Node3D
+var _upper: MeshInstance3D
+var _fore: MeshInstance3D
+var _arm_shape := {}
+## Übergang von der Fahrt (0) zur Arbeit (1) und die Zeit, die schon gearbeitet wird
+var _toil := 0.0
+var _toil_time := randf() * 10.0
+var _reach := 0.0
+## Hier arbeitet der Pionier gerade, sonst `Vector3.INF`.
+var workplace := Vector3.INF
+## Vergeht bis zum nächsten Staub oder Funken an seinem Löffel.
+var grit := 0.0
 ## Mast oder Antenne aus `ReconFactory.build` und wie weit sie ausgefahren sind, 0 bis 1
 var _rig: MeshInstance3D
 var _rig_shape := {}
@@ -115,6 +136,26 @@ func setup(model: Dictionary) -> void:
 		_muzzle = model.muzzle
 		_aim = model.get("aim", Vector3.RIGHT)
 		_fixed = model.get("fixed", false)
+		if model.has("barrel"):
+			_barrel = _part(model.barrel)
+			_kick = model.kick
+			_turret.add_child(_barrel)
+	if model.has("blade"):
+		_blade = _part(model.blade.mesh)
+		_hinge = model.blade.hinge
+		add_child(_blade)
+	if model.has("arm"):
+		_arm_shape = model.arm
+		_slew = Node3D.new()
+		_slew.position = _arm_shape.base
+		_upper = _part(_arm_shape.upper)
+		_fore = _part(_arm_shape.fore)
+		_fore.position.x = _arm_shape.upper_length
+		_upper.add_child(_fore)
+		_slew.add_child(_upper)
+		add_child(_slew)
+	if _blade:
+		_show_toil()
 	if model.has("rig"):
 		_rig_shape = model.rig
 		_rig = _part(_rig_shape.mesh)
@@ -141,16 +182,51 @@ func _add_ring() -> void:
 
 
 func _ready() -> void:
-	set_process(_turret != null or _rig != null)
+	set_process(_turret != null or _rig != null or _blade != null)
 
 
 func _process(delta: float) -> void:
-	if _gun_mesh:
-		_recoil = move_toward(_recoil, 0.0, delta * 3.0)
-		_gun_mesh.position = _aim * -0.3 * _recoil * _recoil
+	if _recoil > 0.0:
+		_recoil = move_toward(_recoil, 0.0, delta * (1.6 if _kick > 0.3 else 5.0))
+		if _barrel:
+			# Es schlägt zurück und läuft gemächlich wieder vor.
+			_barrel.position = _aim * -_kick * smoothstep(0.0, 0.85, _recoil)
+	if _blade:
+		var works := workplace != Vector3.INF
+		if works or _toil > 0.0:
+			_toil = move_toward(_toil, 1.0 if works else 0.0, delta / TOIL_SECONDS)
+			_toil_time += delta
+			_show_toil()
 	if _rig:
 		_raised = move_toward(_raised, 1.0 if set_up else 0.0, delta / RIG_SECONDS)
 		_show_rig()
+
+
+## Schild und Baggerarm. Zur Fahrt liegt der Arm nach hinten geklappt, bei der Arbeit greift er immer
+## wieder zur Baustelle.
+func _show_toil() -> void:
+	var share := smoothstep(0.0, 1.0, _toil)
+	var scoop := sin(_toil_time * 1.7)
+	var push := sin(_toil_time * 0.9)
+	_blade.transform = (Transform3D(Basis(Vector3.BACK, lerpf(0.2, 0.1 + 0.1 * push, share)), _hinge)
+		* Transform3D(Basis.IDENTITY, -_hinge))
+	if not _slew:
+		return
+	if workplace != Vector3.INF:
+		var way := global_transform.affine_inverse() * workplace - _slew.position
+		_reach = atan2(-way.z, way.x)
+	# Über die Flanke schwenken, auf der der Arm sitzt, sonst führe er durch das Fahrerhaus.
+	var turned := _reach + 0.25 * sin(_toil_time * 0.43)
+	_slew.rotation.y = lerpf(-PI, turned if turned <= PI / 2.0 else turned - TAU, share)
+	_upper.rotation.z = lerpf(0.86, 0.75 + 0.22 * scoop, share)
+	_fore.rotation.z = lerpf(-1.17, -1.45 + 0.35 * sin(_toil_time * 1.7 + 0.9), share)
+
+
+## Spitze des Löffels, ohne Arm die Unterkante des Schilds
+func tool_tip() -> Vector3:
+	if _fore:
+		return _fore.global_transform * Vector3(_arm_shape.fore_length + 0.2, -0.6, 0.0)
+	return global_transform * Vector3(_hinge.x + 1.6, 0.2, randf_range(-1.6, 1.6))
 
 
 ## Mast und Antenne fahren im Stand aus und schwenken dann hin und her.
@@ -190,7 +266,12 @@ func apply_pose(
 	var forward: Vector3 = (ahead * 2.0 + Vector3.UP * (front - back)).normalized()
 	var side: Vector3 = (aside * 2.0 + Vector3.UP * (right - left)).normalized()
 	var up := side.cross(forward).normalized()
-	transform = Transform3D(Basis(forward, up, forward.cross(up)), Vector3(x, (front + back + left + right) / 4.0, z))
+	var stance := Basis(forward, up, forward.cross(up))
+	if _barrel and _recoil > 0.0:
+		# Der Schuss drückt die Wanne vom Ziel weg in die Federung.
+		var shot := Vector3(cos(turret_rotation), 0.0, -sin(turret_rotation))
+		stance = Basis(Vector3.UP.cross(shot), -0.05 * _kick * sin(_recoil * PI)) * stance
+	transform = Transform3D(stance, Vector3(x, (front + back + left + right) / 4.0, z))
 	if _turret and not _fixed:
 		_turret.rotation.y = turret_rotation - hull_rotation
 
@@ -204,7 +285,7 @@ func show_damage() -> void:
 
 
 func _set_soot(soot: float) -> void:
-	for part in [_hull, _gun_mesh, _rig]:
+	for part in [_hull, _gun_mesh, _barrel, _rig, _blade, _upper, _fore]:
 		if part:
 			part.set_instance_shader_parameter("soot", soot)
 

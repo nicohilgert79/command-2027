@@ -83,6 +83,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_pipes(simulation.pipes())
 	_sync_works(simulation.works(), delta)
 	_sync_crews(simulation.crews())
+	_sync_workplaces(simulation.workplaces(), delta)
 	_sync_oil_fields(simulation.oil_fields())
 	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, _air_height, delta)
 	var grounded: Array[Vector3] = []
@@ -207,6 +208,7 @@ func _weapon_carrier(type: Dictionary, faction: int) -> String:
 func _show_impact(event: Dictionary) -> void:
 	var weapon := weapon_types[event.weapon]
 	var at := _on_ground(event.position)
+	_knock_squads(event, weapon)
 	if event.airborne:
 		var target: VehicleView = vehicles.get(event.hit)
 		at.y += _air_height(event.position)
@@ -224,6 +226,18 @@ func _show_impact(event: Dictionary) -> void:
 		elif event.hit > 0:
 			target = "squad" if vehicles.has(event.hit) and vehicles[event.hit] is SquadView else "unit"
 		effects.impact(at, target, weapon)
+
+
+## Merkt sich bei getroffenen Trupps, woher der Schlag kam. Wer dabei fällt, fällt davon weg.
+func _knock_squads(event: Dictionary, weapon: Dictionary) -> void:
+	var is_blast: bool = weapon.splash > 0.0 or weapon.is_mine
+	if not is_blast:
+		if vehicles.get(event.hit) is SquadView:
+			(vehicles[event.hit] as SquadView).hit_from(event.way)
+		return
+	for vehicle: VehicleView in vehicles.values():
+		if vehicle is SquadView and Vector2(vehicle.position.x, vehicle.position.z).distance_to(event.position) < weapon.splash + 6.0:
+			(vehicle as SquadView).hit_from(event.way, event.position)
 
 
 ## Höhe des Fluggeräts, das an diesem Ort fliegt.
@@ -291,6 +305,19 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 	for id: int in gone:
 		vehicles[id].queue_free()
 		vehicles.erase(id)
+
+
+## Pioniere, die gerade bauen oder ausbessern, bewegen Arm und Schild und wühlen den Boden auf.
+func _sync_workplaces(pairs: PackedInt32Array, delta: float) -> void:
+	var busy: Dictionary[int, Vector3] = {}
+	for i in range(0, pairs.size(), 2):
+		var site: EntityView = structures.get(pairs[i + 1], pipes.get(pairs[i + 1], works.get(pairs[i + 1])))
+		if site:
+			busy[pairs[i]] = site.position
+	for vehicle: VehicleView in vehicles.values():
+		vehicle.workplace = busy.get(vehicle.id, Vector3.INF)
+		if delta > 0.0 and vehicle.workplace != Vector3.INF:
+			effects.toil(vehicle, delta)
 
 
 ## Höhe der Platte des Fliegerhorsts an diesem Ort, NAN wenn dort keiner steht

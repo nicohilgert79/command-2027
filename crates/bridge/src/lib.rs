@@ -380,6 +380,8 @@ impl RtsSimulation {
                     "heavy" => heavy,
                     "is_mine" => is_mine(rules, &weapon.id),
                     "is_drone" => weapon.is_drone,
+                    "hits_ground" => weapon.can_hit(false),
+                    "hits_air" => weapon.can_hit(true),
                     // Meter je Sekunde
                     "speed" => weapon.projectile_speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
                     "splash" => weapon.splash.to_num::<f32>(),
@@ -955,6 +957,20 @@ impl RtsSimulation {
         values.into()
     }
 
+    /// Wer gerade an einem Gebäude baut oder es ausbessert: je sichtbarer Einheit ihre Kennung und die
+    /// des Gebäudes.
+    #[func]
+    fn workplaces(&self) -> PackedInt32Array {
+        let Some(game) = &self.game else {
+            return PackedInt32Array::new();
+        };
+        let units = game.units(self.viewer).into_iter();
+        units
+            .filter_map(|u| Some([u.id.0 as i32, game.world.toils_at(u)?.id.0 as i32]))
+            .flatten()
+            .collect()
+    }
+
     /// Was der Boden an dieser Stelle für eine Einheit vom Typ `kind` bedeutet: `name`, `text`,
     /// `conceals` und `effects`, das jedem Wert seine Abweichung in Prozent zuordnet. Ohne Einheit
     /// (-1) ist `effects` leer, auf offenem Boden und für Fluggeräte das ganze Ergebnis.
@@ -1054,6 +1070,15 @@ impl RtsSimulation {
         let units = id_list(&units);
         let target = EntityId(target);
         self.order(player, Command::Attack { units, target });
+    }
+
+    /// Beschießt einen Punkt am Boden, bis die Einheiten etwas anderes zu tun bekommen.
+    #[func]
+    fn order_bombard(&mut self, player: u8, units: PackedInt32Array, at: Vector2) {
+        if let Some(at) = to_vec2(at) {
+            let units = id_list(&units);
+            self.order(player, Command::Bombard { units, at });
+        }
     }
 
     #[func]
@@ -1216,6 +1241,7 @@ impl RtsSimulation {
                 Order::Idle => {}
                 Order::Escort { unit, .. } => add(place_of(unit), Self::ON_ESCORT),
                 Order::Attack { target, .. } => add(place_of(target), mode),
+                Order::Bombard { at, .. } => add(Some(at), mode),
                 _ => add(Some(unit.destination()), mode),
             }
             for task in unit.plan.tasks() {
@@ -1783,12 +1809,14 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
         },
         Event::Impact {
             pos,
+            way,
             weapon,
             hit,
             airborne,
         } => vdict! {
             "type" => "impact",
             "position" => point(*pos),
+            "way" => point(*way),
             "weapon" => *weapon as i64,
             // Kennungen beginnen bei 1.
             "hit" => hit.map_or(0, |id| id.0),

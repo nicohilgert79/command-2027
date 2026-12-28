@@ -250,3 +250,39 @@ fn air_defence_post_is_silent_without_power() {
         assert_eq!(world.unit(drone).is_some(), survives);
     }
 }
+
+/// Mit dem Befehl auf einen Punkt fahren sie auf Schussweite heran und schießen, obwohl dort niemand
+/// steht, auch mit eingestelltem Feuer. Ein neuer Befehl beendet das.
+#[test]
+fn units_shell_a_point_on_the_ground() {
+    let mut world = world_of(&[
+        (Role::MainBattleTank, 1),
+        (Role::AirDefence, 1),
+        (Role::AntiTankTeam, 1),
+    ]);
+    let tanks = with_role(&world, 0, Role::MainBattleTank);
+    let flak = with_role(&world, 0, Role::AirDefence);
+    let units = units_of(&world, 0);
+    let at = before_enemy(&world, 150);
+    world.step(&[by(0, Command::Bombard { units, at })]);
+    let mut impacts = Vec::new();
+    for _ in 0..90 * SECOND {
+        world.step(&[]);
+        for event in world.events() {
+            match event {
+                Event::Impact { pos, way, .. } => impacts.push((*pos, *way)),
+                Event::Fired { shooter, .. } => assert!(!flak.contains(shooter)),
+                _ => {}
+            }
+        }
+    }
+    assert!(impacts.len() > 10, "nur {} Einschläge", impacts.len());
+    let near = |(pos, _): &&(Vec2, Vec2)| (*pos - at).length() < rts_sim::Fx::from_num(12);
+    assert!(impacts.iter().filter(near).count() * 10 > impacts.len() * 9);
+    assert!(impacts.iter().all(|(_, way)| way.length() > 0));
+    assert!(world.unit(tanks[0]).unwrap().gun.target.is_none());
+
+    let units = tanks.clone();
+    world.step(&[by(0, Command::Stop { units })]);
+    assert_eq!(count_shots(&mut world, 10 * SECOND, &tanks), 0);
+}

@@ -12,7 +12,6 @@ enum Force { NUDGE, SHOT, WHEELS, TRACKS, BLAST }
 const POLE_GAP := 26.0
 const MOST_POLES_DOWN := 3
 const ALARM_SECONDS := Vector2(14.0, 24.0)
-const ROCKETS := 46
 
 var effects: Effects
 
@@ -382,7 +381,6 @@ func _strike(prop: Prop, force: Force, way: Vector3) -> void:
 	match prop.kind:
 		"toilet": _hit_toilet(prop, force, way)
 		"hydrant": _hit_hydrant(prop, force, way)
-		"firework": _hit_firework(prop, force, way)
 		"bale": _hit_bale(prop, force, way)
 		"pole":
 			if force >= Force.WHEELS:
@@ -590,36 +588,6 @@ func _hit_hydrant(hydrant: Prop, force: Force, way: Vector3) -> void:
 		effects.sounds.play("splash", hydrant.position)
 		_soon(seconds, source.queue_free)
 	hydrant.launch(way * randf_range(2.0, 6.0) + Vector3.UP * (12.0 if force == Force.BLAST else 8.0), _any_axis() * 9.0)
-
-
-func _hit_firework(booth: Prop, force: Force, way: Vector3) -> void:
-	if force == Force.NUDGE:
-		return
-	if force == Force.TRACKS and not booth.is_flat:
-		booth.press()
-		effects.sounds.play("timber", booth.position)
-	elif force == Force.WHEELS and booth.motion == Prop.Motion.REST and booth.basis.y.y > 0.8 and not booth.is_flat:
-		booth.topple(way)
-		effects.sounds.play("timber", booth.position)
-	if booth.spent:
-		return
-	booth.spent = true
-	effects.burn(booth, Vector3.UP * 0.8, 2.2, 16.0, 14.0)
-	_soon(6.0, booth.set_instance_shader_parameter.bind("burnt", 1.0))
-	var at := booth.position + Vector3.UP * 1.5
-	for i in ROCKETS:
-		# Erst ein paar, dann alles auf einmal, zum Schluss die Nachzügler
-		var share := i / float(ROCKETS - 1)
-		_soon(0.25 + 7.5 * (share + 0.12 * sin(share * TAU)) + randf() * 0.15, _send_rocket.bind(at))
-
-
-## Eine Rakete steigt auf, manche fliegt auch quer davon.
-func _send_rocket(from: Vector3) -> void:
-	var tilt := 1.1 if randf() < 0.25 else 0.4
-	var way := Vector3(randf_range(-tilt, tilt), 1.0, randf_range(-tilt, tilt)).normalized()
-	var seconds := randf_range(0.45, 0.8)
-	var color := Color.from_hsv(randf(), 0.75, 1.0)
-	_soon(seconds, effects.starburst.bind(effects.rocket(from, way * randf_range(34.0, 52.0), seconds), color))
 
 
 func _hit_bale(bale: Prop, force: Force, way: Vector3) -> void:

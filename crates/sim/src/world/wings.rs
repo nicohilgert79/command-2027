@@ -533,6 +533,12 @@ impl Unit {
                 }
                 return;
             }
+            Order::Bombard { at, .. } => {
+                let place = Place::Point(*at);
+                self.gun.target = None;
+                self.run_in(kind, wing, sky.map, place);
+                return;
+            }
             Order::Move { path, .. } => path.first().copied(),
             Order::Escort { unit, .. } => {
                 let ward = find(sky.contacts, *unit);

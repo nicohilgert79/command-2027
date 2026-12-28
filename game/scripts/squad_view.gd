@@ -5,7 +5,9 @@ extends VehicleView
 ## für sich an seinen Platz, und je nach Zustand stehen noch entsprechend viele.
 
 const RUN_SPEED := 9.0
-const FALL_SECONDS := 0.5
+const FALL_SECONDS := 0.55
+## So lange liegt ein Gefallener, bevor er im Boden versinkt.
+const REST_SECONDS := 30.0
 ## So lange bleibt jemand nach dem letzten Schuss auf dem Knie.
 const ALERT_SECONDS := 4.0
 
@@ -23,6 +25,12 @@ var _stride := PackedFloat32Array()
 var _kneel := PackedFloat32Array()
 var _fallen := PackedFloat32Array()
 var _jitter := PackedVector2Array()
+## Wohin jeder gefallen ist und in welcher Haltung er liegt, siehe `soldier.gdshader`.
+var _falls := PackedVector2Array()
+var _poses := PackedInt32Array()
+## Letzter Treffer: Seine Wucht wirft um, wer dabei fällt. Ohne einen kippt jeder nach hinten.
+var _blow := Vector2.ZERO
+var _burst := Vector2.INF
 ## Index jedes Soldaten in seinem MultiMesh.
 var _index := PackedInt32Array()
 var _alert := 0.0
@@ -67,6 +75,8 @@ func setup(model: Dictionary) -> void:
 		_kneel.append(0.0)
 		_fallen.append(0.0)
 		_returning.append(0)
+		_falls.append(Vector2.ZERO)
+		_poses.append(0)
 		_jitter.append(Vector2(randf_range(-0.35, 0.35), randf_range(-0.35, 0.35)))
 	if model.has("drone"):
 		_drone = TeamDrone.new()
@@ -117,6 +127,8 @@ func apply_pose(
 			_places[i] = goal
 			_facing[i] = hull_rotation
 		if i >= standing:
+			if _fallen[i] == 0.0:
+				_knock_down(i)
 			_fallen[i] += delta
 			_returning[i] = 0
 		elif _fallen[i] > 0.0:
@@ -128,6 +140,39 @@ func apply_pose(
 		else:
 			_walk(i, goal, gun_facing, delta)
 		_show_soldier(i)
+	_blow = Vector2.ZERO
+	_burst = Vector2.INF
+
+
+## Eine Kugel traf in Richtung `way`, oder am Ort `burst` ist etwas explodiert.
+func hit_from(way: Vector2, burst := Vector2.INF) -> void:
+	_blow = way
+	_burst = burst
+
+
+## Bestimmt, wohin der Soldat fällt: vom Einschlag weg, eine Explosion wirft ihn auch ein Stück. Die
+## Seite, mit der er aufkommt, folgt aus seiner Blickrichtung.
+func _knock_down(i: int) -> void:
+	var facing := Vector2.from_angle(-_facing[i])
+	var way := -facing
+	if _burst != Vector2.INF and _burst.distance_to(_places[i]) > 0.2:
+		way = _burst.direction_to(_places[i])
+	elif _blow:
+		way = _blow.normalized()
+	way = way.rotated(randf_range(-0.45, 0.45))
+	var ahead := facing.dot(way)
+	var turned := 0.0
+	if ahead < -0.55:
+		_poses[i] = randi() % 2
+		turned = PI
+	elif ahead > 0.45:
+		_poses[i] = 2 + randi() % 2
+	else:
+		_poses[i] = 4
+		turned = PI / 2.0 if facing.cross(way) < 0.0 else -PI / 2.0
+	_falls[i] = way * (randf_range(0.5, 1.6) if _burst != Vector2.INF else 0.2)
+	_kneel[i] = 0.0
+	_facing[i] = -way.angle() + turned
 
 
 func _walk(i: int, goal: Vector2, gun_facing: float, delta: float) -> void:
@@ -167,14 +212,31 @@ func _show_soldier(i: int) -> void:
 	var turn := Basis(Vector3.UP, _facing[i])
 	var ground := Vector3(at.x, _terrain.at(at.x, at.y), at.y) - position
 	if _fallen[i] > 0.0:
-		# Fällt nach hinten und bleibt eine Weile liegen.
-		var share := minf(_fallen[i] / FALL_SECONDS, 1.0)
-		turn = turn * Basis(Vector3.BACK, share * share * 1.5)
-		ground.y += 0.16 * share - maxf(_fallen[i] - 14.0, 0.0) * 0.2
+		_show_fallen(i)
+		return
 	var multimesh := _crowds[_model.kinds[i]].multimesh
 	multimesh.set_instance_transform(_index[i], Transform3D(turn.scaled(Vector3.ONE * SquadFactory.SCALE), ground))
 	var tone := 0.88 + 0.24 * fposmod(i * 0.37, 1.0)
 	multimesh.set_instance_custom_data(_index[i], Color(_phase[i], _stride[i], _kneel[i], tone))
+
+
+## Kippt starr um und winkelt dabei die Glieder an, das macht der Shader.
+func _show_fallen(i: int) -> void:
+	var share := minf(_fallen[i] / FALL_SECONDS, 1.0)
+	var fallen := share * share
+	var way := _falls[i].normalized()
+	var at := _places[i] + _falls[i] * share
+	var ground := _terrain.at(at.x, at.y)
+	# Er liegt auf dem Hang, nicht darin.
+	var slope := atan2(_terrain.at(at.x + way.x * 1.8, at.y + way.y * 1.8) - ground, 1.8)
+	var axis := Vector3.UP.cross(Vector3(way.x, 0.0, way.y))
+	var turn := Basis(axis, fallen * (PI / 2.0 - slope)) * Basis(Vector3.UP, _facing[i])
+	var hop := sin(share * PI) * _falls[i].length() * 0.4
+	var rise := (0.24 if _poses[i] == 4 else 0.19) * fallen + hop - maxf(_fallen[i] - REST_SECONDS, 0.0) * 0.1
+	var multimesh := _crowds[_model.kinds[i]].multimesh
+	multimesh.set_instance_transform(_index[i],
+		Transform3D(turn.scaled(Vector3.ONE * SquadFactory.SCALE), Vector3(at.x, ground + rise, at.y) - position))
+	multimesh.set_instance_custom_data(_index[i], Color(0.0, -maxf(fallen, 0.001), _poses[i], 0.78 + 0.2 * fposmod(i * 0.37, 1.0)))
 
 
 func recoil() -> void:
@@ -211,10 +273,12 @@ func perish(_effects: Effects) -> void:
 		_drone.crash()
 	var fall := func(time: float) -> void:
 		for i in _places.size():
+			if _fallen[i] == 0.0 and time > i * 0.08:
+				_knock_down(i)
 			_fallen[i] = maxf(_fallen[i], time - i * 0.08)
 			_show_soldier(i)
 	var tween := create_tween()
 	tween.tween_method(fall, 0.01, 1.5, 1.5)
-	tween.tween_interval(12.0)
-	tween.tween_property(self, "position:y", position.y - 0.8, 3.0)
+	tween.tween_interval(REST_SECONDS)
+	tween.tween_property(self, "position:y", position.y - 0.8, 6.0)
 	tween.tween_callback(queue_free)

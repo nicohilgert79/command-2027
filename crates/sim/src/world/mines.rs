@@ -3,6 +3,7 @@
 //! Spähwagen oder eine Aufklärungsdrohne sie entdeckt oder wenn die erste hochgeht.
 
 use super::{Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World, Wound};
+use crate::Vec2;
 use crate::map::Gait;
 use crate::rules::{Form, Role, UnitType};
 
@@ -105,6 +106,7 @@ impl World {
             unit.injure(damage, wound);
             self.events.push(Event::Impact {
                 pos: unit.pos,
+                way: Vec2::ZERO,
                 weapon,
                 hit: Some(unit.id),
                 airborne: false,

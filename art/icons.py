@@ -3,13 +3,15 @@
 
 Aufruf: python3 art/icons.py
 Symbole sind weiß auf durchsichtigem Grund, das Spiel färbt sie ein. Flaggen haben das
-Seitenverhältnis 3:2 und sind so vereinfacht, dass man sie auch klein erkennt.
+Seitenverhältnis 3:2 und sind so vereinfacht, dass man sie auch klein erkennt. Mauszeiger liegen in
+game/assets/cursors, haben Farbe und einen dunklen Rand, damit man sie auf jedem Boden sieht.
 """
 
 import math
 from pathlib import Path
 
 OUT = Path(__file__).parent.parent / "game/assets/icons"
+CURSORS = OUT.parent / "cursors"
 
 # Auf einem Raster von 24 mal 24. L zeichnet Linien, F füllt.
 SYMBOLS = {
@@ -36,6 +38,38 @@ SYMBOLS = {
     "lost": [("L", "M12 3a8 8 0 0 0-5 14.200V20.500h10V17.200A8 8 0 0 0 12 3zM10 20.500v-2.500M14 20.500v-2.500"), ("F", "M8.700 9.600a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600zM15.300 9.600a1.800 1.800 0 1 0 0 3.600 1.800 1.800 0 0 0 0-3.600z")],
     "rally": [("L", "M6 21.500V3"), ("F", "M6 3.500 19 7.700 6 12z")],
     "star": [("F", "M12 2.500l2.900 6.300 6.900.800-5.100 4.700 1.400 6.800L12 17.700l-6.100 3.400 1.400-6.800L2.200 9.600l6.900-.800z")],
+}
+
+
+# Mauszeiger auf einem Raster von 48 mal 48, das sind auch ihre Bildpunkte. L zeichnet Linien, F füllt.
+# Zeiger mit Pfeil klicken mit dessen Spitze links oben, die anderen mit der Mitte.
+RED, GREEN, BLUE, GOLD, GREY = "#ff4a38", "#8ef07e", "#7fd0ff", "#ffd25e", "#c9cfc4"
+ARROW = ("F", "M4 3v19l4.900-4.300 3.300 7.300 3.700-1.700-3.300-7.200 6.500-.500z", "#f4f7ee")
+CURSOR_SHAPES = {
+    "attack": [
+        ("L", "M24 10a14 14 0 1 0 0 28 14 14 0 0 0 0-28zM24 3.500v12M24 32.500v12M3.500 24h12M32.500 24h12", RED),
+        ("F", "M24 21.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z", RED),
+    ],
+    "move": [
+        ("F", "M24 20l-6.500-9h4V3.500h5V11h4zM24 28l6.500 9h-4v7.500h-5V37h-4zM20 24l-9 6.500v-4H3.500v-5H11v-4zM28 24l9-6.500v4h7.500v5H37v4z", GREEN),
+    ],
+    "enter": [
+        ARROW, ("L", "M31 18h11v25H31", BLUE), ("F", "M17 28h10v-5.500l10 8.500-10 8.500V34H17z", BLUE),
+    ],
+    "repair": [
+        ARROW,
+        ("F", "M44.500 21.500a8.700 8.700 0 0 1-11.600 10.600l-9.700 9.700a3.500 3.500 0 0 1-5-5l9.700-9.700a8.700 8.700 0 0 1 10.600-11.600l-5.100 5.100 1 4.900 4.900 1z", GOLD),
+    ],
+    "supply": [ARROW, ("F", "M19 25.500 31.500 19 44 25.500v13L31.500 45 19 38.500z", GOLD), ("D", "M19 25.500l12.500 6.500L44 25.500M31.500 32v13", "#5a4310")],
+    "escort": [ARROW, ("F", "M31 18l12 4.300v8.200c0 7.200-5 12-12 14.800-7-2.800-12-7.600-12-14.800v-8.200z", BLUE), ("F", "M31 26a4.300 4.300 0 1 0 0 8.600 4.300 4.300 0 0 0 0-8.600z", "#123347")],
+    "capture": [ARROW, ("L", "M23 45V19", GREEN), ("F", "M23 19.500 44 25l-21 8.500z", GREEN)],
+    "patrol": [
+        ("L", "M9 20.500A15.500 15.500 0 0 1 36.500 15M39 27.500A15.500 15.500 0 0 1 11.500 33", GOLD),
+        ("F", "M41.500 7.500v12.500H29zM6.500 40.500V28H19z", GOLD), ("F", "M24 21.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z", GOLD),
+    ],
+    "rally": [("L", "M24 24V5", GREEN), ("F", "M24 5l17 5.500L24 16.500z", GREEN), ("L", "M12.500 24a11.500 5.500 0 1 0 23 0 11.500 5.500 0 0 0-23 0z", GREEN)],
+    "select": [("L", "M5 15V5h10M33 5h10v10M43 33v10H33M15 43H5V33", GREEN), ("F", "M24 21.500a2.500 2.500 0 1 0 0 5 2.500 2.500 0 0 0 0-5z", GREEN)],
+    "deny": [("L", "M24 8a16 16 0 1 0 0 32 16 16 0 0 0 0-32zM12.700 12.700l22.600 22.600", GREY)],
 }
 
 
@@ -68,9 +102,25 @@ def flags():
     return {"usa": usa, "europe": europe, "china": china, "russia": russia, "ukraine": ukraine}
 
 
-def write(name, view, size, parts):
+def write(name, view, size, parts, folder=OUT):
     head = f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {view}" width="{size[0]}" height="{size[1]}">'
-    (OUT / f"{name}.svg").write_text(head + "".join(parts) + "</svg>\n")
+    (folder / f"{name}.svg").write_text(head + "".join(parts) + "</svg>\n")
+
+
+def cursor(shapes):
+    """Erst alle Formen dick in Schwarz, dann farbig darüber."""
+    ends = 'stroke-linecap="round" stroke-linejoin="round"'
+    parts = []
+    for kind, path, _ in shapes:
+        if kind != "D":
+            fill = "#0b0d09" if kind == "F" else "none"
+            parts.append(f'<path d="{path}" fill="{fill}" stroke="#0b0d09" stroke-width="{4 if kind == "F" else 7}" {ends}/>')
+    for kind, path, color in shapes:
+        parts.append(
+            f'<path d="{path}" fill="{color}"/>' if kind == "F"
+            else f'<path d="{path}" fill="none" stroke="{color}" stroke-width="{3.2 if kind == "L" else 2}" {ends}/>'
+        )
+    return parts
 
 
 OUT.mkdir(parents=True, exist_ok=True)
@@ -83,3 +133,6 @@ for name, shapes in SYMBOLS.items():
     write(name, "24 24", (96, 96), parts)
 for name, parts in flags().items():
     write(f"flag_{name}", "90 60", (270, 180), parts)
+CURSORS.mkdir(parents=True, exist_ok=True)
+for name, shapes in CURSOR_SHAPES.items():
+    write(name, "48 48", (48, 48), cursor(shapes), CURSORS)

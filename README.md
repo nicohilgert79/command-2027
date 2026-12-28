@@ -190,7 +190,8 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 |---|---|
 | Linksklick, Rahmen | auswählen, mit Umschalt hinzufügen |
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
-| Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
+| Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren. Was geschieht, zeigt vorher der Mauszeiger |
+| Strg + Klick | die Auswahl beschießt diesen Punkt, auch wenn dort niemand zu sehen ist, bis sie einen neuen Befehl bekommt |
 | Rechtsklick auf Bunker oder Schützenpanzer | gewählte Trupps besetzen ihn oder steigen ein |
 | Rechtsklick auf den Fliegerhorst | gewählte Flugzeuge kehren zurück |
 | P | Trupps steigen aus |

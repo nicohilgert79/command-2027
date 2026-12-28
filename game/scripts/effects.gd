@@ -546,6 +546,21 @@ func patch(view: StructureView, delta: float) -> void:
 	_weld_at(at, 9)
 
 
+## Ein Pionier gräbt und schiebt: Erde spritzt am Löffel auf, der Motor läuft unter Last.
+func toil(vehicle: VehicleView, delta: float) -> void:
+	vehicle.pull = maxf(vehicle.pull, 1.4)
+	vehicle.grit -= delta
+	if vehicle.grit > 0.0:
+		return
+	vehicle.grit = randf_range(0.25, 0.7)
+	var at := vehicle.tool_tip()
+	at.y = battlefield.terrain.at(at.x, at.z) + 0.3
+	_scatter_shards(at, 6, 3.5, Color(0.13, 0.085, 0.05), 0.16, 0.0)
+	_puff(_smoke, at, Vector3.UP * 0.8 + _any(0.6), Vector2(0.8, randf_range(2.2, 3.6)), randf_range(1.0, 2.0), 1.4, 0.2, _dust_color(0.3))
+	if randf() < 0.2:
+		sounds.play("clank" if randf() < 0.5 else "crunch", at, 0.6)
+
+
 ## In einem Werk wird geschweißt, solange es etwas fertigt.
 func fabricate(view: StructureView, delta: float) -> void:
 	if not view.is_busy() or view.blackout:
@@ -570,30 +585,6 @@ func _weld_at(at: Vector3, count: int) -> void:
 	for i in count:
 		_sparks.add(_any(1.0).normalized() * randf_range(1.5, 4.5) + Vector3.UP * 1.2, Vector3(0.035, randf_range(0.25, 0.7), _now),
 			Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(1.0, 0.82, 0.5) if i % 3 else Color(0.65, 0.82, 1.0))
-
-
-## Feuerwerksrakete mit Schweif. Liefert den Ort, an dem sie nach `seconds` zerplatzt.
-func rocket(at: Vector3, speed: Vector3, seconds: float) -> Vector3:
-	sounds.play("whistle", at)
-	_puff(_flash, at, speed * 0.1, Vector2(0.3, 1.0), 0.15, 2.0, 0.0, Color(0.6, 0.5, 0.4, 0.7))
-	for i in 9:
-		_sparks.add(speed * randf_range(0.82, 1.0), Vector3(0.14, seconds * randf_range(0.8, 1.1), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at + _any(0.1), Color(1.0, 0.7, 0.35))
-	_puff(_smoke, at, speed * 0.5, Vector2(0.4, 1.8), 1.6, 1.4, 0.3, Color(0.6, 0.6, 0.6, 0.25))
-	# Dieselbe Bahn wie in spark.gdshader
-	return at + speed * (1.0 - exp(-1.8 * seconds)) / 1.8 + Vector3.DOWN * 4.5 * seconds * seconds
-
-
-## Bunter Stern am Himmel
-func starburst(at: Vector3, color: Color) -> void:
-	sounds.play("crackle", at)
-	_light(at, 4.0, 30.0, 0.3)
-	# Gedämpft, denn der Shader der Funken hellt stark auf.
-	var other := Color.from_hsv(fposmod(color.h + 0.4, 1.0), 0.9, 0.3)
-	color = Color.from_hsv(color.h, 0.93, 0.36)
-	for i in 70:
-		var way := _any(1.0).normalized() * randf_range(14.0, 18.0)
-		_sparks.add(way if i % 3 else way * 0.5, Vector3(0.3, randf_range(0.9, 1.6), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, color if i % 3 else other)
-	_puff(_smoke, at, Vector3.ZERO, Vector2(1.0, 4.5), 1.8, 1.0, 0.2, Color(0.5, 0.5, 0.52, 0.2))
 
 
 ## Eine Drohne verliert die Verbindung und trudelt davon.

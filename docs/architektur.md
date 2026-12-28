@@ -266,7 +266,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Fahrzeuge brechen durch die Reste.
 - **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
   laufen und zeigt so viele, wie der Trupp noch Kraft hat. Alle Soldaten eines Typs sind Kopien eines Modells,
-  die Beine bewegt `soldier.gdshader`.
+  die Beine bewegt `soldier.gdshader`. Wer fällt, kippt vom Einschlag weg (`Event::Impact` nennt die Flugrichtung) und
+  bleibt in einer von fünf Haltungen liegen, die ebenfalls der Shader stellt, seine Waffe neben ihm. Blut gibt es nicht.
+- **Bewegliche Teile an Fahrzeugen:** Rohr, Räumschild und Baggerarm sind eigene Meshes. Beim Schuss läuft nur das Rohr
+  zurück, die Wanne nickt. Pioniere arbeiten mit Schild und Arm, solange `RtsSimulation.workplaces` sie an einer Baustelle nennt.
 - **Schläge:** `MissileFactory` baut ihre Geschosse und legt fest, ob sie flach, steil oder dicht über dem Boden
   anfliegen. Der Kern kennt nur ihren Ort auf der Karte.
 - **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`, für die
@@ -306,7 +309,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
   Feldhandbuch: Zahlen und die Übersicht, wer wen schlägt, kommen aus den Regeln (`Rules::time_to_destroy`), die
   Texte aus `Briefing`, die Tasten aus `Handbook.ORDERS`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
-  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele und zeichnet, was die Auswahl vorhat (`RtsSimulation.plans`). Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele, wählt danach den Mauszeiger (`Commander._act_at`) und zeichnet, was die Auswahl vorhat (`RtsSimulation.plans`). Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
   Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.
   Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser

@@ -26,8 +26,6 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"alarm_dying": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
 	"horn": {files = 1, volume = -11.0, reach = 24.0, voices = 2},
 	"splash": {files = 2, volume = -9.0, reach = 20.0, voices = 3},
-	"whistle": {files = 2, volume = -14.0, reach = 26.0, voices = 4},
-	"crackle": {files = 2, volume = -8.0, reach = 34.0, voices = 6},
 	"bonk": {files = 1, volume = -6.0, reach = 22.0, voices = 2},
 	"clank": {files = 2, volume = -10.0, reach = 20.0, voices = 3},
 	"crunch": {files = 2, volume = -10.0, reach = 18.0, voices = 3},

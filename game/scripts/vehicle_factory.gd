@@ -261,7 +261,9 @@ const WHEELED: Dictionary[String, Dictionary] = {
 ## als Drehpunkt des Turms und `muzzle` als Mündung im System des Turms, Transporter haben
 ## `crates` mit den Plätzen der Kisten. `exhaust` sind die Auspuffrohre, `gauge` und `track` Abstand
 ## und Breite der Spuren. `aim` ist die Richtung des Rohrs im System des Turms, bei `fixed` steht
-## dieser still, weil die Raketen senkrecht starten.
+## dieser still, weil die Raketen senkrecht starten. Das Rohr einer Kanone ist als `barrel` ein eigenes
+## Mesh und läuft beim Schuss um `kick` Meter zurück. Pioniere haben ein Räumschild `blade` und meist
+## einen Baggerarm `arm`, siehe [method _engineer_gear].
 static func build(id: String, faction: int) -> Dictionary:
 	var materials := paints(faction)
 	var variant: Dictionary = VARIANTS.get(id, {})
@@ -284,7 +286,7 @@ static func build(id: String, faction: int) -> Dictionary:
 		track = size.z * 0.15,
 	}
 	if shape.has("blade"):
-		_engineer_gear(kit, shape)
+		model.merge(_engineer_gear(kit, shape, materials))
 	model.hull = kit.finish(materials)
 	if shape.has("turret"):
 		model.merge(turret(shape, materials))
@@ -538,13 +540,49 @@ static func _raised(shape: Dictionary) -> Transform3D:
 	return Transform3D(Basis(Vector3.BACK, shape.get("raise", 0.0)), pivot) * Transform3D(Basis.IDENTITY, -pivot)
 
 
-## Turm eines Kettenfahrzeugs: `turret`, `mount`, `muzzle` und `aim` wie in [method build].
+## Turm eines Kettenfahrzeugs: `turret`, `barrel`, `kick`, `mount`, `muzzle` und `aim` wie in
+## [method build].
 static func turret(shape: Dictionary, materials: Dictionary[StringName, Material]) -> Dictionary:
 	var raised := _raised(shape)
+	var calibre: float = shape.calibre
 	return {
 		turret = _turret(shape).finish(materials), mount = Vector3(shape.turret_x, shape.size.y, 0.0),
+		barrel = _barrel(shape).finish(materials), kick = 0.95 if calibre > 0.14 else 0.55 if calibre > 0.11 else calibre * 2.4,
 		muzzle = raised * Vector3(shape.gun, _gun_height(shape), 0.0), aim = raised.basis.x,
 	}
+
+
+## Rohr mit Wärmeschutz, Rauchabsauger und Mündung. Es steckt weit genug im Turm, um beim Schuss
+## zurückzulaufen.
+static func _barrel(shape: Dictionary) -> MeshKit:
+	var kit := MeshKit.new()
+	kit.mud_height = 0.0
+	var gun: float = shape.gun
+	var calibre: float = shape.calibre
+	var nose: float = shape.turret[1][0][0].x
+	var line := _gun_height(shape)
+	var start := nose * 0.6
+	kit.place(_raised(shape))
+	kit.tube(&"paint", calibre * 1.05, gun - start, Vector3((gun + start) / 2.0, line, 0.0), Vector3.RIGHT, calibre * 0.85, 14)
+	if calibre > 0.11:
+		for i in 4:
+			var x := lerpf(nose + 0.5, gun - 0.45, i / 3.0)
+			kit.tube(&"shade", calibre * 1.13, 0.05, Vector3(x, line, 0.0), Vector3.RIGHT, -1.0, 14)
+		kit.tube(&"paint", calibre * 1.6, 0.6, Vector3(lerpf(nose, gun, 0.45), line, 0.0), Vector3.RIGHT, calibre * 1.55, 14)
+		kit.box(&"metal", Vector3(0.12, 0.07, 0.06), Vector3(gun - 0.08, line + calibre, 0.0), Vector3.ZERO, 0.01)
+	else:
+		kit.tube(&"metal", calibre * 1.5, calibre * 4.0, Vector3(gun - calibre * 2.0, line, 0.0), Vector3.RIGHT, -1.0, 10)
+	if shape.get("brake", false):
+		# Mündungsbremse mit seitlichen Schlitzen
+		for x: float in [0.12, 0.42]:
+			kit.box(&"metal", Vector3(0.2, calibre * 2.5, calibre * 3.4), Vector3(gun - x, line, 0.0), Vector3.ZERO, 0.03)
+		kit.tube(&"metal", calibre * 1.15, 0.62, Vector3(gun - 0.27, line, 0.0), Vector3.RIGHT, -1.0, 14)
+	kit.tube(&"dark", calibre * 0.6, 0.02, Vector3(gun + 0.005, line, 0.0), Vector3.RIGHT, -1.0, 12)
+	if shape.get("twin", false):
+		kit.tube(&"metal", 0.045, gun - start - 0.2, Vector3((gun + start) / 2.0 - 0.1, line, 0.2), Vector3.RIGHT, 0.035, 8)
+		for i in 3:
+			kit.box(&"metal", Vector3(0.06, 0.1, 0.3), Vector3(lerpf(nose + 0.4, gun - 0.5, i / 2.0), line, 0.1), Vector3.ZERO, 0.01)
+	return kit
 
 
 static func _turret(shape: Dictionary) -> MeshKit:
@@ -552,8 +590,6 @@ static func _turret(shape: Dictionary) -> MeshKit:
 	kit.mud_height = 0.0
 	var layers: Array = shape.turret
 	var height: float = layers[-1][1]
-	var gun: float = shape.gun
-	var calibre: float = shape.calibre
 	var belly: Array = layers[1][0]
 	var roof: Array = layers[-1][0]
 	var nose: float = belly[0].x
@@ -571,32 +607,11 @@ static func _turret(shape: Dictionary) -> MeshKit:
 	kit.loft(&"paint", lofted)
 	kit.tube(&"shade", minf(width * 0.85, 1.25), 0.08, Vector3(0.0, 0.0, 0.0), Vector3.UP, -1.0, 24)
 
-	# Kanone: Blende, Rohr mit Wärmeschutz, Rauchabsauger, Mündung
+	# Die Blende sitzt fest am Turm.
 	var line := _gun_height(shape)
-	var start := nose * 0.6
 	kit.place(_raised(shape))
 	kit.box(&"shade", Vector3(0.75, height * 0.52, minf(width * 0.42, 0.72)), Vector3(nose * 0.9, line, 0.0), Vector3.ZERO, 0.06)
-	kit.tube(&"paint", calibre * 1.05, gun - start, Vector3((gun + start) / 2.0, line, 0.0), Vector3.RIGHT, calibre * 0.85, 14)
-	if calibre > 0.11:
-		for i in 4:
-			var x := lerpf(nose + 0.5, gun - 0.45, i / 3.0)
-			kit.tube(&"shade", calibre * 1.13, 0.05, Vector3(x, line, 0.0), Vector3.RIGHT, -1.0, 14)
-		kit.tube(&"paint", calibre * 1.6, 0.6, Vector3(lerpf(nose, gun, 0.45), line, 0.0), Vector3.RIGHT, calibre * 1.55, 14)
-		kit.box(&"metal", Vector3(0.12, 0.07, 0.06), Vector3(gun - 0.08, line + calibre, 0.0), Vector3.ZERO, 0.01)
-	else:
-		kit.tube(&"metal", calibre * 1.5, calibre * 4.0, Vector3(gun - calibre * 2.0, line, 0.0), Vector3.RIGHT, -1.0, 10)
-	if shape.get("brake", false):
-		# Mündungsbremse mit seitlichen Schlitzen
-		for x: float in [0.12, 0.42]:
-			kit.box(&"metal", Vector3(0.2, calibre * 2.5, calibre * 3.4), Vector3(gun - x, line, 0.0), Vector3.ZERO, 0.03)
-		kit.tube(&"metal", calibre * 1.15, 0.62, Vector3(gun - 0.27, line, 0.0), Vector3.RIGHT, -1.0, 14)
-	kit.tube(&"dark", calibre * 0.6, 0.02, Vector3(gun + 0.005, line, 0.0), Vector3.RIGHT, -1.0, 12)
 	kit.tube(&"metal", 0.03, 0.5, Vector3(nose + 0.15, line + 0.04, 0.3), Vector3.RIGHT, 0.025, 8)
-	if shape.get("twin", false):
-		kit.tube(&"metal", 0.045, gun - start - 0.2, Vector3((gun + start) / 2.0 - 0.1, line, 0.2), Vector3.RIGHT, 0.035, 8)
-		for i in 3:
-			kit.box(&"metal", Vector3(0.06, 0.1, 0.3), Vector3(lerpf(nose + 0.4, gun - 0.5, i / 2.0), line, 0.1), Vector3.ZERO, 0.01)
-
 	kit.place()
 
 	# Luken mit Winkelspiegeln
@@ -776,7 +791,10 @@ static func _smoke_launchers(kit: MeshKit, shape: Dictionary, height: float, wid
 			kit.tube(&"metal", 0.042, 0.24, base + Vector3(column * -0.11 + 0.12, row * 0.1, 0.05 * flank) + way * 0.06, way, -1.0, 8)
 
 
-static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
+## Aufbau eines Pionierfahrzeugs. Liefert die beweglichen Teile: `blade` mit `mesh` und Drehachse
+## `hinge`, `arm` mit den Meshes `upper` und `fore`, ihren Längen und dem Drehkranz `base`. Beide
+## Meshes des Arms zeigen gestreckt nach vorne.
+static func _engineer_gear(kit: MeshKit, shape: Dictionary, materials: Dictionary[StringName, Material]) -> Dictionary:
 	var size: Vector3 = shape.size
 	var front := size.x / 2.0
 	var cabin: Vector3 = shape.cabin
@@ -800,7 +818,24 @@ static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
 	kit.tube(&"dark", 0.011, 2.0, at + Vector3(-cabin.x * 0.4, cabin.y / 2.0 + 1.0, -cabin.z * 0.4), Vector3(-0.1, 1, 0), 0.005, 4)
 	kit.box(&"team", Vector3(cabin.x * 0.35, 0.02, cabin.z * 0.35),
 		at + Vector3(cabin.x * 0.12, cabin.y / 2.0 + 0.012, cabin.z * 0.25), Vector3.ZERO, 0.005)
-	# Gewölbtes Räumschild an zwei Armen mit Hydraulikzylindern
+	var gear := {blade = {mesh = _blade(shape).finish(materials), hinge = Vector3(front * 0.8, 0.62, 0.0)}}
+	if shape.has("crane"):
+		_crane(kit, shape)
+	if shape.get("arm", false):
+		var base := Vector3(front * 0.42, size.y, size.z * 0.3)
+		kit.tube(&"shade", 0.42, 0.4, base + Vector3.UP * 0.2, Vector3.UP, 0.38, 18)
+		gear.arm = {
+			base = base + Vector3.UP * 0.4, upper_length = 2.1, fore_length = 2.4,
+			upper = _bone(2.1, 0.32, false).finish(materials), fore = _bone(2.4, 0.25, true).finish(materials),
+		}
+	return gear
+
+
+## Gewölbtes Räumschild an zwei Armen mit Hydraulikzylindern
+static func _blade(shape: Dictionary) -> MeshKit:
+	var kit := MeshKit.new()
+	var size: Vector3 = shape.size
+	var front := size.x / 2.0
 	var height: float = shape.blade
 	for i in 4:
 		var share := (i + 0.5) / 4.0
@@ -812,25 +847,21 @@ static func _engineer_gear(kit: MeshKit, shape: Dictionary) -> void:
 		kit.box(&"shade", Vector3(1.35, 0.22, 0.22), Vector3(front + 0.12, 0.6, z))
 		kit.tube(&"paint", 0.075, 0.8, Vector3(front * 0.95, 1.12, z), Vector3(1.0, -0.5, 0.0), -1.0, 10)
 		kit.tube(&"metal", 0.045, 0.9, Vector3(front * 0.95 + 0.45, 0.9, z), Vector3(1.0, -0.5, 0.0), -1.0, 10)
-	if shape.has("crane"):
-		_crane(kit, shape)
-	if not shape.get("arm", false):
-		return
-	# Baggerarm, zur Fahrt nach hinten geklappt
-	var side := size.z * 0.3
-	var base := Vector3(front * 0.42, size.y, side)
-	var elbow := base + Vector3(-1.5, 1.75, 0.0)
-	var wrist := elbow + Vector3(-2.3, -0.75, 0.0)
-	kit.tube(&"shade", 0.42, 0.4, base + Vector3.UP * 0.2, Vector3.UP, 0.38, 18)
-	for bone: Array in [[base, elbow, 0.32], [elbow, wrist, 0.25]]:
-		var way: Vector3 = bone[1] - bone[0]
-		var middle: Vector3 = (bone[0] + bone[1]) / 2.0
-		kit.box(&"light", Vector3(way.length() + 0.15, bone[2], 0.24), middle, Vector3(0, 0, atan2(way.y, way.x)), 0.03)
-		kit.tube(&"metal", 0.05, way.length() * 0.62, middle + Vector3(0.12, 0.3, 0.0), way, -1.0, 8)
-		kit.tube(&"metal", 0.12, 0.34, bone[1], Vector3.BACK, -1.0, 12)
-	kit.box(&"metal", Vector3(0.65, 0.5, 0.85), wrist + Vector3(-0.1, -0.3, 0.0), Vector3(0.0, 0.0, 0.5), 0.05)
-	for i in 5:
-		kit.box(&"metal", Vector3(0.22, 0.05, 0.07), wrist + Vector3(-0.35, -0.6, (i - 2) * 0.19), Vector3(0, 0, 0.9), 0.01)
+	return kit
+
+
+## Glied eines Baggerarms entlang x mit Hydraulikzylinder und Gelenk, am letzten sitzt der Löffel.
+static func _bone(length: float, thick: float, has_bucket: bool) -> MeshKit:
+	var kit := MeshKit.new()
+	kit.mud_height = 0.0
+	kit.box(&"light", Vector3(length + 0.15, thick, 0.24), Vector3(length / 2.0, 0.0, 0.0), Vector3.ZERO, 0.03)
+	kit.tube(&"metal", 0.05, length * 0.62, Vector3(length * 0.5, 0.3, 0.0), Vector3.RIGHT, -1.0, 8)
+	kit.tube(&"metal", 0.12, 0.34, Vector3(length, 0.0, 0.0), Vector3.BACK, -1.0, 12)
+	if has_bucket:
+		kit.box(&"metal", Vector3(0.65, 0.5, 0.85), Vector3(length + 0.1, -0.3, 0.0), Vector3(0.0, 0.0, -0.5), 0.05)
+		for i in 5:
+			kit.box(&"metal", Vector3(0.22, 0.05, 0.07), Vector3(length + 0.3, -0.62, (i - 2) * 0.19), Vector3(0, 0, -1.9), 0.01)
+	return kit
 
 
 ## Kranausleger, zur Fahrt nach hinten gelegt, dazu Schleppstange und Seilwinde.

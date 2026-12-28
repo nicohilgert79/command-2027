@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Autos, Strommasten, Feuerwerk und anderer Kleinkram, der im Weg steht.
+//! Autos, Strommasten und anderer Kleinkram, der im Weg steht.
 
 use std::f32::consts::TAU;
 
@@ -238,24 +238,6 @@ fn water() -> Vec<f32> {
     sound
 }
 
-/// Feuerwerksrakete steigt pfeifend auf.
-fn whistle(seed: u32) -> Vec<f32> {
-    let mut rng = Rng::new(seed);
-    let top = rng.range(2600.0, 3600.0);
-    let mut phase = 0.0;
-    let mut filter = Filter::default();
-    let mut sound: Vec<f32> = times(0.7)
-        .map(|t| {
-            let pitch = top * (0.45 + 0.55 * (t / 0.5).min(1.0)) * (1.0 + 0.02 * sine(t, 37.0));
-            phase += pitch / RATE;
-            let air = filter.step(rng.white(), pitch, 1.6).band * 0.5;
-            ((phase * TAU).sin() * 0.45 + air) * (t / 0.03).min(1.0) * (1.0 - t / 0.75)
-        })
-        .collect();
-    fade_out(&mut sound, 0.15);
-    sound
-}
-
 /// Bombe im freien Fall: Der Ton sinkt, das Rauschen der Luft schwillt an.
 fn bomb(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
@@ -273,27 +255,6 @@ fn bomb(seed: u32) -> Vec<f32> {
         })
         .collect();
     fade_out(&mut sound, 0.12);
-    sound
-}
-
-/// Feuerwerk zerplatzt und prasselt nach.
-fn crackle(seed: u32) -> Vec<f32> {
-    let mut rng = Rng::new(seed);
-    let mut sound = vec![0.0; samples(1.5)];
-    add(
-        &mut sound,
-        &sweep(&mut rng, 0.5, 5200.0, 260.0, 0.0008, 0.06),
-        0.0,
-        1.4,
-    );
-    add(&mut sound, &thud(88.0, 0.09), 0.0, 1.0);
-    for _ in 0..70 {
-        let at = 0.12 + rng.range(0.0, 1.0).powf(1.4) * 1.1;
-        let snap = sweep(&mut rng, 0.03, 7000.0, 2500.0, 0.0003, 0.004);
-        add(&mut sound, &snap, at, rng.range(0.1, 0.55));
-    }
-    echo(&mut sound, &mut rng, 0.5);
-    fade_out(&mut sound, 0.4);
     sound
 }
 
@@ -494,12 +455,8 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("wings_2", wings(82)),
         ("splash_1", splash(62)),
         ("splash_2", splash(63)),
-        ("whistle_1", whistle(65)),
-        ("whistle_2", whistle(66)),
         ("bomb_1", bomb(91)),
         ("bomb_2", bomb(92)),
-        ("crackle_1", crackle(57)),
-        ("crackle_2", crackle(58)),
         ("bonk", bonk()),
         ("clank_1", clank(69)),
         ("clank_2", clank(70)),

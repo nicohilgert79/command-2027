@@ -28,6 +28,8 @@ pub struct Gun {
     /// Richtung auf der Karte, unabhängig davon, wohin die Einheit fährt.
     pub direction: Angle,
     pub target: Option<EntityId>,
+    /// Punkt am Boden, der statt eines Ziels beschossen wird
+    spot: Option<Vec2>,
     reload: u32,
     burst_left: u32,
 }
@@ -122,6 +124,21 @@ impl World {
         }
     }
 
+    /// Beschießt einen Punkt, auch wenn dort niemand zu sehen ist.
+    pub(super) fn bombard(&mut self, player: PlayerId, ids: &[EntityId], at: Vec2) {
+        for index in self.owned(player, ids) {
+            let unit = &mut self.units[index];
+            let weapon = self.rules.units[unit.kind].weapon;
+            if weapon.is_some_and(|w| self.rules.weapons[w].can_hit(false)) {
+                unit.order = Order::Bombard {
+                    at,
+                    route: Route::default(),
+                };
+                unit.stuck = 0;
+            }
+        }
+    }
+
     pub(super) fn choose_targets(&mut self, contacts: &[Contact]) {
         let Self {
             rules,
@@ -135,6 +152,12 @@ impl World {
         } = self;
         // Reihum suchen, damit nicht alle im selben Tick rechnen.
         let is_turn = |id: EntityId| (*tick + id.0).is_multiple_of(SCAN_INTERVAL);
+        for unit in units.iter_mut() {
+            unit.gun.spot = match unit.order {
+                Order::Bombard { at, .. } => Some(at),
+                _ => None,
+            };
+        }
         // Flugzeuge suchen sich ihre Ziele im Flug, siehe `fly_wings`.
         for unit in units.iter_mut().filter(|u| u.wing.is_none()) {
             let Some(shooter) = rules.shooter(unit, players, map) else {
@@ -158,7 +181,7 @@ impl World {
                     Order::Idle
                 };
             }
-            if unit.habits.holds_fire {
+            if unit.habits.holds_fire || unit.gun.spot.is_some() {
                 unit.gun.target = None;
                 continue;
             }
@@ -301,6 +324,7 @@ impl World {
         }
         self.events.push(Event::Impact {
             pos: shell.pos,
+            way: shell.velocity,
             weapon: shell.weapon,
             hit: hits.first().map(|(id, _)| *id),
             airborne: shell.airborne,
@@ -528,6 +552,7 @@ impl Gun {
         Self {
             direction,
             target: None,
+            spot: None,
             reload: 0,
             burst_left: 0,
         }
@@ -598,7 +623,14 @@ impl Gun {
     ) -> Option<Projectile> {
         let weapon = shooter.weapon;
         self.reload = self.reload.saturating_sub(1);
-        let Some(target) = self.target.and_then(|id| find(contacts, id)) else {
+        let target = self.target.and_then(|id| find(contacts, id));
+        // Ein Punkt am Boden bewegt sich nicht und lenkt auch keine Lenkwaffe.
+        let mark = match (self.spot, target) {
+            (Some(at), _) => Some((Place::Point(at), Vec2::ZERO, false, None)),
+            (None, Some(t)) => Some((t.place, t.velocity, t.airborne, Some(t.id))),
+            _ => None,
+        };
+        let Some((place, velocity, airborne, target)) = mark else {
             if let Some(rest) = rest {
                 self.direction.turn_towards(rest, weapon.turret_turn / 2);
             }
@@ -606,14 +638,14 @@ impl Gun {
             return None;
         };
         let guided = weapon.flight == Flight::Guided;
-        let mut aim = target.place.aim_point(shooter.pos);
+        let mut aim = place.aim_point(shooter.pos);
         if !guided {
             let flight = flight_ticks(aim - shooter.pos, weapon);
-            aim += target.velocity * Fx::from_num(flight);
+            aim += velocity * Fx::from_num(flight);
         }
         let way = aim - shooter.pos;
         let off = self.direction.turn_towards(way.angle(), weapon.turret_turn);
-        if off > AIM_TOLERANCE || self.reload > 0 || !shooter.has_in_range(target.place) {
+        if off > AIM_TOLERANCE || self.reload > 0 || !shooter.has_in_range(place) {
             return None;
         }
 
@@ -641,9 +673,9 @@ impl Gun {
             ticks_left: flight,
             flight,
             from_air: shooter.airborne,
-            airborne: target.airborne,
+            airborne,
             power: 100 + bonus.damage,
-            target: guided.then_some(target.id),
+            target: target.filter(|_| guided),
             is_jammed: false,
         })
     }

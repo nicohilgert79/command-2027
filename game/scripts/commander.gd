@@ -8,6 +8,25 @@ signal acted(what: String)
 
 ## Befehle, die auf ein Ziel warten: Der nächste Linksklick gibt es an.
 enum Mission { NONE, ATTACK, PATROL, ESCORT }
+## Was ein Klick an einer Stelle täte. Danach richtet sich der Mauszeiger.
+enum Act { NONE, SELECT, MOVE, ATTACK, BOMBARD, ENTER, REPAIR, SUPPLY, PATROL, ESCORT, CAPTURE, RALLY, DENY }
+
+## Zeigerform, unter der das Bild für diese Handlung angemeldet ist, sein Name in `assets/cursors` und
+## der Punkt, mit dem er klickt. Die Formen selbst nutzt die Oberfläche sonst nicht.
+const CURSORS: Dictionary[Act, Array] = {
+	Act.SELECT: [CURSOR_POINTING_HAND, "select", Vector2(24, 24)],
+	Act.MOVE: [CURSOR_MOVE, "move", Vector2(24, 24)],
+	Act.ATTACK: [CURSOR_CROSS, "attack", Vector2(24, 24)],
+	Act.BOMBARD: [CURSOR_CROSS, "attack", Vector2(24, 24)],
+	Act.ENTER: [CURSOR_DRAG, "enter", Vector2(4, 3)],
+	Act.REPAIR: [CURSOR_CAN_DROP, "repair", Vector2(4, 3)],
+	Act.SUPPLY: [CURSOR_WAIT, "supply", Vector2(4, 3)],
+	Act.PATROL: [CURSOR_BUSY, "patrol", Vector2(24, 24)],
+	Act.ESCORT: [CURSOR_HELP, "escort", Vector2(4, 3)],
+	Act.CAPTURE: [CURSOR_FDIAGSIZE, "capture", Vector2(4, 3)],
+	Act.RALLY: [CURSOR_BDIAGSIZE, "rally", Vector2(24, 24)],
+	Act.DENY: [CURSOR_FORBIDDEN, "deny", Vector2(24, 24)],
+}
 
 const DRAG_THRESHOLD := 8.0
 ## So weit muss man die Maus in Metern ziehen, damit sich ein neues Gebäude dreht.
@@ -54,10 +73,7 @@ var enabled := false:
 			cancel()
 
 ## Dafür wird gerade ein Ziel gesucht.
-var mission := Mission.NONE:
-	set(value):
-		mission = value
-		_update_cursor()
+var mission := Mission.NONE
 
 ## Gebäudetyp, für den gerade ein Bauplatz gesucht wird, sonst -1.
 var placing := -1:
@@ -77,7 +93,6 @@ var aiming := -1:
 		if value >= 0:
 			placing = -1
 			mission = Mission.NONE
-		_update_cursor()
 
 ## Bauplatz unter der Maus aus `RtsSimulation.placement`: `position`, `rotation` und `problem`.
 var _spot := {}
@@ -95,6 +110,13 @@ var _last_group := 0
 var _last_group_press := 0
 ## Angekündigte Schläge: `at`, `radius`, `color` und die Restzeit `left` in Sekunden.
 var _warnings: Array[Dictionary] = []
+
+
+func _ready() -> void:
+	for act in CURSORS:
+		var cursor := CURSORS[act]
+		var picture: Texture2D = load("res://assets/cursors/%s.svg" % cursor[1])
+		Input.set_custom_mouse_cursor(picture.get_image(), cursor[0], cursor[2])
 
 
 func reset() -> void:
@@ -255,6 +277,7 @@ func _process(delta: float) -> void:
 			placing = -1
 		else:
 			_update_ghost()
+	_update_cursor()
 	queue_redraw()
 
 
@@ -269,6 +292,8 @@ func _gui_input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			if mission != Mission.NONE or placing >= 0 or aiming >= 0:
 				cancel()
+			elif button.ctrl_pressed and not selected_structure():
+				_bombard(button.position)
 			else:
 				_order_at(button.position, button.shift_pressed)
 			accept_event()
@@ -308,6 +333,9 @@ func _left_button(button: InputEventMouseButton) -> void:
 		if mission != Mission.NONE:
 			_fulfil(_ground(button.position), _vehicle_at(button.position), button.shift_pressed)
 			return
+		if button.ctrl_pressed and not selection().is_empty():
+			_bombard(button.position)
+			return
 		_dragging = true
 		_drag_start = button.position
 		if button.double_click:
@@ -343,6 +371,88 @@ func _click(at: Vector2, add: bool) -> void:
 		acted.emit("select")
 
 
+## Strg und Klick: Die Auswahl schießt auf das, was dort steht, oder einfach auf den Boden.
+func _bombard(at: Vector2) -> void:
+	var units := selection()
+	var target := _target_at(at)
+	if target and _can_hit(units, target):
+		simulation.order_attack(player, _ids(units), target.id)
+	elif _can_hit(units, null):
+		simulation.order_bombard(player, _ids(units, "armed"), _ground(at))
+	else:
+		if not units.is_empty():
+			acted.emit("deny")
+		return
+	acted.emit("order")
+
+
+## Gegner an dieser Stelle, auf den man schießen kann, sonst `null`. Auf Gräben und Minen schießt
+## niemand.
+func _target_at(at: Vector2) -> EntityView:
+	var target: EntityView = _vehicle_at(at)
+	if not target:
+		target = _structure_at(at)
+	if not target:
+		target = _hit(world.pipes.values() + world.works.values(), at)
+	if not target or target.player == player or target is WorkView and target.type.form != "barrier":
+		return null
+	return target
+
+
+## Reicht die Bewaffnung mindestens einer Einheit für dieses Ziel? `null` ist der Boden.
+func _can_hit(units: Array[VehicleView], target: EntityView) -> bool:
+	var flies: bool = target is VehicleView and target.type.flies and not (target is JetView and (target as JetView).parked)
+	return units.any(func(v: VehicleView) -> bool:
+		return v.type.armed and world.weapon_types[v.type.weapon_index]["hits_air" if flies else "hits_ground"])
+
+
+## Was ein Klick an dieser Stelle täte, dieselbe Reihenfolge wie in `_order_at`. Wo dort mehrere
+## Einheiten Verschiedenes tun, zählt das Auffälligste.
+func _act_at(at: Vector2, forced: bool) -> Act:
+	if not enabled or placing >= 0 or _dragging:
+		return Act.NONE
+	if aiming >= 0:
+		return Act.DENY if simulation.strike_problem(player, aiming, _ground(at)) else Act.ATTACK
+	match mission:
+		Mission.ATTACK:
+			return Act.ATTACK
+		Mission.PATROL:
+			return Act.PATROL
+		Mission.ESCORT:
+			var ward := _vehicle_at(at)
+			return Act.ESCORT if ward and _is_ours(ward) and _ids(selection()) != PackedInt32Array([ward.id]) else Act.DENY
+	var structure := _structure_at(at)
+	var own := selected_structure()
+	var units := selection()
+	if units.is_empty():
+		var vehicle := _vehicle_at(at)
+		if vehicle and _is_ours(vehicle) or not vehicle and structure and structure.player == player and structure != own:
+			return Act.SELECT
+		return Act.RALLY if own and own.is_complete() and own.type.has_gate else Act.NONE
+	var target := _target_at(at)
+	if forced and not (target and _can_hit(units, target)):
+		return Act.BOMBARD if _can_hit(units, null) else Act.DENY
+	if _carrier_at(at):
+		return Act.ENTER
+	if target:
+		return Act.ATTACK if _can_hit(units, target) else Act.DENY
+	var landmark := _landmark_at(at)
+	if landmark and landmark.player != player and not _squads(units).is_empty():
+		return Act.CAPTURE
+	if structure and structure.player == player:
+		if structure.type.stands and not _ids(units, "payload").is_empty():
+			return Act.ENTER
+		if structure.type.takes_supplies and not _ids(units, "hauls").is_empty():
+			return Act.SUPPLY
+	if _depot_at(at) and not _ids(units, "hauls").is_empty():
+		return Act.SUPPLY
+	if not _ids(units, "builds").is_empty():
+		var site: EntityView = structure if structure else _hit(world.pipes.values() + world.works.values(), at)
+		if site and site.player == player and (site.health < 1.0 or not site.is_complete()):
+			return Act.REPAIR
+	return Act.MOVE
+
+
 ## Rechtsklick: Das Ziel bestimmt den Befehl. Mit `later` kommt er erst nach allen anderen dran.
 func _order_at(at: Vector2, later: bool) -> void:
 	var structure := _structure_at(at)
@@ -354,8 +464,12 @@ func _order_at(at: Vector2, later: bool) -> void:
 	var units := selection()
 	if units.is_empty():
 		return
-	acted.emit("order")
+	var target := _target_at(at)
 	var carrier := _carrier_at(at)
+	if target and not carrier and not _can_hit(units, target):
+		acted.emit("deny")
+		return
+	acted.emit("order")
 	if carrier and not later:
 		var squads := _squads(units)
 		simulation.order_board(player, squads, carrier.id)
@@ -363,14 +477,7 @@ func _order_at(at: Vector2, later: bool) -> void:
 		if rest:
 			simulation.order_move(player, rest, _ground(at), false)
 		return
-	var target: EntityView = _vehicle_at(at)
-	var pipe := _hit(world.pipes.values() + world.works.values(), at)
-	if not target:
-		target = structure if structure else pipe
-	if target is WorkView and (target.type.form != "barrier" or target.player == player):
-		# Auf Gräben und Minen schießt niemand.
-		target = null
-	if target and target.player != player:
+	if target:
 		if later:
 			simulation.append_attack(player, _ids(units), target.id)
 		else:
@@ -395,7 +502,7 @@ func _order_at(at: Vector2, later: bool) -> void:
 	if depot or (structure and structure.type.takes_supplies):
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
 		others = _without(others, _ids(units, "hauls"))
-	var site: EntityView = structure if structure else pipe
+	var site: EntityView = structure if structure else _hit(world.pipes.values() + world.works.values(), at)
 	if site:
 		simulation.order_work(player, _ids(units, "builds"), site.id)
 		others = _without(others, _ids(units, "builds"))
@@ -434,7 +541,12 @@ func _reach(weapon: int) -> float:
 
 
 func _update_cursor() -> void:
-	mouse_default_cursor_shape = CURSOR_CROSS if mission != Mission.NONE or aiming >= 0 else CURSOR_ARROW
+	var act := Act.NONE
+	if get_viewport().gui_get_hovered_control() == self:
+		act = _act_at(get_local_mouse_position(), Input.is_key_pressed(KEY_CTRL))
+	var shape: CursorShape = CURSORS[act][0] if CURSORS.has(act) else CURSOR_ARROW
+	if mouse_default_cursor_shape != shape:
+		mouse_default_cursor_shape = shape
 
 
 ## Wird gerade ein Graben oder eine Reihe Sperren gezogen?

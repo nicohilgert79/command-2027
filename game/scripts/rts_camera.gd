@@ -17,6 +17,8 @@ const MIDDLE_DISTANCE := 130.0
 ## So weit bleibt der Blickpunkt ganz herausgezoomt vom Kartenrand weg. Sonst sähe man das Ende der
 ## Landschaft.
 const INSET := 70.0
+## So viele Meter über den Bedienfeldern am unteren Bildrand liegt der Kartenrand mindestens frei.
+const CLEAR := 12.0
 
 @export var min_distance := 28.0
 @export var max_distance := 260.0
@@ -36,6 +38,8 @@ var enabled := false:
 		_velocity = Vector2.ZERO
 		_turn = 0.0
 		_dragging = false
+## Höhe der Bedienfelder am unteren Bildrand in Pixeln. Darüber muss die ganze Karte zu sehen sein.
+var covered := 0.0
 ## Höhe des Bodens unter dem Blickpunkt und unter der Maus.
 var terrain: Terrain
 ## Ihre Schatten reichen mindestens so weit, herausgezoomt bis zum fernen Bildrand.
@@ -161,9 +165,25 @@ func _scroll(delta: float) -> void:
 			_velocity = Vector2.ZERO
 		var way := (before + _velocity) / 2.0 * delta
 		position += Basis(Vector3.UP, rotation.y) * Vector3(way.x, 0.0, way.y)
-	var room := bounds.grow(-minf(INSET * _far(), minf(bounds.size.x, bounds.size.y) / 3.0))
+	var room := _room()
 	position.x = clampf(position.x, room.position.x, room.end.x)
 	position.z = clampf(position.z, room.position.y, room.end.y)
+
+
+## Bereich für den Blickpunkt. Zum unteren Bildrand hin darf er weiter hinaus, sonst bliebe der Rand
+## der Karte unter den Bedienfeldern liegen.
+func _room() -> Rect2:
+	var inset := minf(INSET * _far(), minf(bounds.size.x, bounds.size.y) / 3.0)
+	var view := get_viewport().get_visible_rect().size
+	var edge := camera.fov / 2.0
+	var below := atan(tan(deg_to_rad(edge)) * (1.0 - 2.0 * clampf(covered / view.y, 0.0, 0.45)))
+	var pitch := -camera.rotation.x
+	# So weit reicht der Blick unter dem Blickpunkt bis zur Oberkante der Bedienfelder.
+	var sight := _distance * (cos(pitch) - sin(pitch) / tan(pitch + below))
+	var least := minf(inset, sight - CLEAR)
+	var down := Vector2(sin(rotation.y), cos(rotation.y))
+	var side := func(out: Vector2) -> float: return lerpf(inset, least, smoothstep(0.0, 0.75, down.dot(out)))
+	return bounds.grow_individual(-side.call(Vector2.LEFT), -side.call(Vector2.UP), -side.call(Vector2.RIGHT), -side.call(Vector2.DOWN))
 
 
 ## Volles Tempo in m/s. Weiter weg geht es schneller voran, aber nicht im selben Maß: Sonst wäre man

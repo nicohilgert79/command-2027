@@ -245,9 +245,6 @@ func _test_props() -> void:
 	_check(snowman.mesh == PropFactory.mesh("snow_body") and _props().any(func(p: Prop) -> bool: return p.kind == "snow_head"), "der Schneemann verliert den Kopf")
 	struck.call("melon_stand", Props.Force.BLAST)
 	_check(_props().filter(func(p: Prop) -> bool: return p.kind == "melon").size() == 16, "Melonen fliegen durch die Luft")
-	struck.call("firework", Props.Force.SHOT)
-	pass_time.call(4.0)
-	_check(sounds._started.has("whistle") and sounds._started.has("crackle"), "die Feuerwerksbude geht hoch")
 	var pole: Prop = _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and p.line.size() == 2)[0]
 	props.cross(pole.position, 1.0, Vector3.RIGHT, true)
 	pass_time.call(5.0)
@@ -578,6 +575,7 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	_check(_commander.selection().size() == 2, "ein Klick darauf behält nur diesen Typ")
 	await _press(KEY_TAB)
 	_check(_commander.selection() == _own("builds"), "Tab wählt den untätigen Pionier")
+	await _test_pointer(tank)
 	await _test_groups(camera, tank)
 
 
@@ -621,11 +619,59 @@ func _test_orders(tank: VehicleView) -> void:
 	_advance(1)
 
 
+## Der Mauszeiger verrät, was ein Klick täte, und Strg beschießt jeden Punkt.
+func _test_pointer(tank: VehicleView) -> void:
+	var engineer := _own("builds")[0]
+	var act := func(view: EntityView, forced := false) -> Commander.Act:
+		return _commander._act_at(_commander._screen_position(view), forced)
+	var open := Vector2.ZERO
+	for i in 40:
+		open = root.get_visible_rect().size * Vector2(0.35 + (i % 8) * 0.05, 0.15 + i / 8 * 0.05)
+		if not _commander._vehicle_at(open) and not _commander._structure_at(open):
+			break
+	_commander._select([], false)
+	_check(act.call(tank) == Commander.Act.SELECT and _commander._act_at(open, false) == Commander.Act.NONE, "ohne Auswahl zeigt er, was man wählen kann")
+	_commander._select([engineer], false)
+	_check(_commander._act_at(open, false) == Commander.Act.MOVE, "über freiem Boden fährt man")
+	_check(_commander._act_at(open, true) == Commander.Act.DENY, "ein Pionier kann nichts beschießen")
+	var base := _structure("headquarters")
+	base.health = 0.5
+	_check(act.call(base) == Commander.Act.REPAIR, "über einem beschädigten Gebäude steht der Schraubenschlüssel")
+	base.health = 1.0
+	_commander._select([tank], false)
+	_check(_commander._act_at(open, true) == Commander.Act.BOMBARD, "mit Strg wird daraus ein Fadenkreuz")
+	var before := tank.position
+	await _click(open, MOUSE_BUTTON_LEFT, true)
+	_check(tank.selected, "Strg und Klick behält die Auswahl")
+	var fired := [0]
+	for i in 40:
+		_advance(1)
+		fired[0] += int(tank._recoil > 0.9)
+	_check(fired[0] > 0 and tank.position.distance_to(before) < 60.0, "der Panzer beschießt den Boden")
+	tank._process(0.02)
+	_check(tank._barrel.position.length() > 0.1 and tank._gun_mesh.position == Vector3.ZERO, "beim Schuss läuft nur das Rohr zurück")
+	for i in 60:
+		tank._process(0.05)
+	_check(tank._barrel.position.is_zero_approx(), "danach steht es wieder vorn")
+	await _press(KEY_X)
+	for act_kind in Commander.CURSORS:
+		_check(ResourceLoader.exists("res://assets/cursors/%s.svg" % Commander.CURSORS[act_kind][1]), "Zeiger %s ist da" % Commander.CURSORS[act_kind][1])
+
+
 func _test_camera(camera: RtsCamera) -> void:
 	var before := camera.position
 	for i in 30:
 		await _click(Vector2(400, 300), MOUSE_BUTTON_WHEEL_DOWN)
 	_check(is_equal_approx(camera._wanted_distance, 260.0), "es zoomt bis 260 m hinaus")
+	camera._distance = 260.0
+	camera._place()
+	for corner: Vector2 in [Vector2(0.0, 1.0), Vector2(1.0, 1.0)]:
+		var to: Vector2 = camera.bounds.size * corner
+		camera.position = Vector3(to.x, 0.0, to.y)
+		camera._scroll(0.0)
+		camera._place()
+		var seen := camera.camera.unproject_position(_world.battlefield.ground(to.x, to.y))
+		_check(seen.y < root.get_visible_rect().size.y - camera.covered and camera.covered > 100.0, "die Bedienfelder verdecken die Ecke %s der Karte nicht" % corner)
 	camera._wanted_distance = 75.0
 	camera._distance = 75.0
 	camera.position = Vector3(200, 0, 128)
@@ -728,8 +774,12 @@ func _test_base_building() -> void:
 	var centre := _structure("supply_centre")
 	_check(centre and not centre.is_complete(), "das Gebäude ist noch im Bau")
 	_check(centre.state.facing == 0, "Ziehen dreht das Tor zur Maus")
-	_advance(200)
+	_advance(60)
+	engineer._process(0.5)
+	_check(engineer.workplace == centre.position and engineer._toil > 0.0, "dabei arbeitet er mit Schild und Arm")
+	_advance(140)
 	_check(centre.is_complete(), "der Pionier stellt es fertig")
+	_check(engineer.workplace == Vector3.INF, "danach ruht er")
 	_check(_main.get_node("Interface/Hud").get_node("%Feed").get_child_count() > 0, "eine Meldung sagt es dem Spieler")
 	_check(_own("hauls").size() == 1, "ein Transporter ist dabei")
 	before = _simulation.supplies(0)
@@ -1722,19 +1772,25 @@ func _advance(steps: int) -> void:
 		_main._process(5.0 / 30.0)
 
 
-func _mouse(at: Vector2, button: MouseButton, pressed: bool) -> void:
+func _mouse(at: Vector2, button: MouseButton, pressed: bool, ctrl := false) -> void:
+	# Wie bei einer echten Maus kommt sie erst dort an, dann folgt die Taste.
+	var way := InputEventMouseMotion.new()
+	way.position = at
+	way.global_position = at
+	root.push_input(way, true)
 	var event := InputEventMouseButton.new()
 	event.position = at
 	event.global_position = at
 	event.button_index = button
 	event.pressed = pressed
+	event.ctrl_pressed = ctrl
 	root.push_input(event, true)
 	await process_frame
 
 
-func _click(at: Vector2, button: MouseButton) -> void:
-	await _mouse(at, button, true)
-	await _mouse(at, button, false)
+func _click(at: Vector2, button: MouseButton, ctrl := false) -> void:
+	await _mouse(at, button, true, ctrl)
+	await _mouse(at, button, false, ctrl)
 
 
 func _drag(from: Vector2, to: Vector2) -> void:

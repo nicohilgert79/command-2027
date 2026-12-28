@@ -71,14 +71,20 @@ static func _soldier(faction: int, weapon: String) -> ArrayMesh:
 	arrays[Mesh.ARRAY_TEX_UV] = PackedVector2Array()
 	var body := MeshKit.new()
 	_torso(body, weapon)
+	# Arme und Waffe sind eigene Teile, damit sie bei Gefallenen anders liegen.
+	var arms: Array[MeshKit] = [MeshKit.new(), MeshKit.new()]
+	var gun := MeshKit.new()
 	match weapon:
 		"rifle", "machine_gun":
-			_rifle(body, weapon == "machine_gun")
+			_rifle(arms, gun, weapon == "machine_gun")
 		"drone":
-			_controller(body)
+			_controller(body, arms, gun)
 		_:
-			_launcher(body, weapon)
+			_launcher(arms, gun, weapon)
 	body.append_to(arrays, colors, Vector2.ZERO)
+	arms[0].append_to(arrays, colors, Vector2(3.0, 0.0))
+	arms[1].append_to(arrays, colors, Vector2(4.0, 0.0))
+	gun.append_to(arrays, colors, Vector2(5.0, 0.0))
 	for side: float in [-1.0, 1.0]:
 		var limb := 1.0 if side < 0.0 else 2.0
 		var z := 0.1 * side
@@ -120,9 +126,9 @@ static func _torso(kit: MeshKit, weapon: String) -> void:
 
 
 ## Arme an der Waffe im Anschlag und die Waffe selbst.
-static func _rifle(kit: MeshKit, long: bool) -> void:
-	_arm(kit, Vector3(0.0, 1.42, 0.21), Vector3(0.1, 1.17, 0.27), Vector3(0.32, 1.27, 0.07))
-	_arm(kit, Vector3(0.0, 1.42, -0.21), Vector3(0.26, 1.2, -0.21), Vector3(0.58, 1.3, 0.02))
+static func _rifle(arms: Array[MeshKit], kit: MeshKit, long: bool) -> void:
+	_arm(arms[0], Vector3(0.0, 1.42, 0.21), Vector3(0.1, 1.17, 0.27), Vector3(0.32, 1.27, 0.07))
+	_arm(arms[1], Vector3(0.0, 1.42, -0.21), Vector3(0.26, 1.2, -0.21), Vector3(0.58, 1.3, 0.02))
 	var line := Vector3(0.0, 1.35, 0.06)
 	kit.box(&"black", Vector3(0.46, 0.075, 0.045), line + Vector3(0.4, 0.0, 0.0), Vector3.ZERO, 0.01)
 	kit.box(&"gear", Vector3(0.24, 0.09, 0.04), line + Vector3(0.11, -0.015, 0.0), Vector3.ZERO, 0.012)
@@ -140,21 +146,21 @@ static func _rifle(kit: MeshKit, long: bool) -> void:
 
 
 ## Steuergerät mit Bildschirm vor der Brust, das Gewehr hängt auf dem Rücken.
-static func _controller(kit: MeshKit) -> void:
-	_arm(kit, Vector3(0.0, 1.42, 0.21), Vector3(0.12, 1.16, 0.27), Vector3(0.36, 1.2, 0.15))
-	_arm(kit, Vector3(0.0, 1.42, -0.21), Vector3(0.12, 1.16, -0.27), Vector3(0.36, 1.2, -0.15))
+static func _controller(body: MeshKit, arms: Array[MeshKit], kit: MeshKit) -> void:
+	_arm(arms[0], Vector3(0.0, 1.42, 0.21), Vector3(0.12, 1.16, 0.27), Vector3(0.36, 1.2, 0.15))
+	_arm(arms[1], Vector3(0.0, 1.42, -0.21), Vector3(0.12, 1.16, -0.27), Vector3(0.36, 1.2, -0.15))
 	kit.box(&"black", Vector3(0.2, 0.05, 0.34), Vector3(0.4, 1.22, 0.0), Vector3(0.0, 0.0, 0.5), 0.015)
 	kit.box(&"glass", Vector3(0.14, 0.02, 0.22), Vector3(0.39, 1.25, 0.0), Vector3(0.0, 0.0, 0.5), 0.004)
 	for side: float in [-1.0, 1.0]:
 		kit.tube(&"black", 0.008, 0.16, Vector3(0.5, 1.33, 0.13 * side), Vector3(0.3, 1.0, 0.0), -1.0, 5)
-	kit.box(&"black", Vector3(0.05, 0.75, 0.05), Vector3(-0.34, 1.28, 0.02), Vector3(0.5, 0.0, 0.0), 0.012)
-	kit.tube(&"black", 0.015, 0.36, Vector3(-0.34, 1.75, -0.24), Vector3(0.0, 1.0, -0.55), -1.0, 6)
+	body.box(&"black", Vector3(0.05, 0.75, 0.05), Vector3(-0.34, 1.28, 0.02), Vector3(0.5, 0.0, 0.0), 0.012)
+	body.tube(&"black", 0.015, 0.36, Vector3(-0.34, 1.75, -0.24), Vector3(0.0, 1.0, -0.55), -1.0, 6)
 
 
 ## Startrohr auf der rechten Schulter, Form und Farbe je nach Typ.
-static func _launcher(kit: MeshKit, id: String) -> void:
-	_arm(kit, Vector3(0.0, 1.42, 0.21), Vector3(0.2, 1.24, 0.3), Vector3(0.36, 1.45, 0.2))
-	_arm(kit, Vector3(0.0, 1.42, -0.21), Vector3(0.24, 1.26, -0.16), Vector3(0.42, 1.46, 0.06))
+static func _launcher(arms: Array[MeshKit], kit: MeshKit, id: String) -> void:
+	_arm(arms[0], Vector3(0.0, 1.42, 0.21), Vector3(0.2, 1.24, 0.3), Vector3(0.36, 1.45, 0.2))
+	_arm(arms[1], Vector3(0.0, 1.42, -0.21), Vector3(0.24, 1.26, -0.16), Vector3(0.42, 1.46, 0.06))
 	var axis := Vector3(0.05, 1.56, 0.2)
 	match id:
 		"javelin_team", "ua_javelin_team":

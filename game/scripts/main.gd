@@ -370,6 +370,7 @@ func _set_running(value: bool) -> void:
 
 
 func _update_interface() -> void:
+	_camera.covered = maxf(_hud.panel.size.y if _hud.panel.visible else 0.0, _hud.minimap.size.y) + 16.0
 	var supplies := _simulation.supplies(PLAYER)
 	_hud.show_supplies(supplies)
 	_hud.show_time(_seconds())

@@ -89,6 +89,11 @@ pub enum Order {
         target: EntityId,
         route: Route,
     },
+    /// Einen Punkt am Boden beschießen.
+    Bombard {
+        at: Vec2,
+        route: Route,
+    },
     /// Gebäude errichten oder reparieren.
     Work {
         structure: EntityId,
@@ -316,6 +321,12 @@ impl World {
                     unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
                     Order::Attack { target, route }
                 }
+                Order::Bombard { at, mut route } => {
+                    let range = rules.range_of(unit, bonus) * CHASE_RANGE;
+                    let goal = Some(Place::Point(at));
+                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
+                    Order::Bombard { at, route }
+                }
                 Order::Escort {
                     unit: ward,
                     mut route,
@@ -502,6 +513,7 @@ impl Unit {
             Order::Airdrop { exit, .. } => return *exit,
             Order::Move { path, .. } => path,
             Order::Attack { route, .. }
+            | Order::Bombard { route, .. }
             | Order::Escort { route, .. }
             | Order::Board { route, .. }
             | Order::Work { route, .. }

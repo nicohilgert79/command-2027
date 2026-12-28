@@ -8,7 +8,7 @@ herunter und erzeugen die Dateien neu.
 `noise.webp` ist gerechnet (`art/noise.py`), ebenso `fireball`, `puff`, `dirt` und `flame` mit einer eigenen
 Gassimulation (`art/fluid`, `art/blasts.py`). Modelle, Bäume und Felsen entstehen beim Start im Code.
 
-Symbole und Flaggen in `icons/` zeichnet `art/icons.py`.
+Symbole und Flaggen in `icons/` und die Mauszeiger in `cursors/` zeichnet `art/icons.py`.
 
 Alle Klänge in `sounds/` berechnet `art/sounds` aus Rauschen und Schwingungen, es gibt keine Aufnahmen als Vorlage:
 `cargo run --release -- ../../game/assets/sounds`.

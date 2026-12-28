@@ -41,7 +41,6 @@ static func mesh(kind: String) -> ArrayMesh:
 			"pickup": _pickup(kit)
 			"toilet": _toilet(kit)
 			"hydrant": _hydrant(kit)
-			"firework": _firework(kit)
 			"bale": _bale(kit)
 			"pole": _pole(kit)
 			"snowman":
@@ -174,31 +173,6 @@ static func _hydrant(kit: MeshKit) -> void:
 	for side: float in [-1.0, 1.0]:
 		kit.tube(&"white", 0.1, 0.2, Vector3(0.0, 0.68, side * 0.24), Vector3.BACK, -1.0, 8)
 	kit.tube(&"white", 0.13, 0.18, Vector3(0.23, 0.6, 0.0), Vector3.RIGHT, -1.0, 8)
-
-
-## Feuerwerksbude mit gestreifter Markise und einer Rakete auf dem Dach
-static func _firework(kit: MeshKit) -> void:
-	kit.box(&"wood", Vector3(2.2, 0.12, 3.4), Vector3.UP * 0.06)
-	kit.box(&"paint", Vector3(2.0, 2.4, 0.1), Vector3(0.0, 1.3, -1.6))
-	kit.box(&"paint", Vector3(2.0, 2.4, 0.1), Vector3(0.0, 1.3, 1.6))
-	kit.box(&"paint", Vector3(0.1, 2.4, 3.2), Vector3(-0.95, 1.3, 0.0))
-	kit.box(&"paint", Vector3(0.1, 1.0, 3.2), Vector3(0.95, 0.6, 0.0))
-	kit.box(&"wood", Vector3(0.6, 0.08, 3.4), Vector3(1.05, 1.13, 0.0))
-	kit.box(&"wood", Vector3(2.3, 0.1, 3.5), Vector3(0.0, 2.54, 0.0))
-	for i in 8:
-		kit.box(&"red" if i % 2 == 0 else &"white", Vector3(1.1, 0.05, 0.42), Vector3(1.45, 2.32, -1.47 + i * 0.42), Vector3(0.0, 0.0, -0.42), 0.01)
-	var tones: Array[StringName] = [&"red", &"yellow", &"blue", &"green", &"orange", &"white"]
-	for i in 11:
-		var at := Vector3(1.0 + (i % 2) * 0.16, 1.17, -1.4 + i * 0.28)
-		kit.tube(tones[i % 6], 0.055, 0.34, at + Vector3.UP * 0.28, Vector3.UP, -1.0, 6)
-		kit.tube(tones[(i + 2) % 6], 0.08, 0.14, at + Vector3.UP * 0.52, Vector3.UP, 0.005, 6)
-		kit.tube(&"wood", 0.012, 0.3, at + Vector3.UP * 0.1, Vector3.UP, -1.0, 4)
-	kit.tube(&"red", 0.24, 1.5, Vector3(-0.1, 3.5, 0.0), Vector3.UP, -1.0, 10)
-	kit.tube(&"yellow", 0.34, 0.6, Vector3(-0.1, 4.52, 0.0), Vector3.UP, 0.01, 10)
-	kit.tube(&"white", 0.25, 0.18, Vector3(-0.1, 3.7, 0.0), Vector3.UP, -1.0, 10)
-	for i in 3:
-		var turn := i * TAU / 3.0
-		kit.box(&"blue", Vector3(0.36, 0.5, 0.05), Vector3(-0.1 + cos(turn) * 0.36, 2.95, sin(turn) * 0.36), Vector3(0.0, -turn, 0.0), 0.01)
 
 
 ## Rundballen, rollt entlang x

@@ -306,6 +306,17 @@ impl World {
         }
     }
 
+    /// Gebäude, an dem die Einheit gerade baut oder ausbessert
+    pub fn toils_at(&self, unit: &Unit) -> Option<&Structure> {
+        let Order::Work { structure, .. } = unit.order else {
+            return None;
+        };
+        let site = self.structure(structure)?;
+        let place = Place::Area(site.area);
+        unit.has_reached(&self.rules, &self.map, place, REACH)
+            .then_some(site)
+    }
+
     pub(super) fn enqueue(&mut self, player: PlayerId, structure: EntityId, kind: usize) {
         let Some(index) = self.owned_structure(player, structure) else {
             return;

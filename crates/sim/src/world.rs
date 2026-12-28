@@ -78,6 +78,11 @@ pub enum Command {
         units: Vec<EntityId>,
         target: EntityId,
     },
+    /// Einen Punkt am Boden beschießen, bis etwas anderes befohlen wird.
+    Bombard {
+        units: Vec<EntityId>,
+        at: Vec2,
+    },
     Stop {
         units: Vec<EntityId>,
     },
@@ -195,6 +200,7 @@ impl Command {
         match self {
             Self::Move { units, .. }
             | Self::Attack { units, .. }
+            | Self::Bombard { units, .. }
             | Self::Stop { units }
             | Self::Build { units, .. }
             | Self::Fortify { units, .. }
@@ -225,6 +231,8 @@ pub enum Event {
     },
     Impact {
         pos: Vec2,
+        /// Flugrichtung samt Tempo je Tick, bei Minen null
+        way: Vec2,
         weapon: usize,
         hit: Option<EntityId>,
         /// In der Luft statt am Boden.
@@ -709,6 +717,7 @@ impl World {
         match command {
             Command::Move { units, to, attack } => self.move_group(player, units, *to, *attack),
             Command::Attack { units, target } => self.attack_group(player, units, *target),
+            Command::Bombard { units, at } => self.bombard(player, units, *at),
             Command::Stop { units } => {
                 for index in self.owned(player, units) {
                     self.units[index].order = Order::Idle;
