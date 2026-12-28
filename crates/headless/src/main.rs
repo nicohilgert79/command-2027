@@ -294,7 +294,10 @@ impl RandomPlayer {
                 structure,
                 to: self.position(world),
             },
-            (3, _) => Command::Extend { structure },
+            (3, _) => Command::Extend {
+                structure,
+                annex: self.rng.below(3) as usize,
+            },
             (4..=9, Some(kind)) => Command::Produce { structure, kind },
             _ => {
                 let depots = world.depots();

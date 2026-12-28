@@ -227,10 +227,16 @@ impl World {
         }
     }
 
-    /// Hat jeder Spieler genug Strom für seine Stellungen?
+    /// Hat der Spieler genug Strom für seine Stellungen, oder wenigstens Notstrom?
+    pub fn is_powered(&self, player: PlayerId) -> bool {
+        let mut own = self.structures.iter().filter(|s| s.owner == player);
+        !self.power(player).is_short() || own.any(|s| s.perks(&self.rules).backup)
+    }
+
     pub(super) fn powered(&self) -> Vec<bool> {
-        (0..self.players.len())
-            .map(|p| !self.power(PlayerId(p as u8)).is_short())
+        let players = 0..self.players.len();
+        players
+            .map(|p| self.is_powered(PlayerId(p as u8)))
             .collect()
     }
 
@@ -344,7 +350,8 @@ impl World {
             for structure in targets.filter(|s| s.owner != shell.owner) {
                 if structure.area.is_within(shell.pos, weapon.splash) {
                     let gap = (structure.area.nearest_point(shell.pos) - shell.pos).length();
-                    let damage = damage(Armor::Building, 0, 0, gap);
+                    let hardening = structure.perks(rules).hardening;
+                    let damage = damage(Armor::Building, hardening, 0, gap);
                     hits.push((gap, Fx::MAX, structure.id, damage));
                 }
             }

@@ -156,6 +156,7 @@ pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit
     let ground = Bonus {
         sight: footing.sight,
         range: footing.range + rest,
+        armor: unit.plating,
         ..Bonus::default()
     };
     let rank = unit.rank.checked_sub(1).map(|r| rules.ranks[r].bonus);
@@ -237,11 +238,15 @@ impl World {
 
     /// Lässt Schläge nachladen und schickt die Geschosse angeforderter los.
     pub(super) fn launch(&mut self) {
-        for index in 0..self.players.len() {
+        let haste = self.strike_haste();
+        for (index, haste) in haste.into_iter().enumerate() {
             let player = PlayerId(index as u8);
+            // Bruchteile gehen reihum in ganzen Ticks auf.
+            let due = |tick: u32| u64::from(tick) * (100 + haste as u64) / 100;
+            let passed = (due(self.tick + 1) - due(self.tick)) as u32;
             for strike in 0..self.players[index].strikes.len() {
                 let state = &mut self.players[index].strikes[strike];
-                state.reload = state.reload.saturating_sub(1);
+                state.reload = state.reload.saturating_sub(passed);
                 if state.left == 0 {
                     continue;
                 }

@@ -324,8 +324,10 @@ func _show_structure(kind: int) -> void:
 		facts.append(["Ertrag", "%s alle %s min" % [Hud.format_number(type.airdrop), Briefing.clock(type.airdrop_seconds)]])
 	_introduce(portraits.structure(kind), type.name, CommandPanel.TABS.get(type.group, "") if type.form != "pipeline" else "Wirtschaft", facts)
 	_write(Briefing.STRUCTURES[type.id])
-	if type.annex:
-		_write(Briefing.of_annex(type.annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(type.annex.cost)))
+	if type.annexes:
+		_write("[b]Ausbauten[/b]\nPlatz ist für einen davon, die Wahl gilt für immer.")
+	for annex: Dictionary in type.annexes:
+		_write(Briefing.of_annex(annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(annex.cost)))
 
 
 func _show_ground(index: int) -> void:

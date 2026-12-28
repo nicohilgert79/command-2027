@@ -369,6 +369,7 @@ impl World {
                 } => {
                     let goal = if returning {
                         supply::nearest_centre(structures, rules, unit.owner, unit.pos)
+                            .map(|c| c.area)
                     } else {
                         sight.depot(depot).map(|d| d.area)
                     };

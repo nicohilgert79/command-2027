@@ -8,6 +8,7 @@
 //! denselben Regeln wie der übrige Kern, deshalb kann er im Mehrspielermodus auf jedem Rechner
 //! mitlaufen.
 
+mod annex;
 mod care;
 mod progress;
 mod recon;
@@ -110,6 +111,7 @@ impl Difficulty {
                 peace: seconds(6 * 60),
                 upgrades: 1,
                 has_workshop: false,
+                annexes: 1,
                 bunkers: 0,
                 minefields: 0,
                 carries: false,
@@ -132,6 +134,7 @@ impl Difficulty {
                 peace: seconds(4 * 60),
                 upgrades: 5,
                 has_workshop: true,
+                annexes: 4,
                 bunkers: 1,
                 minefields: 1,
                 carries: true,
@@ -155,6 +158,7 @@ impl Difficulty {
                 peace: seconds(2 * 60),
                 upgrades: usize::MAX,
                 has_workshop: true,
+                annexes: usize::MAX,
                 bunkers: 2,
                 minefields: 2,
                 carries: true,
@@ -243,6 +247,8 @@ struct Style {
     /// So viele Stufen von Entwicklungswegen erwirbt er höchstens.
     upgrades: usize,
     has_workshop: bool,
+    /// Ausbauten an seinen Gebäuden, ohne die zweiten Blöcke der Kraftwerke
+    annexes: usize,
     /// Bunker. Wer welche baut, zieht davor auch einen Graben und Sperren.
     bunkers: usize,
     /// Minenfelder auf dem Weg zum Gegner
@@ -887,6 +893,7 @@ impl<'a> Turn<'a> {
         self.drill()?;
         self.expand()?;
         self.provide_care()?;
+        self.extend()?;
         self.fortify()?;
         self.dig_in()?;
         self.call_flights()?;
@@ -1203,7 +1210,7 @@ impl<'a> Turn<'a> {
     fn build_power(&mut self, planned: i32) -> Option<()> {
         let own = self.structures(|_| true).into_iter();
         let current: i32 = own.map(|s| s.power(self.rules)).sum();
-        if current + planned >= 0 {
+        if current + planned >= 0 || self.boost_power()? {
             return Some(());
         }
         self.build(

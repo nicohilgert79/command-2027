@@ -36,6 +36,8 @@ var set_up := false
 var jammed := false
 ## Haubitze des Gegners, die nur durch das Artillerieradar bekannt ist.
 var located := false
+## Aus einem Werk mit Panzerungswerkstatt
+var plated := false
 ## Sitzt in einem Fahrzeug oder Bunker und ist draußen nicht zu sehen.
 var aboard := false:
 	set(value):

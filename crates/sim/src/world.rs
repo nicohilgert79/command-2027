@@ -2,6 +2,7 @@
 //! Spielzustand und der feste Ablauf eines Ticks.
 
 mod airdrop;
+mod annex;
 mod base;
 mod berth;
 mod care;
@@ -162,9 +163,14 @@ pub enum Command {
     Pipeline {
         structure: EntityId,
     },
-    /// Anbau eines fertigen Gebäudes kaufen, zum Beispiel das Lazarett der Kaserne.
+    /// Ausbau eines fertigen Gebäudes kaufen, zum Beispiel das Lazarett der Kaserne. Jedes hat nur
+    /// Platz für einen.
     Extend {
         structure: EntityId,
+        /// Index in [`StructureType::annexes`]
+        ///
+        /// [`StructureType::annexes`]: crate::rules::StructureType::annexes
+        annex: usize,
     },
     /// Stufe eines Entwicklungswegs mit Punkten erwerben.
     Research {
@@ -316,6 +322,8 @@ pub struct Unit {
     pub experience: u32,
     /// Rang, gezählt ab 1. 0 heißt noch keiner. Die Ränge stehen in [`Rules::ranks`].
     pub rank: usize,
+    /// Zusatzpanzerung ab Werk: So viel Prozent weniger Schaden nimmt sie.
+    pub plating: i32,
     /// Steht getarnt und ist nur aus der Nähe zu entdecken.
     pub hidden: bool,
     /// Ein Störsender hat die Funkverbindung zu ihrer Drohne unterbrochen.
@@ -497,6 +505,7 @@ impl World {
             wound: None,
             experience: 0,
             rank: 0,
+            plating: 0,
             hidden: false,
             jammed: false,
             aboard: None,
@@ -724,7 +733,7 @@ impl World {
             }
             Command::Sell { structure } => self.sell(player, *structure),
             Command::Pipeline { structure } => self.lay_pipeline(player, *structure),
-            Command::Extend { structure } => self.extend(player, *structure),
+            Command::Extend { structure, annex } => self.extend(player, *structure, *annex),
             Command::Research { upgrade } => self.research(player, *upgrade),
             Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
         }

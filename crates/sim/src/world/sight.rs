@@ -117,6 +117,7 @@ impl World {
     /// Rechnet die Sicht aller Spieler neu aus. Steht am Ende jedes Ticks, damit Spieler und
     /// Computer genau das wissen, was bei ihrem nächsten Befehl gilt.
     pub(super) fn look_around(&mut self) {
+        let powered = self.powered();
         let Self {
             rules,
             units,
@@ -158,6 +159,7 @@ impl World {
                 sight.visible.add_disc(at, radius);
                 sight.revealed.add_disc(at, radius.min(REVEAL_SIGHT));
             };
+            let mut watches = Vec::new();
             let is_blind = |u: &Unit| u.aboard.is_some_and(|b| !b.fights);
             for unit in units.iter().filter(|u| !is_blind(u)) {
                 let radius = if unit.owner == player {
@@ -172,15 +174,23 @@ impl World {
                 look(unit.pos, radius);
             }
             for structure in structures.iter().filter(|s| s.owner == player) {
-                let radius = if structure.is_complete(rules) {
-                    rules.structures[structure.kind].sight
-                } else {
+                let perks = structure.perks(rules);
+                let radius = if !structure.is_complete(rules) {
                     SITE_SIGHT
+                } else if powered[index] {
+                    let extended = perks.sight_m as i32 / CELL_SIZE;
+                    rules.structures[structure.kind].sight.max(extended)
+                } else {
+                    rules.structures[structure.kind].sight
                 };
                 look(structure.area.centre(), radius);
+                if perks.air_watch_m > 0 && powered[index] {
+                    watches.push((structure.area.centre(), Fx::from_num(perks.air_watch_m)));
+                }
             }
             sight.explored.add_all(&sight.visible);
             sight.locate(player, units, &emitters, *tick);
+            sight.watch_sky(player, units, rules, &watches);
 
             // Was gerade einsehbar ist, wird durch den wahren Stand ersetzt. Dabei verschwindet
             // auch, was es nicht mehr gibt.

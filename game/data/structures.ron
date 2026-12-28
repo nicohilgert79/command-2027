@@ -4,7 +4,8 @@
 // bekommt ihn aus der Luft, `limit` ist die Höchstzahl je Spieler. `armament` nennt die Rolle,
 // deren Waffe auf dem Gebäude steht. `power` ist der erzeugte Strom, negativ beim Verbrauch.
 // `care` setzt eigene Einheiten im Umkreis instand, sobald sie zehn Sekunden nicht getroffen wurden.
-// `annex` ist ein Anbau, den man am fertigen Gebäude dazukauft. `group` bestimmt den Reiter im
+// `annexes` sind Ausbauten: Am fertigen Gebäude kauft man einen davon dazu. Was er bringt, steht bei
+// `care`, `power` und `perks`. `group` bestimmt den Reiter im
 // Baumenü. `form` unterscheidet, was kein Gebäude ist: Pipelines, Gräben, Panzersperren und
 // Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können.
 [
@@ -13,6 +14,16 @@
         group: Economy,
         size: (5, 5), hit_points: 4000, sight_m: 100, cost: 4000, build_s: 45, power: 2,
         produces: [Engineer],
+        annexes: [
+            (
+                id: "radar", name: "Radar", cost: 1000, build_s: 18, power: -2,
+                perks: (sight_m: 168, air_watch_m: 260),
+            ),
+            (
+                id: "command_post", name: "Gefechtsstand", cost: 1200, build_s: 20, power: -2,
+                perks: (strike_haste: 35),
+            ),
+        ],
     ),
     (
         id: "supply_centre", name: "Nachschubzentrum",
@@ -21,12 +32,29 @@
         requires: "headquarters",
         produces: [SupplyTruck], comes_with: SupplyTruck,
         takes_supplies: true,
+        annexes: [
+            (
+                id: "loading_dock", name: "Zweite Laderampe", cost: 900, build_s: 15, power: -1,
+                perks: (haul: 15),
+            ),
+            (
+                id: "hardened_store", name: "Bunkerlager", cost: 600, build_s: 14,
+                perks: (hardening: 45),
+            ),
+        ],
     ),
     (
         id: "power_plant", name: "Kraftwerk",
         group: Economy,
         size: (5, 5), hit_points: 1400, sight_m: 88, cost: 800, build_s: 12, power: 8,
         requires: "headquarters",
+        annexes: [
+            (id: "second_unit", name: "Zweiter Block", cost: 550, build_s: 12, power: 7),
+            (
+                id: "backup", name: "Notstromaggregate", cost: 700, build_s: 12,
+                perks: (backup: true),
+            ),
+        ],
     ),
     (
         id: "vehicle_factory", name: "Fahrzeugwerk",
@@ -37,6 +65,16 @@
             MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
             CounterBatteryRadar, Jammer,
         ],
+        annexes: [
+            (
+                id: "assembly_line", name: "Fließband", cost: 1600, build_s: 22, power: -3,
+                perks: (lines: 1),
+            ),
+            (
+                id: "armour_shop", name: "Panzerungswerkstatt", cost: 1200, build_s: 20, power: -2,
+                perks: (plating: 12),
+            ),
+        ],
     ),
     (
         id: "barracks", name: "Kaserne",
@@ -44,10 +82,16 @@
         size: (5, 5), hit_points: 1600, sight_m: 88, cost: 900, build_s: 14, power: -1,
         requires: "headquarters",
         produces: [Infantry, AntiTankTeam, DroneTeam],
-        annex: (
-            name: "Lazarett", cost: 700, build_s: 16, power: -1,
-            care: (patients: Squads, radius_m: 40, percent_per_min: 200),
-        ),
+        annexes: [
+            (
+                id: "hospital", name: "Lazarett", cost: 700, build_s: 16, power: -1,
+                care: (patients: Squads, radius_m: 40, percent_per_min: 200),
+            ),
+            (
+                id: "training_ground", name: "Übungsplatz", cost: 800, build_s: 16,
+                perks: (rank: 1),
+            ),
+        ],
     ),
     (
         id: "airfield", name: "Heeresflugplatz",

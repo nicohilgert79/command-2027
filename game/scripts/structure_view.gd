@@ -13,6 +13,8 @@ const BURNING_HEALTH := 0.36
 
 ## Letzter Stand aus `RtsSimulation.structures`.
 var state := {}
+## Fraktion des Besitzers, danach richtet sich die Bauweise.
+var faction := 0
 
 var _body: MeshInstance3D
 var _scaffold: MeshInstance3D
@@ -22,10 +24,12 @@ var _gun: Node3D
 var _muzzle: Vector3
 var _aim: Vector3
 var _fixed := false
-## Anbau, wächst aus dem Dach, sobald er bestellt ist.
+## Gewählter Ausbau, wächst aus dem Dach, sobald er bestellt ist, und sein Modell aus `AnnexFactory`
 var _annex: MeshInstance3D
-## Bewegliche Teile zu den Angaben in `movers` des Modells und wie weit jedes schon gelaufen ist.
+var _annex_model := {}
+## Bewegliche Teile, ihre Angaben aus `movers` des Modells und wie weit jedes schon gelaufen ist.
 var _movers: Array[MeshInstance3D] = []
+var _moves: Array[Dictionary] = []
 var _travel: Array[float] = []
 var _pad: MeshInstance3D
 var _model := {}
@@ -59,28 +63,40 @@ func setup(model: Dictionary) -> void:
 		_aim = model.aim
 		_fixed = model.get("fixed", false)
 		_body.add_child(_gun)
-	for mover: Dictionary in model.movers:
-		var piece := _part(mover.mesh)
-		piece.position = mover.at
-		_body.add_child(piece)
-		_movers.append(piece)
-		# Nicht alle gleichen Gebäude drehen im selben Takt.
-		_travel.append(randf())
-	if model.has("annex"):
-		_annex = _part(model.annex)
-		_annex.hide()
-		_body.add_child(_annex)
 	_breakage = Breakage.new(_body, model.size, _height)
-	if _annex:
-		_breakage.include(_annex)
 	if _gun:
 		_breakage.smudge(_gun)
-	for piece in _movers:
-		_breakage.smudge(piece)
-	set_process(not _movers.is_empty())
+	_set_moving(model.movers, _body)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
+
+
+func _set_moving(moves: Array[Dictionary], on: Node3D) -> void:
+	for mover in moves:
+		var piece := _part(mover.mesh)
+		piece.position = mover.at
+		on.add_child(piece)
+		_movers.append(piece)
+		_moves.append(mover)
+		# Nicht alle gleichen Gebäude drehen im selben Takt.
+		_travel.append(randf())
+		_breakage.smudge(piece)
+	set_process(not _movers.is_empty())
+
+
+## Zeigt den gewählten Ausbau so weit, wie er gewachsen ist.
+func _show_annex() -> void:
+	var grown: float = state.get("annex", -1.0)
+	if grown >= 0.0 and not _annex:
+		_annex_model = AnnexFactory.build(planned_annex().id, _model.size, faction)
+		_annex = _part(_annex_model.mesh)
+		_body.add_child(_annex)
+		_breakage.include(_annex)
+		_set_moving(_annex_model.movers, _annex)
+	if _annex:
+		_annex.scale.y = clampf(grown, 0.02, 1.0)
+		_annex.position.y = _annex_model.floor * (1.0 - _annex.scale.y)
 
 
 ## Erdwälle und Grassoden bekommen die Farben der Landschaft `look`.
@@ -105,10 +121,7 @@ func apply(value: Dictionary) -> void:
 	_body.set_meta("working", is_complete())
 	_show_lights()
 	_scaffold.visible = state.built < 1.0
-	if _annex:
-		_annex.visible = state.annex >= 0.0
-		_annex.scale.y = clampf(state.annex, 0.02, 1.0)
-		_annex.position.y = _model.annex_floor * (1.0 - _annex.scale.y)
+	_show_annex()
 	if _gun and not _fixed:
 		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
 
@@ -117,7 +130,7 @@ func _process(delta: float) -> void:
 	if not state.has("built") or not is_visible_in_tree():
 		return
 	for i in _movers.size():
-		var mover: Dictionary = _model.movers[i]
+		var mover := _moves[i]
 		if not _runs(mover.when):
 			continue
 		_travel[i] = fposmod(_travel[i] + delta / mover.period, 1.0)
@@ -193,13 +206,25 @@ func has_annex() -> bool:
 	return state.get("annex", -1.0) >= 1.0
 
 
+## Angaben zum gewählten Ausbau, auch wenn er noch wächst, sonst leer
+func planned_annex() -> Dictionary:
+	var choice: int = state.get("annex_choice", -1)
+	return type.annexes[choice] if choice >= 0 else {}
+
+
+## Kamine des fertigen Ausbaus
+func annex_smoke() -> Array[Vector3]:
+	return _annex_model.smoke if has_annex() else [] as Array[Vector3]
+
+
 ## Wem das Gebäude in seiner Nähe hilft: Angaben mit `care_radius` oder leer.
 func care() -> Dictionary:
 	if state.is_empty() or not is_complete():
 		return {}
 	if type.care_radius > 0.0:
 		return type
-	return type.annex if has_annex() else {}
+	var annex := planned_annex() if has_annex() else {}
+	return annex if annex.get("care_radius", 0.0) > 0.0 else {}
 
 
 func is_hit_by(origin: Vector3, direction: Vector3) -> bool:

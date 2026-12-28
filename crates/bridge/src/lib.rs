@@ -427,8 +427,9 @@ impl RtsSimulation {
                     // `vehicles` oder `squads`
                     "care_patients" => care_patients(structure.care),
                     "is_research_centre" => structure.is_research_centre,
-                    // Leer oder `name`, `cost`, `seconds`, `power`, `care_…` wie oben
-                    "annex" => &structure.annex.as_ref().map_or(VarDictionary::new(), annex_to_dict),
+                    // Ausbauten zur Wahl: `id`, `name`, `cost`, `seconds`, `power`, `care_…` wie oben, dazu
+                    // `perks`, siehe `Perks` im Kern
+                    "annexes" => &structure.annexes.iter().map(annex_to_dict).collect::<Array<_>>(),
                     // `building`, `pipeline`, `trench`, `barrier` oder `minefield`. Pipelines verlegt
                     // der Förderturm, Gräben und Sperren zieht ein Pionier als Linie.
                     "form" => identifier(&structure.form),
@@ -727,6 +728,13 @@ impl RtsSimulation {
         Vector2i::new(power.produced, power.used)
     }
 
+    /// Arbeiten Stellungen, Radare und Werkstätten des Spielers, notfalls mit Notstrom?
+    #[func]
+    fn is_powered(&self, player: u8) -> bool {
+        let game = self.game.as_ref();
+        game.is_none_or(|g| g.world.is_powered(PlayerId(player)))
+    }
+
     /// Prüft einen Bauplatz und rückt ihn bei Bedarf um ein paar Meter zurecht. `facing` zählt wie in
     /// [`Self::structures`]. `position` ist die Mitte des Gebäudes, `rotation` seine Drehung und
     /// `problem` der Grund, warum es hier nicht geht, oder leer.
@@ -813,6 +821,9 @@ impl RtsSimulation {
     /// Der Spieler kennt den Standort der fremden Einheit durch ein Radar oder ihre Störsignale.
     #[constant]
     const LOCATED: i32 = 128;
+    /// Sie hat ab Werk eine Zusatzpanzerung.
+    #[constant]
+    const PLATED: i32 = 256;
 
     #[constant]
     const ON_THE_WAY: i32 = 0;
@@ -823,7 +834,7 @@ impl RtsSimulation {
 
     /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
     /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und die Summe
-    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::LOCATED`].
+    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::PLATED`].
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
@@ -1173,11 +1184,11 @@ impl RtsSimulation {
         self.order(player, Command::Pipeline { structure });
     }
 
-    /// Kauft den Anbau eines fertigen Gebäudes.
+    /// Kauft einen Ausbau eines fertigen Gebäudes. `annex` ist ein Index in `annexes` seines Typs.
     #[func]
-    fn order_extend(&mut self, player: u8, structure: u32) {
-        let structure = EntityId(structure);
-        self.order(player, Command::Extend { structure });
+    fn order_extend(&mut self, player: u8, structure: u32, annex: u32) {
+        let (structure, annex) = (EntityId(structure), annex as usize);
+        self.order(player, Command::Extend { structure, annex });
     }
 
     /// `upgrade` ist ein Index in [`Self::upgrade_types`].
@@ -1401,8 +1412,9 @@ fn structure_to_dict(
     let rules = world.rules();
     let kind = &rules.structures[structure.kind];
     let share = |part: u32, whole: u32| part as f32 / whole as f32;
-    let current = structure.queue.front().map(|unit| &rules.units[*unit]);
-    let annex = structure.annex.zip(kind.annex.as_ref());
+    let lines = structure.queue.iter().zip(structure.production);
+    let progress = lines.map(|(unit, done)| share(done, rules.units[*unit].build_ticks));
+    let annex = structure.annex.zip(structure.planned_annex(rules));
     vdict! {
         "id" => structure.id.0,
         "player" => i32::from(structure.owner.0),
@@ -1414,12 +1426,16 @@ fn structure_to_dict(
         "rotation" => model_rotation(structure.facing),
         "health" => structure.hit_points as f32 / kind.hit_points as f32,
         "built" => share(structure.built, kind.build_ticks),
-        "progress" => current.map_or(0.0, |unit| share(structure.production, unit.build_ticks)),
+        // Fortschritt der vordersten Aufträge, 0 bei denen, die noch warten
+        "progress" => &progress.collect::<PackedFloat32Array>(),
         "queue" => &indices(structure.queue.iter().copied()),
         "products" => &indices(world.products(structure)),
         "gun" => rotation(structure.gun.direction),
         "connected" => structure.well.connected,
-        "annex" => annex.map_or(-1.0, |(built, a)| share(built, a.build_ticks)),
+        // Index des gewählten Ausbaus oder -1, und wie weit er ist
+        "annex_choice" => annex.map_or(-1, |(chosen, _)| chosen.choice as i32),
+        "annex" => annex.map_or(-1.0, |(chosen, a)| share(chosen.built, a.build_ticks)),
+        "power" => structure.power(rules),
         "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
         // Was der Verkauf bringt, und wie viele Sekunden er nach einem Treffer noch gesperrt ist
         "refund" => if is_own { structure.refund(rules) } else { 0 },
@@ -1441,6 +1457,7 @@ fn flags(unit: &Unit, view: Option<View>) -> i32 {
         (unit.is_set_up(), RtsSimulation::SET_UP),
         (unit.jammed, RtsSimulation::JAMMED),
         (is_located, RtsSimulation::LOCATED),
+        (unit.plating > 0, RtsSimulation::PLATED),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }
@@ -1511,14 +1528,25 @@ fn ground_to_dict(ground: &Ground, footing: Option<&Footing>) -> VarDictionary {
 }
 
 fn annex_to_dict(annex: &Annex) -> VarDictionary {
+    let perks = annex.perks;
     vdict! {
+        "id" => annex.id.as_str(),
         "name" => annex.name.as_str(),
         "cost" => annex.cost,
         "seconds" => annex.build_ticks / TICKS_PER_SECOND,
         "power" => annex.power,
-        "care_radius" => annex.care.radius.to_num::<f32>(),
-        "care_percent" => annex.care.repair,
-        "care_patients" => care_patients(Some(annex.care)),
+        "care_radius" => annex.care.map_or(0.0, |c| c.radius.to_num::<f32>()),
+        "care_percent" => annex.care.map_or(0, |c| c.repair),
+        "care_patients" => care_patients(annex.care),
+        "lines" => perks.lines as i64,
+        "plating" => perks.plating,
+        "rank" => perks.rank as i64,
+        "backup" => perks.backup,
+        "haul" => perks.haul,
+        "hardening" => perks.hardening,
+        "sight" => perks.sight_m,
+        "air_watch" => perks.air_watch_m,
+        "strike_haste" => perks.strike_haste,
     }
 }
 

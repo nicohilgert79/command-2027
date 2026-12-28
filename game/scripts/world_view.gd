@@ -255,6 +255,7 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.set_up = flags & RtsSimulation.SET_UP != 0
 		vehicle.jammed = flags & RtsSimulation.JAMMED != 0
 		vehicle.located = flags & RtsSimulation.LOCATED != 0
+		vehicle.plated = flags & RtsSimulation.PLATED != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0 and not is_aboard:
@@ -279,7 +280,7 @@ func _mend(vehicle: VehicleView) -> void:
 func _hospital_near(squad: VehicleView) -> Vector2:
 	var best := Vector2.INF
 	for structure: StructureView in structures.values():
-		if structure.player == squad.player and structure.has_annex():
+		if structure.player == squad.player and structure.care().get("care_patients", "") == "squads":
 			var gate: Vector3 = structure.global_position + structure.global_basis.z * structure.type.size.y / 2.0
 			var at := Vector2(gate.x, gate.z)
 			var from := Vector2(squad.position.x, squad.position.z)
@@ -312,6 +313,7 @@ func new_structure_view(kind: int, player: int) -> StructureView:
 	view.player = player
 	view.kind = kind
 	view.type = structure_types[kind]
+	view.faction = faction_of(player)
 	view.setup(structure_model(kind, player))
 	return view
 
@@ -335,7 +337,12 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			_dig_again(state.position, state.size)
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
 				effects.chimney(view.body(), pipe)
-		structures[state.id].apply(state)
+		var known := structures[state.id]
+		var had_annex := known.has_annex()
+		known.apply(state)
+		if known.has_annex() and not had_annex:
+			for pipe in known.annex_smoke():
+				effects.chimney(known.body(), pipe)
 		gone.erase(state.id)
 	# Zerstörte hat das Ereignis schon entfernt, hier bleiben nur verkaufte übrig und solche, die
 	# es schon länger nicht mehr gab.

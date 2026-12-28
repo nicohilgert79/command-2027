@@ -117,7 +117,7 @@ impl World {
 
         let centre = nearest_centre(&self.structures, &self.rules, unit.owner, unit.pos);
         let stop = if *returning {
-            centre
+            centre.map(|c| c.area)
         } else {
             found.as_ref().map(|d| d.area)
         };
@@ -130,8 +130,9 @@ impl World {
         }
         *waited += 1;
         if *returning {
-            if *waited >= UNLOAD_TICKS {
-                let supplies = unit.cargo * BOX_VALUE;
+            let haul = centre.map_or(0, |c| c.perks(&self.rules).haul);
+            if *waited >= UNLOAD_TICKS / if haul > 0 { 2 } else { 1 } {
+                let supplies = unit.cargo * BOX_VALUE * (100 + haul as u32) / 100;
                 unit.cargo = 0;
                 (*returning, *waited) = (false, 0);
                 let (owner, id) = (unit.owner, unit.id);
@@ -169,17 +170,16 @@ fn nearest_depot(sight: &Sight, from: Vec2) -> Option<EntityId> {
         .map(|d| d.id)
 }
 
-/// Fläche des nächsten fertigen Nachschubzentrums dieses Spielers.
-pub(super) fn nearest_centre(
-    structures: &[Structure],
+/// Nächstes fertiges Nachschubzentrum dieses Spielers.
+pub(super) fn nearest_centre<'a>(
+    structures: &'a [Structure],
     rules: &Rules,
     owner: PlayerId,
     from: Vec2,
-) -> Option<Area> {
+) -> Option<&'a Structure> {
     structures
         .iter()
         .filter(|s| s.owner == owner && s.is_complete(rules))
         .filter(|s| rules.structures[s.kind].takes_supplies)
         .min_by_key(|s| ((s.area.nearest_point(from) - from).length_sq_raw(), s.id))
-        .map(|s| s.area)
 }

@@ -9,7 +9,8 @@ signal produce_requested(kind: int)
 signal cancel_requested(index: int)
 signal sell_requested
 signal pipeline_requested
-signal extend_requested
+## `annex` ist ein Index in `annexes` des Gebäudetyps.
+signal extend_requested(annex: int)
 signal development_requested
 ## Ein Befehl, für den danach ein Ziel anzuklicken ist.
 signal mission_requested(mission: Commander.Mission)
@@ -50,6 +51,8 @@ var crews: Dictionary[int, Array] = {}
 var mission := Commander.Mission.NONE
 ## Bei zu wenig Strom arbeiten die Gebäude langsamer.
 var power_short := false
+## Mit Notstrom arbeiten Stellungen und Werkstätten trotzdem.
+var backed_up := true
 
 ## Beschreibt, was gerade angezeigt wird. Ändert es sich nicht, bleiben die Knöpfe stehen.
 var _shown := ""
@@ -62,7 +65,7 @@ var _structure: StructureView
 ## etwas sperrt.
 var _actions: Array[Dictionary] = []
 var _tab: String = TABS.keys()[0]
-## Knopf eines Anbaus, der gerade entsteht.
+## Knopf eines Ausbaus, der gerade entsteht.
 var _annex: ActionButton
 ## Knöpfe der Dauerbefehle: `RtsSimulation.TENDS`, `HOLDS` und `HOLDS_FIRE`
 var _habits: Dictionary[int, ActionButton] = {}
@@ -184,6 +187,8 @@ func _condition(units: Array[VehicleView]) -> String:
 	var type := units[0].type
 	if units.any(func(v: VehicleView) -> bool: return v.jammed):
 		return "Gestört: Die Drohne sieht nichts"
+	if units.size() == 1 and units[0].plated:
+		return "Zusatzpanzerung ab Werk"
 	if not type.sets_up:
 		return ""
 	if units.all(func(v: VehicleView) -> bool: return v.set_up):
@@ -193,17 +198,21 @@ func _condition(units: Array[VehicleView]) -> String:
 
 func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 	var complete := structure.is_complete()
-	var annex: Dictionary = structure.type.annex
-	var extending: bool = structure.state.annex >= 0.0 and structure.state.annex < 1.0
+	var annexes: Array = structure.type.annexes if complete else []
+	var chosen: int = structure.state.annex_choice
 	var products: PackedInt32Array = structure.state.products
-	if _begin("%d %s %s %s %s %s %s" % [structure.id, complete, products, plan, extending, structure.has_annex(), crews.has(structure.id)]):
+	if _begin("%d %s %s %s %s %s %s" % [structure.id, complete, products, plan, chosen, structure.has_annex(), crews.has(structure.id)]):
 		_single.show()
 		_group.hide()
 		_introduce(portraits.structure(structure.kind), structure.type.name, "", 1)
 		_sell.show()
 		_sell.reset()
-		var offers_annex := complete and not annex.is_empty() and not structure.has_annex()
-		_set_columns(products.size() + int(offers_annex))
+		# Zur Wahl stehen alle, bis einer bestellt ist. Der bleibt zu sehen, solange er wächst.
+		var offered := range(annexes.size()).filter(func(i: int) -> bool: return chosen < 0 or i == chosen)
+		if structure.has_annex():
+			offered.clear()
+		# Auch ohne sie bleibt jeder Knopf an seinem Platz und behält seine Taste.
+		_set_columns(products.size() + structure.type.annexes.size())
 		for kind in products:
 			var type := unit_types[kind]
 			var hint := Briefing.of_unit(type) + "\n\n[color=#a9b5a6]Umschalt: fünf bestellen · Rechtsklick: einen streichen[/color]"
@@ -214,9 +223,13 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 					cancel_requested.emit(last))
 		if plan and not plan.is_complete:
 			_add_pipeline(plan)
-		if offers_annex:
-			var button := _add_action({name = annex.name, cost = 0 if extending else annex.cost}, portraits.annex(structure.kind), Briefing.of_annex(annex), -1, extend_requested.emit)
-			_annex = button if extending else null
+		for i: int in offered:
+			var annex: Dictionary = annexes[i]
+			var hint := Briefing.of_annex(annex)
+			if chosen < 0:
+				hint += "\n\n[color=#ffd58a]Nur ein Ausbau je Gebäude, die Wahl gilt für immer.[/color]"
+			var button := _add_action({name = annex.name, cost = annex.cost if chosen < 0 else 0}, portraits.annex(structure.kind, i), hint, -1, extend_requested.emit.bind(i))
+			_annex = button if chosen >= 0 else null
 		if complete and structure.type.is_research_centre:
 			_add_order(UpgradeCard.STAR, KEY_C, "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
 		if crews.has(structure.id):
@@ -249,8 +262,11 @@ func _show_queue(structure: StructureView) -> void:
 				_queue.add_child(slot)
 		for i in (structure.state.products as PackedInt32Array).size():
 			_actions[i].button.count = Array(queue).count(structure.state.products[i])
-	if queue:
-		(_queue.get_child(0) as ActionButton).progress = maxf(structure.state.progress, 0.001)
+	# Mit Fließband entstehen die ersten beiden zugleich.
+	var progress: PackedFloat32Array = structure.state.progress
+	for i in progress.size():
+		if i == 0 or progress[i] > 0.0:
+			(_queue.get_child(i) as ActionButton).progress = maxf(progress[i], 0.001)
 
 
 ## Was das Gebäude gerade leistet.
@@ -273,12 +289,14 @@ func _status(structure: StructureView) -> String:
 	var care := structure.care()
 	if care:
 		lines.append(Briefing.of_care(care))
-	if power_short and care:
+	if structure.has_annex() and not care:
+		lines.append("%s: %s" % [structure.planned_annex().name, ", ".join(Briefing.of_perks(structure.planned_annex()))])
+	if not backed_up and care:
 		lines.append("Strommangel: Die Arbeit ruht")
 	elif power_short and (type.income or type.airdrop):
 		lines.append("Strommangel bremst die Arbeit")
 	else:
-		var power: int = type.power + (type.annex.power if structure.state.annex >= 0.0 else 0)
+		var power: int = structure.state.power
 		if power:
 			lines.append("%s %d Strom" % ["Erzeugt" if power > 0 else "Braucht", absi(power)])
 	return "\n".join(lines)

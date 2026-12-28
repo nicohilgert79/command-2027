@@ -129,6 +129,29 @@ impl Sight {
         self.located.sort_unstable();
     }
 
+    /// Das Radar einer Kommandozentrale zeigt alle fremden Fluggeräte in seinem Umkreis.
+    pub(super) fn watch_sky(
+        &mut self,
+        player: PlayerId,
+        units: &[Unit],
+        rules: &Rules,
+        watches: &[(Vec2, Fx)],
+    ) {
+        if watches.is_empty() {
+            return;
+        }
+        let foreign = units.iter().filter(|u| u.owner != player);
+        let flying = foreign.filter(|u| rules.units[u.kind].flies());
+        let seen = flying.filter(|u| {
+            watches
+                .iter()
+                .any(|(at, range)| at.is_within(u.pos, *range))
+        });
+        self.located.extend(seen.map(|u| u.id));
+        self.located.sort_unstable();
+        self.located.dedup();
+    }
+
     pub(super) fn has_located(&self, unit: EntityId) -> bool {
         self.located.binary_search(&unit).is_ok()
     }

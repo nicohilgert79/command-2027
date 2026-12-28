@@ -301,7 +301,7 @@ struct StructureFile {
     #[serde(default)]
     care: Option<CareFile>,
     #[serde(default)]
-    annex: Option<AnnexFile>,
+    annexes: Vec<AnnexFile>,
     #[serde(default)]
     is_research_centre: bool,
     #[serde(default)]
@@ -319,12 +319,16 @@ struct CareFile {
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AnnexFile {
+    id: String,
     name: String,
     cost: u32,
     build_s: u32,
     #[serde(default)]
     power: i32,
-    care: CareFile,
+    #[serde(default)]
+    care: Option<CareFile>,
+    #[serde(default)]
+    perks: Perks,
 }
 
 #[derive(Deserialize)]
@@ -495,8 +499,8 @@ pub struct StructureType {
     pub airdrop: Option<Airdrop>,
     /// Wen es in seiner Nähe instand setzt oder behandelt.
     pub care: Option<Care>,
-    /// Anbau, den der Spieler dazukaufen kann.
-    pub annex: Option<Annex>,
+    /// Ausbauten, von denen der Spieler einen dazukaufen kann.
+    pub annexes: Vec<Annex>,
     /// Ohne so ein Gebäude bleibt es bei der ersten Stufe jedes Entwicklungswegs.
     pub is_research_centre: bool,
     /// So viele darf ein Spieler gleichzeitig haben.
@@ -574,15 +578,44 @@ pub struct Care {
     pub repair: i32,
 }
 
-/// Anbau eines Gebäudes. Er entsteht von selbst, ohne Pionier.
+/// So viele Einheiten baut ein Gebäude höchstens zugleich.
+pub const LINES: usize = 2;
+
+/// Ausbau eines Gebäudes. Er entsteht von selbst, ohne Pionier.
 #[derive(Clone, Debug)]
 pub struct Annex {
+    pub id: String,
     pub name: String,
     pub cost: u32,
     pub build_ticks: u32,
     /// Erzeugter Strom, negativ beim Verbrauch.
     pub power: i32,
-    pub care: Care,
+    pub care: Option<Care>,
+    pub perks: Perks,
+}
+
+/// Was ein Ausbau außer Strom und Pflege bringt. 0 heißt: nichts.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
+#[serde(default, deny_unknown_fields)]
+pub struct Perks {
+    /// So viele Einheiten entstehen zusätzlich zur gleichen Zeit.
+    pub lines: usize,
+    /// Fahrzeuge, die hier entstehen, nehmen so viel Prozent weniger Schaden.
+    pub plating: i32,
+    /// Trupps, die hier ausgebildet werden, beginnen mit diesem Rang.
+    pub rank: usize,
+    /// Stellungen, Werkstätten und Ausbauten arbeiten auch bei Strommangel.
+    pub backup: bool,
+    /// Transporter liefern hier so viel Prozent mehr ab und sind doppelt so schnell entladen.
+    pub haul: i32,
+    /// Das Gebäude nimmt so viel Prozent weniger Schaden.
+    pub hardening: i32,
+    /// Sichtweite des Gebäudes
+    pub sight_m: u32,
+    /// In diesem Umkreis bleibt kein fremdes Fluggerät verborgen.
+    pub air_watch_m: u32,
+    /// Schläge laden so viel Prozent schneller nach.
+    pub strike_haste: i32,
 }
 
 /// Förderung eines Ölturms in Nachschub je Minute.
@@ -1014,12 +1047,18 @@ impl AnnexFile {
         let owner = format!("{owner}, {}", self.name);
         let fields = [("cost", self.cost.into()), ("build_s", self.build_s.into())];
         require_positive(&owner, &fields)?;
+        let perks = self.perks;
+        if perks.lines >= LINES || perks.plating.max(perks.hardening) >= 100 {
+            return Err(DataError(format!("{owner}: perks sind zu hoch")));
+        }
         Ok(Annex {
-            care: self.care.check(&owner)?,
+            care: self.care.map(|care| care.check(&owner)).transpose()?,
+            id: self.id,
             name: self.name,
             cost: self.cost,
             build_ticks: self.build_s * TICKS_PER_SECOND,
             power: self.power,
+            perks,
         })
     }
 }
@@ -1064,7 +1103,8 @@ impl StructureFile {
             return Err(DataError(format!("{owner}: mines gehört zu Minenfeldern")));
         }
         let care = self.care.map(|care| care.check(&owner)).transpose()?;
-        let annex = self.annex.map(|annex| annex.check(&owner)).transpose()?;
+        let annexes = self.annexes.into_iter().map(|annex| annex.check(&owner));
+        let annexes = annexes.collect::<Result<_, _>>()?;
         Ok(StructureType {
             id: self.id,
             name: self.name,
@@ -1089,7 +1129,7 @@ impl StructureFile {
                 interval: airdrop.every_s * TICKS_PER_SECOND,
             }),
             care,
-            annex,
+            annexes,
             is_research_centre: self.is_research_centre,
             limit: self.limit,
         })

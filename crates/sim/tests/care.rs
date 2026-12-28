@@ -117,7 +117,7 @@ fn a_hospital_is_an_annex_that_treats_squads() {
     let at = near_base(&world, 10, -8);
     let barracks = build(&mut world, "barracks", at);
     let kind = structure_kind(&world, "barracks");
-    let annex = world.rules().structures[kind].annex.clone().unwrap();
+    let annex = world.rules().structures[kind].annexes[0].clone();
     let supplies = |w: &World| w.player(ME).unwrap().supplies;
     let used = world.power(ME).used;
 
@@ -126,6 +126,7 @@ fn a_hospital_is_an_annex_that_treats_squads() {
         0,
         Command::Extend {
             structure: barracks,
+            annex: 0,
         },
     );
     world.step(&[extend.clone(), extend.clone()]);

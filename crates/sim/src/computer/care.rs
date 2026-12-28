@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wie der Computergegner Werkstatt, Lazarett und Forschungszentrum baut und nutzt.
 
-use super::{Command, EXPANSION_RESERVE, Turn};
+use super::{EXPANSION_RESERVE, Turn};
 use crate::map::Area;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Care, Patients, Role, StructureType};
@@ -11,8 +11,6 @@ use crate::world::{Order, Structure, Unit};
 const ARMY_FOR_WORKSHOP: usize = 7;
 /// Vorher ist die Truppe wichtiger als die Forschung.
 const ARMY_FOR_RESEARCH: usize = 5;
-/// Ab so vielen Trupps lohnt sich ein Lazarett.
-const SQUADS_FOR_HOSPITAL: usize = 3;
 /// Wer weniger Trefferpunkte hat (in Prozent), sucht Hilfe und bleibt, bis er fast heil ist.
 const WORN: i32 = 65;
 const RESTORED: i32 = 95;
@@ -48,7 +46,7 @@ impl<'a> Turn<'a> {
         self.build(is_centre, self.home, |_| Fx::ZERO)
     }
 
-    /// Werkstatt am Sammelplatz und Lazarett an der Kaserne.
+    /// Werkstatt am Sammelplatz
     pub(super) fn provide_care(&mut self) -> Option<()> {
         let strength = self.strength(self.army().into_iter());
         let is_workshop =
@@ -58,26 +56,6 @@ impl<'a> Turn<'a> {
             && self.structures(is_workshop).is_empty()
         {
             self.build_with_power(is_workshop, self.gathering_place(), EXPANSION_RESERVE)?;
-        }
-        let is_squad = |u: &&Unit| Patients::Squads.include(&self.rules.units[u.kind]);
-        let squads = self.units.iter().copied().filter(is_squad).count();
-        if squads < SQUADS_FOR_HOSPITAL {
-            return Some(());
-        }
-        let hosts = self.structures(|t| t.annex.is_some());
-        if hosts.iter().any(|s| s.annex.is_some()) {
-            return Some(());
-        }
-        let host = hosts.into_iter().find(|s| s.is_complete(self.rules));
-        let annex = host.and_then(|s| self.rules.structures[s.kind].annex.as_ref());
-        let Some((host, annex)) = host.zip(annex) else {
-            return Some(());
-        };
-        if self.supplies >= annex.cost + EXPANSION_RESERVE {
-            self.build_power(annex.power.min(0))?;
-            if self.pay(annex.cost)? {
-                self.commands.push(Command::Extend { structure: host.id });
-            }
         }
         Some(())
     }

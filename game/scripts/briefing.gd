@@ -29,7 +29,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"supply_centre": "Hier laden Transporter ab. Ein Transporter ist dabei. Baue es in die Nähe eines Lagers.",
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
 	"vehicle_factory": "Stellt Panzer, Spähwagen, Haubitzen, Flugabwehr, Radare und Störsender her.",
-	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Drohnentrupps aus. Lässt sich um ein Lazarett erweitern.",
+	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Drohnentrupps aus. Als Ausbau gibt es ein Lazarett oder einen Übungsplatz.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
 	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
 	"research_centre": "Ohne Forschungszentrum bleibt es bei der ersten Stufe jedes Entwicklungswegs. Geht es verloren, behältst du, was du schon erforscht hast.",
@@ -42,6 +42,19 @@ const STRUCTURES: Dictionary[String, String] = {
 	"bunker": "Ein Trupp besetzt ihn mit einem Rechtsklick, schießt heraus und dabei weiter als sonst. Fällt der Bunker, kommt der Trupp angeschlagen heraus.",
 	"minefield": "Der Gegner sieht die Minen nicht, bis ein Fahrzeug darauffährt, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Trupps lösen sie nicht aus. Pioniere räumen fremde Felder.",
 	"pipeline": "Verbindet einen Förderturm mit dem Nachschubzentrum.",
+}
+## Je Ausbau, was er ist und wann er sich lohnt.
+const ANNEXES: Dictionary[String, String] = {
+	"radar": "Ein großes Rundsuchradar auf dem Dach. Gut gegen Hubschrauber und Drohnen, denn deine Flugabwehr sieht sie früher kommen.",
+	"command_post": "Eine Zelle mit eigenen Funkstrecken zu den Fernwaffen. Lohnt sich, sobald du über Schläge aus der Ferne verfügst.",
+	"loading_dock": "Zwei weitere Tore mit Rampe. Transporter sind in der halben Zeit entladen, und es geht weniger verloren.",
+	"hardened_store": "Eine Schale aus Beton und Splitterschutzwände. Für vorgeschobene Zentren, die unter Beschuss liegen.",
+	"second_unit": "Drei Gasmotoren in Containern. Günstiger als ein weiteres Kraftwerk und ohne neuen Bauplatz.",
+	"backup": "Dieselaggregate und Batterien. Fällt ein Kraftwerk aus, bleiben Flugabwehr, Radare und Werkstätten in Betrieb. Die Werke laufen trotzdem langsamer.",
+	"assembly_line": "Eine zweite Fertigungsstraße über dem Hallendach. Lohnt sich, wenn mehr Nachschub hereinkommt, als ein Werk verbauen kann.",
+	"armour_shop": "Hier bekommt jedes neue Fahrzeug zusätzliche Panzerplatten. Was schon draußen ist, bleibt, wie es war.",
+	"hospital": "Ein Feldlazarett auf dem Verbindungsbau. Gefallene Soldaten eines Trupps kehren zurück, bei Strommangel ruht es.",
+	"training_ground": "Kletterturm, Seile und Scheibenstand. Ausgebildete Trupps laden schneller nach und treffen besser.",
 }
 
 ## Je Fraktion in der Reihenfolge von `RtsSimulation.faction_names`: Flagge und Eigenart.
@@ -106,12 +119,42 @@ static func of_structure(type: Dictionary) -> String:
 	return text
 
 
-## Hinweis zum Anbau eines Gebäudes in BBCode.
+## Hinweis zum Ausbau eines Gebäudes in BBCode.
 static func of_annex(annex: Dictionary) -> String:
-	var facts := "Anbau · %d s" % annex.seconds
-	if annex.power:
-		facts += " · %s %d Strom" % ["erzeugt" if annex.power > 0 else "braucht", absi(annex.power)]
-	return "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s. Gefallene Soldaten eines Trupps kehren zurück. Entsteht ohne Pionier, ruht bei Strommangel." % [annex.name, facts, of_care(annex)]
+	var facts := "Ausbau · %d s" % annex.seconds
+	if annex.power < 0:
+		facts += " · braucht %d Strom" % -annex.power
+	var gains := ", ".join(of_perks(annex))
+	return "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s\n\n[color=#9fd08a]Wirkung:[/color] %s. Entsteht ohne Pionier." % [annex.name, facts, ANNEXES[annex.id], gains]
+
+
+## Was ein Ausbau bringt, je Wirkung ein Stück eines Satzes
+static func of_perks(annex: Dictionary) -> PackedStringArray:
+	var gains := PackedStringArray()
+	if annex.power > 0:
+		gains.append("%d Strom mehr" % annex.power)
+	if annex.lines:
+		gains.append("%d Aufträge zugleich" % (annex.lines + 1))
+	if annex.plating:
+		gains.append("neue Fahrzeuge nehmen %d %% weniger Schaden" % annex.plating)
+	if annex.rank:
+		gains.append("neue Trupps beginnen mit Rang %d" % annex.rank)
+	if annex.backup:
+		gains.append("Stellungen, Radare und Werkstätten arbeiten auch bei Strommangel")
+	if annex.haul:
+		gains.append("jede Lieferung bringt %d %% mehr" % annex.haul)
+	if annex.hardening:
+		gains.append("das Gebäude nimmt %d %% weniger Schaden" % annex.hardening)
+	if annex.sight:
+		gains.append("%d m Sicht" % annex.sight)
+	if annex.air_watch:
+		gains.append("zeigt Fluggeräte im Umkreis von %d m" % annex.air_watch)
+	if annex.strike_haste:
+		gains.append("Schläge laden %d %% schneller" % annex.strike_haste)
+	if annex.care_radius > 0.0:
+		var help := of_care(annex)
+		gains.append(help.left(1).to_lower() + help.substr(1))
+	return gains
 
 
 ## Wem eine Werkstatt oder ein Lazarett hilft und wie weit das reicht.

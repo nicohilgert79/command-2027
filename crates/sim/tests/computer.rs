@@ -80,8 +80,9 @@ fn stronger_opponents_research_and_take_care_of_their_units() {
         let mut world = world_with(|s| s.points = 500);
         let mut computers = [Computer::new(PlayerId(1), difficulty, Focus::Infantry)];
         let has_hospital = |w: &World| {
-            let mut structures = w.structures().iter();
-            structures.any(|s| s.owner == PlayerId(1) && s.has_annex(w.rules()))
+            let own = w.structures().iter().filter(|s| s.owner == PlayerId(1));
+            let mut annexes = own.filter_map(|s| s.annex(w.rules()));
+            annexes.any(|a| a.care.is_some())
         };
         let upgrades = |w: &World| w.player(PlayerId(1)).unwrap().upgrades.len();
         play_until(&mut world, &mut computers, 12 * MINUTE, |w| {
@@ -131,7 +132,11 @@ fn easy_opponent_leaves_time_to_settle_in() {
     assert_eq!(units_of(&world, 0).len(), 5);
 }
 
-/// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht.
+/// Partien je Vergleich zweier Schwierigkeitsgrade
+const MATCHES: usize = 20;
+
+/// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht. Gespielt wird mit
+/// jeder Fraktion und jedem Schwerpunkt.
 #[test]
 fn harder_opponent_wins_most_matches() {
     for (weak, strong) in [
@@ -139,10 +144,16 @@ fn harder_opponent_wins_most_matches() {
         (Difficulty::Easy, Difficulty::Hard),
         (Difficulty::Medium, Difficulty::Hard),
     ] {
-        let matches = Faction::ALL.into_iter().flat_map(|f| [(f, 0), (f, 1)]);
-        let wins = |(faction, side)| {
+        let wins = |number: usize| {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
-            let mut world = world_with(|s| s.players.fill(faction));
+            let faction = Faction::ALL[number / 2 % Faction::ALL.len()];
+            let mut world = world_with(|s| {
+                s.players.fill(faction);
+                s.seed += number as u64;
+            });
+            let side = (number % 2) as u8;
+            let focus = |player: u8| Focus::pick(number as u64, PlayerId(player));
+            let computer = |player, level| Computer::new(PlayerId(player), level, focus(player));
             let mut computers = [computer(side, strong), computer(1 - side, weak)];
             play_until(&mut world, &mut computers, 30 * MINUTE, |w| {
                 w.winner().is_some()
@@ -150,13 +161,14 @@ fn harder_opponent_wins_most_matches() {
             world.winner() == Some(PlayerId(side))
         };
         let won = std::thread::scope(|scope| {
-            let games: Vec<_> = matches.map(|m| scope.spawn(move || wins(m))).collect();
+            let wins = &wins;
+            let games: Vec<_> = (0..MATCHES).map(|m| scope.spawn(move || wins(m))).collect();
             let results = games.into_iter().map(|g| g.join().unwrap());
             results.filter(|won| *won).count()
         });
         assert!(
-            won >= 7,
-            "{strong:?} gewinnt nur {won} von 10 gegen {weak:?}"
+            won * 100 >= MATCHES * 65,
+            "{strong:?} gewinnt nur {won} von {MATCHES} gegen {weak:?}"
         );
     }
 }

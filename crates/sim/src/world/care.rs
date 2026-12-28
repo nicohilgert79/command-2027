@@ -2,7 +2,7 @@
 //! Instandsetzung: Werkstatt und Lazarett helfen Einheiten in ihrer Nähe, Bergepanzer überall.
 
 use super::progress::bonus_of;
-use super::{EntityId, Event, PlayerId, Structure, TICKS_PER_SECOND, World, Wound};
+use super::{PlayerId, Structure, TICKS_PER_SECOND, World, Wound};
 use crate::map::Area;
 use crate::rules::{Care, Rules};
 
@@ -14,68 +14,17 @@ struct Station {
 }
 
 impl Structure {
-    /// Strom, den es samt Anbau erzeugt, negativ beim Verbrauch. Der Anbau zählt ab der Bestellung.
-    pub fn power(&self, rules: &Rules) -> i32 {
-        let kind = &rules.structures[self.kind];
-        let annex = kind.annex.as_ref().filter(|_| self.annex.is_some());
-        kind.power + annex.map_or(0, |a| a.power)
-    }
-
-    pub fn has_annex(&self, rules: &Rules) -> bool {
-        let annex = rules.structures[self.kind].annex.as_ref();
-        annex.is_some_and(|a| self.annex.is_some_and(|built| built >= a.build_ticks))
-    }
-
     /// Wem das Gebäude hilft, sobald es genug Strom gibt.
     pub fn care(&self, rules: &Rules) -> Option<Care> {
         if !self.is_complete(rules) {
             return None;
         }
-        let kind = &rules.structures[self.kind];
-        let annex = kind.annex.as_ref().filter(|_| self.has_annex(rules));
-        kind.care.or(annex.map(|a| a.care))
+        let annexed = self.annex(rules).and_then(|annex| annex.care);
+        rules.structures[self.kind].care.or(annexed)
     }
 }
 
 impl World {
-    /// Beginnt den Anbau eines fertigen Gebäudes.
-    pub(super) fn extend(&mut self, player: PlayerId, structure: EntityId) {
-        let Some(index) = self.owned_structure(player, structure) else {
-            return;
-        };
-        let structure = &self.structures[index];
-        let Some(annex) = &self.rules.structures[structure.kind].annex else {
-            return;
-        };
-        let cost = annex.cost;
-        let is_possible = structure.is_complete(&self.rules) && structure.annex.is_none();
-        if is_possible && *self.supplies_of(player) >= cost {
-            *self.supplies_of(player) -= cost;
-            self.structures[index].annex = Some(0);
-        }
-    }
-
-    /// Lässt alle Anbauten einen Tick wachsen.
-    pub(super) fn grow_annexes(&mut self, running: &[bool]) {
-        for structure in &mut self.structures {
-            let Some(annex) = &self.rules.structures[structure.kind].annex else {
-                continue;
-            };
-            let Some(built) = structure.annex.filter(|built| *built < annex.build_ticks) else {
-                continue;
-            };
-            if !running[usize::from(structure.owner.0)] {
-                continue;
-            }
-            structure.annex = Some(built + 1);
-            if built + 1 == annex.build_ticks {
-                self.events.push(Event::Extended {
-                    structure: structure.id,
-                });
-            }
-        }
-    }
-
     fn stations(&self) -> Vec<Station> {
         let powered = self.powered();
         let structures = self.structures.iter();

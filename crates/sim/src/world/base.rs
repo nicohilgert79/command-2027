@@ -10,7 +10,8 @@ use super::{
 };
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
-use crate::rules::{Form, Role, Rules, StructureType};
+use crate::rules::{Form, LINES, Role, Rules, StructureType};
+use crate::world::annex::Extension;
 use crate::world::site::Layout;
 
 /// So weit fährt ein Pionier von sich aus zur nächsten Baustelle.
@@ -42,8 +43,8 @@ pub struct Structure {
     // Kein `Vec`: Der schreibt Zahlen als Rohbytes in die Prüfsumme, die dann von der Wortbreite
     // abhinge.
     pub queue: VecDeque<usize>,
-    /// Fortschritt des aktuellen Fahrzeugs in Ticks.
-    pub production: u32,
+    /// Fortschritt der vordersten Fahrzeuge in Ticks. Ohne Fließband entsteht nur das erste.
+    pub production: [u32; LINES],
     pub rally: Option<Vec2>,
     /// Nur bei bewaffneten Gebäuden von Bedeutung.
     pub gun: Gun,
@@ -57,8 +58,8 @@ pub struct Structure {
     pub feeds: Option<EntityId>,
     pub mines: Mines,
     pub zone: Zone,
-    /// Geleistete Bauzeit des Anbaus in Ticks, sobald er bestellt ist.
-    pub annex: Option<u32>,
+    /// Ausbau, sobald einer bestellt ist.
+    pub annex: Option<Extension>,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -90,7 +91,7 @@ impl Structure {
     pub(super) fn appearance(&self) -> Self {
         Self {
             queue: VecDeque::new(),
-            production: 0,
+            production: [0; LINES],
             rally: None,
             gun: Gun::pointing(self.gun.direction),
             wound: None,
@@ -121,8 +122,7 @@ impl Structure {
     /// Zustand.
     pub fn refund(&self, rules: &Rules) -> u32 {
         let kind = self.kind(rules);
-        let annex = kind.annex.as_ref().filter(|_| self.annex.is_some());
-        let price = kind.cost + annex.map_or(0, |a| a.cost);
+        let price = kind.cost + self.planned_annex(rules).map_or(0, |a| a.cost);
         let percent = if self.is_complete(rules) {
             SELL_PERCENT
         } else {
@@ -133,6 +133,15 @@ impl Structure {
         let value = i64::from(price * percent / 100) * i64::from(left) / i64::from(whole);
         let ordered: u32 = self.queue.iter().map(|k| rules.units[*k].cost).sum();
         value as u32 + ordered
+    }
+
+    /// Nimmt einen Auftrag aus der Warteschlange, die hinteren rücken auf.
+    fn take_from_queue(&mut self, position: usize) -> Option<usize> {
+        if position < LINES {
+            self.production.copy_within(position + 1.., position);
+            self.production[LINES - 1] = 0;
+        }
+        self.queue.remove(position)
     }
 
     /// Unfertig oder beschädigt?
@@ -240,7 +249,7 @@ impl World {
             hit_points: self.rules.structures[kind].hit_points / SITE_FRACTION,
             built: 0,
             queue: VecDeque::new(),
-            production: 0,
+            production: [0; LINES],
             rally: None,
             gun: Gun::pointing(facing.angle()),
             wound: None,
@@ -333,10 +342,7 @@ impl World {
             return;
         };
         let structure = &mut self.structures[index];
-        if let Some(kind) = structure.queue.remove(position) {
-            if position == 0 {
-                structure.production = 0;
-            }
+        if let Some(kind) = structure.take_from_queue(position) {
             *self.supplies_of(player) += self.rules.units[kind].cost;
         }
     }
@@ -386,19 +392,23 @@ impl World {
                 continue;
             }
             let structure = &mut self.structures[index];
-            let Some(kind) = structure.queue.front().copied() else {
+            let area = structure.area;
+            let lines = 1 + structure.perks(&self.rules).lines;
+            let mut finished = None;
+            for (line, kind) in structure.queue.iter().enumerate().take(lines).rev() {
+                let duration = self.rules.units[*kind].build_ticks;
+                let progress = &mut structure.production[line];
+                *progress = (*progress + 1).min(duration);
+                if *progress == duration {
+                    finished = Some(line);
+                }
+            }
+            // Erst wenn das Tor frei ist, kommt das nächste Fahrzeug heraus.
+            let is_inside = |u: &Unit| !self.flies(u) && area.contains(u.pos);
+            let Some(line) = finished.filter(|_| !self.units.iter().any(is_inside)) else {
                 continue;
             };
-            let duration = self.rules.units[kind].build_ticks;
-            structure.production = (structure.production + 1).min(duration);
-            let area = structure.area;
-            // Erst wenn das Tor frei ist, kommt das nächste Fahrzeug heraus.
-            let finished = structure.production == duration;
-            let is_inside = |u: &Unit| !self.flies(u) && area.contains(u.pos);
-            if finished && !self.units.iter().any(is_inside) {
-                let structure = &mut self.structures[index];
-                structure.queue.pop_front();
-                structure.production = 0;
+            if let Some(kind) = self.structures[index].take_from_queue(line) {
                 self.roll_out(index, kind);
             }
         }
@@ -417,6 +427,7 @@ impl World {
 
         self.players[usize::from(owner.0)].record.produced += 1;
         self.spawn(owner, kind, centre, heading);
+        self.equip(self.units.len() - 1, index);
         let unit = self.units.last_mut().expect("gerade angefügt");
         self.events.push(Event::Produced {
             unit: unit.id,

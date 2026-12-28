@@ -123,8 +123,8 @@ func _connect_panel() -> void:
 	panel.pipeline_requested.connect(func() -> void:
 		_simulation.order_pipeline(PLAYER, _commander.selected_structure().id)
 		_plan_tick = -PLAN_INTERVAL)
-	panel.extend_requested.connect(func() -> void:
-		_simulation.order_extend(PLAYER, _commander.selected_structure().id))
+	panel.extend_requested.connect(func(annex: int) -> void:
+		_simulation.order_extend(PLAYER, _commander.selected_structure().id, annex))
 	panel.development_requested.connect(_hud.toggle_development)
 	panel.sell_requested.connect(func() -> void:
 		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
@@ -372,12 +372,14 @@ func _update_interface() -> void:
 	_hud.show_units(_commander.unit_count(), _simulation.idle_workers(PLAYER).size())
 	var power := _simulation.power(PLAYER)
 	_hud.show_power(power)
+	var is_powered := _simulation.is_powered(PLAYER)
 	if power.x < power.y and not _power_short:
-		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehr und Werkstätten ruhen.")
+		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, %s." % ("Stellungen und Werkstätten laufen mit Notstrom" if is_powered else "Flugabwehr und Werkstätten ruhen"))
 		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
 	_hud.panel.power_short = _power_short
-	_world.show_blackout(PLAYER, _power_short)
+	_hud.panel.backed_up = is_powered
+	_world.show_blackout(PLAYER, not is_powered)
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()
@@ -452,11 +454,11 @@ func _report_jamming(event: Dictionary) -> void:
 	_hud.report(preload("res://assets/icons/jammed.svg"), "Dein Drohnenschlag ist gestört" if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
 
 
-## Meldet ein fertiges Gebäude oder seinen Anbau.
+## Meldet ein fertiges Gebäude oder seinen Ausbau.
 func _announce(id: int, is_annex := false) -> void:
 	var structure: StructureView = _world.structures.get(id)
 	if structure and structure.player == PLAYER:
-		var title: String = structure.type.annex.name if is_annex else structure.type.name
+		var title: String = structure.planned_annex().name if is_annex else structure.type.name
 		_hud.report(preload("res://assets/icons/done.svg"), "%s fertiggestellt" % title, Vector2(structure.position.x, structure.position.z))
 		_sounds.signal_with("done")
 

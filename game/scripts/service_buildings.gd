@@ -1,11 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name ServiceBuildings
 extends RefCounted
-## Werkstatt, Forschungszentrum und das Lazarett, das auf der Kaserne entsteht. Gemeinsame Bauteile
-## stammen aus `BuildingParts`.
-
-## Auf dieser Höhe steht das Lazarett, also auf dem Dach des Verbindungsbaus.
-const ANNEX_FLOOR := 3.75
+## Werkstatt und Forschungszentrum. Gemeinsame Bauteile stammen aus `BuildingParts`.
 
 
 ## Offene Reparaturhalle mit zwei Ständen, davor Portalkran, Grube und Reifenstapel.
@@ -211,44 +207,3 @@ static func _research_roof(site: BuildingSite, at: Vector3, area: Vector2) -> vo
 			kit.box(&"turf", Vector3(area.x - 0.9, 0.2, 2.6), at + Vector3(0.0, 0.15, 1.3), Vector3.ZERO, 0.05)
 		4:
 			BuildingParts.camo_net(kit, at, Vector2(area.x * 0.52, area.y * 0.5), 1.3, 2.3)
-
-
-## Lazarett auf dem Verbindungsbau der Kaserne: weiße Container und ein großes Zeichen auf dem Dach,
-## der Äskulapstab.
-static func hospital(size: Vector2) -> MeshKit:
-	var kit := MeshKit.new()
-	kit.mud_height = 0.0
-	var width := size.x - 13.8
-	var back := -size.y / 2.0 + 3.7
-	var at := Vector3(0.0, ANNEX_FLOOR, back)
-	kit.box(&"white", Vector3(width, 2.8, 4.4), at + Vector3.UP * 1.45, Vector3.ZERO, 0.05)
-	for side: float in [-1.0, 1.0]:
-		for y: float in [0.12, 2.8]:
-			kit.box(&"steel", Vector3(width + 0.1, 0.16, 0.16), at + Vector3(0.0, y, side * 2.2), Vector3.ZERO, 0.02)
-		kit.box(&"steel", Vector3(0.16, 2.8, 0.16), at + Vector3(side * width / 2.0, 1.45, 2.2), Vector3.ZERO, 0.02)
-		kit.box(&"steel", Vector3(0.16, 2.8, 0.16), at + Vector3(side * width / 2.0, 1.45, -2.2), Vector3.ZERO, 0.02)
-	kit.box(&"green", Vector3(width * 0.99, 0.5, 0.05), at + Vector3(0.0, 2.35, 2.23), Vector3.ZERO, 0.01)
-	for x: float in [-1.7, 1.7]:
-		kit.box(&"glass", Vector3(1.3, 0.8, 0.05), at + Vector3(x, 1.4, 2.23), Vector3.ZERO, 0.01)
-	kit.box(&"metal", Vector3(1.1, 1.9, 0.06), at + Vector3(0.0, 1.05, 2.23), Vector3.ZERO, 0.02)
-	# Außentreppe in den Hof
-	for i in 9:
-		kit.box(&"metal", Vector3(1.3, 0.07, 0.36), Vector3(0.0, ANNEX_FLOOR - 0.1 - i * 0.4, back + 2.5 + i * 0.36), Vector3.ZERO, 0.01)
-	for side: float in [-1.0, 1.0]:
-		kit.pipe(&"steel", 0.04, [Vector3(side * 0.7, ANNEX_FLOOR + 0.9, back + 2.4), Vector3(side * 0.7, 0.9, back + 5.7)], 5)
-	# Tafel auf dem Dach, schräg zum Betrachter
-	var board := at + Vector3(0.0, 3.3, 0.2)
-	var tilt := Vector3(-0.55, 0.0, 0.0)
-	kit.box(&"steel", Vector3(3.7, 3.7, 0.12), board + Vector3.UP * 0.7, tilt, 0.02)
-	kit.box(&"green", Vector3(3.5, 3.5, 0.12), board + Vector3(0.0, 0.72, 0.03), tilt, 0.02)
-	var frame := Transform3D(Basis.from_euler(tilt), board + Vector3(0.0, 0.76, 0.09))
-	kit.pipe(&"mark", 0.12, [frame * Vector3(0.0, -1.5, 0.0), frame * Vector3(0.0, 1.5, 0.0)], 6)
-	kit.ball(&"mark", Vector3.ONE * 0.2, frame * Vector3(0.0, 1.5, 0.0), 8)
-	var snake := PackedVector3Array()
-	for i in 25:
-		var share := i / 24.0
-		snake.append(frame * Vector3(sin(share * TAU * 1.75) * lerpf(0.32, 0.75, share), lerpf(-1.25, 1.05, share), 0.06))
-	kit.pipe(&"mark", 0.1, snake, 6)
-	kit.ball(&"mark", Vector3(0.24, 0.17, 0.12), snake[-1] + Vector3(-0.1, 0.05, 0.0), 8)
-	BuildingParts.air_unit(kit, at + Vector3(-width * 0.3, 2.85, -1.3), Vector3(1.2, 0.7, 0.9))
-	return kit

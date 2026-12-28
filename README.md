@@ -110,10 +110,20 @@ Fernwaffen passen zu beiden:
 
 Die erste Stufe jedes Wegs steht sofort offen, für die zweite und dritte brauchst du ein **Forschungszentrum**.
 
-**Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. Die Kaserne lässt sich
-um ein **Lazarett** erweitern, dann kehren im selben Umkreis gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei
-Strommangel und zehn Sekunden lang nach jedem Treffer. Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie
-wirken überall.
+**Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. In der Nähe eines
+**Lazaretts** kehren gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei Strommangel und zehn Sekunden lang nach
+jedem Treffer. Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie wirken überall.
+
+**Ausbauten:** Jedes größere Gebäude hat Platz für genau einen Ausbau, und die Wahl gilt für immer. Er wächst ohne Pionier
+und ist von weitem zu erkennen.
+
+| Gebäude | Entweder | Oder |
+|---|---|---|
+| Kommandozentrale | Radar: sieht weiter und zeigt alle Fluggeräte im Umkreis von 260 m | Gefechtsstand: Schläge laden 35 % schneller |
+| Nachschubzentrum | Zweite Laderampe: 15 % mehr je Lieferung, in halber Zeit entladen | Bunkerlager: 45 % weniger Schaden |
+| Kraftwerk | Zweiter Block: 7 Strom mehr | Notstromaggregate: Stellungen, Radare und Werkstätten laufen auch bei Strommangel |
+| Fahrzeugwerk | Fließband: zwei Fahrzeuge zugleich | Panzerungswerkstatt: neue Fahrzeuge nehmen 12 % weniger Schaden |
+| Kaserne | Lazarett | Übungsplatz: neue Trupps sind schon „Erfahren“ |
 
 **Ränge:** Wer Gegner zerstört, sammelt Erfahrung. Hat eine Einheit so viel zerstört, wie sie selbst gekostet hat,
 ist sie „Erfahren“, später „Veteran“ und „Elite“. Sie trifft besser und schießt schneller, Elite hält auch mehr aus und

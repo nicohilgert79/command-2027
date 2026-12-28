@@ -366,7 +366,17 @@ func _test_nations() -> void:
 				_check(blocked == 0, "%s: Ausfahrt frei (%s)" % [NAMES[faction], id])
 		_check(beyond.is_empty(), "%s: kein Gebäude steht über seine Fläche hinaus %s" % [NAMES[faction], beyond])
 		var floor_at: Dictionary = solids.barracks.intersect_ray(Vector3(0.0, 20.0, -6.3), Vector3.DOWN)
-		_check(absf(floor_at.position.y - ServiceBuildings.ANNEX_FLOOR) < 0.2, "%s: das Lazarett passt aufs Dach" % NAMES[faction])
+		_check(absf(floor_at.position.y - AnnexFactory.BARRACKS_ROOF) < 0.2, "%s: das Lazarett passt aufs Dach" % NAMES[faction])
+		var misplaced := PackedStringArray()
+		for type in _world.structure_types:
+			var half: Vector2 = type.size / 2.0 + Vector2.ONE * 0.3
+			for annex: Dictionary in type.annexes:
+				var mesh: ArrayMesh = AnnexFactory.build(annex.id, type.size, faction).mesh
+				var box := mesh.get_aabb()
+				var gate := mesh.generate_triangle_mesh().intersect_segment(Vector3(0.0, 1.8, 1.0), Vector3(0.0, 1.8, half.y))
+				if maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y or (type.has_gate and not gate.is_empty()):
+					misplaced.append(annex.id)
+		_check(misplaced.is_empty(), "%s: jeder Ausbau passt auf die Fläche und lässt das Tor frei %s" % [NAMES[faction], misplaced])
 		var covered := 0
 		for pad in BuildingParts.HELIPADS:
 			for i in 9:
@@ -385,7 +395,7 @@ func _test_nations() -> void:
 		view._process(0.1)
 		var result := false
 		for i in view._movers.size():
-			if view._model.movers[i].when == when:
+			if view._moves[i].when == when:
 				result = result or view._travel[i] != before[i]
 		return result
 	_check(moved.call(base, &"powered") and base._body.get_instance_shader_parameter(&"powered") == 1.0, "das Radar dreht sich, und es brennt Licht")
@@ -1275,6 +1285,50 @@ func _test_development() -> void:
 	_check(hud._strike_buttons.values()[0].disabled, "danach lädt er nach")
 
 
+## Mit Fließband entstehen im Fahrzeugwerk zwei Fahrzeuge zugleich.
+func _test_assembly_line() -> void:
+	# Das Band braucht Strom, den liefert ein zweiter Block.
+	var plant := _structure("power_plant")
+	var made := _simulation.power(0).x
+	_simulation.order_extend(0, plant.id, 0)
+	for i in 100:
+		if plant.has_annex():
+			break
+		_advance(3)
+		await process_frame
+	_check(_simulation.power(0).x > made and _simulation.is_powered(0), "ein zweiter Block liefert mehr Strom")
+	var factory := _structure("vehicle_factory")
+	_choose(factory)
+	await process_frame
+	_check(_panel._actions.size() == 9 and _panel._buttons.columns == 5, "das Fahrzeugwerk bietet zu seinen sieben Fahrzeugen zwei Ausbauten an")
+	var line := _panel._actions[7]
+	_check(line.button.title == "Fließband", "der erste ist das Fließband")
+	line.button.pressed.emit()
+	_advance(6)
+	await process_frame
+	_check(factory.planned_annex().get("id", "") == "assembly_line" and not factory.has_annex(), "ein Klick bestellt es")
+	var movers := factory._movers.size()
+	for i in 200:
+		if factory.has_annex():
+			break
+		_advance(3)
+		await process_frame
+	_check(factory.has_annex() and _panel._actions.size() == 7, "danach ist der Platz belegt")
+	_check(movers > factory._model.movers.size(), "seine Greifer bewegen sich")
+	_check("zugleich" in _panel._details.text, "die Leiste nennt die Wirkung: %s" % _panel._details.text)
+	for i in 3:
+		_simulation.order_produce(0, factory.id, _own("heavy")[0].kind)
+	_advance(10)
+	await process_frame
+	var progress: PackedFloat32Array = factory.state.progress
+	_check(progress.size() == 2 and progress[0] > 0.0 and progress[1] > 0.0, "zwei Panzer entstehen zugleich: %s" % progress)
+	for i in 3:
+		_simulation.order_cancel(0, factory.id, 0)
+	_advance(1)
+	await process_frame
+
+
+
 ## Werkstatt und Lazarett: Anbau, Reichweite, Schweißlicht und genesene Soldaten.
 func _test_care() -> void:
 	var original: String = _main._scenario
@@ -1297,13 +1351,14 @@ func _test_care() -> void:
 
 	_choose(barracks)
 	await process_frame
-	_check(_panel._actions.size() == 4 and _panel._actions[3].cost > 0 and not barracks._annex.visible, "die Kaserne bietet das Lazarett an")
+	_check(_panel._actions.size() == 5 and _panel._actions[3].cost > 0 and not barracks._annex, "die Kaserne bietet Lazarett und Übungsplatz an")
+	_check("Nur ein Ausbau" in _panel._actions[4].hint and "Rang 1" in _panel._actions[4].hint, "der Hinweis sagt, was die Wahl bedeutet")
 	var before := _simulation.supplies(0)
 	await _press(KEY_N)
 	_advance(6)
 	await process_frame
 	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "N baut es an")
-	_check(_panel._actions[3].button.disabled and barracks._annex.visible, "es wächst auf dem Dach und lässt sich kein zweites Mal bestellen")
+	_check(_panel._actions.size() == 4 and _panel._actions[3].button.disabled and barracks._annex.visible, "es wächst auf dem Dach, der Übungsplatz steht nicht mehr zur Wahl")
 	_advance(120)
 	await process_frame
 	_check(barracks.has_annex() and _panel._actions.size() == 3, "das Lazarett ist fertig")
@@ -1311,6 +1366,7 @@ func _test_care() -> void:
 	_choose(workshop)
 	await process_frame
 	_check("Setzt Fahrzeuge" in _panel._details.text, "die der Werkstatt auch")
+	await _test_assembly_line()
 
 	# Erst kämpfen die Trupps und ziehen sich angeschlagen zurück, danach fechten es die Panzer aus.
 	var sounds: Sounds = _main.get_node("Sounds")

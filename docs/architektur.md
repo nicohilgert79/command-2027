@@ -97,8 +97,11 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Instandsetzung:** `care` macht ein Gebäude zur Werkstatt oder zum Lazarett (`world/care.rs`). Es zählt die beste
   Quelle in Reichweite, mehrere Werkstätten nebeneinander helfen also nicht. Einmal in der Sekunde heilt sie einen festen Anteil
   der Trefferpunkte. Trupps verlieren und gewinnen damit Soldaten, `SquadView` lässt sie vom Lazarett herbeilaufen.
-- **Anbau:** `annex` erweitert ein fertiges Gebäude am selben Platz (`Command::Extend`). Er wächst ohne Pionier und
-  kostet eigenen Strom.
+- **Ausbauten:** `annexes` nennt, was sich an einem fertigen Gebäude dazukaufen lässt (`world/annex.rs`,
+  `Command::Extend`). Jedes hat Platz für einen, der ohne Pionier wächst. Was er bringt, steht in den Daten: `power`,
+  `care` oder eines der Felder von `Perks`. Ein Fließband lässt die ersten beiden Aufträge der Warteschlange zugleich
+  laufen, Panzerung (`Unit::plating`) und Rang gibt das Gebäude jeder neuen Einheit mit. Notstrom hält alles in Gang, was
+  sonst bei Mangel ganz ruht, die Fertigung bleibt langsam. Ein zweiter Block wächst auch bei Strommangel weiter.
 - **Bauform** (`Form`): Alles, was entsteht, ist ein `Structure`. Nur `Building` zählt als Gebäude, etwa für Sieg und
   Bilanz. Pipelines, Gräben und Minenfelder liegen flach und belegen keine Zellen.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
@@ -227,6 +230,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   ihre Art (`american_buildings.gd` und so weiter). Die übrigen teilen sich ein Modell (`StructureFactory`,
   `ServiceBuildings`) und bekommen Farben, Mauern und Dächer der Nation. Gemeinsame Bauteile stehen in `BuildingParts`.
   Grundfläche, Tor, Landeplätze und der Platz für das Lazarett sind überall gleich, das prüft der Testteil `nations`.
+- **Ausbauten:** `AnnexFactory` baut alle zehn Modelle und kennt die freien Stellen auf den Dächern jeder Nation.
 - **Bewegung an Gebäuden:** `BuildingSite` sammelt beim Bauen das Modell, die Schornsteine, die Schweißplätze und alles,
   was sich dreht, schwenkt oder fährt. Jedes dieser Teile nennt seine Bedingung: `built` läuft immer, `powered` nur mit
   Strom, `busy` nur während einer Fertigung. `StructureView` bewegt sie. Bei Strommangel gehen beim Spieler die Lichter
@@ -296,8 +300,10 @@ Je nach Schwierigkeit betreibt er bis zu einen, zwei oder vier Fördertürme, sc
 und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
 Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
 
-Auf „Mittel“ und „Schwer“ baut er Werkstatt und Lazarett an seinem Sammelplatz und zieht angeschlagene Einheiten aus dem
-Gefecht dorthin zurück (`computer/care.rs`). Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
+Auf „Mittel“ und „Schwer“ baut er eine Werkstatt an seinem Sammelplatz und zieht angeschlagene Einheiten aus dem
+Gefecht dorthin oder zum Lazarett zurück (`computer/care.rs`). Welche Ausbauten er kauft, richtet sich nach seiner Lage
+(`computer/annex.rs`): ein Fließband nur mit reichlich Nachschub, einen Gefechtsstand nur mit Schlägen. Fehlt Strom,
+bekommt zuerst ein Kraftwerk einen zweiten Block. Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen

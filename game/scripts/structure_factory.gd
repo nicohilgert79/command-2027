@@ -73,9 +73,6 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		sparks = site.sparks,
 		movers = site.movers,
 	}
-	if id == "barracks":
-		model.annex_floor = ServiceBuildings.ANNEX_FLOOR
-		model.annex = ServiceBuildings.hospital(size).finish(paints)
 	if carrier:
 		var lacquer := VehicleFactory.paints(faction)
 		var is_turret := carrier in AirDefenceFactory.TURRETS
