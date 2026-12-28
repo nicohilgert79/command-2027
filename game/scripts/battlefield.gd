@@ -88,6 +88,11 @@ func build(map: String) -> void:
 					paths.set_pixel(x, y, Color(1, 0, 0, 0))
 				":":
 					paths.set_pixel(x, y, Color(0, 1, 0, 0))
+	var plots := _plots(rows) if look.crop else ([] as Array[Rect2i])
+	for plot in plots:
+		for y in range(plot.position.y, plot.end.y):
+			for x in range(plot.position.x, plot.end.x):
+				paths.set_pixel(x, y, Color(0, 0, 1, 0))
 	mask = _natural(mask, 3.6)
 	# Straßen bekommen glatte Ränder.
 	paths = _natural(_blurred(paths), 0.8)
@@ -104,6 +109,7 @@ func build(map: String) -> void:
 	_add_water()
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)
+	_add_plants(rows, wooded, plots)
 	_add_grass()
 	weather = null
 	if look.weather:
@@ -122,6 +128,7 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	var area := Rect2i(((centre - extent / 2.0) * WORN / CELL).round(), (extent * WORN / CELL).round())
 	_built.fill_rect(area, Color(1, 1, 0))
 	_built_changed = true
+	forest.clear(centre, extent + Vector2.ONE * 1.5)
 	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
 
 
@@ -284,7 +291,7 @@ func _add_trees(mask: Image, cells: Vector2i, wooded: Array[Vector2i]) -> void:
 		if mask.get_pixelv(edge).r > 0.05:
 			continue
 		places.append(_tree_place(at, _random.randf_range(0.72, 1.25)))
-	var meshes := _tree_meshes()
+	var meshes := _plant_meshes(look.trees, 3)
 	forest = Forest.new(cells, wooded)
 	forest.dress(meshes, size)
 	add_child(forest)
@@ -302,12 +309,121 @@ func _tree_place(at: Vector2, growth: float) -> Transform3D:
 	return Transform3D(Basis(Vector3.UP, _random.randf() * TAU).scaled(Vector3.ONE * growth), ground(at.x, at.y) - Vector3.UP * 0.2)
 
 
-func _tree_meshes() -> Array[Mesh]:
+## Je Art `forms` Wuchsformen. Mehrfach genannte Arten kommen auch mehrfach vor und sind so häufiger.
+func _plant_meshes(kinds: Array, forms: int) -> Array[Mesh]:
 	var meshes: Array[Mesh] = []
-	for kind: String in look.trees:
-		for form in 3:
-			meshes.append(Flora.tree(kind, form, look.snow))
+	for i in kinds.size():
+		for form in forms:
+			var known := kinds.find(kinds[i])
+			meshes.append(meshes[known * forms + form] if known < i else Flora.tree(kinds[i], form, look.snow))
 	return meshes
+
+
+## Felder für `look.crop`: Rechtecke auf freiem Boden, abseits von allem, was man braucht.
+func _plots(rows: PackedStringArray) -> Array[Rect2i]:
+	const EXTENT := Vector2i(9, 7)
+	var spots: Array[Vector2i] = []
+	var kept := _kept_free(rows)
+	for y in range(2, rows.size() - EXTENT.y - 2, 2):
+		for x in range(2, rows[0].length() - EXTENT.x - 2, 2):
+			var free := true
+			for i in EXTENT.x * EXTENT.y:
+				@warning_ignore("integer_division")
+				var cell := Vector2i(x + i % EXTENT.x, y + i / EXTENT.x)
+				if rows[cell.y][cell.x] != "." or kept.has(cell):
+					free = false
+					break
+			if free:
+				spots.append(Vector2i(x, y))
+	var plots: Array[Rect2i] = []
+	while plots.size() < 6 and not spots.is_empty():
+		var plot := Rect2i(spots[_random.randi() % spots.size()], EXTENT)
+		plots.append(plot)
+		spots = spots.filter(func(spot: Vector2i) -> bool: return not plot.grow(12).intersects(Rect2i(spot, EXTENT)))
+	return plots
+
+
+## Zellen rund um Startplätze, Lager und Ölfelder. Dort wächst außerhalb der Wälder nichts.
+func _kept_free(rows: PackedStringArray) -> Dictionary[Vector2i, bool]:
+	var kept: Dictionary[Vector2i, bool] = {}
+	for y in rows.size():
+		for x in rows[y].length():
+			var radius: int = {"$": 4, "o": 4, "1": 9, "2": 9}.get(rows[y][x], 0)
+			for j in range(-radius, radius + 1) if radius else []:
+				for i in range(-radius, radius + 1):
+					if i * i + j * j <= radius * radius:
+						kept[Vector2i(x + i, y + j)] = true
+	return kept
+
+
+## Unterholz, Ufer, verstreute Bäume und Büsche, Baumreihen und Felder.
+func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[Rect2i]) -> void:
+	var kept := _kept_free(rows)
+	for plot in plots:
+		for y in range(plot.position.y, plot.end.y):
+			for x in range(plot.position.x, plot.end.x):
+				kept[Vector2i(x, y)] = true
+	var near := func(cell: Vector2i, symbol: String) -> Vector2i:
+		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var at := cell + side
+			if at.y >= 0 and at.y < rows.size() and at.x >= 0 and at.x < rows[0].length() and rows[at.y][at.x] == symbol:
+				return side
+		return Vector2i.ZERO
+	var anywhere := func(cell: Vector2i) -> Vector2: return (Vector2(cell) + Vector2(_random.randf(), _random.randf())) * CELL
+	var under: Array[Transform3D] = []
+	for cell in wooded:
+		if _random.randf() < 0.55:
+			var at: Vector2 = anywhere.call(cell)
+			under.append(_tree_place(at, _random.randf_range(0.75, 1.15)))
+	var bank: Array[Transform3D] = []
+	var open: Array[Transform3D] = []
+	var avenue: Array[Transform3D] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			if rows[y][x] == "~":
+				if look.bank and near.call(cell, "~") and _random.randf() < 0.75:
+					# Nur an der Seite zum Ufer
+					for symbol: String in [".", "f", "^"]:
+						var shore: Vector2i = near.call(cell, symbol)
+						if shore:
+							for i in 3:
+								var at := (Vector2(cell) + Vector2.ONE * 0.5 + Vector2(shore) * _random.randf_range(0.35, 0.75)
+									+ Vector2(shore.y, shore.x) * _random.randf_range(-0.5, 0.5)) * CELL
+								bank.append(_tree_place(at, _random.randf_range(0.75, 1.1)))
+							break
+				continue
+			if rows[y][x] not in [".", "^"] or kept.has(cell):
+				continue
+			var road: Vector2i = near.call(cell, "=")
+			if road:
+				if look.avenue and rows[y][x] == "." and (x + y) % 3 == 0 and _random.randf() < 0.7:
+					avenue.append(_tree_place((Vector2(cell) + Vector2.ONE * 0.5 - Vector2(road) * 0.28) * CELL, _random.randf_range(0.7, 0.95)))
+			elif _random.randf() < look.open_share:
+				var at: Vector2 = anywhere.call(cell)
+				open.append(_tree_place(at, _random.randf_range(0.65, 1.0)))
+	_plant("Unterholz", look.undergrowth, 2, under)
+	_plant("Ufer", look.bank, 2, bank)
+	_plant("Streuwuchs", look.open, 2, open)
+	if look.avenue:
+		_plant("Allee", [look.avenue], 3, avenue)
+	if look.crop:
+		var rowed: Array[Transform3D] = []
+		for plot in plots:
+			var area := Rect2(Vector2(plot.position) * CELL, Vector2(plot.size) * CELL).grow(-1.2)
+			for row in int(area.size.y / 1.05):
+				for i in int(area.size.x / 0.8):
+					var at := area.position + Vector2(i * 0.8 + _random.randf_range(-0.15, 0.15), row * 1.05 + _random.randf_range(-0.1, 0.1))
+					rowed.append(Transform3D(Basis(Vector3.UP, _random.randf_range(-0.3, 0.3)).scaled(Vector3.ONE * _random.randf_range(0.85, 1.15)), ground(at.x, at.y)))
+		_plant("Feld", [look.crop], 3, rowed)
+
+
+func _plant(title: String, kinds: Array, forms: int, places: Array[Transform3D]) -> void:
+	if kinds.is_empty():
+		return
+	var meshes := _plant_meshes(kinds, forms)
+	forest.dress(meshes, size)
+	_scatter(title, meshes, places, forest.add)
 
 
 func _add_grass() -> void:
@@ -352,7 +468,9 @@ func _scatter(title: String, meshes: Array[Mesh], places: Array[Transform3D], no
 	const TILE := 96.0
 	var groups: Dictionary[Vector3i, Array] = {}
 	for place in places:
-		var key := Vector3i(floori(place.origin.x / TILE), floori(place.origin.z / TILE), _random.randi() % meshes.size())
+		# Gleiche Formen kommen in denselben Zeichenaufruf.
+		var form := meshes.find(meshes[_random.randi() % meshes.size()])
+		var key := Vector3i(floori(place.origin.x / TILE), floori(place.origin.z / TILE), form)
 		if not groups.has(key):
 			groups[key] = []
 		groups[key].append(place)

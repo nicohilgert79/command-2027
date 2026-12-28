@@ -505,13 +505,13 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 	for side: float in [-0.5, 0.5]:
 		battlefield.trample(here + aside.normalized() * vehicle.gauge * side, 0.6)
 	var ahead: Vector3 = here + way.normalized() * vehicle.type.radius * 0.8
-	if battlefield.forest.is_wooded(ahead):
+	if battlefield.forest.grows(ahead):
 		_fell(ahead, vehicle.gauge * 0.75, way.normalized())
 
 
 ## Fällt Bäume, dabei fliegen Laub und Staub auf.
 func _fell(at: Vector3, radius: float, way := Vector3.ZERO) -> void:
-	for i in battlefield.forest.knock(at, radius, way) * 3:
+	for i in mini(battlefield.forest.knock(at, radius, way) * 3, 9):
 		_puff(_smoke, at + way * 3.0 + _any(1.5) + Vector3.UP, _any(1.5), Vector2(1.0, 3.6), randf_range(1.0, 2.2), 1.4, 0.2, _dust_color(0.3))
 
 

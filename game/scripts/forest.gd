@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Forest
 extends Node
-## Die Bäume auf der Karte. Fahrzeuge walzen sie nieder, Explosionen knicken sie um, und über
-## Einheiten wird ihr Laub durchsichtig.
+## Alles, was auf der Karte wächst: Wälder, einzelne Bäume, Büsche, Schilf und Felder. Fahrzeuge walzen
+## es nieder, Explosionen knicken es um, und über Einheiten wird das Laub durchsichtig.
 
 const FALL_SECONDS := 1.3
 
@@ -38,14 +38,41 @@ func add(mesh: MultiMesh, index: int, place: Transform3D) -> void:
 ## Die Blätter müssen wissen, wo Einheiten stehen.
 func dress(meshes: Array[Mesh], size: Vector2) -> void:
 	for mesh in meshes:
-		if mesh.get_surface_count() > 1:
-			var material := mesh.surface_get_material(1) as ShaderMaterial
+		for i in mesh.get_surface_count():
+			var material := mesh.surface_get_material(i) as ShaderMaterial
+			if not material or material.shader != Flora.FOLIAGE:
+				continue
 			material.set_shader_parameter("map_size", size)
 			material.set_shader_parameter("presence", _presence_texture)
 
 
 func is_wooded(at: Vector3) -> bool:
 	return _is_wooded(_cell(at))
+
+
+## Steht in dieser Zelle irgendetwas?
+func grows(at: Vector3) -> bool:
+	return _trees.has(_cell(at))
+
+
+## Rodet eine Fläche, etwa für ein Gebäude.
+func clear(centre: Vector2, extent: Vector2) -> void:
+	var from := centre - extent / 2.0
+	var to := centre + extent / 2.0
+	for y in range(floori(from.y / Battlefield.CELL), floori(to.y / Battlefield.CELL) + 1):
+		for x in range(floori(from.x / Battlefield.CELL), floori(to.x / Battlefield.CELL) + 1):
+			var left: Array = []
+			for tree: Dictionary in _trees.get(Vector2i(x, y), []):
+				var at: Vector3 = tree.place.origin
+				if at.x < from.x or at.x > to.x or at.z < from.y or at.z > to.y:
+					left.append(tree)
+				else:
+					(tree.mesh as MultiMesh).set_instance_transform(tree.index, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), at))
+					_falling.erase(tree)
+			if left:
+				_trees[Vector2i(x, y)] = left
+			else:
+				_trees.erase(Vector2i(x, y))
 
 
 ## Fällt alle Bäume im Umkreis. Sie kippen in Richtung `way`, bei `Vector3.ZERO` nach außen.
@@ -75,7 +102,7 @@ func reveal(units: Array[Vector3], delta: float) -> void:
 	var wanted: Dictionary[Vector2i, bool] = {}
 	for at in units:
 		var middle := _cell(at)
-		if _is_wooded(middle) or _is_wooded(middle + Vector2i.DOWN):
+		if _trees.has(middle) or _trees.has(middle + Vector2i.DOWN):
 			for y in range(-1, 3):
 				for x in range(-1, 2):
 					wanted[middle + Vector2i(x, y)] = true

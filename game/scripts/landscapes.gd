@@ -9,6 +9,10 @@ const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord"]
 
 ## Bodenschichten `layers`: Grundfläche, Abwechslung, kahle Stellen, Ufer und Geröll, Waldboden,
 ## Straße, weicher Boden. `sizes` ist die Kachel jeder Schicht in Metern.
+##
+## Bewuchs nach Arten aus `Flora`, mehrfach genannte sind häufiger: `trees` bilden Wälder,
+## `undergrowth` wächst darunter, `bank` am Wasser, `open` verstreut auf freiem Feld in `open_share` der
+## Zellen, `avenue` in Reihen an Straßen. `crop` steht auf bestellten Feldern.
 const LOOKS: Dictionary[String, Dictionary] = {
 	"temperate": {
 		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
@@ -18,6 +22,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		relief = 1.5, horizon = 22.0, seed = 7, snow = 0.0, dunes = 0.0, fields = 0.0, wetness = 0.7,
 		water_deep = Color(0.07, 0.12, 0.115), water_shallow = Color(0.2, 0.26, 0.2), floes = 0.0,
 		trees = ["spruce", "spruce", "pine", "oak", "birch"], tree_count = 1500,
+		undergrowth = ["fern", "fern", "hazel", "stump", "log"], bank = ["reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "willow"],
+		open = ["hazel", "hedge", "fruit", "oak", "birch", "hazel"], open_share = 0.022, avenue = "fruit", crop = "",
 		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19), grass_height = 1.0,
 		mud = Color(0.36, 0.29, 0.2), dust = 0.7,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -34,7 +40,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		rock = "rock", rock_tint = Color(1.2, 1.14, 1.0), rock_cover = Color(0.4, 0.37, 0.2, 0.35),
 		relief = 1.1, horizon = 7.0, seed = 19, snow = 0.0, dunes = 0.0, fields = 1.0, wetness = 0.9,
 		water_deep = Color(0.08, 0.11, 0.1), water_shallow = Color(0.22, 0.23, 0.16), floes = 0.0,
-		trees = ["oak", "oak", "birch", "shrub"], tree_count = 700,
+		trees = ["oak", "poplar", "birch", "oak"], tree_count = 700,
+		undergrowth = ["hazel", "shrub", "stump"], bank = ["reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "willow"],
+		open = ["shrub", "hazel", "shrub", "fruit", "hedge"], open_share = 0.016, avenue = "poplar", crop = "sunflower",
 		grass_count = 1200, grass_fresh = Color(0.37, 0.37, 0.15), grass_withered = Color(0.56, 0.47, 0.21), grass_height = 1.25,
 		mud = Color(0.2, 0.165, 0.125), dust = 1.0,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -51,7 +59,9 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		rock = "desert_rock", rock_tint = Color(1.9, 1.55, 1.2), rock_cover = Color(0.62, 0.5, 0.33, 0.6),
 		relief = 1.9, horizon = 30.0, seed = 31, snow = 0.0, dunes = 1.0, fields = 0.0, wetness = 0.0,
 		water_deep = Color(0.05, 0.16, 0.16), water_shallow = Color(0.2, 0.34, 0.27), floes = 0.0,
-		trees = ["palm", "palm", "palm", "shrub"], tree_count = 220,
+		trees = ["palm", "palm", "palm", "acacia"], tree_count = 220,
+		undergrowth = ["shrub", "bunchgrass", "bunchgrass"], bank = ["reed", "reed", "reed", "palm"],
+		open = ["thorn", "bunchgrass", "thorn", "bunchgrass", "bunchgrass", "acacia"], open_share = 0.075, avenue = "", crop = "",
 		grass_count = 0, grass_fresh = Color(0.36, 0.36, 0.18), grass_withered = Color(0.5, 0.43, 0.25), grass_height = 1.3,
 		mud = Color(0.6, 0.48, 0.32), dust = 1.7,
 		camo = Color(0.6, 0.5, 0.35, 0.82), cover = Color(0.66, 0.54, 0.36, 0.45), weather = "sand",
@@ -69,6 +79,8 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		relief = 1.7, horizon = 46.0, seed = 43, snow = 0.72, dunes = 0.35, fields = 0.0, wetness = 0.0,
 		water_deep = Color(0.02, 0.055, 0.075), water_shallow = Color(0.09, 0.16, 0.19), floes = 0.62,
 		trees = ["spruce", "spruce", "spruce", "pine", "bare"], tree_count = 1300,
+		undergrowth = ["log", "stump", "dwarf_birch"], bank = [],
+		open = ["dwarf_birch", "dwarf_birch", "dwarf_birch", "spruce", "bare", "log"], open_share = 0.032, avenue = "", crop = "",
 		grass_count = 0, grass_fresh = Color(0.5, 0.45, 0.33), grass_withered = Color(0.56, 0.5, 0.38), grass_height = 0.8,
 		mud = Color(0.53, 0.55, 0.59), dust = 0.9,
 		camo = Color(0.76, 0.79, 0.82, 0.88), cover = Color(0.82, 0.86, 0.92, 0.85), weather = "snow",

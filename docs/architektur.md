@@ -181,8 +181,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Landschaften** stehen in `Landscapes.LOOKS`: Bodenschichten, Bewuchs, Felsen, Wasser, Licht, Wetter und Farbe
   des Schmutzes. Eine Karte wählt ihre mit der Kopfzeile `!landscape`. Fahrzeuge und Soldaten bekommen über globale
   Shaderwerte den passenden Anstrich, auf Dächern liegt Sand oder Schnee.
-- **Wald:** `Forest` kennt jeden Baum auf der Karte. Fahrzeuge walzen Bäume nieder, Explosionen knicken sie um, und
-  über Einheiten wird das Laub durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
+- **Bewuchs:** `Flora` baut 21 Arten, `Landscapes.LOOKS` verteilt sie: Wälder, Unterholz, Ufer, Streuwuchs, Alleen
+  und Sonnenblumenfelder. Außerhalb der Wälder steht nur Vereinzeltes, damit nichts nach Deckung aussieht, was
+  keine ist. Startplätze, Lager und Ölfelder bleiben frei. `Forest` kennt jedes Gewächs auf der Karte: Fahrzeuge
+  walzen es nieder, Explosionen knicken es um, Bauplätze werden gerodet, und über Einheiten wird das Laub
+  durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.

@@ -192,6 +192,7 @@ func _test_landscapes() -> void:
 		var cells := Landscapes.rows(Landscapes.read(map))
 		_check(field.size == Vector2(cells[0].length(), cells.size()) * CELL and field.look == Landscapes.look(Landscapes.read(map)),
 			"die Karte %s wird aufgebaut" % Landscapes.about(Landscapes.read(map)).name)
+		_test_plants(field, cells)
 	# Mit einem Panzer durch den nächsten Wald auf der letzten Karte
 	var forest: Forest = _main.get_node("Battlefield").forest
 	var tank := _own("heavy")[0]
@@ -222,6 +223,36 @@ func _test_landscapes() -> void:
 	_check(_simulation.ground_at(Vector2(tank.position.x, tank.position.z), -1).effects.is_empty(), "ohne Auswahl gibt es nur eine Beschreibung")
 	_check(forest.knock(tank.position, 9.0) > 0, "Bäume lassen sich fällen")
 	_main.map = Landscapes.MAPS[0]
+
+
+## Außerhalb der Wälder wächst nur Vereinzeltes, und nichts davon steht im Weg.
+func _test_plants(field: Battlefield, cells: PackedStringArray) -> void:
+	var kinds := {}
+	for group in ["trees", "undergrowth", "bank", "open"]:
+		for kind: String in field.look[group]:
+			kinds[kind] = true
+	_check(kinds.size() >= 6, "dort wachsen %d Arten" % kinds.size())
+	var forest := field.forest
+	var misplaced := 0
+	var alone: Array[Vector3] = []
+	var open := 0
+	for y in cells.size():
+		for x in cells[y].length():
+			var at := Vector3((x + 0.5) * CELL, 0.0, (y + 0.5) * CELL)
+			open += int(cells[y][x] in [".", "^"])
+			if not forest.grows(at):
+				continue
+			if cells[y][x] in ["#", "$", "o"]:
+				misplaced += 1
+			elif cells[y][x] == ".":
+				alone.append(at)
+	_check(misplaced == 0, "kein Fels, kein Lager und kein Ölfeld ist zugewachsen")
+	# Sonnenblumenfelder zählen mit, sie sind höchstens sechsmal 63 Zellen groß.
+	_check(alone.size() > 20 and alone.size() < open * 0.12 + 400, "auf freiem Feld stehen einzelne Gewächse (%d von %d Zellen)" % [alone.size(), open])
+	var spot := alone[0]
+	field.level(Vector2(spot.x, spot.z), Vector2(12, 12))
+	_check(not forest.grows(spot), "auf einem Bauplatz wird gerodet")
+	_check(forest.knock(alone[-1], 3.0) > 0, "auch einzelne Gewächse lassen sich umfahren")
 
 
 func _test_menu_and_selection(camera: RtsCamera) -> void:

@@ -7,7 +7,7 @@ uniform float height_step;
 uniform sampler2D heights : filter_linear, repeat_disable;
 // Rot Wasser, Grün Fels, Blau Hügel, Alpha Wald
 uniform sampler2D mask : filter_linear, repeat_disable;
-// Rot Straße, Grün weicher Boden
+// Rot Straße, Grün weicher Boden, Blau ein gehacktes Feld
 uniform sampler2D paths : filter_linear, repeat_disable;
 // Rot: hier steht ein Gebäude, Grün: niedergefahren
 uniform sampler2D built : filter_linear, repeat_disable;
@@ -83,7 +83,8 @@ vec3 field(vec2 at) {
 	share *= 1.0 - smoothstep(0.05, 0.3, area.r + area.g + area.b + area.a);
 	bool across = fract(chance * 7.3) > 0.5;
 	float furrow = 0.5 + 0.5 * sin((across ? at.x : at.y) * 5.2);
-	return vec3(chance < 0.34 ? share : 0.0, chance > 0.62 ? share : 0.0, furrow);
+	float sown = smoothstep(0.35, 0.6, textureLod(paths, at / map_size, 0.0).b + rough * 0.3);
+	return vec3(max(chance < 0.34 ? share : 0.0, sown), chance > 0.62 ? share * (1.0 - sown) : 0.0, furrow);
 }
 
 // Großflächige Schwankungen von Helligkeit und Farbton
