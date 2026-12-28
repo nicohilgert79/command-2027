@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks", "animals"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -79,6 +79,8 @@ func _run() -> void:
 			"landmarks":
 				await _test_landmarks()
 				await _test_train()
+			"animals":
+				await _test_animals()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -124,6 +126,8 @@ func _test_sounds() -> void:
 			if sounds._loops[title].any(func(v: AudioStreamPlayer3D) -> bool: return sounds._source(v) != null):
 				loops[title] = true
 	_main._scenario = original
+	# Ob eine Kugel in Hörweite in den Boden geht, ist Glückssache.
+	_world.effects.impact(Vector3(192, 0, 128), "", {heavy = false, kind = "small_arms"})
 	for title: String in ["cannon", "howitzer", "autocannon", "rifle", "launch", "explosion_small", "explosion_medium", "ricochet", "dirt"]:
 		_check(sounds._started.has(title), "zu hören: %s" % title)
 	_check(loops.has_all(["engine", "tracks", "rotor", "drone", "fire"]),
@@ -1125,6 +1129,56 @@ func _test_recon() -> void:
 
 ## Erste Einheit einer Rolle
 ## Zivile Gebäude: Trupps besetzen sie mit einem Rechtsklick, die Fahne wechselt, und sie bringen etwas.
+## Tiere fliehen rechtzeitig, vor allem, was der Spieler sieht, und nur davor.
+func _test_animals() -> void:
+	for map: String in Landscapes.MAPS:
+		_main.map = map
+		_main.start(1, 3, -1)
+		await process_frame
+		var field: Battlefield = _main.get_node("Battlefield")
+		var wild := field.wildlife
+		var expected := {}
+		for kind: String in field.look.animals:
+			expected[kind] = true
+		var found := {}
+		for herd in wild.herds:
+			found[herd.kind] = true
+		_check(found == expected and wild.herds.all(func(h: Wildlife.Herd) -> bool: return not h.fleeing), "%s: %d Herden und Schwärme sind da und ruhig" % [map, wild.herds.size()])
+		# Ein Fahrzeug jagt jeder Herde so schnell hinterher, wie das schnellste im Spiel fährt.
+		var closest := INF
+		var is_dry := true
+		var fled := 0
+		for herd in wild.herds:
+			var hunter := herd.middle() + Vector2(60.0, 10.0)
+			var before := herd.middle()
+			var farthest := 0.0
+			var way := PackedVector2Array()
+			for i in 400:
+				if i % 10 == 0:
+					way = wild._grid.get_point_path(wild._open_cell(hunter), wild._open_cell(herd.middle()), true).slice(1)
+				while way.size() > 1 and hunter.distance_to(way[0]) < 1.0:
+					way.remove_at(0)
+				hunter = hunter.move_toward(way[0] if way.size() > 1 else herd.middle(), 20.0 * 0.05)
+				wild.advance(0.05, PackedVector2Array([hunter]))
+				farthest = maxf(farthest, herd.middle().distance_to(before))
+				for k in herd.at.size():
+					if not herd.flies:
+						closest = minf(closest, herd.at[k].distance_to(hunter))
+						is_dry = is_dry and not field.is_wet(field.ground(herd.at[k].x, herd.at[k].y))
+			fled += int(farthest > 40.0)
+		# In Ruhe gelassen, bleiben sie irgendwann stehen oder landen.
+		for i in 1200:
+			wild.advance(0.05, PackedVector2Array())
+		_check(fled == wild.herds.size(), "%s: alle laufen oder fliegen davon (%d von %d)" % [map, fled, wild.herds.size()])
+		_check(closest > 2.5, "%s: kein Tier wird eingeholt (%.1f m)" % [map, closest])
+		_check(is_dry, "%s: keins läuft ins Wasser" % map)
+		_check(wild.herds.all(func(h: Wildlife.Herd) -> bool: return not h.fleeing and h.height[0] < 0.1), "%s: danach kommen alle zur Ruhe" % map)
+	var wild: Wildlife = (_main.get_node("Battlefield") as Battlefield).wildlife
+	var herd := wild.herds[0]
+	_world.effects._blast(Vector3(herd.middle().x + 55.0, 0.0, herd.middle().y), 1.0)
+	_check(herd.fleeing, "auch eine Explosion schreckt sie auf")
+
+
 func _test_landmarks() -> void:
 	var original: String = _main._scenario
 	_main._scenario = original.left(original.find("army:")) + "army: [(role: Infantry, count: 2), (role: InfantryFightingVehicle, count: 1)])"

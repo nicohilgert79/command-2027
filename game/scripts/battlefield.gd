@@ -41,6 +41,7 @@ var grass_share := 1.0:
 
 var forest: Forest
 var props: Props
+var wildlife: Wildlife
 var town: Town
 ## Schneefall oder Sandschleier, je nach Landschaft auch `null`.
 var weather: Weather
@@ -129,6 +130,8 @@ func build(map: String) -> void:
 	_add_plants(rows, wooded, plots, kept)
 	props = Props.new(self, rows, kept, plots, _random.randi())
 	add_child(props)
+	wildlife = Wildlife.new(self, rows, _random.randi())
+	add_child(wildlife)
 	_add_grass()
 	weather = null
 	if look.weather:
@@ -156,6 +159,7 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	forest.clear(centre, extent + Vector2.ONE * 1.5)
 	props.clear(centre, extent + Vector2.ONE * 3.0)
 	town.clear(centre, extent + Vector2.ONE * 3.0)
+	wildlife.block(centre, extent)
 	var height := terrain.flatten(centre, extent)
 	town.settle(centre, extent)
 	return Vector3(centre.x, height, centre.y)

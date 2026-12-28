@@ -83,6 +83,8 @@ bedeutet. Fluggeräte spüren vom Gelände nichts.
 Autos, Heuballen, Strommasten und was sonst noch herumsteht, halten niemanden auf und geben keine Deckung. Drüberfahren
 lohnt sich trotzdem.
 
+Rehe, Rentiere, Kamele und Vogelschwärme flüchten vor allem, was sich ihnen nähert. Ihnen passiert nie etwas.
+
 **Stellungen** stehen im dritten Reiter des Baumenüs:
 
 | Stellung | Wirkung |

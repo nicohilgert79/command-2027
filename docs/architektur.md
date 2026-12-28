@@ -270,6 +270,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   ihn nicht: Er hält niemanden auf und ist kein Ziel. `Effects` meldet, was überfahren (`cross`), von einer Explosion
   erfasst (`blast`) oder von einer Kugel gestreift wird (`graze`), und jede Art antwortet darauf anders. Weil es nur
   Zierde ist, darf hier der Zufall des Rechners mitspielen, in der Simulation nicht. Menschen kommen nicht vor.
+- **Tiere:** `Wildlife` setzt Herden und Vogelschwärme aus (`animals` in `Landscapes.LOOKS`), `AnimalFactory` baut die
+  Modelle, Beine und Flügel bewegt `animal.gdshader`. Auch sie sind nur Zierde: Nichts kann sie treffen, sie weichen
+  allem aus. Kommt ihnen etwas zu nahe oder kracht es, suchen sie sich die ruhigste Stelle der Karte und den Weg dorthin.
+  Sie erschrecken nur vor Einheiten, die der Spieler selbst sieht, sonst verriete ihre Flucht den Gegner im Nebel.
 - **Ortschaften:** Für die Simulation ist eine Ortschaft eine Bodenart (`Terrain::Town`), die Häuser darauf gibt es nur im
   Bild. `Town` teilt sie in Grundstücke, dreht jedes Haus zur Straße, legt Gleise und zeichnet Stellplätze.
   `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus und Tankstelle. `Breakage` gibt ihnen

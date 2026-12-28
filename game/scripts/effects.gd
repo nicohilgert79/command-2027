@@ -86,6 +86,7 @@ func reset() -> void:
 	_sources.clear()
 	battlefield.props.effects = self
 	battlefield.town.effects = self
+	battlefield.wildlife.effects = self
 	for swarm: Swarm in [_marks, _craters]:
 		swarm.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
 		(swarm.material_override as ShaderMaterial).render_priority = -1
@@ -693,6 +694,7 @@ func _blast(at: Vector3, size: float) -> void:
 	_fell(ground, 5.5 * size)
 	battlefield.props.blast(ground, 4.6 * size)
 	battlefield.town.blast(ground, 4.6 * size)
+	battlefield.wildlife.startle(ground, 70.0 + 25.0 * size)
 	if camera:
 		camera.shake(at, size)
 
@@ -711,6 +713,7 @@ func _ground_burst(at: Vector3, strength: float) -> void:
 		_fell(at, 2.6 * strength)
 		battlefield.props.blast(at, 2.6 * strength)
 		battlefield.town.blast(at, 2.6 * strength)
+		battlefield.wildlife.startle(at, 60.0)
 
 
 func _scatter_shards(at: Vector3, count: int, speed: float, color: Color, size: float, heat: float) -> void:

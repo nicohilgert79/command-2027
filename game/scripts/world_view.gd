@@ -86,7 +86,10 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_oil_fields(simulation.oil_fields())
 	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, _air_height, delta)
 	var grounded: Array[Vector3] = []
+	var seen := PackedVector2Array()
 	for vehicle: VehicleView in vehicles.values():
+		if not vehicle.aboard:
+			seen.append(Vector2(vehicle.position.x, vehicle.position.z))
 		if not vehicle.type.flies:
 			grounded.append(vehicle.position)
 	battlefield.forest.reveal(grounded, delta)
@@ -94,6 +97,9 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 		for station in trains:
 			var landmark := landmarks[station]
 			trains[station].advance(delta, battlefield, effects.sounds, landmark.state.seconds, landmark.type.every, grounded)
+			var locomotive := trains[station].locomotive.position
+			seen.append(Vector2(locomotive.x, locomotive.z))
+		battlefield.wildlife.advance(delta, seen)
 		for structure: StructureView in structures.values():
 			if structure.state.visible:
 				effects.smoulder(structure, delta)

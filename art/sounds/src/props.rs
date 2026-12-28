@@ -158,6 +158,46 @@ fn train_horn() -> Vec<f32> {
     sound
 }
 
+/// Ein Schwarm fliegt auf: viele Flügel durcheinander, dazu zwei, drei raue Rufe.
+fn wings(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(2.4)];
+    for _ in 0..11 {
+        let start = rng.range(0.0, 0.5);
+        let beat = rng.range(0.075, 0.11);
+        let bright = rng.range(1500.0, 3200.0);
+        let strokes = 9 + (rng.range(0.0, 1.0) * 6.0) as usize;
+        for stroke in 0..strokes {
+            // Je höher sie kommen, desto leiser und ruhiger schlagen sie.
+            let share = stroke as f32 / strokes as f32;
+            let at = start + stroke as f32 * beat * (1.0 + share * 0.5);
+            let flap = sweep(&mut rng, 0.09, bright, bright * 0.35, 0.012, 0.03);
+            add(&mut sound, &flap, at, 0.4 * (1.0 - share));
+        }
+    }
+    for _ in 0..3 {
+        let at = rng.range(0.1, 1.5);
+        let pitch = rng.range(480.0, 640.0);
+        let length = rng.range(0.16, 0.26);
+        let mut phase = 0.0;
+        let call: Vec<f32> = times(length)
+            .map(|t| {
+                // Die Stimme bricht zum Ende hin ein und schnarrt.
+                phase += pitch * (1.0 - 0.35 * t / length) / RATE;
+                let buzz = (phase * TAU).sin() + 0.7 * (phase * 2.0 * TAU).sin();
+                let rasp = 0.6 + 0.4 * (t * 62.0 * TAU).sin();
+                let edge = (t / 0.02).min((length - t) / 0.06).clamp(0.0, 1.0);
+                (buzz * 1.6 + rng.range(-0.5, 0.5)).tanh() * rasp * edge
+            })
+            .collect();
+        add(&mut sound, &call, at, 0.3);
+    }
+    high_pass(&mut sound, 260.0);
+    reverb(&mut sound, 0.12, 0.6);
+    fade_out(&mut sound, 0.4);
+    sound
+}
+
 fn splash(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
     let mut sound = vec![0.0; samples(1.0)];
@@ -430,6 +470,8 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("alarm_dying", alarm_dying()),
         ("horn", horn()),
         ("train_horn", train_horn()),
+        ("wings_1", wings(81)),
+        ("wings_2", wings(82)),
         ("splash_1", splash(62)),
         ("splash_2", splash(63)),
         ("whistle_1", whistle(65)),

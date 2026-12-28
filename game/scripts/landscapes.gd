@@ -19,7 +19,7 @@ const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord", "kle
 ## `houses` ist die Bauweise aus `HouseFactory.STYLES`, `garden` wächst zwischen den Häusern.
 ##
 ## Kleinkram aus `PropFactory` mit seiner Zahl: `roadside` steht an Straßen, `meadow` auf freiem Feld,
-## `poles` sind Stromleitungen.
+## `poles` sind Stromleitungen. `animals` nennt Herden und Schwärme aus `Wildlife`.
 const LOOKS: Dictionary[String, Dictionary] = {
 	"temperate": {
 		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
@@ -33,6 +33,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		open = ["hazel", "hedge", "fruit", "oak", "birch", "hazel"], open_share = 0.022, avenue = "fruit", crop = "",
 		houses = "plaster", garden = ["fruit", "hedge", "hazel", "fruit"], overview_town = Color(0.52, 0.3, 0.23),
 		roadside = {"car": 13, "toilet": 3, "firework": 1, "hydrant": 3}, meadow = {"bale": 5, "toilet": 2, "barrel": 2}, poles = true,
+		animals = {"deer": 3, "crow": 3},
 		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19), grass_height = 1.0,
 		mud = Color(0.36, 0.29, 0.2), dust = 0.7,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -54,6 +55,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		open = ["shrub", "hazel", "shrub", "fruit", "hedge"], open_share = 0.016, avenue = "poplar", crop = "sunflower",
 		houses = "khata", garden = ["fruit", "fruit", "hedge", "shrub"], overview_town = Color(0.36, 0.42, 0.5),
 		roadside = {"car": 11, "toilet": 2, "firework": 1, "hydrant": 2}, meadow = {"bale": 9, "toilet": 2, "barrel": 2}, poles = true,
+		animals = {"deer": 2, "crow": 4},
 		grass_count = 1200, grass_fresh = Color(0.37, 0.37, 0.15), grass_withered = Color(0.56, 0.47, 0.21), grass_height = 1.25,
 		mud = Color(0.2, 0.165, 0.125), dust = 1.0,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -75,6 +77,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		open = ["thorn", "bunchgrass", "thorn", "bunchgrass", "bunchgrass", "acacia"], open_share = 0.075, avenue = "", crop = "",
 		houses = "adobe", garden = ["palm", "shrub", "palm", "thorn"], overview_town = Color(0.6, 0.42, 0.28),
 		roadside = {"car": 10, "melon_stand": 4, "toilet": 2, "firework": 1}, meadow = {"barrel": 7, "toilet": 2}, poles = true,
+		animals = {"camel": 3, "crow": 2},
 		grass_count = 0, grass_fresh = Color(0.36, 0.36, 0.18), grass_withered = Color(0.5, 0.43, 0.25), grass_height = 1.3,
 		mud = Color(0.6, 0.48, 0.32), dust = 1.7,
 		camo = Color(0.6, 0.5, 0.35, 0.82), cover = Color(0.66, 0.54, 0.36, 0.45), weather = "sand",
@@ -96,6 +99,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		open = ["dwarf_birch", "dwarf_birch", "dwarf_birch", "spruce", "bare", "log"], open_share = 0.032, avenue = "", crop = "",
 		houses = "timber", garden = ["dwarf_birch", "spruce", "bare"], overview_town = Color(0.5, 0.2, 0.17),
 		roadside = {"car": 8, "snowman": 3, "toilet": 2, "firework": 1}, meadow = {"snowman": 7, "barrel": 5, "toilet": 1}, poles = true,
+		animals = {"reindeer": 3, "gull": 2},
 		grass_count = 0, grass_fresh = Color(0.5, 0.45, 0.33), grass_withered = Color(0.56, 0.5, 0.38), grass_height = 0.8,
 		mud = Color(0.53, 0.55, 0.59), dust = 0.9,
 		camo = Color(0.76, 0.79, 0.82, 0.88), cover = Color(0.82, 0.86, 0.92, 0.85), weather = "snow",
