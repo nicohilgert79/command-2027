@@ -43,6 +43,7 @@ const ORDERS: Array[Dictionary] = [
 		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
 		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
+		["Rechtsklick auf Krankenhaus, Funkturm, Raffinerie, Bahnhof", "Gewählte Trupps besetzen es. Das dauert zehn Sekunden, und kein Gegner darf danebenstehen"],
 		["Rechtsklick auf Bunker oder Schützenpanzer", "Gewählte Trupps besetzen ihn oder steigen ein"],
 		[KEY_P, "Aussteigen, wenn der Bunker oder das Fahrzeug gewählt ist"],
 	]},
@@ -77,6 +78,7 @@ var simulation: RtsSimulation
 var portraits: Portraits
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+var landmark_types: Array[Dictionary] = []
 
 var _tab := Tab.UNITS
 var _faction := 0
@@ -221,10 +223,15 @@ func _turn_to(tab: Tab) -> void:
 			for kind: int in entries:
 				_add_entry(kind, unit_types[kind].name, unit_types[kind].role, portraits.unit(kind))
 		Tab.STRUCTURES:
-			entries = range(structure_types.size())
+			# Hinter den eigenen Gebäuden stehen die zivilen.
+			entries = range(structure_types.size() + landmark_types.size())
 			for kind: int in entries:
-				var type := structure_types[kind]
-				_add_entry(kind, type.name, CommandPanel.TABS[type.group] if type.form != "pipeline" else "Wirtschaft", portraits.structure(kind))
+				if kind < structure_types.size():
+					var type := structure_types[kind]
+					_add_entry(kind, type.name, CommandPanel.TABS[type.group] if type.form != "pipeline" else "Wirtschaft", portraits.structure(kind))
+				else:
+					var landmark := kind - structure_types.size()
+					_add_entry(kind, landmark_types[landmark].name, "Zivil", portraits.landmark(landmark))
 		Tab.GROUNDS:
 			var grounds := simulation.grounds()
 			entries = range(grounds.size())
@@ -253,7 +260,10 @@ func _show_page() -> void:
 		Tab.UNITS:
 			_show_unit(_chosen[_tab])
 		Tab.STRUCTURES:
-			_show_structure(_chosen[_tab])
+			if _chosen[_tab] < structure_types.size():
+				_show_structure(_chosen[_tab])
+			else:
+				_show_landmark(_chosen[_tab] - structure_types.size())
 		Tab.GROUNDS:
 			_show_ground(_chosen[_tab])
 		Tab.ORDERS:
@@ -328,6 +338,20 @@ func _show_structure(kind: int) -> void:
 		_write("[b]Ausbauten[/b]\nPlatz ist für einen davon, die Wahl gilt für immer.")
 	for annex: Dictionary in type.annexes:
 		_write(Briefing.of_annex(annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(annex.cost)))
+
+
+func _show_landmark(kind: int) -> void:
+	var type := landmark_types[kind]
+	var facts: Array[Array] = [["Sichtweite", "%d m" % type.sight]]
+	if type.air_watch > 0.0:
+		facts.append(["Zeigt Fluggeräte bis", "%d m" % roundi(type.air_watch)])
+	if type.care_radius > 0.0:
+		facts.append(["Hilft im Umkreis von", "%d m" % roundi(type.care_radius)])
+	if type.supplies:
+		facts.append(["Ertrag", Briefing.of_landmark(type)])
+	_introduce(portraits.landmark(kind), type.name, "Zivil", facts)
+	_write(Briefing.LANDMARKS[type.id].text)
+	_write("Steht auf manchen Karten und gehört zu Beginn niemandem. Ein Trupp, der zehn Sekunden ungestört danebensteht, besetzt es. Es bleibt deins, auch wenn er weiterzieht, bis ein gegnerischer Trupp dasselbe tut. Niemand kann es zerstören. Die Fahne am Mast zeigt, wer es hält.")
 
 
 func _show_ground(index: int) -> void:

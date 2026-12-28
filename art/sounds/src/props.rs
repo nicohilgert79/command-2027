@@ -138,6 +138,26 @@ fn horn() -> Vec<f32> {
     sound
 }
 
+/// Makrofon einer Lokomotive: erst der tiefe, dann der hohe Ton, beide mit viel Nachhall.
+fn train_horn() -> Vec<f32> {
+    let mut sound = vec![0.0; samples(2.6)];
+    for (at, length, chord) in [(0.0, 0.62, [311.0, 370.0]), (0.66, 0.95, [370.0, 466.0])] {
+        for pitch in chord {
+            // Die Membran braucht einen Augenblick, bis sie voll schwingt.
+            let mut note = honk(length, |t| pitch * (1.0 - 0.05 * (-t / 0.03).exp()));
+            for (i, value) in note.iter_mut().enumerate() {
+                let t = i as f32 / RATE;
+                *value *= (t / 0.03).min((length - t) / 0.08).clamp(0.0, 1.0);
+            }
+            add(&mut sound, &note, at, 0.5);
+        }
+    }
+    low_pass(&mut sound, 2600.0);
+    reverb(&mut sound, 0.35, 0.78);
+    fade_out(&mut sound, 0.5);
+    sound
+}
+
 fn splash(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
     let mut sound = vec![0.0; samples(1.0)];
@@ -409,6 +429,7 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("glass_2", glass(55)),
         ("alarm_dying", alarm_dying()),
         ("horn", horn()),
+        ("train_horn", train_horn()),
         ("splash_1", splash(62)),
         ("splash_2", splash(63)),
         ("whistle_1", whistle(65)),

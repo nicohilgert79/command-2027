@@ -1,0 +1,39 @@
+// Zivile Gebäude, die auf manchen Karten stehen. Ein Trupp, der ungestört danebensteht, besetzt sie. Zerstören
+// kann sie niemand. `symbol` ist der Buchstabe auf der Karte, `size` nennt Breite und Tiefe in Zellen.
+//
+// Wer eins hält, sieht `sight_m` weit in die Umgebung und erkennt Fluggeräte im Umkreis von `air_watch_m`. `care`
+// wirkt wie bei einem Gebäude, nur ohne Strom. `delivery` bringt Nachschub in einem Takt, der für alle gleich läuft.
+[
+    (
+        id: "hospital",
+        name: "Krankenhaus",
+        symbol: 'K',
+        size: (9, 5),
+        sight_m: 40,
+        care: (patients: Squads, radius_m: 70, percent_per_min: 300),
+    ),
+    (
+        id: "radio_tower",
+        name: "Funkturm",
+        symbol: 'F',
+        size: (5, 5),
+        sight_m: 112,
+        air_watch_m: 260,
+    ),
+    (
+        id: "refinery",
+        name: "Raffinerie",
+        symbol: 'E',
+        size: (9, 7),
+        sight_m: 40,
+        delivery: (supplies: 100, every_s: 20),
+    ),
+    (
+        id: "station",
+        name: "Bahnhof",
+        symbol: 'B',
+        size: (11, 4),
+        sight_m: 40,
+        delivery: (supplies: 900, every_s: 120),
+    ),
+]

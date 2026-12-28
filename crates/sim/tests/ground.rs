@@ -223,7 +223,6 @@ fn nobody_builds_on_top_of_houses() {
 fn landmarks_belong_to_the_town() {
     for (symbol, terrain) in [
         ('R', Terrain::Town),
-        ('B', Terrain::Town),
         ('T', Terrain::Town),
         ('P', Terrain::Road),
         ('g', Terrain::Ground),

@@ -18,8 +18,8 @@ use rts_sim::rules::{
     StructureType,
 };
 use rts_sim::world::{
-    Barrier, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal, Structure, Task,
-    Unit, View,
+    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal,
+    Structure, Task, Unit, View,
 };
 use rts_sim::{
     Angle, Area, Bonus, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map,
@@ -96,6 +96,7 @@ impl RtsSimulation {
             upgrades: &text("upgrades"),
             terrain: &text("terrain"),
             ranks: &text("ranks"),
+            landmarks: &text("landmarks"),
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -641,6 +642,75 @@ impl RtsSimulation {
                 }
             })
             .collect()
+    }
+
+    /// Arten ziviler Gebäude, die Trupps besetzen: `id`, `name`, `size`, `sight` und `air_watch` in Metern,
+    /// `care_…` wie bei [`Self::structure_types`], `supplies` je Lieferung alle `every` Sekunden.
+    #[func]
+    fn landmark_types(&self) -> Array<VarDictionary> {
+        let landmarks = self.rules.iter().flat_map(|r| &r.landmarks);
+        landmarks
+            .map(|landmark| {
+                let delivery = landmark.delivery;
+                vdict! {
+                    "id" => landmark.id.as_str(),
+                    "name" => landmark.name.as_str(),
+                    "size" => Vector2::new(landmark.size.0 as f32, landmark.size.1 as f32) * CELL_SIZE as f32,
+                    "sight" => landmark.sight * CELL_SIZE,
+                    "air_watch" => landmark.air_watch.to_num::<f32>(),
+                    "care_radius" => landmark.care.map_or(0.0, |c| c.radius.to_num::<f32>()),
+                    "care_percent" => landmark.care.map_or(0, |c| c.repair),
+                    "care_patients" => care_patients(landmark.care),
+                    "supplies" => delivery.map_or(0, |d| d.supplies),
+                    "every" => delivery.map_or(0, |d| d.interval / TICKS_PER_SECOND),
+                }
+            })
+            .collect()
+    }
+
+    /// Zivile Gebäude. `player` hält es, soweit bekannt, sonst -1. `claimer` besetzt es gerade,
+    /// sonst -1, `claim` geht dabei von 0 bis 1 und steht still, solange `is_contested` gilt.
+    /// `seconds` bleiben bis zur nächsten Lieferung.
+    #[func]
+    fn landmarks(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let view = game.view(self.viewer);
+        let landmarks = view.map_or(game.world.landmarks(), |view| view.landmarks());
+        let number = |player: Option<PlayerId>| player.map_or(-1, |p| i32::from(p.0));
+        landmarks
+            .iter()
+            .map(|landmark| {
+                let claim = landmark.claim;
+                let kind = &game.world.rules().landmarks[landmark.kind];
+                let left = kind
+                    .delivery
+                    .map_or(0, |d| d.interval - game.world.tick() % d.interval);
+                vdict! {
+                    "id" => landmark.id.0,
+                    "kind" => landmark.kind as i64,
+                    "position" => point(landmark.area.centre()),
+                    "size" => point(landmark.area.size()),
+                    "player" => number(landmark.holder),
+                    "claimer" => number(claim.map(|c| c.player)),
+                    "claim" => claim.map_or(0.0, |c| c.ticks as f32 / CLAIM_TICKS as f32),
+                    "is_contested" => claim.is_some_and(|c| c.is_contested),
+                    "seconds" => left as f32 / TICKS_PER_SECOND as f32,
+                    "visible" => view.is_none_or(|view| view.sees_part_of(landmark.area)),
+                }
+            })
+            .collect()
+    }
+
+    /// Wohin ein Trupp geht, der dieses Gebäude besetzen soll und von `from` kommt.
+    #[func]
+    fn landmark_approach(&self, landmark: u32, from: Vector2) -> Vector2 {
+        let landmarks = self.game.iter().flat_map(|g| g.world.landmarks());
+        let found = landmarks.into_iter().find(|l| l.id.0 == landmark);
+        found.map_or(from, |l| {
+            point(to_vec2(from).map_or(l.area.centre(), |from| l.approach(from)))
+        })
     }
 
     /// Nachschub eines Spielers.
@@ -1367,7 +1437,11 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
     let shows_unit = |id: EntityId| view.units().any(|u| u.id == id);
     let is_own = |id: EntityId| {
         let owner = world.unit(id).map(|u| u.owner);
-        owner.or(world.structure(id).map(|s| s.owner)) == Some(view.id())
+        let landmark = || world.landmarks().iter().find(|l| l.id == id);
+        owner
+            .or(world.structure(id).map(|s| s.owner))
+            .or_else(|| landmark()?.holder)
+            == Some(view.id())
     };
     match event {
         // Wer aus einem Bunker schießt, ist selbst nicht zu sehen.
@@ -1377,6 +1451,19 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
             shows_unit(*shooter) || view.structure(place).is_some_and(is_seen)
         }
         Event::Delivered { by, .. } => shows_unit(*by) || is_own(*by),
+        Event::Occupied {
+            landmark,
+            player,
+            previous,
+        } => {
+            let landmarks = world.landmarks().iter();
+            let area = landmarks
+                .filter(|l| l.id == *landmark)
+                .map(|l| l.area)
+                .next();
+            [Some(*player), *previous].contains(&Some(view.id()))
+                || area.is_some_and(|area| view.sees_part_of(area))
+        }
         Event::Pipeline { structure, .. } => is_own(*structure),
         Event::Dropped { unit, structure } => shows_unit(*unit) || is_own(*structure),
         Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
@@ -1471,6 +1558,7 @@ fn explain(refusal: Refusal, types: &[StructureType], kind: usize) -> String {
         Refusal::OffMap => "Zu nah am Kartenrand".into(),
         Refusal::Unexplored => "Noch nicht erkundet".into(),
         Refusal::NearDepot => "Zu nah am Nachschublager".into(),
+        Refusal::NearLandmark => "Zu nah an einem zivilen Gebäude".into(),
         Refusal::Terrain => "Fels oder Wasser im Weg".into(),
         Refusal::Forest => "Wald im Weg".into(),
         Refusal::Town => "Häuser im Weg".into(),
@@ -1691,6 +1779,16 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
             "type" => "delivered",
             "by" => by.0,
             "supplies" => *supplies,
+        },
+        Event::Occupied {
+            landmark,
+            player,
+            previous,
+        } => vdict! {
+            "type" => "occupied",
+            "landmark" => landmark.0,
+            "player" => i32::from(player.0),
+            "previous" => previous.map_or(-1, |p| i32::from(p.0)),
         },
         Event::Pipeline {
             structure,

@@ -41,7 +41,7 @@ static var _paints: Dictionary[String, Material] = {}
 
 
 ## Modell mit `body`, `rubble`, `size` und `height`, bei Wahrzeichen auch `pad`, die Bodenplatte. `form` ist eine Hausform oder ein Wahrzeichen:
-## "town_hall", "station", "petrol_station". `size` gilt nur für Wahrzeichen.
+## "town_hall", "petrol_station". `size` gilt nur für Wahrzeichen.
 static func build(form: String, style: String, size := Vector2.ZERO) -> Dictionary:
 	var key := "%s %s %s" % [form, style, size]
 	if _models.has(key):
@@ -61,7 +61,6 @@ static func build(form: String, style: String, size := Vector2.ZERO) -> Dictiona
 		"cabin": _cabin(kit, model)
 		"shed": _shed(kit, model)
 		"town_hall": _town_hall(kit, model, size)
-		"station": _station(kit, model, size)
 		"petrol_station": _petrol_station(kit, model, size)
 	if size:
 		var pad := MeshKit.new()
@@ -515,48 +514,6 @@ static func _town_hall(kit: MeshKit, model: Dictionary, area: Vector2) -> void:
 	model.size = Vector2(area.x - 2.4, area.y - 3.0)
 	model.height = 21.0
 	model.clock = clock + Vector3.BACK * 0.14
-
-
-## Bahnhof aus Backstein. Der Bahnsteig liegt hinten.
-static func _station(kit: MeshKit, model: Dictionary, area: Vector2) -> void:
-	var hall := Vector3(13.0, 7.4, 7.6)
-	var wing := Vector3((area.x - hall.x) / 2.0 - 1.2, 4.4, 6.2)
-	# Der Bahnsteig liegt höher als der Vorplatz.
-	kit.box(&"slab", Vector3(area.x - 0.2, 1.4, 5.0), Vector3(0.0, -0.35, -area.y / 2.0 + 2.6), Vector3.ZERO, 0.05)
-	kit.box(&"bricks", hall, Vector3(0.0, hall.y / 2.0, 0.6), Vector3.ZERO, 0.04)
-	_roof(kit, Vector2(hall.x, hall.z), Vector3(0.0, hall.y, 0.6), 3.4, true, 0.45, &"bricks")
-	for side: float in [-1.0, 1.0]:
-		var at := Vector3(side * (hall.x + wing.x) / 2.0, 0.0, 0.6)
-		kit.box(&"bricks", wing, at + Vector3.UP * wing.y / 2.0, Vector3.ZERO, 0.04)
-		_roof(kit, Vector2(wing.x, wing.z), at + Vector3.UP * wing.y, 2.0, false, 0.45, &"bricks")
-		_row(kit, wing, 0.0, 6, 2.2, false, -1, at)
-		_row(kit, wing, PI, 6, 2.2, false, -1, at)
-	var front := 0.6 + hall.z / 2.0
-	# Hohes Bogenfenster aus drei Streben, darüber die Uhr
-	for x: float in [-1.0, 0.0, 1.0]:
-		kit.box(&"concrete", Vector3(2.7, 4.6 if x == 0.0 else 3.8, 0.12), Vector3(x * 3.6, 2.7 if x == 0.0 else 2.3, front), Vector3.ZERO, 0.02)
-		kit.box(&"glass", Vector3(2.3, 4.2 if x == 0.0 else 3.4, 0.08), Vector3(x * 3.6, 2.6 if x == 0.0 else 2.2, front + 0.06), Vector3.ZERO, 0.01)
-	var clock := Vector3(0.0, hall.y + 0.7, front + 0.08)
-	kit.tube(&"concrete", 1.02, 0.14, clock, Vector3.BACK, -1.0, 24)
-	kit.tube(&"porcelain", 0.88, 0.18, clock, Vector3.BACK, -1.0, 24)
-	for i in 12:
-		var turn := i * TAU / 12.0
-		kit.box(&"dark", Vector3(0.07, 0.2, 0.03), clock + Vector3(sin(turn) * 0.72, cos(turn) * 0.72, 0.1), Vector3(0.0, 0.0, -turn), 0.004)
-	# Bahnsteigdach
-	var rear := 0.6 - hall.z / 2.0
-	kit.box(&"roof", Vector3(area.x - 1.0, 0.14, 3.4), Vector3(0.0, 3.7, rear - 1.6), Vector3(-0.08, 0.0, 0.0), 0.02)
-	for i in 8:
-		var x := (i / 7.0 - 0.5) * (area.x - 3.0)
-		kit.tube(&"shutter", 0.11, 3.4, Vector3(x, 1.9, rear - 2.5), Vector3.UP, -1.0, 8)
-		if i % 2:
-			kit.box(&"wood", Vector3(1.8, 0.1, 0.5), Vector3(x, 0.85, rear - 0.9), Vector3.ZERO, 0.02)
-			for leg: float in [-0.7, 0.7]:
-				kit.box(&"metal", Vector3(0.08, 0.5, 0.4), Vector3(x + leg, 0.6, rear - 0.9), Vector3.ZERO, 0.01)
-	kit.box(&"stripe", Vector3(area.x - 0.4, 0.03, 0.22), Vector3(0.0, 0.37, -area.y / 2.0 + 0.6), Vector3.ZERO, 0.005)
-	model.size = Vector2(area.x - 2.0, 9.0)
-	model.height = hall.y + 3.6
-	model.clock = clock + Vector3.BACK * 0.13
-	model.hand = 0.62
 
 
 ## Tankstelle mit Dach über den Zapfsäulen, Laden und Preistafel. Die Preise setzt `Houses` ein.

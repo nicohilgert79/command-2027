@@ -18,6 +18,7 @@ pub const FILES: RuleFiles = RuleFiles {
     upgrades: include_str!("../../../../game/data/upgrades.ron"),
     terrain: include_str!("../../../../game/data/terrain.ron"),
     ranks: include_str!("../../../../game/data/ranks.ron"),
+    landmarks: include_str!("../../../../game/data/landmarks.ron"),
 };
 const SKIRMISH: &str = include_str!("../../../../game/data/skirmish.ron");
 const MAP: &str = include_str!("../../../../game/data/maps/flusstal.txt");

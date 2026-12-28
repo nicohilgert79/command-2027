@@ -606,6 +606,12 @@ func chimney(node: Node3D, at: Vector3) -> void:
 			_puff(_smoke, spot, Vector3(0, 2.6, 0) + _any(0.25), Vector2(1.1, 5.0), randf_range(4.0, 6.0), 0.35, 0.8, Color(0.82, 0.82, 0.82, 0.3)))
 
 
+## Fackel einer Raffinerie, solange es `node` gibt
+func flare(node: Node3D, at: Vector3) -> void:
+	_add_source(node, at, INF, 0.09, func(spot: Vector3) -> void:
+		_puff(_flame, spot, Vector3(0.5, 2.2, 0.0) + _any(0.4), Vector2(1.0, 2.4), randf_range(0.5, 0.9), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.6)))
+
+
 ## Abgase, Staub und Spuren eines fahrenden Fahrzeugs. Beschädigte rauchen und brennen.
 func drive(vehicle: VehicleView, delta: float) -> void:
 	var frame := vehicle.global_transform

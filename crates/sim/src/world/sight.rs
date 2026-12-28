@@ -3,8 +3,8 @@
 
 use super::recon::Trace;
 use super::{
-    Barrier, Contact, Depot, EntityId, Hold, LinePlan, PipelinePlan, PipelineProblem, Place,
-    Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress, recon,
+    Barrier, Contact, Depot, EntityId, Hold, Landmark, LinePlan, PipelinePlan, PipelineProblem,
+    Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress, recon,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
@@ -32,6 +32,8 @@ pub(super) struct Sight {
     structures: Vec<Structure>,
     /// Entdeckte Nachschublager mit dem zuletzt gesehenen Bestand.
     depots: Vec<Depot>,
+    /// Alle zivilen Gebäude. Wo sie stehen, ist bekannt, wer sie hält, nur so wie zuletzt gesehen.
+    pub(super) landmarks: Vec<Landmark>,
     /// Geschütze, die ein Radar beim Schießen geortet hat.
     pub(super) traces: Vec<Trace>,
     /// Fremde Einheiten, deren Standort auch ohne Sicht bekannt ist, nach Kennung sortiert.
@@ -46,6 +48,7 @@ impl Sight {
             explored: CellSet::new(map),
             structures: Vec::new(),
             depots: Vec::new(),
+            landmarks: Vec::new(),
             traces: Vec::new(),
             located: Vec::new(),
         }
@@ -123,6 +126,7 @@ impl World {
             units,
             structures,
             depots,
+            landmarks,
             players,
             sights,
             map,
@@ -188,6 +192,13 @@ impl World {
                     watches.push((structure.area.centre(), Fx::from_num(perks.air_watch_m)));
                 }
             }
+            for landmark in landmarks.iter().filter(|l| l.holder == Some(player)) {
+                let kind = &rules.landmarks[landmark.kind];
+                look(landmark.area.centre(), kind.sight);
+                if kind.air_watch > 0 {
+                    watches.push((landmark.area.centre(), kind.air_watch));
+                }
+            }
             sight.explored.add_all(&sight.visible);
             sight.locate(player, units, &emitters, *tick);
             sight.watch_sky(player, units, rules, &watches);
@@ -205,6 +216,15 @@ impl World {
             let seen = depots.iter().filter(|d| visible.touches(d.area));
             sight.depots.extend(seen.cloned());
             sight.depots.sort_unstable_by_key(|d| d.id);
+            for (known, landmark) in sight.landmarks.iter_mut().zip(landmarks.iter()) {
+                // Wer eins verliert, erfährt es auch.
+                let was_own = known.holder == Some(player);
+                if was_own || visible.touches(landmark.area) {
+                    known.clone_from(landmark);
+                } else {
+                    known.claim = None;
+                }
+            }
         }
         if found_mines {
             self.mark_mines();
@@ -329,6 +349,11 @@ impl<'a> View<'a> {
     /// Entdeckte Lager mit dem zuletzt gesehenen Bestand.
     pub fn depots(self) -> &'a [Depot] {
         &self.sight.depots
+    }
+
+    /// Alle zivilen Gebäude mit dem Besitzer, der zuletzt zu sehen war
+    pub fn landmarks(self) -> &'a [Landmark] {
+        &self.sight.landmarks
     }
 
     /// Bekannte Ölfelder.

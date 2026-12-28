@@ -10,6 +10,7 @@
 
 mod annex;
 mod care;
+mod landmark;
 mod progress;
 mod recon;
 mod works;
@@ -33,8 +34,12 @@ const ENEMY_RADIUS: Fx = Fx::const_from_int(100);
 const GATHER_DISTANCE: Fx = Fx::const_from_int(45);
 /// Wer weiter vom Sammelplatz entfernt untätig herumsteht, wird zurückgeholt.
 const GATHER_RADIUS: Fx = Fx::const_from_int(40);
+/// So viele Ticks wartet er darauf, dass seine Truppe noch wächst.
+const PATIENCE: u32 = 150 * TICKS_PER_SECOND;
 /// So viele Zellen weit wird um den Wunschort herum ein Bauplatz gesucht.
 const SITE_SEARCH: i32 = 16;
+/// So nah am Lager muss jedes weitere Nachschubzentrum stehen.
+const CENTRE_SEARCH: i32 = 12;
 /// Ein Lager mit weniger Kisten lohnt kein neues Zentrum. Sind alle versorgten Lager zusammen so
 /// leer, wird es Zeit für das nächste.
 const POOR_DEPOT: u32 = 60;
@@ -104,6 +109,8 @@ impl Difficulty {
                 airfields: 0,
                 posts: 0,
                 wells: 1,
+                landmarks: 1,
+                has_early_barracks: true,
                 zones: 0,
                 army: 9,
                 first_wave: 4,
@@ -127,6 +134,8 @@ impl Difficulty {
                 airfields: 1,
                 posts: 1,
                 wells: 2,
+                landmarks: 2,
+                has_early_barracks: true,
                 zones: 1,
                 army: 22,
                 first_wave: 6,
@@ -150,6 +159,8 @@ impl Difficulty {
                 airfields: 1,
                 posts: 2,
                 wells: 4,
+                landmarks: usize::MAX,
+                has_early_barracks: false,
                 zones: 2,
                 army: 45,
                 // Lieber spät und mit Übermacht: Kleinere Wellen verpuffen an der Verteidigung.
@@ -235,6 +246,11 @@ struct Style {
     posts: usize,
     /// Fördertürme.
     wells: usize,
+    /// Zivile Gebäude, die er besetzt.
+    landmarks: usize,
+    /// Zieht er die Kaserne vor, solange zivile Gebäude frei sind? Wer auf einen großen Angriff hin
+    /// baut, dem fehlen dann zu viele Panzer.
+    has_early_barracks: bool,
     /// Abwurfzonen für Versorgungsflüge.
     zones: usize,
     /// Größte Stärke der Truppe, in Panzern gerechnet, ebenso wie die der Angriffe.
@@ -286,6 +302,8 @@ pub struct Computer {
     /// Kampffahrzeuge, die gerade angreifen. Alle anderen schützen die Basis.
     attackers: Vec<EntityId>,
     waves: usize,
+    /// Größte Stärke der Reserve seit dem letzten Angriff und seit wann sie nicht mehr wächst
+    peak: (usize, u32),
     threats: Threats,
     orders: Orders,
 }
@@ -302,6 +320,7 @@ impl Computer {
             next_scout: 0,
             attackers: Vec::new(),
             waves: 0,
+            peak: (0, 0),
             threats: Threats::default(),
             orders: Orders::new(),
         }
@@ -427,6 +446,7 @@ impl Computer {
                 .collect();
             reserve.retain(|u| !patients.iter().any(|(patient, _)| patient.id == u.id));
             turn.send_to_care(&stations, &patients);
+            turn.occupy(&mut reserve);
         }
         if let Some(intruder) = intruder {
             turn.attack_towards(reserve.into_iter(), intruder);
@@ -434,6 +454,7 @@ impl Computer {
             turn.mount(&reserve);
             self.attackers.extend(reserve.iter().map(|u| u.id));
             self.waves += 1;
+            self.peak = (0, turn.view.tick());
         } else {
             turn.man_works(&mut reserve);
             let strays = reserve
@@ -520,7 +541,7 @@ impl Computer {
         }
     }
 
-    fn is_time_to_attack(&self, turn: &Turn, reserve: &[&Unit]) -> bool {
+    fn is_time_to_attack(&mut self, turn: &Turn, reserve: &[&Unit]) -> bool {
         let wave = self.style.first_wave + self.waves * self.style.wave_growth;
         // Wer noch unterwegs ist, zählt zur Obergrenze. Mehr Reserve kommt also nicht zusammen.
         let units = turn.units.iter().copied();
@@ -528,8 +549,14 @@ impl Computer {
         let wave = wave.min(self.style.army.saturating_sub(away + 1));
         let peace_is_over = turn.view.tick() >= self.style.peace;
         let strength = turn.strength(reserve.iter().copied());
+        let now = turn.view.tick();
+        if strength > self.peak.0 {
+            self.peak = (strength, now);
+        }
+        // Wächst die Truppe schon lange nicht mehr, wird sie es auch später nicht tun.
+        let is_stuck = now - self.peak.1 > PATIENCE && strength * 2 >= self.style.first_wave;
         // Wer keine Verstärkung mehr bekommt, wartet auch nicht darauf.
-        let ready = peace_is_over && strength >= wave || !turn.can_grow();
+        let ready = peace_is_over && (strength >= wave || is_stuck) || !turn.can_grow();
         ready && !reserve.is_empty()
     }
 }
@@ -917,7 +944,12 @@ impl<'a> Turn<'a> {
         let limits = [self.style.factories - 1, 1, self.style.airfields];
         let mut planned = [0; 3];
         let mut needed = FIRST_EXPANSION;
-        for expansion in self.focus.expansions() {
+        let mut plan = self.focus.expansions();
+        if self.style.has_early_barracks && self.has_open_landmarks() {
+            // Nur Trupps können sie besetzen.
+            plan.sort_by_key(|e| *e != Expansion::Barracks);
+        }
+        for expansion in plan {
             let (kind, role) = match expansion {
                 Expansion::Factory => (0, Role::MainBattleTank),
                 Expansion::Barracks => (1, Role::Infantry),
@@ -1264,8 +1296,12 @@ impl<'a> Turn<'a> {
                 0
             })
         };
-        let sites = self.view.sites_around(kind, near, SITE_SEARCH).into_iter();
-        let site = sites.map(Area::centre).min_by_key(|site| {
+        // Weit weg vom Lager und mitten auf der Karte lohnt sich kein weiteres Nachschubzentrum.
+        let is_extra =
+            structure.takes_supplies && !self.structures(|t| t.takes_supplies).is_empty();
+        let reach = if is_extra { CENTRE_SEARCH } else { SITE_SEARCH };
+        let sites = self.view.sites_around(kind, near, reach);
+        let site = sites.into_iter().map(Area::centre).min_by_key(|site| {
             let distance = (*site - near).length();
             (distance + penalty(*site) + crowding(*site), site.y, site.x)
         });

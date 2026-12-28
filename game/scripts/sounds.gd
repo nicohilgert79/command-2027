@@ -36,6 +36,7 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"bell": {files = 1, volume = -4.0, reach = 48.0, voices = 3},
 	"weld": {files = 3, volume = -19.0, reach = 14.0, voices = 3},
 	"jamming": {files = 1, volume = -12.0, reach = 34.0, voices = 2},
+	"train_horn": {files = 1, volume = -8.0, reach = 60.0, voices = 2},
 }
 
 ## Töne der Oberfläche: Zahl der Fassungen, Lautstärke in dB und bei Meldungen eine Pause in Sekunden,
@@ -63,6 +64,7 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"drone": {volume = -32.0, reach = 34.0, voices = 3},
 	"plane": {volume = -17.0, reach = 55.0, voices = 2},
 	"pump": {volume = -27.0, reach = 20.0, voices = 3},
+	"train": {volume = -20.0, reach = 38.0, voices = 2},
 	"fire": {volume = -23.0, reach = 24.0, voices = 4},
 	"car_alarm": {volume = -25.0, reach = 26.0, voices = 2},
 	"water": {volume = -25.0, reach = 20.0, voices = 2},
@@ -238,6 +240,9 @@ func _share_out() -> void:
 	for structure: StructureView in world.structures.values() if running else []:
 		if structure.is_pumping():
 			wanted["pump"].append(structure)
+	for train: TrainView in world.trains.values() if running else []:
+		if train.is_moving():
+			wanted["train"].append(train.locomotive)
 	for title in _lasting:
 		var sources := _lasting[title]
 		for id: int in sources.keys():
@@ -294,6 +299,8 @@ func _follow(title: String, voice: AudioStreamPlayer3D, delta: float) -> void:
 					wanted += linear_to_db(clampf(pace * 1.4, 0.05, 1.0))
 				"rotor", "drone":
 					voice.pitch_scale = 0.97 + pace * 0.09
+		elif title == "train":
+			voice.pitch_scale = 0.55 + 0.45 * (node.get_meta("pace") as float)
 	elif not voice.playing:
 		return
 	voice.volume_db = move_toward(voice.volume_db, wanted, delta * (130.0 if wanted > SILENCE else 90.0))

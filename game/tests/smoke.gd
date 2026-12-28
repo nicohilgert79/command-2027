@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -76,6 +76,9 @@ func _run() -> void:
 				await _test_works()
 			"recon":
 				await _test_recon()
+			"landmarks":
+				await _test_landmarks()
+				await _test_train()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -267,7 +270,7 @@ func _test_town() -> void:
 	var forms := {}
 	for house in town.houses:
 		forms[house.form] = forms.get(house.form, 0) + 1
-	_check(forms.get("town_hall") == 1 and forms.get("station") == 1 and forms.get("petrol_station") == 2 and town.houses.size() > 60, "in der Kleinstadt stehen %d Häuser und alle Wahrzeichen" % town.houses.size())
+	_check(forms.get("town_hall") == 1 and forms.get("petrol_station") == 2 and town.houses.size() > 55, "in der Kleinstadt stehen %d Häuser und alle Wahrzeichen" % town.houses.size())
 	var kinds := {}
 	for prop in _props():
 		kinds[prop.kind] = true
@@ -1121,6 +1124,70 @@ func _test_recon() -> void:
 
 
 ## Erste Einheit einer Rolle
+## Zivile Gebäude: Trupps besetzen sie mit einem Rechtsklick, die Fahne wechselt, und sie bringen etwas.
+func _test_landmarks() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [(role: Infantry, count: 2), (role: InfantryFightingVehicle, count: 1)])"
+	_main.map = "wadi"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	_check(_world.landmarks.size() == 4 and _world.landmarks.values().all(func(l: LandmarkView) -> bool: return l.player == -1), "vier zivile Gebäude gehören niemandem")
+	var refinery: LandmarkView = _world.landmarks.values().filter(func(l: LandmarkView) -> bool: return l.type.id == "refinery")[0]
+	_check(not refinery._flag.visible, "der Mast ist leer")
+	var units := _own("infantry") + _own("seats")
+	_commander._select(units, false)
+	_commander.camera.look_at_point(refinery.position, 0.0)
+	await process_frame
+	await _click_at(refinery.position + Vector3.UP * 3.0, MOUSE_BUTTON_RIGHT)
+	var steps := 0
+	while refinery.state.claimer < 0 and steps < 900:
+		_advance(5)
+		steps += 5
+	_check(refinery.state.claimer == 0 and refinery._flag.visible, "nach einem Rechtsklick besetzen die Trupps die Raffinerie (%d)" % steps)
+	var low := refinery._flag.position.y
+	_advance(65)
+	_check(refinery.player == 0 and refinery._flag.position.y > low + 3.0, "die eigene Fahne ist gestiegen")
+	_check(_main._hud._feed.get_children().any(func(line: Button) -> bool: return line.text == "Raffinerie besetzt"), "eine Meldung nennt sie")
+	var before := _simulation.supplies(0)
+	_advance(130)
+	_check(_simulation.supplies(0) >= before + 100, "die Raffinerie liefert Nachschub (%d)" % (_simulation.supplies(0) - before))
+	var book: Handbook = _main._hud.handbook
+	book.open_structure(_world.structure_types.size(), 1, 3)
+	var entries := book._list.get_children().slice(-_world.landmark_types.size())
+	_check(entries.all(func(entry: HandbookEntry) -> bool: return entry._note == "Zivil"), "das Handbuch führt zivile Gebäude auf")
+	book.close()
+
+
+## Güterzug: Er steht rechtzeitig am Bahnhof, entlädt, wartet vor Einheiten und fährt zurück.
+func _test_train() -> void:
+	_main.map = "kleinstadt"
+	_main.start(1, 3, -1)
+	await process_frame
+	_check(_world.trains.size() == 2, "zu jedem Bahnhof führt ein Gleis vom Kartenrand (%d)" % _world.trains.size())
+	var station: int = _world.trains.keys()[0]
+	var train := _world.trains[station]
+	_check(not train.locomotive.visible, "am Anfang ist kein Zug da")
+	var full := train._cars[1].mesh
+	while _world.landmarks[station].state.seconds > 1.0:
+		_advance(1)
+	_check(absf(train.way - train.stop()) < 0.2 and not train.is_moving(), "zur Lieferung steht er am Bahnsteig (%.1f von %.1f m)" % [train.way, train.stop()])
+	_check(train._cars[1].mesh == full, "noch ist er beladen")
+	_advance(20)
+	_check(train._cars[1].mesh != full, "danach nicht mehr")
+	_advance(130)
+	_check(train.speed < -5.0, "er fährt rückwärts zurück")
+	var field: Battlefield = _main.get_node("Battlefield")
+	var tail := train._point(field, train.way - train._length - 30.0)
+	for i in 60:
+		train.advance(0.1, field, _world.effects.sounds, 90.0, 120.0, [tail] as Array[Vector3])
+	_check(not train.is_moving() and train.way - train._length > 40.0, "vor einer Einheit auf den Gleisen hält er an")
+	for i in 700:
+		train.advance(0.1, field, _world.effects.sounds, 90.0, 120.0, [] as Array[Vector3])
+	_check(train.way == 0.0 and not train.locomotive.visible, "ist sie weg, verlässt er die Karte")
+	_main.map = "flusstal"
+
+
 func _with_role(category: String, player: int) -> VehicleView:
 	for vehicle: VehicleView in _world.vehicles.values():
 		if vehicle.player == player and vehicle.type.category == category:

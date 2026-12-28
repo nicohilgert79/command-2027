@@ -61,6 +61,9 @@ static func mesh(kind: String) -> ArrayMesh:
 			"trolley": _trolley(kit)
 			"wagon": _wagon(kit)
 			"tanker": _tanker(kit)
+			"locomotive": _locomotive(kit)
+			"flat_car": _flat_car(kit, true)
+			"empty_car": _flat_car(kit, false)
 		_meshes[kind] = _finish(kit)
 	return _meshes[kind]
 
@@ -352,19 +355,21 @@ static func _trolley(kit: MeshKit) -> void:
 const RAIL := 0.42
 
 
-static func _bogies(kit: MeshKit) -> void:
-	for x: float in [-3.4, 3.4]:
+## Drehgestelle, Rahmen und Puffer. `spread` ist der Abstand der Drehgestelle von der Mitte, `length` die
+## Länge des Rahmens.
+static func _bogies(kit: MeshKit, spread := 3.4, length := 10.4) -> void:
+	for x: float in [-spread, spread]:
 		for axle: float in [-0.9, 0.9]:
 			for side: float in [-0.76, 0.76]:
 				kit.tube(&"black", 0.44, 0.12, Vector3(x + axle, RAIL + 0.44, side), Vector3.BACK, -1.0, 14)
 				kit.tube(&"rust", 0.2, 0.16, Vector3(x + axle, RAIL + 0.44, side), Vector3.BACK, -1.0, 8)
 		for side: float in [-0.95, 0.95]:
 			kit.box(&"black", Vector3(2.6, 0.26, 0.12), Vector3(x, RAIL + 0.52, side), Vector3.ZERO, 0.02)
-	kit.box(&"black", Vector3(10.4, 0.28, 2.3), Vector3(0.0, RAIL + 1.05, 0.0), Vector3.ZERO, 0.03)
+	kit.box(&"black", Vector3(length, 0.28, 2.3), Vector3(0.0, RAIL + 1.05, 0.0), Vector3.ZERO, 0.03)
 	for end: float in [-1.0, 1.0]:
 		for side: float in [-0.85, 0.85]:
-			kit.tube(&"black", 0.1, 0.4, Vector3(end * 5.35, RAIL + 1.05, side), Vector3.RIGHT, -1.0, 8)
-			kit.tube(&"grey", 0.22, 0.06, Vector3(end * 5.56, RAIL + 1.05, side), Vector3.RIGHT, -1.0, 12)
+			kit.tube(&"black", 0.1, 0.4, Vector3(end * (length / 2.0 + 0.15), RAIL + 1.05, side), Vector3.RIGHT, -1.0, 8)
+			kit.tube(&"grey", 0.22, 0.06, Vector3(end * (length / 2.0 + 0.36), RAIL + 1.05, side), Vector3.RIGHT, -1.0, 12)
 
 
 ## Gedeckter Güterwagen
@@ -396,3 +401,59 @@ static func _tanker(kit: MeshKit) -> void:
 		kit.pipe(&"grey", 0.03, [Vector3(0.5 + side, RAIL + 3.9, 0.5), Vector3(0.5 + side, RAIL + 3.0, 1.4), Vector3(0.5 + side, RAIL + 1.0, 1.4)], 5)
 	for i in 7:
 		kit.box(&"grey", Vector3(0.4, 0.04, 0.04), Vector3(0.5, RAIL + 1.2 + i * 0.3, 1.42), Vector3.ZERO, 0.005)
+
+
+## Dieselelektrische Lokomotive: langer Vorbau mit dem Motor, Führerhaus hinten
+static func _locomotive(kit: MeshKit) -> void:
+	_bogies(kit, 4.4, 13.8)
+	var deck := RAIL + 1.2
+	kit.box(&"black", Vector3(14.0, 0.12, 2.9), Vector3(0.0, deck + 0.02, 0.0), Vector3.ZERO, 0.02)
+	kit.box(&"paint", Vector3(8.6, 2.1, 1.9), Vector3(2.0, deck + 1.1, 0.0), Vector3.ZERO, 0.12)
+	kit.box(&"paint", Vector3(2.4, 1.7, 1.9), Vector3(-5.5, deck + 0.9, 0.0), Vector3.ZERO, 0.12)
+	kit.box(&"white", Vector3(8.64, 0.28, 1.94), Vector3(2.0, deck + 0.95, 0.0), Vector3.ZERO, 0.02)
+	kit.box(&"white", Vector3(2.44, 0.28, 1.94), Vector3(-5.5, deck + 0.95, 0.0), Vector3.ZERO, 0.02)
+	# Führerhaus mit Fenstern ringsum
+	kit.box(&"paint", Vector3(2.1, 2.9, 2.8), Vector3(-3.3, deck + 1.5, 0.0), Vector3.ZERO, 0.06)
+	kit.box(&"grey", Vector3(2.4, 0.14, 3.0), Vector3(-3.3, deck + 3.0, 0.0), Vector3.ZERO, 0.05)
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"glass", Vector3(1.5, 0.75, 0.04), Vector3(-3.3, deck + 2.3, side * 1.41), Vector3.ZERO, 0.01)
+		for z: float in [-0.85, 0.85]:
+			kit.box(&"glass", Vector3(0.04, 0.65, 0.75), Vector3(-3.3 + side * 1.06, deck + 2.42, z), Vector3.ZERO, 0.01)
+		# Lüftergitter und Klappen am Motorraum
+		for i in 6:
+			kit.box(&"black" if i < 2 else &"grey", Vector3(0.95, 1.1 if i < 2 else 0.9, 0.03), Vector3(5.6 - i * 1.25, deck + 1.55 if i < 2 else deck + 1.6, side * 0.965), Vector3.ZERO, 0.005)
+		kit.box(&"black", Vector3(3.6, 0.7, 0.5), Vector3(0.0, RAIL + 0.62, side * 0.95), Vector3.ZERO, 0.06)
+		# Umlauf mit Geländer
+		for x: float in [6.8, 4.6, 2.4, 0.2, -2.0]:
+			kit.tube(&"yellow", 0.025, 1.0, Vector3(x, deck + 0.55, side * 1.36), Vector3.UP, -1.0, 5)
+		kit.pipe(&"yellow", 0.028, [Vector3(6.8, deck + 1.05, side * 1.36), Vector3(-2.2, deck + 1.05, side * 1.36)], 5)
+		kit.pipe(&"yellow", 0.028, [Vector3(-4.5, deck + 1.05, side * 1.36), Vector3(-6.8, deck + 1.05, side * 1.36)], 5)
+		for end: float in [-1.0, 1.0]:
+			kit.tube(&"white", 0.16, 0.06, Vector3(6.32 if end > 0.0 else -6.72, deck + 1.35, side * 0.55), Vector3.RIGHT, -1.0, 10)
+			kit.tube(&"red", 0.08, 0.06, Vector3(6.32 if end > 0.0 else -6.72, deck + 0.55, side * 0.75), Vector3.RIGHT, -1.0, 8)
+	for x: float in [4.9, 3.5]:
+		kit.tube(&"black", 0.62, 0.08, Vector3(x, deck + 2.18, 0.0), Vector3.UP, -1.0, 16)
+	kit.tube(&"black", 0.18, 0.6, Vector3(1.6, deck + 2.4, 0.0), Vector3.UP, 0.2, 10)
+	kit.tube(&"grey", 0.06, 0.5, Vector3(-3.0, deck + 3.2, 0.5), Vector3.RIGHT, 0.12, 8)
+
+
+## Flachwagen, beladen mit einem Container und Kisten auf Paletten
+static func _flat_car(kit: MeshKit, is_full: bool) -> void:
+	_bogies(kit)
+	var deck := RAIL + 1.25
+	kit.box(&"dark_wood", Vector3(10.4, 0.12, 2.7), Vector3(0.0, deck, 0.0), Vector3.ZERO, 0.01)
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"rust", Vector3(10.4, 0.26, 0.08), Vector3(0.0, deck - 0.1, side * 1.36), Vector3.ZERO, 0.01)
+		for i in 6:
+			kit.box(&"rust", Vector3(0.1, 0.7, 0.1), Vector3((i - 2.5) * 1.95, deck + 0.3, side * 1.36), Vector3.ZERO, 0.01)
+	if not is_full:
+		return
+	kit.box(&"green", Vector3(6.06, 2.5, 2.44), Vector3(-2.0, deck + 1.33, 0.0), Vector3.ZERO, 0.03)
+	for side: float in [-1.0, 1.0]:
+		for i in 18:
+			kit.box(&"green", Vector3(0.14, 2.2, 0.06), Vector3(-4.8 + i * 0.33, deck + 1.33, side * 1.23), Vector3.ZERO, 0.01)
+	for i in 4:
+		@warning_ignore("integer_division")
+		var at := Vector3(2.1 + (i % 2) * 1.35, deck + 0.75, -0.65 + (i / 2) * 1.3)
+		kit.box(&"wood", Vector3(1.15, 1.15, 1.1), at, Vector3(0.0, 0.04 * i, 0.0), 0.02)
+		kit.box(&"dark_wood", Vector3(1.2, 0.1, 1.14), at, Vector3(0.0, 0.04 * i, 0.0), 0.01)

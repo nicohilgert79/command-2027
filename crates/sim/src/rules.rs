@@ -367,11 +367,28 @@ impl MinesFile {
     }
 }
 
+/// Nachschub, der in festem Takt kommt
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
 struct AirdropFile {
     supplies: u32,
     every_s: u32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LandmarkFile {
+    id: String,
+    name: String,
+    symbol: char,
+    size: (i32, i32),
+    sight_m: u32,
+    #[serde(default)]
+    air_watch_m: u32,
+    #[serde(default)]
+    care: Option<CareFile>,
+    #[serde(default)]
+    delivery: Option<AirdropFile>,
 }
 
 #[derive(Deserialize)]
@@ -648,6 +665,31 @@ pub struct Airdrop {
     pub interval: u32,
 }
 
+/// Ziviles Gebäude auf der Karte, das Trupps besetzen.
+#[derive(Clone, Debug)]
+pub struct LandmarkType {
+    pub id: String,
+    pub name: String,
+    /// Buchstabe auf der Karte
+    pub symbol: char,
+    /// Breite und Tiefe in Zellen.
+    pub size: (i32, i32),
+    /// Sichtweite in Zellen.
+    pub sight: i32,
+    /// In diesem Umkreis bleibt kein fremdes Fluggerät verborgen.
+    pub air_watch: Fx,
+    pub care: Option<Care>,
+    pub delivery: Option<Delivery>,
+}
+
+/// Nachschub, der regelmäßig eintrifft.
+#[derive(Clone, Copy, Debug)]
+pub struct Delivery {
+    pub supplies: u32,
+    /// Ticks zwischen zwei Lieferungen.
+    pub interval: u32,
+}
+
 #[derive(Clone, Debug)]
 pub struct WeaponType {
     pub id: String,
@@ -695,6 +737,7 @@ pub struct RuleFiles<'a> {
     pub upgrades: &'a str,
     pub terrain: &'a str,
     pub ranks: &'a str,
+    pub landmarks: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -708,6 +751,7 @@ pub struct Rules {
     pub grounds: Vec<Ground>,
     /// Ränge in aufsteigender Reihenfolge.
     pub ranks: Vec<Rank>,
+    pub landmarks: Vec<LandmarkType>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -753,6 +797,13 @@ impl Rules {
             .map(|s| s.check(&ids, &weapons))
             .collect::<Result<_, _>>()?;
 
+        let landmarks: Vec<LandmarkFile> = parse("landmarks.ron", files.landmarks)?;
+        let landmarks: Vec<LandmarkType> = landmarks
+            .into_iter()
+            .map(LandmarkFile::check)
+            .collect::<Result<_, _>>()?;
+        require_unique("landmarks.ron", landmarks.iter().map(|l| l.id.as_str()))?;
+
         let rules = Self {
             units,
             structures,
@@ -761,6 +812,7 @@ impl Rules {
             upgrades,
             grounds,
             ranks: upgrades::load_ranks(files.ranks)?,
+            landmarks,
             damage,
         };
         for structure in &rules.structures {
@@ -1038,6 +1090,34 @@ impl CareFile {
             patients: self.patients,
             radius: Fx::from_num(self.radius_m),
             repair: self.percent_per_min,
+        })
+    }
+}
+
+impl LandmarkFile {
+    fn check(self) -> Result<LandmarkType, DataError> {
+        let owner = format!("landmarks.ron, {}", self.id);
+        let side = self.size.0.min(self.size.1).into();
+        require_positive(&owner, &[("size", side), ("sight_m", self.sight_m.into())])?;
+        if let Some(delivery) = &self.delivery {
+            let fields = [
+                ("supplies", delivery.supplies.into()),
+                ("every_s", delivery.every_s.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
+        Ok(LandmarkType {
+            care: self.care.map(|care| care.check(&owner)).transpose()?,
+            id: self.id,
+            name: self.name,
+            symbol: self.symbol,
+            size: self.size,
+            sight: cells_from_metres(self.sight_m),
+            air_watch: Fx::from_num(self.air_watch_m),
+            delivery: self.delivery.map(|delivery| Delivery {
+                supplies: delivery.supplies,
+                interval: delivery.every_s * TICKS_PER_SECOND,
+            }),
         })
     }
 }

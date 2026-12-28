@@ -7,6 +7,7 @@ mod base;
 mod berth;
 mod care;
 mod combat;
+mod landmark;
 mod mines;
 mod movement;
 mod oil;
@@ -27,6 +28,7 @@ pub use airdrop::{FALL_TICKS, Zone};
 pub use base::{Power, Structure};
 pub use berth::Berth;
 pub use combat::{Gun, Projectile};
+pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
 pub use mines::Mines;
 pub use movement::{Order, Route};
 pub use oil::{FIELD_SIZE, Leg, Pipeline, PipelinePlan, PipelineProblem, Well};
@@ -244,8 +246,15 @@ pub enum Event {
         owner: PlayerId,
         rank: usize,
     },
-    /// Nachschub eingebracht, von einem Transporter, einem Förderturm oder einer Abwurfzone.
+    /// Nachschub eingebracht, von einem Transporter, einem Förderturm, einer Abwurfzone oder einem
+    /// zivilen Gebäude.
     Delivered { by: EntityId, supplies: u32 },
+    /// Ein ziviles Gebäude hat den Besitzer gewechselt.
+    Occupied {
+        landmark: EntityId,
+        player: PlayerId,
+        previous: Option<PlayerId>,
+    },
     /// Die Pipeline eines Förderturms ist fertig oder wurde unterbrochen.
     Pipeline {
         structure: EntityId,
@@ -400,6 +409,7 @@ pub struct World {
     units: Vec<Unit>,
     structures: Vec<Structure>,
     depots: Vec<Depot>,
+    landmarks: Vec<Landmark>,
     projectiles: Vec<Projectile>,
     /// Was jeder Spieler sieht, in der Reihenfolge von `players`.
     sights: Vec<Sight>,
@@ -428,6 +438,7 @@ impl World {
             units: Vec::new(),
             structures: Vec::new(),
             depots: Vec::new(),
+            landmarks: Vec::new(),
             projectiles: Vec::new(),
             sights: vec![Sight::new(&map); scenario.players.len()],
             events: Vec::new(),
@@ -437,6 +448,7 @@ impl World {
         for pos in world.map.depots().to_vec() {
             world.add_depot(pos, scenario.depot_boxes)?;
         }
+        world.add_landmarks()?;
         for pos in world.map.oil_fields() {
             if !world.map.is_buildable(Area::around(*pos, FIELD_SIZE)) {
                 let (x, y) = (pos.x, pos.y);
@@ -604,12 +616,14 @@ impl World {
             units,
             structures,
             depots,
+            landmarks,
             projectiles,
             sights,
         } = self;
         let mut hasher = StateHasher::default();
         (tick, rng, next_id, players).hash(&mut hasher);
-        (units, structures, depots, projectiles, sights).hash(&mut hasher);
+        (units, structures, depots, landmarks).hash(&mut hasher);
+        (projectiles, sights).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -635,6 +649,7 @@ impl World {
         self.grow_annexes(&running);
         self.pump(&running);
         self.schedule_flights(&running);
+        self.hold_landmarks();
         self.fire();
         self.trace_gunfire();
         self.launch();

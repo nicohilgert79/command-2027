@@ -187,6 +187,41 @@ fn pump() -> Vec<f32> {
     sound
 }
 
+/// Güterzug: schwerer Dieselmotor, rollende Räder und zweimal der Doppelschlag am Schienenstoß.
+fn train() -> Vec<f32> {
+    let mut rng = Rng::new(18);
+    let seconds = 2.4;
+    let mut sound = close_loop(rolling(&mut rng, seconds + 0.3, 520.0), samples(seconds));
+    sound.iter_mut().for_each(|value| *value *= 0.8);
+    for i in 0..60 {
+        let at = (i as f32 + rng.range(-0.05, 0.05)).max(0.0) / 60.0 * seconds;
+        let mut filter = Filter::default();
+        let stroke: Vec<f32> = times(0.12)
+            .map(|t| {
+                let puff = filter.step(rng.white(), 260.0, 0.9).low * 1.8;
+                (sine(t, 47.0) * 1.2 + puff) * hit(t, 0.004, 0.026)
+            })
+            .collect();
+        add_wrapped(&mut sound, &stroke, at, rng.range(0.5, 0.8));
+    }
+    for start in [0.1, 1.3] {
+        for (after, gain) in [(0.0, 1.0), (0.14, 0.85), (0.52, 0.8), (0.66, 0.7)] {
+            let mut filter = Filter::default();
+            let thud: Vec<f32> = times(0.25)
+                .map(|t| {
+                    let body = sine(t, 96.0) * hit(t, 0.002, 0.035);
+                    body + filter.step(rng.white(), 900.0, 1.2).band * hit(t, 0.001, 0.014)
+                })
+                .collect();
+            add_wrapped(&mut sound, &thud, start + after, gain);
+            let ring = metal(&mut rng, 420.0, 0.03);
+            add_wrapped(&mut sound, &ring, start + after, gain * 0.16);
+        }
+    }
+    low_pass_loop(&mut sound, 3000.0);
+    sound
+}
+
 fn fire() -> Vec<f32> {
     let mut rng = Rng::new(15);
     let seconds = 4.0;
@@ -308,6 +343,7 @@ pub fn all() -> Vec<(String, Vec<f32>)> {
         ("fire".into(), fire()),
         ("plane".into(), plane()),
         ("pump".into(), pump()),
+        ("train".into(), train()),
     ];
     for name in ["temperate", "steppe", "desert", "arctic"] {
         sounds.push((format!("ambience_{name}"), ambience(name)));

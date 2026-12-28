@@ -4,6 +4,8 @@ extends RefCounted
 ## Karten und das Aussehen ihrer Landschaften. Kopfzeilen einer Karte beginnen mit `!` und nennen
 ## Name, Landschaft und Beschreibung, zum Beispiel `!landscape desert`.
 
+## Buchstaben ziviler Gebäude auf der Karte, wie `symbol` in `landmarks.ron`
+const LANDMARKS := "KFEB"
 const SURFACE := preload("res://scripts/surface.gdshader")
 const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt"]
 
@@ -158,7 +160,7 @@ static func overview(map: String) -> Image:
 				"=": color = colors.overview_road
 				":": color = colors.overview_soft
 				"h": color = colors.overview_town
-				"R", "B", "T": color = (colors.overview_town as Color).lightened(0.25)
+				"R", "T": color = (colors.overview_town as Color).lightened(0.25)
 				"P": color = (colors.overview_road as Color).lightened(0.15)
 				"g": color = (colors.overview_road as Color).darkened(0.45)
 			picture.set_pixel(x, y, color)

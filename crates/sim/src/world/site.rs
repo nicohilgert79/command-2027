@@ -37,6 +37,8 @@ pub enum Refusal {
     Unexplored,
     /// Zu nah an einem Nachschublager.
     NearDepot,
+    /// Zu nah an einem zivilen Gebäude, Trupps kämen nicht mehr heran.
+    NearLandmark,
     /// Fels oder Wasser im Weg.
     Terrain,
     Forest,
@@ -109,7 +111,8 @@ impl<'a> Layout<'a> {
         let mut free: Vec<bool> = passable.collect();
         let standing = structures.iter().filter(|s| !s.form.lies_flat());
         let areas = standing.map(|s| s.area);
-        for area in areas.chain(depots.iter().map(|d| d.area)) {
+        let landmarks = world.landmarks.iter().map(|l| l.area);
+        for area in areas.chain(depots.iter().map(|d| d.area)).chain(landmarks) {
             for cell in area.cells() {
                 free[map.index(cell)] = false;
             }
@@ -196,6 +199,10 @@ impl<'a> Layout<'a> {
         if self.depots.iter().any(|d| touches(d.area.grown(distance))) {
             return Err(Refusal::NearDepot);
         }
+        let mut landmarks = self.world.landmarks.iter();
+        if landmarks.any(|l| touches(l.area.grown(distance))) {
+            return Err(Refusal::NearLandmark);
+        }
         for cell in &cells {
             match map.terrain_of(*cell) {
                 Terrain::Rock | Terrain::Water => return Err(Refusal::Terrain),
@@ -278,6 +285,10 @@ impl<'a> Layout<'a> {
         let is_near = |d: &&Depot| d.area.grown(distance).overlaps(area);
         if self.depots.iter().any(is_near) {
             return Err(Refusal::NearDepot);
+        }
+        let mut landmarks = self.world.landmarks.iter();
+        if landmarks.any(|l| l.area.grown(CLEARANCE).overlaps(area)) {
+            return Err(Refusal::NearLandmark);
         }
         if !around.cells().all(|c| map.terrain_of(c).is_passable()) {
             return Err(Refusal::Terrain);

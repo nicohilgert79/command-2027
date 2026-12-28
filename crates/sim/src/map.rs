@@ -41,8 +41,8 @@ pub enum Terrain {
 impl Terrain {
     pub const COUNT: usize = 9;
 
-    /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten. Große Buchstaben
-    /// sind Bauwerke, die nur die Anzeige unterscheidet: Rathaus, Bahnhof und Tankstelle. `g` sind
+    /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern, Startpunkten und zivilen Gebäuden.
+    /// `R` und `T` sind Bauwerke, die nur die Anzeige unterscheidet: Rathaus und Tankstelle. `g` sind
     /// Gleise, `P` ist ein Parkplatz.
     fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
@@ -53,7 +53,7 @@ impl Terrain {
             '^' => Self::Hill,
             '=' | 'P' => Self::Road,
             ':' => Self::Soft,
-            'h' | 'R' | 'B' | 'T' => Self::Town,
+            'h' | 'R' | 'T' => Self::Town,
             _ => return None,
         })
     }
@@ -317,6 +317,8 @@ pub struct Map {
     starts: Vec<Vec2>,
     depots: Vec<Vec2>,
     oil_fields: Vec<Vec2>,
+    /// Zivile Gebäude mit ihrem Buchstaben
+    landmarks: Vec<(char, Vec2)>,
 }
 
 /// So viel teurer darf ein gerades Stück Weg sein als das eckige aus der Suche.
@@ -337,7 +339,8 @@ const NEIGHBOURS: [(i32, i32, u32); 8] = [
 impl Map {
     /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `f` Wald, `^` Hügel, `=` Straße, `:`
     /// weicher Boden, `$` Nachschublager, `o` Ölfeld, `1` bis `9` Startpunkte, dazu die Zeichen einer
-    /// Ortschaft aus [`Terrain`]. Zeilen, die mit `!` beginnen, beschreiben die Karte nur für die
+    /// Ortschaft aus [`Terrain`]. Jeder andere große Buchstabe ist die Mitte eines zivilen Gebäudes
+    /// aus [`crate::Rules::landmarks`]. Zeilen, die mit `!` beginnen, beschreiben die Karte nur für die
     /// Anzeige.
     pub fn from_text(text: &str) -> Result<Self, DataError> {
         let error = |message: String| DataError(format!("Karte: {message}"));
@@ -355,6 +358,7 @@ impl Map {
         let mut starts = Vec::new();
         let mut depots = Vec::new();
         let mut oil_fields = Vec::new();
+        let mut landmarks = Vec::new();
         for (y, row) in rows.iter().enumerate() {
             if row.chars().count() != width {
                 return Err(error(format!("Zeile {} hat eine andere Länge", y + 1)));
@@ -373,8 +377,14 @@ impl Map {
                         starts.push((symbol, cell_centre((x as i32, y as i32))));
                         Terrain::Ground
                     }
-                    _ => Terrain::from_symbol(symbol)
-                        .ok_or_else(|| error(format!("unbekanntes Zeichen „{symbol}“")))?,
+                    _ => match Terrain::from_symbol(symbol) {
+                        Some(terrain) => terrain,
+                        None if symbol.is_ascii_uppercase() => {
+                            landmarks.push((symbol, cell_centre((x as i32, y as i32))));
+                            Terrain::Ground
+                        }
+                        None => return Err(error(format!("unbekanntes Zeichen „{symbol}“"))),
+                    },
                 });
             }
         }
@@ -395,6 +405,7 @@ impl Map {
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
             depots,
             oil_fields,
+            landmarks,
         };
         map.update_blocked(map.area());
         Ok(map)
@@ -565,6 +576,11 @@ impl Map {
     /// Mittelpunkte der Ölfelder.
     pub fn oil_fields(&self) -> &[Vec2] {
         &self.oil_fields
+    }
+
+    /// Zivile Gebäude: ihr Buchstabe und ihre Mitte
+    pub fn landmarks(&self) -> &[(char, Vec2)] {
+        &self.landmarks
     }
 
     pub fn centre(&self) -> Vec2 {

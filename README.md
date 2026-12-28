@@ -125,6 +125,18 @@ und ist von weitem zu erkennen.
 | Fahrzeugwerk | Fließband: zwei Fahrzeuge zugleich | Panzerungswerkstatt: neue Fahrzeuge nehmen 12 % weniger Schaden |
 | Kaserne | Lazarett | Übungsplatz: neue Trupps sind schon „Erfahren“ |
 
+**Zivile Gebäude:** Auf jeder Karte stehen vier Gebäude, die niemandem gehören. Ein Trupp, der zehn Sekunden lang
+ungestört danebensteht, besetzt sie: anwählen und mit rechts auf das Gebäude klicken. Fahrzeuge können das nicht, sie
+verhindern es aber, solange sie in der Nähe sind. Das Gebäude bleibt deins, bis ein anderer Trupp es übernimmt.
+Zerstören kann es niemand. Die Karte zeigt sie als Rauten, und die Fahne am Mast verrät den Besitzer.
+
+| Gebäude | Nutzen |
+|---|---|
+| Krankenhaus | Bringt gefallene Soldaten im Umkreis von 70 m zu ihrem Trupp zurück |
+| Funkturm | Sieht 112 m weit und erkennt Fluggeräte im Umkreis von 260 m |
+| Raffinerie | 100 Nachschub alle 20 Sekunden |
+| Bahnhof | Ein Güterzug bringt alle zwei Minuten 900 Nachschub |
+
 **Ränge:** Wer Gegner zerstört, sammelt Erfahrung. Hat eine Einheit so viel zerstört, wie sie selbst gekostet hat,
 ist sie „Erfahren“, später „Veteran“ und „Elite“. Sie trifft besser und schießt schneller, Elite hält auch mehr aus und
 setzt sich schneller instand. Winkel über der Einheit zeigen den Rang.
@@ -216,8 +228,9 @@ Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
-`1` und `2` Startplätze. In Ortschaften stehen `h` für Häuser (je 3 × 3 Zeichen eines), `R`, `B` und `T` für Rathaus,
-Bahnhof und Tankstelle, `P` für Parkplätze und `g` für Gleise.
+`1` und `2` Startplätze. In Ortschaften stehen `h` für Häuser (je 3 × 3 Zeichen eines), `R` und `T` für Rathaus
+und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
+Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 

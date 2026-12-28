@@ -118,6 +118,10 @@ func build(map: String) -> void:
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)
 	var kept := _kept_free(rows)
+	for cell in town.served:
+		for i in 9:
+			@warning_ignore("integer_division")
+			kept[cell + Vector2i(i % 3 - 1, i / 3 - 1)] = true
 	for plot in plots:
 		for y in range(plot.position.y, plot.end.y):
 			for x in range(plot.position.x, plot.end.x):
@@ -152,7 +156,9 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	forest.clear(centre, extent + Vector2.ONE * 1.5)
 	props.clear(centre, extent + Vector2.ONE * 3.0)
 	town.clear(centre, extent + Vector2.ONE * 3.0)
-	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
+	var height := terrain.flatten(centre, extent)
+	town.settle(centre, extent)
+	return Vector3(centre.x, height, centre.y)
 
 
 ## Dasselbe für ein Haus, bevor es Bewuchs gibt.
@@ -325,7 +331,7 @@ func _add_trees(mask: Image, cells: Vector2i, wooded: Array[Vector2i]) -> void:
 		var at := Vector2(
 			_random.randf_range(-MARGIN, size.x + MARGIN), _random.randf_range(-MARGIN, size.y + MARGIN)
 		)
-		if area.has_point(at) or density.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
+		if area.has_point(at) or town.is_on_line(at) or density.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
 			continue
 		var edge := Vector2i(at / size * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
 		if mask.get_pixelv(edge).r > 0.05:
@@ -383,12 +389,12 @@ func _plots(rows: PackedStringArray) -> Array[Rect2i]:
 	return plots
 
 
-## Zellen rund um Startplätze, Lager und Ölfelder. Dort wächst außerhalb der Wälder nichts.
+## Zellen rund um Startplätze, Lager, Ölfelder und zivile Gebäude. Dort wächst außerhalb der Wälder nichts.
 func _kept_free(rows: PackedStringArray) -> Dictionary[Vector2i, bool]:
 	var kept: Dictionary[Vector2i, bool] = {}
 	for y in rows.size():
 		for x in rows[y].length():
-			var radius: int = {"$": 4, "o": 4, "1": 9, "2": 9}.get(rows[y][x], 0)
+			var radius: int = {"$": 4, "o": 4, "1": 9, "2": 9, "K": 6, "F": 5, "E": 7, "B": 7}.get(rows[y][x], 0)
 			for j in range(-radius, radius + 1) if radius else []:
 				for i in range(-radius, radius + 1):
 					if i * i + j * j <= radius * radius:

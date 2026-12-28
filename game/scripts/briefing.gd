@@ -57,6 +57,14 @@ const ANNEXES: Dictionary[String, String] = {
 	"training_ground": "Kletterturm, Seile und Scheibenstand. Ausgebildete Trupps laden schneller nach und treffen besser.",
 }
 
+## Je ziviles Gebäude (`id` in `landmarks.ron`).
+const LANDMARKS: Dictionary[String, Dictionary] = {
+	"hospital": {icon = preload("res://assets/icons/care.svg"), text = "Verwundete werden hier versorgt, auch ohne Lazarett in der Basis. Gut für Trupps, die weit vorne kämpfen."},
+	"radio_tower": {icon = preload("res://assets/icons/radio.svg"), text = "Von oben überblickt man die halbe Gegend, und die Richtfunkstrecken verraten jedes Fluggerät."},
+	"refinery": {icon = preload("res://assets/icons/refinery.svg"), text = "Liefert laufend Treibstoff, der als Nachschub zählt, ganz ohne Transporter und Ölfeld."},
+	"station": {icon = preload("res://assets/icons/train.svg"), text = "Alle zwei Minuten kommt ein Zug mit Nachschub. Er entlädt für den, der den Bahnhof in diesem Augenblick hält."},
+}
+
 ## Je Fraktion in der Reihenfolge von `RtsSimulation.faction_names`: Flagge und Eigenart.
 const FACTIONS: Array[Dictionary] = [
 	{flag = preload("res://assets/icons/flag_usa.svg"), text = "Die widerstandsfähigsten Fahrzeuge."},
@@ -155,6 +163,15 @@ static func of_perks(annex: Dictionary) -> PackedStringArray:
 		var help := of_care(annex)
 		gains.append(help.left(1).to_lower() + help.substr(1))
 	return gains
+
+
+## Was der Besitzer eines zivilen Gebäudes davon hat, in einem Satz ohne Punkt
+static func of_landmark(type: Dictionary) -> String:
+	if type.supplies:
+		return "%s Nachschub alle %s" % [Hud.format_number(type.supplies), "%d s" % type.every if type.every < 60 else clock(type.every) + " min"]
+	if type.care_radius > 0.0:
+		return of_care(type)
+	return "%d m Sicht, zeigt Fluggeräte im Umkreis von %d m" % [type.sight, roundi(type.air_watch)]
 
 
 ## Wem eine Werkstatt oder ein Lazarett hilft und wie weit das reicht.

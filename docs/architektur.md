@@ -104,6 +104,11 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   sonst bei Mangel ganz ruht, die Fertigung bleibt langsam. Ein zweiter Block wächst auch bei Strommangel weiter.
 - **Bauform** (`Form`): Alles, was entsteht, ist ein `Structure`. Nur `Building` zählt als Gebäude, etwa für Sieg und
   Bilanz. Pipelines, Gräben und Minenfelder liegen flach und belegen keine Zellen.
+- **Zivile Gebäude** (`world/landmark.rs`, Zahlen in `landmarks.ron`) sind keine `Structure`, sondern eine eigene Liste:
+  Sie haben keine Trefferpunkte, zählen nicht für den Sieg und stehen von Anfang an auf der Karte. Besetzt wird mit
+  einem Zähler, der nur läuft, solange allein Trupps einer Seite im Umkreis stehen. Lieferungen folgen einem Takt, der
+  für alle gleich läuft, ein Wechsel des Besitzers setzt ihn nicht zurück. Den Besitzer zeigt die Sicht so, wie man ihn
+  zuletzt gesehen hat. Wer ein Gebäude verliert, erfährt es immer.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
 
 ## Stellungskampf
@@ -267,9 +272,12 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Zierde ist, darf hier der Zufall des Rechners mitspielen, in der Simulation nicht. Menschen kommen nicht vor.
 - **Ortschaften:** Für die Simulation ist eine Ortschaft eine Bodenart (`Terrain::Town`), die Häuser darauf gibt es nur im
   Bild. `Town` teilt sie in Grundstücke, dreht jedes Haus zur Straße, legt Gleise und zeichnet Stellplätze.
-  `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus, Bahnhof und Tankstelle. `Breakage` gibt ihnen
+  `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus und Tankstelle. `Breakage` gibt ihnen
   dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Soldaten weichen den Mauern aus (`Town.outside`),
   Fahrzeuge brechen hindurch.
+- **Zivile Gebäude:** `LandmarkFactory` baut die vier Modelle, `LandmarkView` zieht die Fahne des Besitzers auf. `TrainView`
+  fährt den Güterzug nach dem Fahrplan der Simulation, die selbst keinen Zug kennt: Er hupt und bremst vor Einheiten,
+  die der Spieler sieht, und wartet, bis die Strecke frei ist. Der Nachschub kommt trotzdem pünktlich. `Town` verlängert die Gleise über den Kartenrand hinaus, damit er nicht aus dem Nichts kommt.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Das Auswahlfenster ist immer gleich breit und wächst nur nach oben, die Warteschlange hat feste Plätze.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
@@ -308,6 +316,14 @@ Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
 (`computer/works.rs`), besetzt sie mit Trupps und lässt andere in Schützenpanzern mitfahren.
+
+Zivile Gebäude besetzt er mit Trupps seiner Reserve (`computer/landmark.rs`), auf „Leicht“ eines, auf „Mittel“ zwei und
+auf „Schwer“ alle, die er halten kann. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“
+bleibt beim Plan seines Schwerpunkts, denn dort kostete die vorgezogene Kaserne mehr, als die Gebäude einbrachten.
+
+Weitere Nachschubzentren baut er nur dicht an einem Lager. Findet er dort keinen Platz, lässt er es: Ein Zentrum
+mitten auf der Karte verlor er regelmäßig samt der Truppe, die es schützen sollte. Wächst seine Reserve
+zweieinhalb Minuten lang nicht mehr, greift er auch mit einer kleineren Welle an.
 
 Auf „Mittel“ und „Schwer“ stellt er Aufklärer auf (`computer/recon.rs`), Radar und Störsender aber erst, wenn er
 Haubitzen oder Drohnen des Gegners gesehen hat. Radar und Störsender bekommen einen Platz abseits der Wege seiner

@@ -29,15 +29,21 @@ impl World {
         let powered = self.powered();
         let structures = self.structures.iter();
         let structures = structures.filter(|s| powered[usize::from(s.owner.0)]);
-        structures
-            .filter_map(|s| {
-                Some(Station {
-                    owner: s.owner,
-                    area: s.area,
-                    care: s.care(&self.rules)?,
-                })
+        let structures = structures.filter_map(|s| {
+            Some(Station {
+                owner: s.owner,
+                area: s.area,
+                care: s.care(&self.rules)?,
             })
-            .collect()
+        });
+        let landmarks = self.landmarks.iter().filter_map(|l| {
+            Some(Station {
+                owner: l.holder?,
+                area: l.area,
+                care: self.rules.landmarks[l.kind].care?,
+            })
+        });
+        structures.chain(landmarks).collect()
     }
 
     /// Setzt Einheiten instand, die gerade nicht im Gefecht stehen, einmal in der Sekunde.

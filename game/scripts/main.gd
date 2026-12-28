@@ -8,7 +8,7 @@ const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
 const PLAN_INTERVAL := 15
 
-const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks"]
+const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks"]
 
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
 var match_seed := -1
@@ -62,6 +62,7 @@ func _ready() -> void:
 	_world.unit_types = _simulation.unit_types()
 	_world.structure_types = _simulation.structure_types()
 	_world.weapon_types = _simulation.weapon_types()
+	_world.landmark_types = _simulation.landmark_types()
 
 	_commander.camera = _camera
 	_commander.world = _world
@@ -100,6 +101,7 @@ func _connect_panel() -> void:
 	_hud.handbook.simulation = _simulation
 	_hud.handbook.unit_types = _world.unit_types
 	_hud.handbook.structure_types = _world.structure_types
+	_hud.handbook.landmark_types = _world.landmark_types
 	_hud.handbook.portraits = _portraits
 	panel.portraits = _portraits
 	panel.crews = _world.crews
@@ -219,6 +221,8 @@ func _process(delta: float) -> void:
 				var source := _world.deliverer(event.by)
 				if source and source.player == PLAYER:
 					_hud.add_income(event.supplies, _seconds())
+			"occupied":
+				_report_landmark(event)
 			"pipeline":
 				_report_pipeline(event)
 		_world.show_event(event)
@@ -413,6 +417,21 @@ func _report_pipeline(event: Dictionary) -> void:
 	else:
 		_hud.report(preload("res://assets/icons/alert.svg"), "Pipeline unterbrochen", at, Hud.BAD)
 		_sounds.signal_with("lost")
+
+
+func _report_landmark(event: Dictionary) -> void:
+	var landmark: LandmarkView = _world.landmarks.get(event.landmark)
+	if not landmark:
+		return
+	var at := Vector2(landmark.position.x, landmark.position.z)
+	if event.player == PLAYER:
+		_hud.report(preload("res://assets/icons/done.svg"), "%s besetzt" % landmark.type.name, at)
+		_sounds.signal_with("done")
+	elif event.previous == PLAYER:
+		_hud.report(preload("res://assets/icons/lost.svg"), "%s verloren" % landmark.type.name, at, Hud.BAD)
+		_sounds.signal_with("lost")
+	else:
+		_hud.report(preload("res://assets/icons/alert.svg"), "Der Gegner hat etwas besetzt: %s" % landmark.type.name, at, Hud.BAD)
 
 
 func _show_ground() -> void:

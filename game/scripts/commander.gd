@@ -374,11 +374,17 @@ func _order_at(at: Vector2, later: bool) -> void:
 			simulation.order_attack(player, _ids(units), target.id)
 		return
 	if later:
-		_send(_ids(units), _ground(at), false, true)
+		var goal := _landmark_at(at)
+		_send(_ids(units), _beside(goal, units[0].id) if goal else _ground(at), false, true)
 		return
 
 	# Pioniere und Transporter arbeiten am angeklickten Gebäude, der Rest fährt nur hin.
 	var others := _ids(units)
+	var landmark := _landmark_at(at)
+	if landmark:
+		for squad in _squads(units):
+			simulation.order_move(player, [squad], _beside(landmark, squad), false)
+		others = _without(others, _squads(units))
 	var depot := _depot_at(at)
 	if depot or (structure and structure.type.takes_supplies):
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
@@ -587,6 +593,16 @@ func _depot_at(at: Vector2) -> DepotView:
 	return _hit(world.depots.values(), at) as DepotView
 
 
+func _landmark_at(at: Vector2) -> LandmarkView:
+	return _hit(world.landmarks.values(), at) as LandmarkView
+
+
+## Platz am zivilen Gebäude, von dem aus diese Einheit es besetzt
+func _beside(landmark: LandmarkView, unit: int) -> Vector2:
+	var from := world.vehicles[unit].position
+	return simulation.landmark_approach(landmark.id, Vector2(from.x, from.z))
+
+
 ## Getroffenes Gebäude oder Lager, das der Kamera am nächsten ist.
 func _hit(views: Array, at: Vector2) -> EntityView:
 	var origin := camera.camera.project_ray_origin(at)
@@ -643,6 +659,9 @@ func _draw() -> void:
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
+	for landmark: LandmarkView in world.landmarks.values():
+		if _is_on_screen(landmark):
+			_draw_landmark(landmark)
 	for pipe: PipeView in world.pipes.values():
 		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
 			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
@@ -676,8 +695,11 @@ func _draw() -> void:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Wen begleiten?", PLAN_COLORS[RtsSimulation.ON_ESCORT])
 	if placing < 0 and aiming < 0 and mission == Mission.NONE and not _dragging:
 		var carrier := _carrier_at(get_local_mouse_position())
+		var landmark := _landmark_at(get_local_mouse_position())
 		if carrier:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Einsteigen" if carrier is VehicleView else "Besetzen", LINE_COLOR)
+		elif landmark and not _vehicle_at(get_local_mouse_position()) and get_viewport().gui_get_hovered_control() == self:
+			_explain(landmark, get_local_mouse_position() + Vector2(18, -10))
 	if aiming >= 0:
 		var at := _ground(get_local_mouse_position())
 		var problem := simulation.strike_problem(player, aiming, at)
@@ -916,6 +938,42 @@ func _draw_structure(structure: StructureView) -> void:
 			var end := camera.camera.unproject_position(rally)
 			draw_dashed_line(camera.camera.unproject_position(gate), end, LINE_COLOR, 2.0, 8.0)
 			draw_circle(end, 6.0, LINE_COLOR)
+
+
+## Schild über einem zivilen Gebäude in der Farbe dessen, der es hält. Der Ring zeigt, wie weit ein
+## Trupp mit dem Besetzen ist, und pulst, solange ihn ein Gegner daran hindert.
+func _draw_landmark(landmark: LandmarkView) -> void:
+	var at := camera.camera.unproject_position(landmark.top())
+	var color := EntityView.TEAM_COLORS[landmark.player] if landmark.player >= 0 else LandmarkView.NEUTRAL
+	draw_circle(at, 15.0, Color(0, 0, 0, 0.6), true, -1.0, true)
+	draw_arc(at, 14.0, 0.0, TAU, 32, Color(color, 0.95), 2.5, true)
+	draw_texture_rect(Briefing.LANDMARKS[landmark.type.id].icon, Rect2(at - Vector2(9, 9), Vector2(18, 18)), false, color.lightened(0.45))
+	if landmark.state.claimer < 0:
+		return
+	var tone := EntityView.TEAM_COLORS[landmark.state.claimer]
+	if landmark.state.is_contested:
+		tone = Color(1.0, 0.8, 0.3, 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.01))
+	draw_arc(at, 19.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.6), 6.0, true)
+	draw_arc(at, 19.0, -PI / 2.0, -PI / 2.0 + TAU * maxf(landmark.state.claim, 0.02), 40, tone, 4.0, true)
+
+
+## Was unter der Maus steht, wem es gehört und was es bringt
+func _explain(landmark: LandmarkView, at: Vector2) -> void:
+	var holder := "gehört niemandem"
+	if landmark.player == player:
+		holder = "gehört dir"
+	elif landmark.player >= 0:
+		holder = "in der Hand des Gegners"
+	if landmark.state.is_contested:
+		holder += ", umkämpft"
+	var color := EntityView.TEAM_COLORS[landmark.player].lightened(0.45) if landmark.player >= 0 else LINE_COLOR
+	_draw_text(at, "%s · %s" % [landmark.type.name, holder], color)
+	var note := Briefing.of_landmark(landmark.type)
+	if landmark.type.every >= 60:
+		note += ", der nächste Zug in %s" % Briefing.clock(ceili(landmark.state.seconds))
+	_draw_text(at + Vector2(0, 20), note, Color(0.85, 0.9, 0.82, 0.85))
+	if landmark.player != player and not _squads(selection()).is_empty():
+		_draw_text(at + Vector2(0, 40), "Rechtsklick: besetzen", LINE_COLOR)
 
 
 ## Kreis, der dem Gelände folgt, bei Zielen mit Fadenkreuz.

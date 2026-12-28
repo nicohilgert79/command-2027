@@ -141,6 +141,7 @@ impl Setup {
                 upgrades: &read(data, "upgrades.ron")?,
                 terrain: &read(data, "terrain.ron")?,
                 ranks: &read(data, "ranks.ron")?,
+                landmarks: &read(data, "landmarks.ron")?,
             })?),
             maps: read_maps(options)?,
             scenario,
@@ -222,6 +223,16 @@ impl RandomPlayer {
             .chain(foreign_structures.map(|s| s.id))
             .collect();
         let kind = self.rng.below(10);
+        let landmarks = world.landmarks();
+        let goal = self.pick(landmarks).filter(|_| self.rng.below(6) == 0);
+        if let Some(landmark) = goal.map(|i| &landmarks[i]) {
+            let to = landmark.approach(self.position(world));
+            return Command::Move {
+                units,
+                to,
+                attack: false,
+            };
+        }
         match self.pick(&targets) {
             _ if kind == 0 => Command::Stop { units },
             Some(index) if kind < 4 => Command::Attack {

@@ -6,9 +6,11 @@ extends Node3D
 ## durch die Wand.
 
 ## Zeichen der Karte und was dort steht. Jedes zusammenhängende Rechteck ist ein Bauwerk.
-const LANDMARKS: Dictionary[String, String] = {"R": "town_hall", "B": "station", "T": "petrol_station"}
+const LANDMARKS: Dictionary[String, String] = {"R": "town_hall", "T": "petrol_station"}
 ## Grundstück eines Hauses in Zellen
 const LOT := 3
+## So viele Zellen weit laufen Gleise über den Kartenrand hinaus.
+const BEYOND := 40
 ## Auf der Uhr ist es zu Beginn fünf vor zwölf.
 const START_TIME := 11.0 * 60.0 + 55.0
 const PRICES := "SUPER\n1,8%d⁹\nDIESEL\n1,7%d⁹"
@@ -19,20 +21,29 @@ var houses: Array[House] = []
 var gardens: Array[Vector2] = []
 ## Stellen für abgestellte Waggons mit ihrer Richtung, der Reihe nach entlang der Gleise
 var sidings: Array[Transform3D] = []
+## Je Bahnhof die Strecke, auf der sein Zug kommt: `from` ist ihr Anfang jenseits der Karte, `way` die
+## Richtung, `station` der Weg bis vor den Bahnhof und `open`, bis wohin die Gleise liegen, in Metern.
+var lines: Array[Dictionary] = []
+## Zellen dieser Strecken
+var served: Dictionary[Vector2i, bool] = {}
 ## Stellplätze auf den Parkplätzen, vorne ist +x.
 var bays: Array[Transform3D] = []
 
 var _field: Battlefield
+var _rows: PackedStringArray
 var _random := RandomNumberGenerator.new()
 var _now := 0.0
 var _cells: Dictionary[Vector2i, House] = {}
 var _rails: Array[MultiMesh] = []
+## Zu jedem Stück in `_rails` seine Zelle und Richtung
+var _ties: Array[Array] = []
 var _later: Array[Dictionary] = []
 
 
 func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
 	name = "Ortschaft"
 	_field = field
+	_rows = rows
 	_random.seed = chance
 	var used: Dictionary[Vector2i, bool] = {}
 	for y in rows.size():
@@ -55,6 +66,10 @@ func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
 					_settle(forms[_random.randi() % forms.size()], lot, rows, used)
 				else:
 					gardens.append((Vector2(cell) + Vector2(_random.randf(), _random.randf())) * Battlefield.CELL)
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] == "B":
+				_connect(rows, Vector2i(x, y))
 	_add_rails(rows)
 
 
@@ -104,6 +119,12 @@ func _settle(form: String, lot: Rect2i, rows: PackedStringArray, used: Dictionar
 		for x in range(lot.position.x, lot.end.x):
 			used[Vector2i(x, y)] = true
 			_cells[Vector2i(x, y)] = house
+
+
+## Drehung eines zivilen Gebäudes, damit es zur nächsten Straße zeigt
+func front_of(centre: Vector2, size: Vector2) -> float:
+	var cells := Rect2i(((centre - size / 2.0) / Battlefield.CELL).round(), (size / Battlefield.CELL).round())
+	return _street(cells, _rows, true)
 
 
 ## Drehung zur nächsten Straße. Wahrzeichen zeigen immer mit einer langen Seite dorthin.
@@ -166,10 +187,60 @@ func _lay(places: Array[Transform3D], mesh: Mesh) -> MultiMesh:
 
 # Gleise
 
+## Sucht zum Bahnhof bei `cell` das nächste Gleis, das zum Kartenrand führt. Auf dessen
+## Zellen, `served`, steht nichts herum.
+func _connect(rows: PackedStringArray, cell: Vector2i) -> void:
+	var map := Rect2i(0, 0, rows[0].length(), rows.size())
+	for distance in range(1, 8):
+		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+			var beside := cell + side * distance
+			var way := Vector2i(absi(side.y), absi(side.x))
+			if not _is(rows, beside, "g") or _run(rows, beside, way) < 3:
+				continue
+			for out: Vector2i in [way, -way]:
+				var edge := _end(rows, beside, out)
+				if map.has_point(edge + out):
+					continue
+				var buffer := _end(rows, beside, -out)
+				var middle := func(at: Vector2i) -> Vector2: return (Vector2(at) + Vector2.ONE / 2.0) * Battlefield.CELL
+				var from: Vector2 = middle.call(edge + out * BEYOND)
+				lines.append({from = from, way = Vector2(-out), station = from.distance_to(middle.call(beside)), open = from.distance_to(middle.call(buffer))})
+				for i in absi((edge - buffer).x + (edge - buffer).y) + 1:
+					served[buffer + out * i] = true
+				return
+
+
+## Letzte Zelle des Gleises in dieser Richtung
+func _end(rows: PackedStringArray, cell: Vector2i, way: Vector2i) -> Vector2i:
+	var last := cell
+	while _rail_beside(rows, cell, way):
+		cell += way
+		if _is(rows, cell, "g"):
+			last = cell
+	return last
+
+
+## Strecke des Bahnhofs bei `at`, leer wenn dort kein Zug fährt
+func line_to(at: Vector2) -> Dictionary:
+	for line in lines:
+		if ((line.from as Vector2) + (line.way as Vector2) * (line.station as float)).distance_to(at) < 40.0:
+			return line
+	return {}
+
+
+## Verläuft hier die Strecke eines Zugs?
+func is_on_line(at: Vector2) -> bool:
+	return lines.any(func(line: Dictionary) -> bool:
+		var off := at - (line.from as Vector2)
+		return absf(off.cross(line.way)) < 7.0 and off.dot(line.way) < line.open)
+
+
 func _add_rails(rows: PackedStringArray) -> void:
-	var track: Array[Transform3D] = []
-	var crossing: Array[Transform3D] = []
-	var buffers: Array[Transform3D] = []
+	var map := Rect2i(0, 0, rows[0].length(), rows.size())
+	# Je Stück Zelle und Richtung
+	var track: Array[Array] = []
+	var crossing: Array[Array] = []
+	var buffers: Array[Array] = []
 	for y in rows.size():
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
@@ -180,20 +251,29 @@ func _add_rails(rows: PackedStringArray) -> void:
 				var before := _rail_beside(rows, cell, -way)
 				var after := _rail_beside(rows, cell, way)
 				if rows[y][x] == "g" and (before or after):
-					track.append(_piece(cell, way))
+					track.append([cell, way])
 					for end: Array in [[before, -way], [after, way]]:
-						var beyond: Vector2i = cell + (end[1] as Vector2i)
-						if not end[0] and Rect2i(0, 0, rows[0].length(), rows.size()).has_point(beyond):
-							buffers.append(_piece(cell, end[1]))
-					if before and after and _is(rows, cell + way * 2, "g") and _is(rows, cell - way * 2, "g"):
+						var out: Vector2i = end[1]
+						if end[0]:
+							continue
+						if map.has_point(cell + out):
+							buffers.append([cell, out])
+						else:
+							for i in BEYOND:
+								track.append([cell + out * (i + 1), way])
+					if before and after and not served.has(cell) and _is(rows, cell + way * 2, "g") and _is(rows, cell - way * 2, "g"):
 						sidings.append(_piece(cell, way))
 				elif rows[y][x] == "=" and before and after:
-					track.append(_piece(cell, way))
-					crossing.append(_piece(cell, way))
+					track.append([cell, way])
+					crossing.append([cell, way])
 	for part: Array in [[track, _track()], [crossing, _planks()], [buffers, _buffer()]]:
 		if (part[0] as Array).is_empty():
 			continue
-		_rails.append(_lay(part[0], part[1]))
+		var places: Array[Transform3D] = []
+		for tie: Array in part[0]:
+			places.append(_piece(tie[0], tie[1]))
+		_rails.append(_lay(places, part[1]))
+		_ties.append(part[0])
 
 
 ## Zahl der Zellen mit Gleisen in dieser Richtung und der entgegengesetzten
@@ -273,6 +353,21 @@ func clear(centre: Vector2, extent: Vector2) -> void:
 			var place := pieces.get_instance_transform(i)
 			if area.has_point(Vector2(place.origin.x, place.origin.z)):
 				pieces.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), place.origin + Vector3.DOWN * 5.0))
+	for line in lines:
+		var start: Vector2 = line.from
+		if area.intersects(Rect2(start, Vector2.ZERO).expand(start + (line.way as Vector2) * (line.open as float))):
+			# Bis kurz vor die Lücke kommt der Zug noch.
+			line.open = minf(line.open, maxf((area.get_center() - start).dot(line.way) - absf(area.size.dot(line.way)) / 2.0 - 2.0, 0.0))
+
+
+## Legt die Schienen neu auf den Boden, der sich um einen Bauplatz herum gesenkt oder gehoben hat.
+func settle(centre: Vector2, extent: Vector2) -> void:
+	var area := Rect2(centre - extent / 2.0, extent).grow(Terrain.SLOPE + 4.0)
+	for i in _rails.size():
+		for j in _ties[i].size():
+			var tie: Array = _ties[i][j]
+			if area.has_point((Vector2(tie[0] as Vector2i) + Vector2.ONE / 2.0) * Battlefield.CELL) and _rails[i].get_instance_transform(j).basis.x.length() > 0.5:
+				_rails[i].set_instance_transform(j, _piece(tie[0], tie[1]))
 
 
 # Was den Häusern geschieht

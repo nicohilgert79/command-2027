@@ -8,6 +8,7 @@ var effects: Effects
 var battlefield: Battlefield
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+var landmark_types: Array[Dictionary] = []
 var weapon_types: Array[Dictionary] = []
 
 ## Alles, was der Spieler sieht, nach Kennung. Fremde Gebäude und Lager bleiben auch im Nebel
@@ -15,6 +16,10 @@ var weapon_types: Array[Dictionary] = []
 var vehicles: Dictionary[int, VehicleView] = {}
 var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
+## Zivile Gebäude
+var landmarks: Dictionary[int, LandmarkView] = {}
+## Güterzüge nach der Kennung ihres Bahnhofs
+var trains: Dictionary[int, TrainView] = {}
 var pipes: Dictionary[int, PipeView] = {}
 ## Gräben, Panzersperren und Minenfelder
 var works: Dictionary[int, WorkView] = {}
@@ -46,6 +51,8 @@ func reset(factions: Array[int]) -> void:
 	vehicles.clear()
 	structures.clear()
 	depots.clear()
+	landmarks.clear()
+	trains.clear()
 	pipes.clear()
 	works.clear()
 	_unbuilt.clear()
@@ -72,6 +79,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
+	_sync_landmarks(simulation.landmarks())
 	_sync_pipes(simulation.pipes())
 	_sync_works(simulation.works(), delta)
 	_sync_crews(simulation.crews())
@@ -83,6 +91,9 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 			grounded.append(vehicle.position)
 	battlefield.forest.reveal(grounded, delta)
 	if delta > 0.0:
+		for station in trains:
+			var landmark := landmarks[station]
+			trains[station].advance(delta, battlefield, effects.sounds, landmark.state.seconds, landmark.type.every, grounded)
 		for structure: StructureView in structures.values():
 			if structure.state.visible:
 				effects.smoulder(structure, delta)
@@ -141,7 +152,9 @@ func show_event(event: Dictionary) -> void:
 
 ## Fahrzeug oder Gebäude, das Nachschub eingebracht hat, `null` wenn es nicht zu sehen ist.
 func deliverer(id: int) -> EntityView:
-	return vehicles[id] if vehicles.has(id) else structures.get(id)
+	if vehicles.has(id):
+		return vehicles[id]
+	return landmarks[id] if landmarks.has(id) else structures.get(id)
 
 
 func unit_model(kind: int) -> Dictionary:
@@ -407,6 +420,35 @@ func _sync_depots(states: Array[Dictionary]) -> void:
 	for id: int in gone:
 		depots[id].queue_free()
 		depots.erase(id)
+
+
+func _sync_landmarks(states: Array[Dictionary]) -> void:
+	for state in states:
+		if not landmarks.has(state.id):
+			var view := LandmarkView.new()
+			view.id = state.id
+			view.kind = state.kind
+			view.type = landmark_types[state.kind]
+			view.position = battlefield.level(state.position, state.size)
+			view.setup(battlefield.look.houses, battlefield.town.front_of(state.position, state.size))
+			add_child(view)
+			landmarks[state.id] = view
+			for pipe in view.smoke():
+				effects.chimney(view, pipe)
+			if view.flare() != Vector3.INF:
+				effects.flare(view, view.flare())
+			var line := battlefield.town.line_to(state.position) if view.type.every >= 60 else {}
+			if line:
+				_send_train(state.id, line)
+		landmarks[state.id].apply(state)
+
+
+func _send_train(station: int, line: Dictionary) -> void:
+	var train := TrainView.new()
+	train.setup(battlefield, line)
+	add_child(train)
+	trains[station] = train
+	effects.chimney(train.locomotive, Vector3(1.6, PropFactory.RAIL + 4.1, 0.0))
 
 
 func _sync_pipes(states: Array[Dictionary]) -> void:

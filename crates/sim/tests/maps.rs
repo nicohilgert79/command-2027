@@ -8,6 +8,7 @@ use std::sync::Arc;
 use common::*;
 use rts_sim::map::Costs;
 use rts_sim::num::Fx;
+use rts_sim::world::CLAIM_RADIUS;
 use rts_sim::{Map, Vec2, World};
 
 fn shipped() -> Vec<(String, Map)> {
@@ -51,7 +52,22 @@ fn maps_are_fair_and_connected() {
             ways
         };
         assert_eq!(map.oil_fields().len(), 6, "{name}");
-        for goals in [map.depots(), map.oil_fields()] {
+        let rules = rules();
+        let landmarks = |symbol: char| -> Vec<Vec2> {
+            let all = map.landmarks().iter().filter(|(s, _)| *s == symbol);
+            all.map(|(_, at)| *at).collect()
+        };
+        assert_eq!(map.landmarks().len(), 4, "{name}");
+        let landmarks: Vec<Vec<Vec2>> = rules
+            .landmarks
+            .iter()
+            .map(|l| landmarks(l.symbol))
+            .collect();
+        let landmarks = landmarks.iter().map(Vec::as_slice);
+        for goals in [map.depots(), map.oil_fields()]
+            .into_iter()
+            .chain(landmarks)
+        {
             for (a, b) in ways(starts[0], goals)
                 .into_iter()
                 .zip(ways(starts[1], goals))
@@ -68,8 +84,19 @@ fn matches_start_on_every_map() {
     let rules = Arc::new(rules());
     for (name, map) in shipped() {
         let scenario = scenario();
-        if let Err(error) = World::new(rules.clone(), map, &scenario) {
-            panic!("{name}: {error}");
+        let starts = map.starts().to_vec();
+        let world = World::new(rules.clone(), map, &scenario);
+        let world = world.unwrap_or_else(|error| panic!("{name}: {error}"));
+        // Rund um jedes zivile Gebäude kommen Trupps heran, und niemand ist ausgesperrt.
+        for landmark in world.landmarks() {
+            for from in &starts {
+                let goal = landmark.approach(*from);
+                let end = world.map().find_path(*from, goal, &Costs::PLAIN)[0];
+                assert!(
+                    landmark.area.is_within(end, CLAIM_RADIUS),
+                    "{name}: {end:?}"
+                );
+            }
         }
     }
 }

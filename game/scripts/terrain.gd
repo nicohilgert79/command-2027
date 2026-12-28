@@ -14,6 +14,9 @@ const TRENCH_DEPTH := 1.25
 const TRENCH_CUT := 2.7
 const TRENCH_REACH := 2.4
 
+## So weit läuft der ebene Grund eines Gebäudes ins Gelände aus.
+const SLOPE := 7.0
+
 var heights := PackedFloat32Array()
 ## Zahl der Stützpunkte in beiden Richtungen.
 var points := Vector2i.ZERO
@@ -92,7 +95,6 @@ func _height(from: PackedFloat32Array, x: float, z: float) -> float:
 func flatten(centre: Vector2, size: Vector2) -> float:
 	var level := natural(centre.x, centre.y)
 	var half := size / 2.0 + Vector2.ONE * 1.5
-	const SLOPE := 7.0
 	var from := _index(centre - half - Vector2.ONE * SLOPE)
 	var to := _index(centre + half + Vector2.ONE * SLOPE)
 	for y in range(from.y, to.y + 1):

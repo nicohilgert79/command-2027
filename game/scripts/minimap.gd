@@ -80,6 +80,9 @@ func _draw_marks() -> void:
 		return
 	for depot: DepotView in world.depots.values():
 		_square(depot.position, 5.0, DEPOT_COLOR)
+	for landmark: LandmarkView in world.landmarks.values():
+		var color := EntityView.TEAM_COLORS[landmark.player] if landmark.player >= 0 else LandmarkView.NEUTRAL
+		_diamond(landmark.position, 5.5, color)
 	for field: Vector2 in world.oil_fields:
 		_marks.draw_circle(_point(field), 5.0, DEPOT_COLOR, true, -1.0, true)
 		_marks.draw_circle(_point(field), 3.6, OIL_COLOR, true, -1.0, true)
@@ -121,6 +124,15 @@ func _view_outline() -> PackedVector2Array:
 		var ground := camera.ground_point(corner * view)
 		outline.append(_point(Vector2(ground.x, ground.z)))
 	return outline
+
+
+func _diamond(at: Vector3, reach: float, color: Color) -> void:
+	var middle := _point(Vector2(at.x, at.z))
+	for ring: Array in [[reach + 1.4, Color(0, 0, 0, 0.6)], [reach, color]]:
+		var corners := PackedVector2Array()
+		for way: Vector2 in [Vector2.UP, Vector2.RIGHT, Vector2.DOWN, Vector2.LEFT]:
+			corners.append(middle + way * (ring[0] as float))
+		_marks.draw_colored_polygon(corners, ring[1])
 
 
 func _square(at: Vector3, width: float, color: Color) -> void:

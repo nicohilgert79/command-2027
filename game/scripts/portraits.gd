@@ -98,6 +98,16 @@ func annex(kind: int, choice: int, player := 0) -> Texture2D:
 	return _structure(Vector3i(101 + choice * 100 + world.faction_of(player), kind, player), choice)
 
 
+## Bild eines zivilen Gebäudes
+func landmark(kind: int) -> Texture2D:
+	return _picture(Vector3i(-3, kind, 0), func() -> Node3D:
+		var view := LandmarkView.new()
+		view.type = world.landmark_types[kind]
+		view.setup("plaster", 0.5)
+		view.position = Vector3(4.0, 0.0, 4.0)
+		return view)
+
+
 func _structure(key: Vector3i, choice: int) -> Texture2D:
 	return _picture(key, func() -> Node3D:
 		var view := world.new_structure_view(key.y, key.z)

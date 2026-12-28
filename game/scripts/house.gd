@@ -3,7 +3,7 @@ class_name House
 extends Node3D
 ## Ein Haus oder Wahrzeichen in einer Ortschaft. Was ihm geschieht, entscheidet `Town`.
 
-const TOUGHNESS: Dictionary[String, float] = {"flats": 5.0, "town_hall": 10.0, "station": 9.0, "petrol_station": 2.4}
+const TOUGHNESS: Dictionary[String, float] = {"flats": 5.0, "town_hall": 10.0, "petrol_station": 2.4}
 
 var form := ""
 ## Übrige Standfestigkeit, eine Explosion wie die eines Panzers nimmt etwa 1.
@@ -41,7 +41,8 @@ func _init(what: String, style: String, size: Vector2, chance: RandomNumberGener
 	breakage = Breakage.new(_body, model.size, model.height)
 	if model.has("clock"):
 		for length: float in [0.62, 0.95]:
-			hands.append(_hand(length * model.get("hand", 1.0)))
+			hands.append(pointer(length, model.clock))
+			add_child(hands[-1])
 	if model.has("board"):
 		prices = Label3D.new()
 		prices.position = model.board
@@ -61,17 +62,17 @@ func _coat(part: MeshInstance3D, style: String, wall: int, roof: int) -> void:
 			"roof": part.set_surface_override_material(i, HouseFactory.paint(style, "roof", roof))
 
 
-func _hand(length: float) -> Node3D:
+## Zeiger einer Uhr mit der Mitte `at`
+static func pointer(length: float, at: Vector3) -> Node3D:
 	var pivot := Node3D.new()
-	pivot.position = model.clock
-	var pointer := MeshInstance3D.new()
+	pivot.position = at
+	var bar := MeshInstance3D.new()
 	var shape := BoxMesh.new()
 	shape.size = Vector3(0.1, length, 0.04)
 	shape.material = StructureFactory.fitting(Color(0.02, 0.02, 0.02), 0.6)
-	pointer.mesh = shape
-	pointer.position.y = length * 0.42
-	pivot.add_child(pointer)
-	add_child(pivot)
+	bar.mesh = shape
+	bar.position.y = length * 0.42
+	pivot.add_child(bar)
 	return pivot
 
 
