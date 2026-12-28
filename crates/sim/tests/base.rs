@@ -4,9 +4,10 @@
 mod common;
 
 use common::{
-    build, by, find_and_attack, is_complete, near_base, place, run_until, set_count,
+    build, by, find_and_attack, is_complete, near_base, place, place_facing, run_until, set_count,
     structure_kind, units_of, with_role, world_with,
 };
+use rts_sim::map::Facing;
 use rts_sim::rules::Role;
 use rts_sim::world::{BOX_VALUE, Order, Refusal};
 use rts_sim::{Command, EntityId, Event, Fx, PlayerId, Vec2, World};
@@ -83,14 +84,14 @@ fn placement_explains_what_is_missing() {
         structure_kind(&world, "vehicle_factory"),
     );
     let free = near_base(&world, 9, 0);
-    let try_at = |world: &World, kind, at| world.placement(ME, kind, at).err();
+    let try_at = |world: &World, kind, at| world.placement(ME, kind, at, Facing::South).err();
     assert_eq!(try_at(&world, centre, free), None);
     assert_eq!(
         try_at(&world, factory, free),
         Some(Refusal::Requires(centre))
     );
     let on_base = near_base(&world, 2, 0);
-    assert_eq!(try_at(&world, centre, on_base), Some(Refusal::Blocked));
+    assert_eq!(try_at(&world, centre, on_base), Some(Refusal::NearBuilding));
     let on_depot = world.view(ME).unwrap().depots()[0].area.centre();
     assert_eq!(try_at(&world, centre, on_depot), Some(Refusal::NearDepot));
     let far_away = world.map().starts()[1];
@@ -113,9 +114,107 @@ fn placement_explains_what_is_missing() {
     let units = with_role(&poor, 0, Role::Engineer);
     let count = poor.structures().len();
     let (kind, at) = (centre, free);
-    poor.step(&[by(0, Command::Build { units, kind, at })]);
+    poor.step(&[by(
+        0,
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing: Facing::South,
+        },
+    )]);
     assert_eq!(poor.structures().len(), count);
     assert_eq!(supplies(&poor), 100);
+}
+
+/// Kraftwerke stehen hier neben der Zentrale, sie haben kein Tor. Alle Angaben in Zellen.
+#[test]
+fn refusals_name_the_real_reason() {
+    let world = peaceful();
+    let plant = structure_kind(&world, "power_plant");
+    let refusal = |x, y| {
+        let at = near_base(&world, x, y);
+        world.placement(ME, plant, at, Facing::South).err()
+    };
+    assert_eq!(refusal(-6, 0), None, "eine Zelle Abstand genügt");
+    assert_eq!(refusal(-5, 0), Some(Refusal::NearBuilding));
+    assert_eq!(refusal(0, 6), Some(Refusal::BlocksGate));
+    assert_eq!(refusal(0, -6), None, "hinter der Zentrale ist Platz");
+    assert_eq!(refusal(-12, 0), Some(Refusal::OffMap));
+    assert_eq!(refusal(0, 40), Some(Refusal::OffMap), "neben der Karte");
+    assert_eq!(refusal(60, 0), Some(Refusal::Unexplored));
+    let kinds: Vec<Refusal> = (-13..25)
+        .flat_map(|y| (-13..25).map(move |x| (x, y - 24)))
+        .filter_map(|(x, y)| refusal(x, y))
+        .collect();
+    for expected in [Refusal::Terrain, Refusal::Forest, Refusal::NearDepot] {
+        assert!(kinds.contains(&expected), "{expected:?} kommt nicht vor");
+    }
+}
+
+#[test]
+fn sites_snap_to_the_nearest_free_place() {
+    let world = peaceful();
+    let plant = structure_kind(&world, "power_plant");
+    let snap = |x, y| world.nearest_site(ME, plant, near_base(&world, x, y), Facing::South);
+    let exact = |x, y| world.placement(ME, plant, near_base(&world, x, y), Facing::South);
+    assert_eq!(snap(-6, 0), exact(-6, 0));
+    assert_eq!(snap(-5, 0), exact(-6, 0));
+    assert_eq!(snap(4, -1), exact(6, -1));
+    assert_eq!(snap(0, 0), Err(Refusal::NearBuilding), "zu weit daneben");
+}
+
+#[test]
+fn vehicles_leave_through_the_turned_gate() {
+    for facing in Facing::ALL {
+        let mut world = peaceful();
+        let at = near_base(&world, 10, 2);
+        let centre = place_facing(&mut world, "supply_centre", at, facing);
+        run_until(&mut world, 3000, |w| is_complete(w, centre));
+        let area = world.structure(centre).unwrap().area;
+        let truck = with_role(&world, 0, Role::SupplyTruck)[0];
+        let position = |w: &World| w.unit(truck).unwrap().pos;
+        run_until(&mut world, 300, |w| !area.contains(position(w)));
+        let way = position(&world) - area.centre();
+        let ahead = facing.direction();
+        let along = way.x * ahead.x + way.y * ahead.y;
+        assert!(along > 9, "{facing:?}: {way:?}");
+        assert!((way - ahead * along).length() < 3, "{facing:?}: {way:?}");
+    }
+}
+
+/// Aus Stellungen lässt sich ein Hof mauern, aber die letzte Lücke bleibt offen.
+#[test]
+fn no_building_cuts_off_what_was_reachable() {
+    let mut world = world_with(|s| {
+        s.players.truncate(1);
+        s.supplies = 100_000;
+        set_count(s, Role::MainBattleTank, 0);
+        set_count(s, Role::InfantryFightingVehicle, 0);
+    });
+    let at = near_base(&world, -6, 0);
+    build(&mut world, "barracks", at);
+    let post = structure_kind(&world, "anti_tank_post");
+    let at = |world: &World, x: i32, y: i32| near_base(world, 7 + 4 * x, -2 + 4 * y);
+    let wall = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)];
+    let mut sites = Vec::new();
+    for (x, y) in &wall {
+        let at = at(&world, *x, *y);
+        sites.push(place(&mut world, "anti_tank_post", at));
+    }
+    let last = at(&world, 1, 2);
+    let refusal = world.placement(ME, post, last, Facing::South).err();
+    assert_eq!(refusal, Some(Refusal::CutsOff));
+    run_until(&mut world, 9000, |w| {
+        sites.iter().all(|site| is_complete(w, *site))
+    });
+    let units = with_role(&world, 0, Role::Engineer);
+    let (to, attack) = (at(&world, 1, 1), false);
+    let inside = units[0];
+    world.step(&[by(0, Command::Move { units, to, attack })]);
+    run_until(&mut world, 1500, |w| {
+        w.unit(inside).unwrap().pos.is_within(to, Fx::from_num(3))
+    });
 }
 
 #[test]
@@ -127,7 +226,15 @@ fn only_engineers_build_and_only_their_own() {
     let tanks = with_role(&world, 0, Role::MainBattleTank);
     let foreign = with_role(&world, 1, Role::Engineer);
     for units in [tanks, foreign] {
-        world.step(&[by(0, Command::Build { units, kind, at })]);
+        world.step(&[by(
+            0,
+            Command::Build {
+                units,
+                kind,
+                at,
+                facing: Facing::South,
+            },
+        )]);
         assert_eq!(world.structures().len(), count);
     }
 }

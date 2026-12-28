@@ -11,6 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Instant;
 
+use rts_sim::map::Facing;
 use rts_sim::rng::Rng;
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::{
@@ -234,13 +235,19 @@ impl RandomPlayer {
         let kind = self.rng.below(world.rules().structures.len() as u32) as usize;
         // Ein paar Versuche, damit oft genug ein zulässiger Bauplatz dabei ist
         let mut at = self.position(world);
+        let facing = Facing::ALL[self.rng.below(4) as usize];
         for _ in 0..20 {
-            if world.placement(self.id, kind, at).is_ok() {
+            if world.placement(self.id, kind, at, facing).is_ok() {
                 break;
             }
             at = self.position(world);
         }
-        Command::Build { units, kind, at }
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing,
+        }
     }
 
     fn manage(&mut self, world: &World) -> Command {

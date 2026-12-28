@@ -103,7 +103,8 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
 | C, V, B, N, M, G, H, J, K, L | Gebäude oder Einheit aus der Leiste unten bauen |
-| R | Entwicklung öffnen und schließen |
+| Linksklick bei der Platzsuche | bauen; zieht man vor dem Loslassen, zeigt das Tor dorthin. Der Platz rückt von selbst bis zu 16 m zurecht |
+| R | bei der Platzsuche das Gebäude drehen, sonst Entwicklung öffnen und schließen |
 | Z, U, I, O (die Reihe über dem Bauen) | Schlag auslösen, dann Linksklick auf das Ziel |
 | Umschalt + Klick auf das Bild, Rechtsklick darauf | fünf bestellen, eine Bestellung streichen |
 | Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |

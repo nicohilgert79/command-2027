@@ -5,7 +5,7 @@ use super::{
     EntityId, Event, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND,
     World,
 };
-use crate::map::Area;
+use crate::map::{Area, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{DataError, Role, Rules};
 
@@ -37,7 +37,7 @@ impl World {
                 at.x, at.y
             )));
         }
-        self.map.set_occupied(area, true);
+        self.map.occupy(area, Facing::default());
         let id = self.new_id();
         self.depots.push(Depot {
             id,
@@ -79,7 +79,7 @@ impl World {
         let map = &mut self.map;
         self.depots.retain(|depot| {
             if depot.boxes == 0 {
-                map.set_occupied(depot.area, false);
+                map.vacate(depot.area);
             }
             depot.boxes > 0
         });

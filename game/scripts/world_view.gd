@@ -210,6 +210,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			var view := new_structure_view(state.kind, state.player)
 			view.id = state.id
 			view.position = battlefield.level(state.position, state.size)
+			view.rotation.y = state.rotation
 			add_child(view)
 			structures[state.id] = view
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:

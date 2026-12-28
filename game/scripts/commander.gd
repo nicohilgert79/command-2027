@@ -7,6 +7,8 @@ extends Control
 signal acted(what: String)
 
 const DRAG_THRESHOLD := 8.0
+## So weit muss man die Maus in Metern ziehen, damit sich ein neues Gebäude dreht.
+const TURN_THRESHOLD := 7.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.36)
@@ -40,6 +42,7 @@ var placing := -1:
 	set(value):
 		placing = value
 		attack_move = false
+		_anchor = Vector2.INF
 		if value >= 0:
 			aiming = -1
 		if ghost and value < 0:
@@ -53,8 +56,12 @@ var aiming := -1:
 			placing = -1
 		_update_cursor()
 
-## Bauplatz unter der Maus: `position` und `problem`.
+## Bauplatz unter der Maus aus `RtsSimulation.placement`: `position`, `rotation` und `problem`.
 var _spot := {}
+## Seite des Tors für das nächste Gebäude, zählt wie `facing` in `RtsSimulation.structures`.
+var _facing := 0
+## Hier wurde die Maustaste gedrückt. Solange sie unten ist, dreht Ziehen das Gebäude.
+var _anchor := Vector2.INF
 var _drag_start := Vector2.ZERO
 var _dragging := false
 ## Nummer der Gruppe je Einheit. Jede gehört höchstens zu einer.
@@ -93,7 +100,8 @@ func selected_structure() -> StructureView:
 ## Beginnt die Suche nach einem Bauplatz.
 func place(kind: int) -> void:
 	placing = kind
-	ghost.show_model(world.structure_model(kind, player))
+	var type := world.structure_types[kind]
+	ghost.show_model(world.structure_model(kind, player), type.size.y, type.has_gate)
 	_update_ghost()
 
 
@@ -161,6 +169,8 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
+	if event is InputEventMouseMotion and _anchor != Vector2.INF:
+		_turn((event as InputEventMouseMotion).position)
 	var button := event as InputEventMouseButton
 	if button and enabled:
 		if button.button_index == MOUSE_BUTTON_LEFT:
@@ -183,6 +193,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		stop()
 	elif event.is_action("select_all"):
 		_select(_armed(_mine()), false)
+	elif event.is_action("development") and placing >= 0:
+		# Im Uhrzeigersinn. Die Entwicklung öffnet dieselbe Taste erst wieder nach dem Bauen.
+		_facing = (_facing + 1) % 4
+		get_viewport().set_input_as_handled()
 	elif event.is_action("menu") and (placing >= 0 or aiming >= 0):
 		cancel()
 		get_viewport().set_input_as_handled()
@@ -193,7 +207,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 func _left_button(button: InputEventMouseButton) -> void:
 	if button.pressed:
 		if placing >= 0:
-			_build(button.position, button.shift_pressed)
+			_anchor = _ground(button.position)
 			return
 		if aiming >= 0:
 			_strike(_ground(button.position))
@@ -211,6 +225,10 @@ func _left_button(button: InputEventMouseButton) -> void:
 			if clicked and clicked.player == player:
 				_select(_filter(_mine(), func(v: VehicleView) -> bool:
 					return v.kind == clicked.kind and _is_on_screen(v)), button.shift_pressed)
+	elif _anchor != Vector2.INF:
+		_turn(button.position)
+		_update_ghost()
+		_build(button.shift_pressed)
 	elif _dragging:
 		_dragging = false
 		var area := Rect2(_drag_start, button.position - _drag_start).abs()
@@ -264,12 +282,12 @@ func _order_at(at: Vector2) -> void:
 		simulation.order_move(player, others, _ground(at), false)
 
 
-func _build(at: Vector2, again: bool) -> void:
-	_spot = simulation.placement(player, placing, _ground(at))
+func _build(again: bool) -> void:
+	_anchor = Vector2.INF
 	if _spot.problem:
 		acted.emit("deny")
 		return
-	simulation.order_build(player, _ids(selection(), "builds"), placing, _ground(at))
+	simulation.order_build(player, _ids(selection(), "builds"), placing, _spot.position, _facing)
 	acted.emit("place")
 	if not again:
 		placing = -1
@@ -294,8 +312,20 @@ func _update_cursor() -> void:
 
 
 func _update_ghost() -> void:
-	_spot = simulation.placement(player, placing, _ground(get_local_mouse_position()))
-	ghost.place(world.battlefield.ground(_spot.position.x, _spot.position.y), _spot.problem.is_empty())
+	var at := _anchor if _anchor != Vector2.INF else _ground(get_local_mouse_position())
+	_spot = simulation.placement(player, placing, at, _facing)
+	ghost.place(world.battlefield.ground(_spot.position.x, _spot.position.y), _spot.rotation, _spot.problem.is_empty())
+
+
+## Richtet das Tor des neuen Gebäudes auf die Maus aus, sobald sie weit genug gezogen ist.
+func _turn(mouse: Vector2) -> void:
+	var way := _ground(mouse) - _anchor
+	if way.length() < TURN_THRESHOLD:
+		return
+	if absf(way.x) > absf(way.y):
+		_facing = 3 if way.x > 0.0 else 1
+	else:
+		_facing = 0 if way.y > 0.0 else 2
 
 
 ## Strg+1 bis 9 merkt sich die Auswahl, die Ziffer allein ruft sie ab, zweimal kurz hintereinander
@@ -464,8 +494,11 @@ func _draw() -> void:
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
-	if placing >= 0 and _spot.problem:
-		_draw_text(get_local_mouse_position() + Vector2(18, -10), _spot.problem, Color(1.0, 0.55, 0.45))
+	if placing >= 0:
+		var beside := get_local_mouse_position() + Vector2(18, -10)
+		if _spot.problem:
+			_draw_text(beside, _spot.problem, Color(1.0, 0.55, 0.45))
+		_draw_text(beside + Vector2(0, 20), "Ziehen oder %s: drehen" % ActionButton.key_name(KEY_R), Color(0.85, 0.9, 0.82, 0.75))
 	for warning in _warnings:
 		var pulse := 0.6 + 0.4 * sin(warning.left * 9.0)
 		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
@@ -515,7 +548,7 @@ func _draw_structure(structure: StructureView) -> void:
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
 	if structure.selected and structure.state.has_rally:
 		var rally := world.battlefield.ground(structure.state.rally.x, structure.state.rally.y)
-		var gate := structure.global_position + Vector3(0.0, 0.0, structure.state.size.y / 2.0)
+		var gate: Vector3 = structure.global_position + structure.global_basis.z * structure.type.size.y / 2.0
 		if _in_front(rally) and _in_front(gate):
 			var end := camera.camera.unproject_position(rally)
 			draw_dashed_line(camera.camera.unproject_position(gate), end, LINE_COLOR, 2.0, 8.0)

@@ -42,7 +42,7 @@ func apply(value: Dictionary) -> void:
 	_body.set_meta("working", is_complete())
 	_scaffold.visible = state.built < 1.0
 	if _gun and not _fixed:
-		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun, 0.4)
+		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
 
 
 func muzzle_direction() -> Vector3:

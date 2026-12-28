@@ -4,6 +4,7 @@
 mod common;
 
 use common::{by, knows, rules, run_until, set_count, units_of, with_role, world_with};
+use rts_sim::map::Facing;
 use rts_sim::rules::{Flight, Role};
 use rts_sim::world::{Order, Refusal, View};
 use rts_sim::{Command, Computer, Difficulty, EntityId, Focus, Fx, PlayerId, Vec2, World};
@@ -121,7 +122,15 @@ fn buildings_are_remembered_as_last_seen() {
     let kind = world.rules().find_structure("supply_centre").unwrap();
     let units = with_role(&world, 1, Role::Engineer);
     let at = place + Vec2::from_metres(-36, 0);
-    world.step(&[by(1, Command::Build { units, kind, at })]);
+    world.step(&[by(
+        1,
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing: Facing::South,
+        },
+    )]);
     assert_eq!(world.structures().len(), 3);
 
     move_to(&mut world, 0, &scout, place);
@@ -146,7 +155,7 @@ fn placement_neither_reveals_nor_ignores_what_is_hidden() {
     let mut world = peaceful();
     let kind = world.rules().find_structure("supply_centre").unwrap();
     let start = world.map().starts()[1];
-    let refusal = |w: &World, at| w.placement(ME, kind, at).err();
+    let refusal = |w: &World, at| w.placement(ME, kind, at, Facing::South).err();
     assert_eq!(refusal(&world, start), Some(Refusal::Unexplored));
 
     // Einen Platz erkunden und wieder verlassen
@@ -163,7 +172,12 @@ fn placement_neither_reveals_nor_ignores_what_is_hidden() {
     let builders = with_role(&world, 1, Role::Engineer);
     move_to(&mut world, 1, &builders, place + Vec2::from_metres(0, 30));
     settle(&mut world, ENEMY);
-    let order = |units, at| Command::Build { units, kind, at };
+    let order = |units, at| Command::Build {
+        units,
+        kind,
+        at,
+        facing: Facing::South,
+    };
     world.step(&[by(1, order(builders.clone(), place))]);
     assert_eq!(world.structures().len(), 3, "der Gegner darf dort bauen");
     assert_eq!(refusal(&world, place), None);
@@ -176,7 +190,7 @@ fn placement_neither_reveals_nor_ignores_what_is_hidden() {
         Order::Move { .. }
     ));
     run_until(&mut world, 3000, |w| {
-        refusal(w, place) == Some(Refusal::Blocked)
+        refusal(w, place) == Some(Refusal::NearBuilding)
     });
 }
 
@@ -195,7 +209,15 @@ fn trucks_learn_on_the_spot_that_a_depot_is_gone() {
     let hidden = hidden.unwrap().id;
     let units = with_role(&world, 0, Role::Engineer);
     let at = world.map().starts()[0] + Vec2::from_metres(36, 0);
-    world.step(&[by(0, Command::Build { units, kind, at })]);
+    world.step(&[by(
+        0,
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing: Facing::South,
+        },
+    )]);
     run_until(&mut world, 1500, |w| {
         !with_role(w, 0, Role::SupplyTruck).is_empty()
     });
@@ -289,7 +311,15 @@ fn computer_finds_a_relocated_base() {
     settle(&mut world, ME);
     let kind = world.rules().find_structure("supply_centre").unwrap();
     let at = site;
-    world.step(&[by(0, Command::Build { units, kind, at })]);
+    world.step(&[by(
+        0,
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing: Facing::South,
+        },
+    )]);
     run_until(&mut world, 1500, |w| {
         w.structures().iter().all(|s| s.is_complete(w.rules()))
     });

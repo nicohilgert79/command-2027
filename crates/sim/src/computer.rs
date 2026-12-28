@@ -10,7 +10,7 @@
 
 mod progress;
 
-use crate::map::{Area, CELL_SIZE};
+use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 use crate::world::{
@@ -769,8 +769,8 @@ impl<'a> Turn<'a> {
         let Some((kind, structure)) = self.structure_kind(&wanted) else {
             return Some(());
         };
-        let site = self.view.placement(kind, self.home).err();
-        if matches!(site, Some(Refusal::Requires(_))) || self.supplies < structure.cost + reserve {
+        let site = self.view.placement(kind, self.home, Facing::default());
+        if matches!(site, Err(Refusal::Requires(_))) || self.supplies < structure.cost + reserve {
             return Some(());
         }
         self.build_power(structure.power.min(0))?;
@@ -968,12 +968,8 @@ impl<'a> Turn<'a> {
         if !self.pay(structure.cost)? {
             return Some(());
         }
-        let offsets = -SITE_SEARCH..=SITE_SEARCH;
-        let site = offsets
-            .clone()
-            .flat_map(|y| offsets.clone().map(move |x| (x, y)))
-            .map(|(x, y)| near + Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE))
-            .filter_map(|at| self.view.placement(kind, at).ok())
+        let sites = self.view.sites_around(kind, near, SITE_SEARCH).into_iter();
+        let site = sites
             .map(Area::centre)
             .min_by_key(|site| ((*site - near).length() + penalty(*site), site.y, site.x));
         let Some(at) = site else {
@@ -988,7 +984,13 @@ impl<'a> Turn<'a> {
             .map(|u| u.id);
         self.engineers.retain(|id| Some(*id) != nearest);
         let units = nearest.into_iter().collect();
-        self.commands.push(Command::Build { units, kind, at });
+        let facing = Facing::default();
+        self.commands.push(Command::Build {
+            units,
+            kind,
+            at,
+            facing,
+        });
         Some(())
     }
 

@@ -6,21 +6,23 @@ mod combat;
 mod movement;
 mod progress;
 mod sight;
+mod site;
 mod supply;
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
-pub use base::{Power, Refusal, Structure};
+pub use base::{Power, Structure};
 pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
+pub use site::Refusal;
 pub use supply::{BOX_VALUE, Depot};
 
 use crate::hash::StateHasher;
-use crate::map::{Area, Map};
+use crate::map::{Area, Facing, Map};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
 use crate::rules::{Armor, DataError, Faction, Role, Rules};
@@ -64,6 +66,8 @@ pub enum Command {
         /// Index in [`Rules::structures`].
         kind: usize,
         at: Vec2,
+        /// Dorthin zeigt das Tor.
+        facing: Facing,
     },
     /// Eigene Baustelle fortsetzen oder beschädigtes Gebäude reparieren.
     Work {
@@ -321,7 +325,7 @@ impl World {
             if !world.map.is_buildable(area) {
                 return Err(error(format!("zu wenig Platz an Startpunkt {}", index + 1)));
             }
-            let structure = world.add_structure(owner, base, area);
+            let structure = world.add_structure(owner, base, area, Facing::default());
             world.finish_structure(structure);
 
             let total: u32 = scenario.army.iter().map(|s| s.count).sum();
@@ -521,7 +525,12 @@ impl World {
                     self.units[index].gun.target = None;
                 }
             }
-            Command::Build { units, kind, at } => self.build(player, units, *kind, *at),
+            Command::Build {
+                units,
+                kind,
+                at,
+                facing,
+            } => self.build(player, units, *kind, *at, *facing),
             Command::Work { units, structure } => {
                 if self.owned_structure(player, *structure).is_some() {
                     for index in self.owned_with(player, units, Role::Engineer) {

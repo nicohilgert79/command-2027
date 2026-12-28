@@ -321,13 +321,16 @@ func _test_base_building() -> void:
 	await _press(KEY_V)
 	await _click_at(base.position, MOUSE_BUTTON_LEFT)
 	_check(_world.structures.size() == 1 and _commander.placing == 1, "auf der Zentrale lässt sich nicht bauen")
+	await _press(KEY_R)
+	_check(_commander._facing == 1 and not _main._hud.development.visible, "R dreht es, statt die Entwicklung zu öffnen")
 	var before := _simulation.supplies(0)
-	await _click_at(base.position + Vector3(9.0 * CELL, 0.0, 0.0), MOUSE_BUTTON_LEFT)
+	await _drag_at(base.position + Vector3(9.0 * CELL, 0.0, 0.0), Vector3(0.0, 0.0, 12.0))
 	_advance(1)
-	_check(_world.structures.size() == 2 and _commander.placing == -1, "ein Klick legt die Baustelle an")
+	_check(_world.structures.size() == 2 and _commander.placing == -1, "beim Loslassen entsteht die Baustelle")
 	_check(_simulation.supplies(0) == before - 1800, "sie kostet sofort ihren Preis")
 	var centre := _structure("supply_centre")
 	_check(centre and not centre.is_complete(), "das Gebäude ist noch im Bau")
+	_check(centre.state.facing == 0, "Ziehen dreht das Tor zur Maus")
 	_advance(200)
 	_check(centre.is_complete(), "der Pionier stellt es fertig")
 	_check(_main.get_node("Interface/Hud").get_node("%Feed").get_child_count() > 0, "eine Meldung sagt es dem Spieler")
@@ -365,17 +368,20 @@ func _test_production() -> void:
 	await process_frame
 	_check(not _panel._actions[3].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
 	_commander.placing = 3
-	await _click_at(_structure("headquarters").position + Vector3(2.0, 0.0, -10.0) * CELL, MOUSE_BUTTON_LEFT)
+	await _drag_at(_structure("headquarters").position + Vector3(2.0, 0.0, -10.0) * CELL, Vector3(12.0, 0.0, 0.0))
 	_advance(300)
 	var factory := _structure("vehicle_factory")
 	_check(factory and factory.is_complete(), "das Fahrzeugwerk steht")
 	if not factory:
 		return
+	_check(factory.state.facing == 3 and factory.state.size == Vector2(5, 7) * CELL
+		and factory.global_basis.z.is_equal_approx(Vector3.RIGHT), "sein Tor zeigt nach Osten")
 	await process_frame
 	var power: Label = _main.get_node("Interface/Hud").get_node("%Power")
 	_check(power.text == "2 / 6", "ohne Kraftwerk wird der Strom knapp")
 	_commander._select(_own("builds"), false)
 	_commander.placing = 2
+	_check(_simulation.placement(0, 2, Vector2(2, 2), 0).problem == "Zu nah am Kartenrand", "die Brücke nennt den wahren Grund")
 	await _click_at(_structure("headquarters").position + Vector3(-8.0, 0.0, -4.0) * CELL, MOUSE_BUTTON_LEFT)
 	_advance(150)
 	await process_frame
@@ -532,7 +538,7 @@ func _test_fog() -> void:
 	var base := _structure("headquarters").position
 	_check(_light_at(Vector2(base.x, base.z)) == 255 and _light_at(ENEMY_BASE) == 0,
 		"nur die eigene Ecke ist zu sehen")
-	var place := _simulation.placement(0, 1, ENEMY_BASE)
+	var place := _simulation.placement(0, 1, ENEMY_BASE, 0)
 	_check(place.problem == "Noch nicht erkundet", "im Unerkundeten lässt sich nicht bauen")
 
 	var scouts := _own("armed").filter(func(v: VehicleView) -> bool: return not v.type.heavy)
@@ -579,6 +585,13 @@ func _structure(id: String) -> StructureView:
 func _click_at(at: Vector3, button: MouseButton) -> void:
 	_commander.camera.look_at_point(Vector3(at.x, 0.0, at.z), 0.0)
 	await _click(_commander.camera.camera.unproject_position(at), button)
+
+
+## Drückt die linke Maustaste an einem Punkt und lässt sie um `way` versetzt los.
+func _drag_at(at: Vector3, way: Vector3) -> void:
+	_commander.camera.look_at_point(Vector3(at.x, 0.0, at.z), 0.0)
+	var view := _commander.camera.camera
+	await _drag(view.unproject_position(at), view.unproject_position(at + way))
 
 
 ## Ein Schritt entspricht fünf Ticks, mehr holt die Brücke pro Bild nicht auf.

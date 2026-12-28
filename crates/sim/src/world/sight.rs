@@ -6,7 +6,7 @@ use super::{
     World, find, progress,
 };
 use crate::cells::CellSet;
-use crate::map::{Area, Costs, Map, Terrain};
+use crate::map::{Area, Costs, Facing, Map, Terrain};
 use crate::num::Vec2;
 use crate::rules::Rules;
 
@@ -92,15 +92,13 @@ impl Sight {
         })
     }
 
-    /// Steht hier etwas, woran sich der Spieler erinnert?
-    pub(super) fn remembers_obstacle(&self, area: Area) -> bool {
-        let structures = self.structures.iter().map(|s| s.area);
-        let mut areas = structures.chain(self.depots.iter().map(|d| d.area));
-        areas.any(|a| a.overlaps(area))
-    }
-
     pub(super) fn knows_structure(&self, id: EntityId) -> bool {
         self.structures.iter().any(|s| s.id == id)
+    }
+
+    /// Fremde Gebäude, so wie sie zuletzt aussahen.
+    pub(super) fn structures(&self) -> &[Structure] {
+        &self.structures
     }
 }
 
@@ -282,8 +280,13 @@ impl<'a> View<'a> {
         &self.sight.depots
     }
 
-    pub fn placement(self, kind: usize, at: Vec2) -> Result<Area, Refusal> {
-        self.world.placement(self.player, kind, at)
+    pub fn placement(self, kind: usize, at: Vec2, facing: Facing) -> Result<Area, Refusal> {
+        self.world.placement(self.player, kind, at, facing)
+    }
+
+    /// Bauplätze wie in [`World::sites_around`].
+    pub fn sites_around(self, kind: usize, near: Vec2, cells: i32) -> Vec<Area> {
+        self.world.sites_around(self.player, kind, near, cells)
     }
 
     pub fn check_strike(self, weapon: usize, at: Vec2) -> Result<(), Hold> {

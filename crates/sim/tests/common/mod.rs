@@ -4,7 +4,7 @@
 
 use std::sync::Arc;
 
-use rts_sim::map::CELL_SIZE;
+use rts_sim::map::{CELL_SIZE, Facing};
 use rts_sim::rules::{Role, RuleFiles};
 use rts_sim::scenario::Squad;
 use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
@@ -105,10 +105,23 @@ pub fn near_base(world: &World, x: i32, y: i32) -> Vec2 {
 
 /// Befiehlt den Bau und liefert die Kennung der Baustelle.
 pub fn place(world: &mut World, id: &str, at: Vec2) -> EntityId {
+    place_facing(world, id, at, Facing::South)
+}
+
+pub fn place_facing(world: &mut World, id: &str, at: Vec2, facing: Facing) -> EntityId {
     let units = with_role(world, 0, Role::Engineer);
     let kind = structure_kind(world, id);
-    assert_eq!(world.placement(PlayerId(0), kind, at).err(), None, "{id}");
-    world.step(&[by(0, Command::Build { units, kind, at })]);
+    let refusal = world.placement(PlayerId(0), kind, at, facing).err();
+    assert_eq!(refusal, None, "{id}");
+    world.step(&[by(
+        0,
+        Command::Build {
+            units,
+            kind,
+            at,
+            facing,
+        },
+    )]);
     world.structures().last().unwrap().id
 }
 

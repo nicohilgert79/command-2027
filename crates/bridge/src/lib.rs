@@ -11,7 +11,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use godot::prelude::*;
-use rts_sim::map::CELL_SIZE;
+use rts_sim::map::{CELL_SIZE, Facing};
 use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
 use rts_sim::world::{Barrier, Depot, Hold, Order, Refusal, Structure, Unit, View};
 use rts_sim::{
@@ -373,6 +373,8 @@ impl RtsSimulation {
                     "power" => structure.power,
                     "requires" => index(structure.requires),
                     "takes_supplies" => structure.takes_supplies,
+                    // Fahren hier Fahrzeuge heraus?
+                    "has_gate" => !structure.produces.is_empty(),
                     "armed" => structure.armament.is_some(),
                     "armament" => structure.armament.map_or("", Role::name),
                     "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
@@ -383,7 +385,9 @@ impl RtsSimulation {
     }
 
     /// Bekannte Gebäude. Was gerade nicht einsehbar ist (`visible`), steht so da, wie es zuletzt
-    /// aussah. `size` ist die Fläche in Metern, `health`, `built` und `progress` gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
+    /// aussah. `size` ist die Fläche in Metern, `facing` die Seite des Tors (0 Süden, 1 Westen,
+    /// 2 Norden, 3 Osten) und `rotation` die Drehung des Modells. `health`, `built` und `progress`
+    /// gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
     #[func]
     fn structures(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
@@ -504,27 +508,45 @@ impl RtsSimulation {
         Vector2i::new(power.produced, power.used)
     }
 
-    /// Prüft einen Bauplatz. `position` ist die am Raster ausgerichtete Mitte, `problem` der
-    /// Grund, warum es hier nicht geht, oder leer.
+    /// Prüft einen Bauplatz und rückt ihn bei Bedarf um ein paar Meter zurecht. `facing` zählt wie in
+    /// [`Self::structures`]. `position` ist die Mitte des Gebäudes, `rotation` seine Drehung und
+    /// `problem` der Grund, warum es hier nicht geht, oder leer.
     #[func]
-    fn placement(&self, player: u8, kind: u32, at: Vector2) -> VarDictionary {
+    fn placement(&self, player: u8, kind: u32, at: Vector2, facing: u32) -> VarDictionary {
+        let facing = to_facing(facing);
         let (Some(game), Some(at)) = (&self.game, to_vec2(at)) else {
-            return vdict! { "position" => at, "problem" => "Hier nicht" };
+            return vdict! { "position" => at, "rotation" => 0.0, "problem" => "Hier nicht" };
         };
-        let types = &game.world.rules().structures;
         let kind = kind as usize;
-        let snapped = types
+        let site = game.world.nearest_site(PlayerId(player), kind, at, facing);
+        let types = &game.world.rules().structures;
+        let exact = types
             .get(kind)
-            .map_or(at, |t| Area::around(at, t.size).centre());
-        let problem = match game.world.placement(PlayerId(player), kind, at) {
-            Ok(_) => String::new(),
-            Err(Refusal::Requires(other)) => format!("Zuerst nötig: {}", types[other].name),
-            Err(Refusal::Unaffordable) => "Zu wenig Nachschub".into(),
-            Err(Refusal::Unexplored) => "Noch nicht erkundet".into(),
-            Err(Refusal::NearDepot) => "Zu nah am Nachschublager".into(),
-            Err(Refusal::Blocked) => "Hier ist kein Platz".into(),
-        };
-        vdict! { "position" => point(snapped), "problem" => problem.as_str() }
+            .map(|t| Area::around(at, facing.turn(t.size)));
+        let shown = site.ok().or(exact).map_or(at, Area::centre);
+        let problem = site.err().map_or(String::new(), |refusal| match refusal {
+            Refusal::Unknown => "Hier nicht".into(),
+            Refusal::Requires(other) => format!("Zuerst nötig: {}", types[other].name),
+            Refusal::Unaffordable => "Zu wenig Nachschub".into(),
+            Refusal::OffMap => "Zu nah am Kartenrand".into(),
+            Refusal::Unexplored => "Noch nicht erkundet".into(),
+            Refusal::NearDepot => "Zu nah am Nachschublager".into(),
+            Refusal::Terrain => "Fels oder Wasser im Weg".into(),
+            Refusal::Forest => "Wald im Weg".into(),
+            Refusal::NearBuilding => "Zu nah an einem Gebäude".into(),
+            Refusal::BlocksGate => "Versperrt eine Zufahrt".into(),
+            Refusal::NoExit if types[kind].takes_supplies => {
+                "Transporter brauchen rundherum Platz".into()
+            }
+            Refusal::NoExit => "Vor dem Tor ist kein Platz".into(),
+            Refusal::Occupied => "Gegnerische Einheiten im Weg".into(),
+            Refusal::CutsOff => "Hier käme niemand mehr durch".into(),
+        });
+        vdict! {
+            "position" => point(shown),
+            "rotation" => model_rotation(facing),
+            "problem" => problem.as_str(),
+        }
     }
 
     /// Kennungen der Pioniere und Transporter eines Spielers, die nichts zu tun haben.
@@ -678,13 +700,25 @@ impl RtsSimulation {
         self.order(player, Command::Stop { units });
     }
 
-    /// `kind` ist ein Index in [`Self::structure_types`].
+    /// `kind` ist ein Index in [`Self::structure_types`], `at` und `facing` stammen aus
+    /// [`Self::placement`].
     #[func]
-    fn order_build(&mut self, player: u8, units: PackedInt32Array, kind: u32, at: Vector2) {
+    fn order_build(
+        &mut self,
+        player: u8,
+        units: PackedInt32Array,
+        kind: u32,
+        at: Vector2,
+        facing: u32,
+    ) {
         if let Some(at) = to_vec2(at) {
-            let units = id_list(&units);
-            let kind = kind as usize;
-            self.order(player, Command::Build { units, kind, at });
+            let command = Command::Build {
+                units: id_list(&units),
+                kind: kind as usize,
+                at,
+                facing: to_facing(facing),
+            };
+            self.order(player, command);
         }
     }
 
@@ -943,6 +977,8 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "visible" => is_visible,
         "position" => point(structure.area.centre()),
         "size" => point(structure.area.size()),
+        "facing" => structure.facing as i64,
+        "rotation" => model_rotation(structure.facing),
         "health" => structure.hit_points as f32 / kind.hit_points as f32,
         "built" => share(structure.built, kind.build_ticks),
         "progress" => current.map_or(0.0, |unit| share(structure.production, unit.build_ticks)),
@@ -1024,6 +1060,17 @@ fn blend(from: Fx, to: Fx, progress: f64) -> f32 {
 /// Godot dreht um die Hochachse andersherum als die Simulation.
 fn rotation(angle: Angle) -> f32 {
     (-f64::from(angle.0) / 2_f64.powi(32) * TAU) as f32
+}
+
+/// Drehung eines Gebäudes. Im Modell zeigt das Tor nach Süden.
+fn model_rotation(facing: Facing) -> f32 {
+    let turned = facing.angle().0.wrapping_sub(Facing::South.angle().0);
+    rotation(Angle(turned))
+}
+
+/// Himmelsrichtung wie in [`RtsSimulation::structures`].
+fn to_facing(index: u32) -> Facing {
+    Facing::ALL[index as usize % Facing::ALL.len()]
 }
 
 fn blend_rotation(from: Angle, to: Angle, progress: f64) -> f32 {

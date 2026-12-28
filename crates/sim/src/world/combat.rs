@@ -385,7 +385,7 @@ impl World {
         let map = &mut self.map;
         self.structures.retain(|s| {
             if s.hit_points <= 0 {
-                map.set_occupied(s.area, false);
+                map.vacate(s.area);
                 losses.push(Loss {
                     owner: s.owner,
                     wound: s.wound,

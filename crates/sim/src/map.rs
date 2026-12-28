@@ -6,15 +6,15 @@ use std::collections::{BinaryHeap, VecDeque};
 
 use serde::Deserialize;
 
-use crate::num::{Fx, Vec2};
+use crate::num::{Angle, Fx, Vec2};
 use crate::rules::DataError;
 
 /// Kantenlänge einer Zelle in Metern.
 pub const CELL_SIZE: i32 = 4;
 /// So weit müssen Parkplätze auseinanderliegen.
 pub const PARKING_DISTANCE: Fx = Fx::const_from_int(7);
-/// Freie Zellen, die zwischen zwei Gebäuden mindestens bleiben: eine Fahrspur und auf jeder
-/// Seite eine Zelle Abstand.
+/// So viele freie Zellen braucht eine Fahrspur: eine zum Fahren und auf jeder Seite eine Zelle
+/// Abstand.
 pub const CLEARANCE: i32 = 3;
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
@@ -47,7 +47,7 @@ impl Terrain {
         })
     }
 
-    fn is_passable(self) -> bool {
+    pub(crate) fn is_passable(self) -> bool {
         !matches!(self, Self::Rock | Self::Water)
     }
 }
@@ -78,7 +78,53 @@ impl Costs {
     }
 }
 
-type Cell = (i32, i32);
+pub(crate) type Cell = (i32, i32);
+
+/// Himmelsrichtung, in die das Tor eines Gebäudes zeigt. Süden ist auf der Karte unten.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+pub enum Facing {
+    #[default]
+    South,
+    West,
+    North,
+    East,
+}
+
+impl Facing {
+    /// Der Reihe nach, wie sie sich beim Drehen im Uhrzeigersinn ergeben.
+    pub const ALL: [Self; 4] = [Self::South, Self::West, Self::North, Self::East];
+
+    pub fn angle(self) -> Angle {
+        Angle::from_degrees(match self {
+            Self::South => 90,
+            Self::West => 180,
+            Self::North => 270,
+            Self::East => 0,
+        })
+    }
+
+    pub fn direction(self) -> Vec2 {
+        let (x, y) = self.step();
+        Vec2::from_metres(x, y)
+    }
+
+    fn step(self) -> Cell {
+        match self {
+            Self::South => (0, 1),
+            Self::West => (-1, 0),
+            Self::North => (0, -1),
+            Self::East => (1, 0),
+        }
+    }
+
+    /// Breite und Tiefe eines Gebäudes auf der Karte, wenn sein Tor hierhin zeigt.
+    pub fn turn(self, (width, depth): (i32, i32)) -> (i32, i32) {
+        match self {
+            Self::South | Self::North => (width, depth),
+            Self::West | Self::East => (depth, width),
+        }
+    }
+}
 
 /// Rechteck aus ganzen Zellen, `max` gehört nicht mehr dazu.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
@@ -100,7 +146,7 @@ impl Area {
         }
     }
 
-    fn cell(cell: Cell) -> Self {
+    pub(crate) fn cell(cell: Cell) -> Self {
         Self {
             min: cell,
             max: (cell.0 + 1, cell.1 + 1),
@@ -115,6 +161,40 @@ impl Area {
         }
     }
 
+    /// Streifen von `depth` Zellen vor der Seite, die nach `facing` zeigt.
+    pub(crate) fn front(self, facing: Facing, depth: i32) -> Self {
+        let (Self { min, max }, start, end) = (self, self.min, self.max);
+        match facing {
+            Facing::South => Self {
+                min: (start.0, max.1),
+                max: (end.0, max.1 + depth),
+            },
+            Facing::North => Self {
+                min: (start.0, min.1 - depth),
+                max: (end.0, min.1),
+            },
+            Facing::East => Self {
+                min: (max.0, start.1),
+                max: (max.0 + depth, end.1),
+            },
+            Facing::West => Self {
+                min: (min.0 - depth, start.1),
+                max: (min.0, end.1),
+            },
+        }
+    }
+
+    /// Die äußersten Zellen der Fläche im Kreis herum, jede grenzt an die nächste.
+    pub(crate) fn rim(self) -> impl Iterator<Item = Cell> {
+        let (left, top) = self.min;
+        let (right, bottom) = (self.max.0 - 1, self.max.1 - 1);
+        let along_top = (left..right).map(move |x| (x, top));
+        let down = (top..bottom).map(move |y| (right, y));
+        let along_bottom = (left + 1..=right).rev().map(move |x| (x, bottom));
+        let up = (top + 1..=bottom).rev().map(move |y| (left, y));
+        along_top.chain(down).chain(along_bottom).chain(up)
+    }
+
     pub fn centre(self) -> Vec2 {
         (cell_corner(self.min) + cell_corner(self.max)) / Fx::from_num(2)
     }
@@ -125,7 +205,11 @@ impl Area {
     }
 
     pub fn contains(self, pos: Vec2) -> bool {
-        self.distance_to_cell(cell_at(pos)) == (0, 0)
+        self.contains_cell(cell_at(pos))
+    }
+
+    pub(crate) fn contains_cell(self, cell: Cell) -> bool {
+        self.distance_to_cell(cell) == (0, 0)
     }
 
     pub fn overlaps(self, other: Self) -> bool {
@@ -169,8 +253,8 @@ pub struct Map {
     width: i32,
     height: i32,
     terrain: Vec<Terrain>,
-    /// Zellen, auf denen ein Gebäude oder Nachschublager steht.
-    occupied: Vec<bool>,
+    /// Zellen, auf denen ein Gebäude oder Nachschublager steht, und wohin dessen Tor zeigt.
+    occupied: Vec<Option<Facing>>,
     /// Zellen, deren Mitte ein Fahrzeug nicht erreichen darf. Um jedes Hindernis und um den
     /// Kartenrand bleibt eine Zelle frei, damit niemand mit der Kette im Felsen steht.
     blocked: Vec<bool>,
@@ -239,21 +323,35 @@ impl Map {
         let mut map = Self {
             width: width as i32,
             height: height as i32,
-            occupied: vec![false; terrain.len()],
+            occupied: vec![None; terrain.len()],
             blocked: vec![false; terrain.len()],
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
             depots,
         };
-        map.update_blocked(Area {
-            min: (0, 0),
-            max: (map.width, map.height),
-        });
+        map.update_blocked(map.area());
         Ok(map)
     }
 
-    /// Belegt die Fläche mit einem Gebäude oder gibt sie wieder frei.
-    pub fn set_occupied(&mut self, area: Area, occupied: bool) {
+    /// Die ganze Karte. Ihre Zellen folgen aufeinander wie in [`Self::index`].
+    pub(crate) fn area(&self) -> Area {
+        Area {
+            min: (0, 0),
+            max: (self.width, self.height),
+        }
+    }
+
+    /// Belegt die Fläche mit einem Gebäude, dessen Tor nach `facing` zeigt.
+    pub fn occupy(&mut self, area: Area, facing: Facing) {
+        self.set_occupied(area, Some(facing));
+    }
+
+    /// Gibt die Fläche wieder frei.
+    pub fn vacate(&mut self, area: Area) {
+        self.set_occupied(area, None);
+    }
+
+    fn set_occupied(&mut self, area: Area, occupied: Option<Facing>) {
         for cell in area.cells() {
             if self.contains(cell) {
                 let index = self.index(cell);
@@ -277,7 +375,7 @@ impl Map {
         self.terrain_of(cell_at(pos))
     }
 
-    fn terrain_of(&self, cell: Cell) -> Terrain {
+    pub(crate) fn terrain_of(&self, cell: Cell) -> Terrain {
         if self.contains(cell) {
             self.terrain[self.index(cell)]
         } else {
@@ -289,24 +387,14 @@ impl Map {
     fn is_free(&self, cell: Cell) -> bool {
         self.contains(cell)
             && self.terrain[self.index(cell)].is_passable()
-            && !self.occupied[self.index(cell)]
+            && !self.is_occupied(cell)
     }
 
-    /// Lässt sich die Fläche bebauen? Bis zum nächsten Hindernis bleiben [`CLEARANCE`] Zellen
-    /// Abstand, dadurch gibt es um jedes Gebäude herum immer eine Fahrspur.
+    /// Ist rund um die Fläche Platz für eine Fahrspur und auf ihr selbst kein Wald? Das gilt für
+    /// alles, was zu Beginn auf der Karte steht. Spieler dürfen enger bauen, siehe `World::placement`.
     pub fn is_buildable(&self, area: Area) -> bool {
-        self.is_buildable_without(area, &[])
-    }
-
-    /// Wie [`Self::is_buildable`], aber was auf den Flächen `ignored` steht, zählt nicht.
-    pub fn is_buildable_without(&self, area: Area, ignored: &[Area]) -> bool {
-        let is_ignored = |cell| {
-            self.contains(cell)
-                && self.terrain[self.index(cell)].is_passable()
-                && ignored.iter().any(|a| a.distance_to_cell(cell) == (0, 0))
-        };
         let mut cells = area.grown(CLEARANCE).cells();
-        cells.all(|c| self.is_free(c) || is_ignored(c))
+        cells.all(|c| self.is_free(c))
             && area.cells().all(|c| self.terrain_of(c) != Terrain::Forest)
     }
 
@@ -333,12 +421,8 @@ impl Map {
 
     /// Nächster Punkt auf der Karte, eine Zelle vom Rand entfernt.
     pub fn clamp(&self, pos: Vec2) -> Vec2 {
-        let size = (self.width, self.height);
-        Area {
-            min: (0, 0),
-            max: size,
-        }
-        .nearest_point_inside(pos, Fx::from_num(CELL_SIZE))
+        let margin = Fx::from_num(CELL_SIZE);
+        self.area().nearest_point_inside(pos, margin)
     }
 
     /// Darf der Mittelpunkt eines Fahrzeugs hier stehen?
@@ -346,11 +430,11 @@ impl Map {
         self.is_open_cell(cell_at(pos))
     }
 
-    fn contains(&self, (x, y): Cell) -> bool {
+    pub(crate) fn contains(&self, (x, y): Cell) -> bool {
         (0..self.width).contains(&x) && (0..self.height).contains(&y)
     }
 
-    fn index(&self, (x, y): Cell) -> usize {
+    pub(crate) fn index(&self, (x, y): Cell) -> usize {
         (y * self.width + x) as usize
     }
 
@@ -372,16 +456,22 @@ impl Map {
             .min_by_key(|c| ((cell_centre(*c) - centre).length_sq_raw(), c.1, c.0))
     }
 
-    /// Wo ein Weg beginnt. Aus einem Gebäude geht es immer durch das Tor, also nach unten.
+    /// Wo ein Weg beginnt. Aus einem Gebäude geht es immer durch das Tor.
     fn way_out(&self, from: Vec2) -> Option<Cell> {
-        let (x, y) = cell_at(from);
-        let gate = (y..)
-            .map(|y| (x, y))
-            .find(|c| !self.is_occupied(*c))
-            // Direkt am Gebäude ist die Zelle noch gesperrt, die nächste ist die Fahrspur.
-            .map(|(x, y)| (x, y + 1))
-            .filter(|c| self.is_occupied((x, y)) && self.is_open_cell(*c));
-        gate.or_else(|| self.nearest_open(from))
+        self.gate(cell_at(from)).or_else(|| self.nearest_open(from))
+    }
+
+    /// Erste befahrbare Zelle vor dem Tor des Gebäudes, das auf dieser Zelle steht.
+    fn gate(&self, inside: Cell) -> Option<Cell> {
+        if !self.contains(inside) {
+            return None;
+        }
+        let (dx, dy) = self.occupied[self.index(inside)]?.step();
+        let mut line = (1..).map(|i| (inside.0 + dx * i, inside.1 + dy * i));
+        let (x, y) = line.find(|c| !self.is_occupied(*c))?;
+        // Direkt am Gebäude ist die Zelle noch gesperrt, die nächste ist die Fahrspur.
+        let lane = (x + dx, y + dy);
+        self.is_open_cell(lane).then_some(lane)
     }
 
     /// Nächster befahrbarer Punkt für jemanden, der in einem Gebäude steht.
@@ -390,7 +480,7 @@ impl Map {
     }
 
     fn is_occupied(&self, cell: Cell) -> bool {
-        self.contains(cell) && self.occupied[self.index(cell)]
+        self.contains(cell) && self.occupied[self.index(cell)].is_some()
     }
 
     /// Weg von `from` nach `to` als Wegpunkte in umgekehrter Reihenfolge, der nächste steht also
@@ -707,7 +797,7 @@ mod tests {
 
         let area = Area::around(map.centre(), (3, 5));
         assert!(map.is_buildable(area));
-        map.set_occupied(area, true);
+        map.occupy(area, Facing::South);
         assert!(!map.is_buildable(area));
         let path = map.find_path(from, to, &Costs::PLAIN);
         assert!(path.len() > 1 && map.is_path_clear(from, &path));
@@ -720,27 +810,49 @@ mod tests {
         assert!(!second.is_within(beside, PARKING_DISTANCE));
         assert!(map.is_open(second) && area.is_within(second, Fx::from_num(9)));
 
-        map.set_occupied(area, false);
+        map.vacate(area);
         assert_eq!(map.find_path(from, to, &Costs::PLAIN), [to]);
     }
 
     #[test]
     fn buildings_are_left_through_the_gate() {
-        let mut map = open_ground(20);
-        let area = Area::around(map.centre(), (5, 5));
-        map.set_occupied(area, true);
-        // Das Ziel liegt oben, das Tor unten.
-        let path = map.find_path(area.centre(), Vec2::from_metres(40, 10), &Costs::PLAIN);
-        let gate = path[path.len() - 1];
-        assert!(map.is_open(gate) && gate.y - area.centre().y > 10);
-        assert_eq!(gate.x, area.centre().x);
+        for facing in Facing::ALL {
+            let mut map = open_ground(20);
+            let area = Area::around(map.centre(), facing.turn((7, 5)));
+            map.occupy(area, facing);
+            // Das Ziel liegt auf der anderen Seite.
+            let to = map.centre() - facing.direction() * Fx::from_num(30);
+            let path = map.find_path(area.centre(), to, &Costs::PLAIN);
+            let gate = path[path.len() - 1] - area.centre();
+            assert!(map.is_open(path[path.len() - 1]));
+            assert_eq!(gate, facing.direction() * gate.length(), "{facing:?}");
+            assert!(gate.length() > 10);
+        }
+    }
+
+    #[test]
+    fn rim_and_front_lie_around_an_area() {
+        let area = Area::around(cell_centre((10, 10)), (3, 5));
+        let rim: Vec<Cell> = area.grown(1).rim().collect();
+        assert_eq!(rim.len(), 2 * (5 + 7) - 4);
+        for (i, cell) in rim.iter().enumerate() {
+            assert!(area.grown(1).contains_cell(*cell) && !area.contains_cell(*cell));
+            let next = rim[(i + 1) % rim.len()];
+            assert_eq!((cell.0 - next.0).abs() + (cell.1 - next.1).abs(), 1);
+        }
+        for facing in Facing::ALL {
+            let front = area.front(facing, 2);
+            assert!(!front.overlaps(area) && front.overlaps(area.grown(1)));
+            let way = front.centre() - area.centre();
+            assert_eq!(way, facing.direction() * way.length(), "{facing:?}");
+        }
     }
 
     #[test]
     fn buildings_need_room_all_around() {
         let mut map = open_ground(30);
         let at = |x, y| Area::around(cell_centre((x, y)), (5, 5));
-        map.set_occupied(at(12, 12), true);
+        map.occupy(at(12, 12), Facing::South);
         assert!(!map.is_buildable(at(19, 12)), "zwei Zellen Abstand");
         assert!(map.is_buildable(at(20, 12)), "drei Zellen Abstand");
         assert!(!map.is_buildable(at(4, 24)), "zu nah am Kartenrand");

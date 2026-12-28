@@ -47,10 +47,14 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Basisbau und Wirtschaft
 
-- **Bauplatz:** Zwischen Gebäuden und Hindernissen bleiben drei Zellen frei. So gibt es immer eine
-  Fahrspur, und niemand kann sich einmauern. `World::placement` prüft den Platz und nennt den Grund
-  einer Ablehnung, Vorschau und Baubefehl benutzen dieselbe Prüfung.
-- **Tor:** Fahrzeuge verlassen ein Gebäude immer nach unten, passend zum Modell. Wer in einem Gebäude
+- **Bauplatz:** Zwischen Gebäuden genügt eine freie Zelle. Erreichbar bleibt trotzdem alles: Vor jedem Tor,
+  rund um Nachschubzentren und Lager bleiben drei Zellen frei, also eine Fahrspur, und kein Neubau darf
+  Zellen voneinander trennen, zwischen denen man vorher fahren konnte (`world/site.rs`). `World::placement`
+  prüft den Platz und nennt den Grund, `nearest_site` rückt ihn um höchstens vier Zellen zurecht. Der
+  Computer baut mit einer ganzen Fahrspur Abstand, solange er solche Plätze findet.
+- **Drehung:** Ein Gebäude steht in einer von vier Richtungen (`Facing`). Die Karte merkt sich je belegter Zelle,
+  wohin das Tor zeigt, damit Wege aus einem Gebäude immer dort beginnen.
+- **Tor:** Fahrzeuge verlassen ein Gebäude immer durch das Tor, passend zum Modell. Wer in einem Gebäude
   steht, fährt zuerst hinaus, auch nach einem Haltbefehl oder während eines Angriffsmarsches.
 - **Stau:** Fahrzeuge schieben einander weg. Wer anderthalb Sekunden festsitzt, darf sich drei Sekunden
   lang an eigenen Fahrzeugen vorbeischieben, sonst blockieren sich Kolonnen an Engstellen für immer.
