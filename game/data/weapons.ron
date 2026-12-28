@@ -1,7 +1,7 @@
 // Waffen. Namen und Kaliber sind real, die übrigen Zahlen sind Spielwerte. Der Schaden der
 // Panzerkanonen entspricht dem Kaliber in Millimetern.
-// `targets` ist Ground (Vorgabe), Air oder Any, `flight` ist Direct (Vorgabe), Guided oder
-// Ballistic. Nur ballistische Waffen dürfen weiter reichen, als die Einheit sieht. `interception` ist
+// `targets` ist Ground (Vorgabe), Air oder Any, `flight` ist Direct (Vorgabe), Guided, Ballistic oder
+// Falling. Nur ballistische Waffen dürfen weiter reichen, als die Einheit sieht. `interception` ist
 // die Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
 [
     (
@@ -25,7 +25,7 @@
     (
         id: "2a46m5", name: "125-mm-Kanone 2A46M-5",
         damage: 125, damage_kind: Penetrator,
-        range_m: 63, scatter_cm: 240, projectile_speed_m_s: 175,
+        range_m: 63, scatter_cm: 220, projectile_speed_m_s: 175,
         turret_turn_deg_s: 65, reload_ms: 3200, burst: 1, burst_interval_ms: 0,
     ),
     (
@@ -211,7 +211,7 @@
     (
         id: "2a46m1", name: "125-mm-Kanone 2A46M-1",
         damage: 125, damage_kind: Penetrator,
-        range_m: 62, scatter_cm: 260, projectile_speed_m_s: 175,
+        range_m: 63, scatter_cm: 260, projectile_speed_m_s: 175,
         turret_turn_deg_s: 65, reload_ms: 3300, burst: 1, burst_interval_ms: 0,
     ),
     (
@@ -294,6 +294,63 @@
         damage: 142, damage_kind: ShapedCharge, flight: Guided,
         range_m: 60, scatter_cm: 70, projectile_speed_m_s: 76,
         turret_turn_deg_s: 120, reload_ms: 4700, burst: 1, burst_interval_ms: 0,
+    ),
+    // --- Flugzeuge ---
+    // Ihre Waffen zeigen in Flugrichtung. Ein Dreißigstel von `turret_turn_deg_s` ist der Winkel, um den
+    // das Ziel dabei neben dem Kurs liegen darf.
+    (
+        id: "aim_120", name: "AIM-120 AMRAAM",
+        damage: 125, damage_kind: AntiAir, targets: Air, flight: Guided,
+        range_m: 86, scatter_cm: 60, projectile_speed_m_s: 175,
+        turret_turn_deg_s: 900, reload_ms: 1500, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "meteor", name: "Meteor",
+        damage: 125, damage_kind: AntiAir, targets: Air, flight: Guided,
+        range_m: 92, scatter_cm: 60, projectile_speed_m_s: 175,
+        turret_turn_deg_s: 900, reload_ms: 1500, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "pl_15", name: "PL-15",
+        damage: 120, damage_kind: AntiAir, targets: Air, flight: Guided,
+        range_m: 92, scatter_cm: 60, projectile_speed_m_s: 175,
+        turret_turn_deg_s: 900, reload_ms: 1500, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "r_77_1", name: "R-77-1",
+        damage: 128, damage_kind: AntiAir, targets: Air, flight: Guided,
+        range_m: 86, scatter_cm: 60, projectile_speed_m_s: 175,
+        turret_turn_deg_s: 900, reload_ms: 1500, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "gbu_31", name: "GBU-31 JDAM",
+        damage: 600, damage_kind: Bomb, flight: Falling, splash_cm: 1100,
+        range_m: 36, scatter_cm: 160, projectile_speed_m_s: 34,
+        turret_turn_deg_s: 420, reload_ms: 4000, burst: 2, burst_interval_ms: 300,
+    ),
+    (
+        id: "gbu_54", name: "GBU-54",
+        damage: 300, damage_kind: Bomb, flight: Falling, splash_cm: 700,
+        range_m: 40, scatter_cm: 90, projectile_speed_m_s: 36,
+        turret_turn_deg_s: 420, reload_ms: 4000, burst: 4, burst_interval_ms: 234,
+    ),
+    (
+        id: "kd_88", name: "KD-88",
+        damage: 560, damage_kind: Bomb, flight: Guided, splash_cm: 800, interception: 12,
+        range_m: 70, scatter_cm: 110, projectile_speed_m_s: 62,
+        turret_turn_deg_s: 420, reload_ms: 4000, burst: 2, burst_interval_ms: 600,
+    ),
+    (
+        id: "fab_500", name: "FAB-500 M-62 mit UMPK",
+        damage: 620, damage_kind: Bomb, flight: Falling, splash_cm: 1100,
+        range_m: 68, scatter_cm: 420, projectile_speed_m_s: 40,
+        turret_turn_deg_s: 420, reload_ms: 4000, burst: 2, burst_interval_ms: 400,
+    ),
+    (
+        id: "aasm", name: "AASM Hammer",
+        damage: 440, damage_kind: Bomb, flight: Guided, splash_cm: 800,
+        range_m: 68, scatter_cm: 110, projectile_speed_m_s: 70,
+        turret_turn_deg_s: 420, reload_ms: 4000, burst: 2, burst_interval_ms: 500,
     ),
     // --- Schläge aus der Ferne, siehe upgrades.ron ---
     // `reload_ms` ist die Pause zwischen zwei Schlägen, `burst` die Zahl der Geschosse, `scatter_cm`

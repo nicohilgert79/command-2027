@@ -1,11 +1,12 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name MissileFactory
 extends RefCounted
-## Baut die Geschosse der Schläge: Marschflugkörper, Raketen und Drohnen. Vorne ist +x.
+## Baut die Geschosse der Schläge, also Marschflugkörper, Raketen und Drohnen, und was unter den
+## Flugzeugen hängt. Vorne ist +x.
 
 ## So fliegt ein Geschoss: `CRUISE` niedrig und eben mit Sturz am Ende, `ROCKET` steil von oben,
-## `DRONE` dicht über dem Boden.
-enum Course { CRUISE, ROCKET, DRONE }
+## `DRONE` dicht über dem Boden, `FALL` wie eine Bombe und `AIR` geradewegs vom Flugzeug zum Ziel.
+enum Course { CRUISE, ROCKET, DRONE, FALL, AIR }
 
 ## Nach Kennung der Waffe. Maße in Metern: `length`, `radius` des Rumpfs und `span` der Flügel.
 ## Kleine Geschosse sind mit `scale` vergrößert, sonst sähe man sie nicht.
@@ -25,6 +26,16 @@ const SHAPES: Dictionary[String, Dictionary] = {
 	"warmate": {course = Course.DRONE, form = "vee", length = 1.1, radius = 0.07, span = 1.6, scale = 2.4, color = Color(0.45, 0.47, 0.46)},
 	"asn_301": {course = Course.DRONE, form = "delta", length = 2.5, radius = 0.16, span = 2.2, scale = 1.5, color = Color(0.4, 0.42, 0.33)},
 	"lancet": {course = Course.DRONE, form = "cross", length = 1.65, radius = 0.075, span = 1.0, scale = 2.2, color = Color(0.5, 0.51, 0.5)},
+	# Bewaffnung der Flugzeuge im Maßstab ihrer Träger, dünne Raketen etwas dicker
+	"gbu_31": {course = Course.FALL, form = "bomb", length = 3.9, radius = 0.25, scale = 0.68, color = Color(0.27, 0.29, 0.27)},
+	"gbu_54": {course = Course.FALL, form = "bomb", length = 2.4, radius = 0.18, scale = 0.72, color = Color(0.3, 0.33, 0.27)},
+	"fab_500": {course = Course.FALL, form = "bomb", length = 3.0, radius = 0.24, span = 2.2, scale = 0.72, color = Color(0.36, 0.4, 0.38)},
+	"kd_88": {course = Course.AIR, form = "missile", length = 4.7, radius = 0.2, scale = 0.68, color = Color(0.72, 0.73, 0.71)},
+	"aasm": {course = Course.AIR, form = "missile", length = 3.1, radius = 0.17, scale = 0.72, color = Color(0.5, 0.53, 0.5)},
+	"aim_120": {course = Course.AIR, form = "missile", length = 3.66, radius = 0.12, scale = 0.68, color = Color(0.66, 0.67, 0.67)},
+	"meteor": {course = Course.AIR, form = "missile", length = 3.65, radius = 0.12, scale = 0.68, ramjet = true, color = Color(0.6, 0.62, 0.62)},
+	"pl_15": {course = Course.AIR, form = "missile", length = 4.0, radius = 0.13, scale = 0.68, color = Color(0.72, 0.73, 0.73)},
+	"r_77_1": {course = Course.AIR, form = "missile", length = 3.7, radius = 0.12, scale = 0.68, color = Color(0.7, 0.71, 0.7)},
 	# Munition der Geschütze, nur für die Bilder in der Entwicklung
 	"m829a4": {form = "dart", length = 0.9, radius = 0.016, scale = 4.0, color = Color(0.2, 0.2, 0.21)},
 	"dm63": {form = "dart", length = 0.75, radius = 0.017, scale = 4.6, color = Color(0.13, 0.14, 0.15)},
@@ -54,6 +65,10 @@ static func build(id: String) -> Dictionary:
 			_shell(kit, shape)
 		"tandem", "vee", "delta", "cross":
 			_loiterer(kit, shape)
+		"bomb":
+			_bomb(kit, shape)
+		"missile":
+			_air_missile(kit, shape)
 		_:
 			match shape.course:
 				Course.DRONE:
@@ -210,6 +225,50 @@ static func _loiterer(kit: MeshKit, shape: Dictionary) -> void:
 						out * span * float(set[1]) + Vector3(x - 0.08, 0, 0), out * radius + Vector3(x - 0.1, 0, 0)], 0.012)
 	kit.tube(&"blur", minf(span * 0.32, 0.3), 0.004, Vector3(-half * 1.08, 0.0, 0.0), Vector3.RIGHT, -1.0, 20)
 	kit.box(&"dark", Vector3(0.012, minf(span * 0.6, 0.55), 0.03), Vector3(-half * 1.08, 0.0, 0.0), Vector3(0.6, 0.0, 0.0), 0.002)
+
+
+## Bombe mit Lenksatz am Heck. Mit `span` hat sie ausgeklappte Gleitflügel auf dem Rücken.
+static func _bomb(kit: MeshKit, shape: Dictionary) -> void:
+	var half: float = shape.length / 2.0
+	var radius: float = shape.radius
+	kit.spine(&"body", [
+		[half, 0.0, radius * 0.14, radius * 0.14], [half * 0.86, 0.0, radius * 0.5, radius * 0.5], [half * 0.6, 0.0, radius * 0.86, radius * 0.86],
+		[half * 0.3, 0.0, radius, radius], [-half * 0.2, 0.0, radius, radius], [-half * 0.5, 0.0, radius * 0.82, radius * 0.82],
+	], 0.0, 18)
+	kit.tube(&"shade", radius * 0.8, half * 0.5, Vector3(-half * 0.75, 0.0, 0.0), Vector3.LEFT, radius * 0.6, 14)
+	kit.tube(&"mark", radius * 0.72, 0.05, Vector3(half * 0.72, 0.0, 0.0), Vector3.RIGHT, -1.0, 18)
+	for i in 4:
+		var turn := i * TAU / 4.0 + TAU / 8.0
+		var out := Vector3(0.0, cos(turn), sin(turn))
+		kit.wing(&"shade", [out * radius * 0.6 + Vector3(-half * 0.62, 0, 0), out * radius * 1.9 + Vector3(-half * 0.8, 0, 0),
+			out * radius * 1.9 + Vector3(-half, 0, 0), out * radius * 0.6 + Vector3(-half, 0, 0)], 0.03)
+		# Leisten am Rumpf für den Auftrieb
+		kit.box(&"shade", Vector3(half * 0.7, 0.05, 0.03), out * radius * 1.08 + Vector3(half * 0.02, 0, 0), Vector3(turn, 0.0, 0.0), 0.005)
+	if shape.has("span"):
+		kit.box(&"metal", Vector3(half * 0.9, radius * 0.5, radius * 0.7), Vector3(-half * 0.05, radius * 1.15, 0.0), Vector3.ZERO, 0.02)
+		for flank: float in [-1.0, 1.0]:
+			kit.wing(&"metal", [Vector3(half * 0.3, radius * 1.3, 0.0), Vector3(-half * 0.1, radius * 1.3, shape.span / 2.0 * flank),
+				Vector3(-half * 0.3, radius * 1.3, shape.span / 2.0 * flank), Vector3(half * 0.02, radius * 1.3, 0.0)], 0.04)
+
+
+## Lenkwaffe eines Flugzeugs mit Flügelkreuz in der Mitte und Rudern am Heck
+static func _air_missile(kit: MeshKit, shape: Dictionary) -> void:
+	var half: float = shape.length / 2.0
+	var radius: float = shape.radius
+	kit.tube(&"body", radius, half * 1.76, Vector3(-half * 0.12, 0.0, 0.0), Vector3.RIGHT, -1.0, 14)
+	kit.spine(&"shade", [[half, 0.0, 0.01, 0.01], [half * 0.92, 0.0, radius * 0.55, radius * 0.55], [half * 0.76, 0.0, radius, radius]], 0.0, 14)
+	kit.tube(&"mark", radius * 1.03, 0.06, Vector3(half * 0.5, 0.0, 0.0), Vector3.RIGHT, -1.0, 14)
+	for i in 4:
+		var turn := i * TAU / 4.0 + TAU / 8.0
+		var out := Vector3(0.0, cos(turn), sin(turn))
+		kit.wing(&"shade", [out * radius + Vector3(half * 0.12, 0, 0), out * radius * 2.6 + Vector3(-half * 0.08, 0, 0),
+			out * radius * 2.6 + Vector3(-half * 0.16, 0, 0), out * radius + Vector3(-half * 0.16, 0, 0)], 0.02)
+		kit.wing(&"shade", [out * radius + Vector3(-half * 0.76, 0, 0), out * radius * 2.9 + Vector3(-half * 0.92, 0, 0),
+			out * radius * 2.9 + Vector3(-half, 0, 0), out * radius + Vector3(-half, 0, 0)], 0.02)
+	if shape.get("ramjet", false):
+		for flank: float in [-1.0, 1.0]:
+			kit.box(&"shade", Vector3(half * 0.9, radius * 0.9, radius * 0.8), Vector3(-half * 0.35, -radius * 0.8, radius * 0.9 * flank), Vector3.ZERO, 0.01)
+	kit.tube(&"dark", radius * 0.7, 0.05, Vector3(-half - 0.02, 0.0, 0.0), Vector3.LEFT, -1.0, 12)
 
 
 ## Pfeilgeschoss: langer Stab mit Leitwerk, in der Mitte der Treibspiegel, der sich im Flug löst.

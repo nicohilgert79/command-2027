@@ -18,6 +18,7 @@ mod sight;
 mod site;
 mod supply;
 mod traffic;
+mod wings;
 mod works;
 
 use std::collections::BTreeSet;
@@ -37,6 +38,7 @@ pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
 pub use supply::{BOX_VALUE, Depot};
+pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
 
 use crate::hash::StateHasher;
@@ -339,6 +341,8 @@ pub struct Unit {
     pub jammed: bool,
     /// Sitzt in einem Fahrzeug oder Gebäude.
     pub aboard: Option<Berth>,
+    /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
+    pub wing: Option<Wing>,
     /// So viele Ticks steht sie schon, bis ihr Gerät arbeitet.
     rest: u32,
     /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
@@ -384,17 +388,12 @@ struct Contact {
     place: Place,
     velocity: Vec2,
     armor: Armor,
+    airborne: bool,
     hidden: bool,
     /// Pipeline oder Sperre, die niemand von sich aus angreift, solange er etwas anderes vorhat.
     is_minor: bool,
     /// Wehrt es sich? Solche Gebäude sind so dringend wie Einheiten.
     shoots: bool,
-}
-
-impl Contact {
-    fn is_airborne(&self) -> bool {
-        self.armor == Armor::Aircraft
-    }
 }
 
 #[derive(Clone, Debug)]
@@ -521,6 +520,7 @@ impl World {
             hidden: false,
             jammed: false,
             aboard: None,
+            wing: None,
             rest: 0,
             exposed: 0,
             speed: Fx::ZERO,
@@ -586,13 +586,14 @@ impl World {
     }
 
     /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat. Eine einzelne Drohne oder ein
-    /// Flugzeug auf dem Heimweg verlängert die Partie nicht.
+    /// Flugzeug ohne Fliegerhorst verlängert die Partie nicht.
     pub fn winner(&self) -> Option<PlayerId> {
         let units = self.units.iter();
         let units = units
             .filter(|u| {
                 let role = self.rules.units[u.kind].role;
-                !matches!(role, Role::ReconDrone | Role::CargoPlane)
+                let is_guest = matches!(role, Role::ReconDrone | Role::CargoPlane);
+                !is_guest && u.wing.is_none()
             })
             .map(|u| u.owner);
         let buildings = self.structures.iter().filter(|s| s.form.is_building());
@@ -646,6 +647,7 @@ impl World {
         self.haul();
         let running = self.running();
         self.produce(&running);
+        self.service_wings(&running);
         self.grow_annexes(&running);
         self.pump(&running);
         self.schedule_flights(&running);
@@ -656,6 +658,7 @@ impl World {
         self.intercept();
         self.divert_drones();
         self.fly();
+        self.lose_parked_wings();
         self.remove_destroyed();
         self.abandon_wrecks();
         self.maintain();
@@ -670,7 +673,8 @@ impl World {
             owner: u.owner,
             place: Place::Point(u.pos),
             velocity: u.velocity,
-            armor: self.rules.units[u.kind].armor,
+            armor: wings::armor_of(&self.rules.units[u.kind], u),
+            airborne: self.is_aloft(u),
             hidden: u.hidden,
             is_minor: false,
             shoots: true,
@@ -686,6 +690,7 @@ impl World {
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
+            airborne: false,
             hidden: false,
             is_minor: !s.form.is_building(),
             shoots: self.rules.structures[s.kind].armament.is_some()

@@ -4,7 +4,7 @@
 use super::progress::Loss;
 use super::{
     Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure,
-    TICKS_PER_SECOND, Unit, World, Wound, find, progress,
+    TICKS_PER_SECOND, Unit, World, Wound, find, progress, wings,
 };
 use crate::ground::Threat;
 use crate::map::Map;
@@ -59,7 +59,7 @@ impl Projectile {
     }
 
     fn threat(&self, weapon: &WeaponType) -> Threat {
-        if weapon.flight == Flight::Ballistic {
+        if matches!(weapon.flight, Flight::Ballistic | Flight::Falling) {
             Threat::Blast
         } else if self.from_air {
             Threat::Air
@@ -95,7 +95,7 @@ impl Shooter<'_> {
 
     fn can_hit(&self, contact: &Contact) -> bool {
         contact.owner != self.owner
-            && self.weapon.can_hit(contact.is_airborne())
+            && self.weapon.can_hit(contact.airborne)
             && self.has_in_range(contact.place)
     }
 }
@@ -113,7 +113,7 @@ impl World {
         if !unit.is_some_and(|u| sight.spots_unit(u)) && !sight.knows_structure(target) {
             return;
         }
-        let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
+        let airborne = unit.is_some_and(|u| self.is_aloft(u));
         for index in self.owned(player, ids) {
             let weapon = self.rules.weapon_of(&self.units[index]);
             if weapon.is_some_and(|w| w.can_hit(airborne)) {
@@ -135,7 +135,8 @@ impl World {
         } = self;
         // Reihum suchen, damit nicht alle im selben Tick rechnen.
         let is_turn = |id: EntityId| (*tick + id.0).is_multiple_of(SCAN_INTERVAL);
-        for unit in units {
+        // Flugzeuge suchen sich ihre Ziele im Flug, siehe `fly_wings`.
+        for unit in units.iter_mut().filter(|u| u.wing.is_none()) {
             let Some(shooter) = rules.shooter(unit, players, map) else {
                 continue;
             };
@@ -206,10 +207,18 @@ impl World {
             has_fired
         };
         for unit in units {
-            match rules.shooter(unit, players, map) {
+            if unit.wing.is_some() {
+                // Die Waffen eines Flugzeugs zeigen in Flugrichtung, nur ihr Suchkopf schwenkt.
+                unit.gun.direction = unit.heading;
+            }
+            let shooter = rules.shooter(unit, players, map);
+            match shooter.filter(|_| unit.is_armed_now()) {
                 Some(shooter) => {
                     if shoot(&mut unit.gun, &shooter, Some(unit.heading)) {
                         unit.exposed = EXPOSURE;
+                        if let Some(wing) = &mut unit.wing {
+                            wing.ammo -= 1;
+                        }
                     }
                 }
                 None => unit.gun.direction = unit.heading,
@@ -330,12 +339,14 @@ impl World {
         for unit in units.filter(|u| u.owner != shell.owner) {
             let kind = &rules.units[unit.kind];
             let limit = kind.radius + weapon.splash;
-            if kind.flies() == shell.airborne && unit.pos.is_within(shell.pos, limit) {
+            if wings::is_aloft(kind, unit) == shell.airborne && unit.pos.is_within(shell.pos, limit)
+            {
                 let distance = (unit.pos - shell.pos).length();
                 let gap = (distance - kind.radius).max(Fx::ZERO);
                 let protection = progress::bonus_of(rules, &self.players, &self.map, unit).armor;
                 let shelter = kind.footing(&self.map, unit.pos).shelter.against(threat);
-                let damage = damage(kind.armor, protection, shelter, gap);
+                let armor = wings::armor_of(kind, unit);
+                let damage = damage(armor, protection, shelter, gap);
                 hits.push((gap, distance, unit.id, damage));
             }
         }
@@ -377,7 +388,11 @@ impl World {
             None if self.structure(culprit).is_some() => sight.knows_structure(culprit),
             None => return,
         };
-        let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
+        // Einem Flugzeug läuft niemand hinterher.
+        if unit.is_some_and(|u| u.wing.is_some() && self.is_aloft(u)) {
+            return;
+        }
+        let airborne = unit.is_some_and(|u| self.is_aloft(u));
         for unit in &mut self.units {
             let kind = &self.rules.units[unit.kind];
             let weapon = kind.weapon.map(|w| &self.rules.weapons[w]);
@@ -626,7 +641,7 @@ impl Gun {
             ticks_left: flight,
             flight,
             from_air: shooter.airborne,
-            airborne: target.is_airborne(),
+            airborne: target.airborne,
             power: 100 + bonus.damage,
             target: guided.then_some(target.id),
             is_jammed: false,

@@ -386,8 +386,9 @@ impl<'a> View<'a> {
     }
 
     /// Bauplätze wie in [`World::sites_around`].
-    pub fn sites_around(self, kind: usize, near: Vec2, cells: i32) -> Vec<Area> {
-        self.world.sites_around(self.player, kind, near, cells)
+    pub fn sites_around(self, kind: usize, near: Vec2, cells: i32, facing: Facing) -> Vec<Area> {
+        self.world
+            .sites_around(self.player, kind, near, cells, facing)
     }
 
     pub fn barrier(self, upgrade: usize) -> Result<(), Barrier> {
@@ -400,5 +401,15 @@ impl<'a> View<'a> {
 
     pub fn products(self, structure: &'a Structure) -> impl Iterator<Item = usize> {
         self.world.products(structure)
+    }
+
+    /// Freie Stellplätze eines eigenen Fliegerhorsts
+    pub fn free_stands(self, structure: &Structure) -> u32 {
+        self.world.free_stands(structure)
+    }
+
+    /// Ist diese sichtbare Einheit in der Luft?
+    pub fn is_aloft(self, unit: &Unit) -> bool {
+        self.world.is_aloft(unit)
     }
 }

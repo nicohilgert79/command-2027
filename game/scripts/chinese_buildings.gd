@@ -226,6 +226,35 @@ static func airfield(site: BuildingSite) -> void:
 	site.spin(Parts.radar_panel(Vector2(3.4, 2.3), &"green"), base + Vector3.UP * 4.0, 7.0)
 
 
+## Fliegerhorst: achteckiger Turm mit roten Bändern und Radarkuppel auf dem Dach.
+static func airbase(site: BuildingSite) -> void:
+	var kit := site.kit
+	Parts.flight_line(site, &"slab")
+	var tower := Parts.TOWER
+	kit.firm = true
+	kit.tube(&"stone", 1.1, 0.7, tower + Vector3.UP * 0.4, Vector3.UP, 1.05, 8)
+	kit.tube(&"wall", 1.0, 5.9, tower + Vector3.UP * 3.6, Vector3.UP, 0.9, 8)
+	for y: float in [2.2, 3.6, 5.0]:
+		kit.tube(&"crimson", 1.03 - (y - 2.0) * 0.016, 0.3, tower + Vector3.UP * y, Vector3.UP, -1.0, 8)
+	kit.tube(&"stone", 0.95, 0.7, tower + Vector3.UP * 6.8, Vector3.UP, 2.1, 8)
+	kit.firm = false
+	kit.box(&"dark", Vector3(0.7, 1.5, 0.05), tower + Vector3(0.0, 1.4, 0.98), Vector3.ZERO, 0.01)
+	kit.tube(&"glass", 1.75, 1.3, tower + Vector3.UP * 7.8, Vector3.UP, 2.0, 8)
+	for i in 8:
+		var out := Vector3(cos(i * TAU / 8.0), 0.0, sin(i * TAU / 8.0))
+		kit.pipe(&"crimson", 0.07, [tower + out * 1.78 + Vector3.UP * 7.1, tower + out * 2.03 + Vector3.UP * 8.5], 6)
+	kit.tube(&"team", 2.12, 0.24, tower + Vector3.UP * 7.08, Vector3.UP, -1.0, 8)
+	kit.tube(&"glaze", 2.6, 0.65, tower + Vector3.UP * 8.8, Vector3.UP, 1.0, 8)
+	kit.ball(&"shell", Vector3.ONE * 0.95, tower + Vector3.UP * 9.7, 18)
+	kit.tube(&"metal", 0.05, 1.4, tower + Vector3.UP * 11.2, Vector3.UP, 0.02, 6)
+	kit.ball(&"beacon", Vector3.ONE * 0.12, tower + Vector3.UP * 11.9, 8)
+	# Rote Einfassung mit goldenen Pfosten
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"crimson", Vector3(0.3, 0.3, 22.0), Vector3(side * 13.7, 0.32, 0.0), Vector3.ZERO, 0.03)
+		for i in 7:
+			kit.box(&"gold", Vector3(0.36, 0.5, 0.36), Vector3(side * 13.7, 0.42, -10.8 + i * 3.6), Vector3.ZERO, 0.03)
+
+
 ## Kohlekraftwerk: Kesselhaus, Schrägförderer von der Halde und ein hoher geringelter Schornstein.
 static func power_plant(site: BuildingSite) -> void:
 	var kit := site.kit

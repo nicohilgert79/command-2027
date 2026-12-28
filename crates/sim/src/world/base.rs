@@ -21,7 +21,7 @@ pub const MAX_QUEUE: usize = 9;
 /// Ein Pionier braucht so lange, um ein fast zerstörtes Gebäude instand zu setzen.
 const REPAIR_TICKS: i32 = 60 * TICKS_PER_SECOND as i32;
 /// Erlös beim Verkauf in Prozent des Preises. Ein Baustopp bringt alles zurück. Schäden mindern beides.
-const SELL_PERCENT: u32 = 50;
+pub(super) const SELL_PERCENT: u32 = 50;
 /// So weit um seinen Posten sucht ein Pionier mit Auto-Reparatur nach Schäden.
 pub const TEND_RADIUS: Fx = Fx::const_from_int(90);
 /// Eine neue Baustelle hat diesen Bruchteil der vollen Trefferpunkte.
@@ -322,7 +322,10 @@ impl World {
 
     fn can_produce(&self, index: usize, kind: usize) -> bool {
         let structure = &self.structures[index];
-        structure.queue.len() < MAX_QUEUE && self.products(structure).any(|k| k == kind)
+        let has_place = !self.rules.units[kind].is_jet() || self.free_stands(structure) > 0;
+        has_place
+            && structure.queue.len() < MAX_QUEUE
+            && self.products(structure).any(|k| k == kind)
     }
 
     /// Fahrzeuge, die das Gebäude bauen kann, als Index in [`Rules::units`].
@@ -354,6 +357,7 @@ impl World {
             return;
         };
         self.disembark(structure, 100);
+        let wings = self.sell_parked_wings(structure, SELL_PERCENT);
         let structure = self.structures.remove(index);
         match structure.form {
             Form::Building => self.map.vacate(structure.area),
@@ -363,7 +367,7 @@ impl World {
             Form::Pipeline => {}
         }
         self.remove_loose_pipes();
-        *self.supplies_of(player) += structure.refund(&self.rules);
+        *self.supplies_of(player) += structure.refund(&self.rules) + wings;
     }
 
     pub fn power(&self, player: PlayerId) -> Power {
@@ -426,13 +430,23 @@ impl World {
         let spot = self.free_spot(structure.rally.unwrap_or(structure.in_front()));
 
         self.players[usize::from(owner.0)].record.produced += 1;
-        self.spawn(owner, kind, centre, heading);
+        let is_jet = self.rules.units[kind].is_jet();
+        if is_jet {
+            if !self.park_new(index, kind) {
+                return;
+            }
+        } else {
+            self.spawn(owner, kind, centre, heading);
+        }
         self.equip(self.units.len() - 1, index);
         let unit = self.units.last_mut().expect("gerade angefügt");
         self.events.push(Event::Produced {
             unit: unit.id,
             owner,
         });
+        if is_jet {
+            return;
+        }
         match supply_run {
             Some(order) => unit.order = order,
             None => unit.drive_to(&self.rules.units[kind], &self.map, spot, false),

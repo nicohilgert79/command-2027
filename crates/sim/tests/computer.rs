@@ -150,7 +150,7 @@ fn easy_opponent_leaves_time_to_settle_in() {
 const MATCHES: usize = 40;
 
 /// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht. Gespielt wird mit
-/// jeder Fraktion und jedem Schwerpunkt. Gemessen gewinnt der Stärkere etwa drei von vier Partien.
+/// jeder Fraktion und jedem Schwerpunkt. Gemessen gewinnt der Stärkere mindestens sieben von zehn Partien.
 #[test]
 fn harder_opponent_wins_most_matches() {
     for (weak, strong) in [

@@ -150,6 +150,30 @@ fn plane() -> Vec<f32> {
     sound
 }
 
+/// Kampfflugzeug mit Nachbrenner: reißendes Rauschen über tiefem Grollen, dazu das Singen der
+/// Verdichter.
+fn jet() -> Vec<f32> {
+    let mut rng = Rng::new(43);
+    let seconds = 4.0;
+    let (mut deep, mut wide, mut torn) = (Filter::default(), Filter::default(), Filter::default());
+    let mut crackle = 1.0;
+    let roar: Vec<f32> = times(seconds + 0.5)
+        .map(|_| {
+            crackle += (rng.range(0.2, 1.8) - crackle) * 0.02;
+            let low = deep.step(rng.white(), 120.0, 0.9).low * 2.6;
+            let mid = wide.step(rng.white(), 480.0, 0.5).band * 1.3 * crackle;
+            low + mid + torn.step(rng.white(), 1500.0, 0.5).band * 0.5 * crackle * crackle
+        })
+        .collect();
+    let mut sound = close_loop(roar, samples(seconds));
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        *value += (sine(t, 2210.0) + 0.7 * sine(t, 2210.75) + 0.4 * sine(t, 3315.5)) * 0.018;
+    }
+    low_pass_loop(&mut sound, 4200.0);
+    sound
+}
+
 /// Ein Hub der Ölpumpe: brummender Motor, ächzendes Lager, am Ende ein dumpfer Schlag.
 fn pump() -> Vec<f32> {
     let mut rng = Rng::new(17);
@@ -342,6 +366,7 @@ pub fn all() -> Vec<(String, Vec<f32>)> {
         ("drone".into(), drone()),
         ("fire".into(), fire()),
         ("plane".into(), plane()),
+        ("jet".into(), jet()),
         ("pump".into(), pump()),
         ("train".into(), train()),
     ];

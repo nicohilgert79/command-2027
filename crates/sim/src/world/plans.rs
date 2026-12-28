@@ -130,6 +130,13 @@ impl World {
                 if unit.plan.tasks.len() < MOST_TASKS {
                     unit.plan.tasks.push_back(task(to));
                 }
+            } else if unit.wing.is_some() {
+                // Flugzeuge kreisen über dem Ort und kommen nach jedem Laden dorthin zurück.
+                unit.plan = Plan {
+                    tasks: [task(to)].into(),
+                    repeats: true,
+                };
+                unit.order = Order::Idle;
             } else if !unit.pos.is_within(to, SHORTEST_PATROL) {
                 unit.plan = Plan {
                     tasks: [task(to), task(unit.pos)].into(),
@@ -158,6 +165,11 @@ impl World {
         for index in self.owned(player, units) {
             let unit = &self.units[index];
             let kind = &self.rules.units[unit.kind];
+            if unit.wing.is_some() {
+                // Ohne Auftrag fliegen sie von selbst heim.
+                self.units[index].order = Order::Idle;
+                continue;
+            }
             let own = self
                 .structures
                 .iter()

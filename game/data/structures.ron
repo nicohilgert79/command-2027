@@ -7,7 +7,8 @@
 // `annexes` sind Ausbauten: Am fertigen Gebäude kauft man einen davon dazu. Was er bringt, steht bei
 // `care`, `power` und `perks`. `group` bestimmt den Reiter im
 // Baumenü. `form` unterscheidet, was kein Gebäude ist: Pipelines, Gräben, Panzersperren und
-// Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können.
+// Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können, `stands` die der Flugzeuge,
+// die darauf Platz haben.
 [
     (
         id: "headquarters", name: "Kommandozentrale",
@@ -99,6 +100,15 @@
         size: (7, 6), hit_points: 1900, sight_m: 92, cost: 2200, build_s: 26, power: -4,
         requires: "vehicle_factory",
         produces: [AttackHelicopter, ReconDrone, CombatDrone],
+    ),
+    (
+        id: "airbase", name: "Fliegerhorst",
+        group: Military,
+        size: (7, 6), hit_points: 2400, sight_m: 100, cost: 1800, build_s: 28, power: -4,
+        requires: "vehicle_factory",
+        produces: [Fighter, StrikeAircraft],
+        stands: 4,
+        limit: 2,
     ),
     (
         id: "workshop", name: "Werkstatt",

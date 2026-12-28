@@ -492,7 +492,7 @@
                 id: "ua_usa_1", name: "Bradley und Javelin", cost: 60,
                 text: "Gibt den Schützenpanzer M2A2 Bradley und Trupps mit Javelin frei. Alle Panzer bekommen zusätzliche Reaktivpanzerung.",
                 unlocks: ["ua_bradley", "ua_javelin_team"],
-                boosts: [([MainBattleTank], (armor: 15))],
+                boosts: [([MainBattleTank], (armor: 20))],
                 reality: (
                     status: InService,
                     armament: "M2A2 Bradley ODS-SA mit 25-mm-Maschinenkanone, FGM-148 Javelin, Reaktivpanzerung Kontakt-1",
@@ -574,7 +574,7 @@
                 id: "ua_europe_1", name: "CV9040C und IRIS-T", cost: 60,
                 text: "Gibt den Schützenpanzer CV9040C und die Flugabwehr IRIS-T SLM frei. Alle Panzer bekommen zusätzliche Reaktivpanzerung.",
                 unlocks: ["cv9040c", "ua_iris_t"],
-                boosts: [([MainBattleTank], (armor: 15))],
+                boosts: [([MainBattleTank], (armor: 20))],
                 reality: (
                     status: InService,
                     armament: "CV9040C mit 40-mm-Kanone, IRIS-T SLM, Reaktivpanzerung Kontakt-1",

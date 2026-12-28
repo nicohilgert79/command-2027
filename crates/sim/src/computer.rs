@@ -13,6 +13,7 @@ mod care;
 mod landmark;
 mod progress;
 mod recon;
+mod wings;
 mod works;
 
 use crate::map::{Area, CELL_SIZE, Facing};
@@ -36,10 +37,15 @@ const GATHER_DISTANCE: Fx = Fx::const_from_int(45);
 const GATHER_RADIUS: Fx = Fx::const_from_int(40);
 /// So viele Ticks wartet er darauf, dass seine Truppe noch wächst.
 const PATIENCE: u32 = 150 * TICKS_PER_SECOND;
+/// Nach so langer Pause genügt ihm eine Welle von der Größe der ersten. Sonst wartete er auf eine
+/// Übermacht, die nie kommt.
+const LONGEST_PAUSE: u32 = 6 * 60 * TICKS_PER_SECOND;
 /// So viele Zellen weit wird um den Wunschort herum ein Bauplatz gesucht.
 const SITE_SEARCH: i32 = 16;
 /// So nah am Lager muss jedes weitere Nachschubzentrum stehen.
 const CENTRE_SEARCH: i32 = 12;
+/// Einen Fliegerhorst braucht niemand zu Fuß zu erreichen, er darf weiter draußen liegen.
+const BASE_SEARCH: i32 = 26;
 /// Ein Lager mit weniger Kisten lohnt kein neues Zentrum. Sind alle versorgten Lager zusammen so
 /// leer, wird es Zeit für das nächste.
 const POOR_DEPOT: u32 = 60;
@@ -115,6 +121,7 @@ impl Difficulty {
                 army: 9,
                 first_wave: 4,
                 wave_growth: 1,
+                muster: u32::MAX,
                 peace: seconds(6 * 60),
                 upgrades: 1,
                 has_workshop: false,
@@ -124,6 +131,7 @@ impl Difficulty {
                 carries: false,
                 scouts: false,
                 retreat: 0,
+                wings: 0,
             },
             Self::Medium => Style {
                 interval: seconds(1),
@@ -140,6 +148,7 @@ impl Difficulty {
                 army: 22,
                 first_wave: 6,
                 wave_growth: 2,
+                muster: u32::MAX,
                 peace: seconds(4 * 60),
                 upgrades: 5,
                 has_workshop: true,
@@ -149,6 +158,7 @@ impl Difficulty {
                 carries: true,
                 scouts: true,
                 retreat: 20,
+                wings: 3,
             },
             Self::Hard => Style {
                 interval: seconds(1) / 2,
@@ -166,6 +176,7 @@ impl Difficulty {
                 // Lieber spät und mit Übermacht: Kleinere Wellen verpuffen an der Verteidigung.
                 first_wave: 18,
                 wave_growth: 3,
+                muster: seconds(3 * 60),
                 peace: seconds(2 * 60),
                 upgrades: usize::MAX,
                 has_workshop: true,
@@ -175,6 +186,7 @@ impl Difficulty {
                 carries: true,
                 scouts: true,
                 retreat: 35,
+                wings: 4,
             },
         }
     }
@@ -256,6 +268,8 @@ struct Style {
     /// Größte Stärke der Truppe, in Panzern gerechnet, ebenso wie die der Angriffe.
     army: usize,
     first_wave: usize,
+    /// Ab diesem Tick kommt die erste Welle vor jedem weiteren Ausbau, bis sie losfährt.
+    muster: u32,
     /// So viel größer als der letzte wird jeder Angriff.
     wave_growth: usize,
     /// Vorher greift er nicht an.
@@ -275,6 +289,8 @@ struct Style {
     scouts: bool,
     /// Angreifer mit weniger Trefferpunkten (in Prozent) fahren zur Instandsetzung zurück.
     retreat: i32,
+    /// Flugzeuge auf seinem Fliegerhorst. Ohne welche baut er auch keinen.
+    wings: usize,
 }
 
 /// Ort auf der Karte, an dem der Computer nachsehen kann.
@@ -304,6 +320,8 @@ pub struct Computer {
     waves: usize,
     /// Größte Stärke der Reserve seit dem letzten Angriff und seit wann sie nicht mehr wächst
     peak: (usize, u32),
+    /// Tick des letzten Angriffs
+    last_wave: u32,
     threats: Threats,
     orders: Orders,
 }
@@ -321,6 +339,7 @@ impl Computer {
             attackers: Vec::new(),
             waves: 0,
             peak: (0, 0),
+            last_wave: 0,
             threats: Threats::default(),
             orders: Orders::new(),
         }
@@ -357,9 +376,14 @@ impl Computer {
         for unit in view.units().filter(|u| u.owner != self.player) {
             let kind = &rules.units[unit.kind];
             self.threats.air |= kind.flies() && kind.weapon.is_some();
+            self.threats.wings |= kind.is_jet();
             self.threats.drones |= kind.has_drone() && kind.flies();
             self.threats.guns |= kind.role == Role::Artillery;
         }
+        // Wer einen Fliegerhorst sieht, muss nicht erst auf die Flugzeuge warten.
+        let mut foreign = view.structures().filter(|s| s.owner != self.player);
+        self.threats.wings |= foreign.any(|s| rules.structures[s.kind].stands > 0);
+        self.threats.air |= self.threats.wings;
 
         let lookouts = self.lookouts.clone();
         let mut turn = Turn::new(view, self.player, self.style, home, lookouts);
@@ -373,6 +397,7 @@ impl Computer {
         turn.raise_supplies();
         turn.spend();
         self.command_army(&mut turn);
+        turn.fly_sorties();
         self.orders = std::mem::take(&mut turn.orders);
         let player = self.player;
         let commands = turn.commands.into_iter();
@@ -454,7 +479,9 @@ impl Computer {
             turn.mount(&reserve);
             self.attackers.extend(reserve.iter().map(|u| u.id));
             self.waves += 1;
+            self.style.muster = u32::MAX;
             self.peak = (0, turn.view.tick());
+            self.last_wave = turn.view.tick();
         } else {
             turn.man_works(&mut reserve);
             let strays = reserve
@@ -555,8 +582,11 @@ impl Computer {
         }
         // Wächst die Truppe schon lange nicht mehr, wird sie es auch später nicht tun.
         let is_stuck = now - self.peak.1 > PATIENCE && strength * 2 >= self.style.first_wave;
+        // Und wer nach verlustreichen Angriffen nur langsam wieder zu Kräften kommt, begnügt sich
+        // mit der Stärke des ersten.
+        let is_late = now - self.last_wave > LONGEST_PAUSE && strength >= self.style.first_wave;
         // Wer keine Verstärkung mehr bekommt, wartet auch nicht darauf.
-        let ready = peace_is_over && (strength >= wave || is_stuck) || !turn.can_grow();
+        let ready = peace_is_over && (strength >= wave || is_stuck || is_late) || !turn.can_grow();
         ready && !reserve.is_empty()
     }
 }
@@ -654,10 +684,13 @@ impl<'a> Turn<'a> {
     }
 
     /// Sichtbare Einheiten der Gegner, die etwas ausrichten können. Drohnen und Transportflugzeuge
-    /// lohnen keinen Marsch.
+    /// lohnen keinen Marsch, und Flugzeugen läuft niemand nach.
     fn enemy_units(&self) -> impl Iterator<Item = &'a Unit> {
         let foreign = self.view.units().filter(|u| u.owner != self.player);
-        foreign.filter(|u| !matches!(self.role(u), Role::ReconDrone | Role::CargoPlane))
+        foreign.filter(|u| {
+            let is_guest = matches!(self.role(u), Role::ReconDrone | Role::CargoPlane);
+            !is_guest && u.wing.is_none()
+        })
     }
 
     /// Bestellte, noch nicht gebaute Fahrzeuge dieser Rolle.
@@ -897,6 +930,14 @@ impl<'a> Turn<'a> {
             self.build_factory()?;
         }
         self.produce_trucks(self.style.trucks)?;
+        // Sonst träfe ihn die erste Welle eines schnelleren Gegners, während er noch ausbaut.
+        if self.view.tick() >= self.style.muster
+            && self.strength(self.army().into_iter()) < self.style.first_wave
+        {
+            // Eine Werkstatt bringt schon den ersten Verletzten zurück und zählt darum zur Truppe.
+            self.provide_care()?;
+            self.produce_army()?;
+        }
 
         // Neue Zentren, bevor die alten Lager leer sind. Eines genügt auf einmal.
         let supplied = self.supplied_depots();
@@ -925,6 +966,7 @@ impl<'a> Turn<'a> {
         self.dig_in()?;
         self.call_flights()?;
         self.equip_scouts()?;
+        self.equip_wings()?;
         self.produce_army()
     }
 
@@ -1147,6 +1189,9 @@ impl<'a> Turn<'a> {
             mix.map(|(role, _)| self.with_role(role).count() + self.queued(|r| r == role));
         let whole: usize = mix.iter().map(|(_, share)| share).sum();
         let mut strength = self.strength(self.army().into_iter());
+        let has_factory = !self
+            .structures(|t| t.produces.contains(&Role::MainBattleTank))
+            .is_empty();
         for producer in self.structures(makes_army) {
             if strength >= self.style.army {
                 break;
@@ -1164,7 +1209,8 @@ impl<'a> Turn<'a> {
             let (role, share) = mix[choice];
             let total: usize = counts.iter().sum();
             let is_factory = kind.produces.contains(&Role::MainBattleTank);
-            if !is_factory && counts[choice] * whole > share * (total + 2) {
+            // Ohne Fahrzeugwerk muss reichen, was die übrigen liefern.
+            if has_factory && !is_factory && counts[choice] * whole > share * (total + 2) {
                 continue;
             }
             let orders = self.commands.len();
@@ -1299,11 +1345,31 @@ impl<'a> Turn<'a> {
         // Weit weg vom Lager und mitten auf der Karte lohnt sich kein weiteres Nachschubzentrum.
         let is_extra =
             structure.takes_supplies && !self.structures(|t| t.takes_supplies).is_empty();
-        let reach = if is_extra { CENTRE_SEARCH } else { SITE_SEARCH };
-        let sites = self.view.sites_around(kind, near, reach);
+        let reach = if is_extra {
+            CENTRE_SEARCH
+        } else if structure.stands > 0 {
+            BASE_SEARCH
+        } else {
+            SITE_SEARCH
+        };
+        // Tore auf die Seite des Gegners, und unter gleich guten Plätzen den vorderen: So sind beide
+        // Startplätze gleich viel wert.
+        let front = self.enemy_start();
+        let facing = if front.y < self.home.y {
+            Facing::North
+        } else {
+            Facing::South
+        };
+        let sites = self.view.sites_around(kind, near, reach, facing);
         let site = sites.into_iter().map(Area::centre).min_by_key(|site| {
             let distance = (*site - near).length();
-            (distance + penalty(*site) + crowding(*site), site.y, site.x)
+            let way = (*site - front).length_sq_raw();
+            (
+                distance + penalty(*site) + crowding(*site),
+                way,
+                site.y,
+                site.x,
+            )
         });
         let Some(at) = site else {
             // Kein Platz, oder die Kommandozentrale fehlt: Der Nachschub bleibt für anderes.
@@ -1317,7 +1383,6 @@ impl<'a> Turn<'a> {
             .map(|u| u.id);
         self.engineers.retain(|id| Some(*id) != nearest);
         let units = nearest.into_iter().collect();
-        let facing = Facing::default();
         self.commands.push(Command::Build {
             units,
             kind,
@@ -1339,10 +1404,14 @@ impl<'a> Turn<'a> {
 
     /// Wo er den nächsten Gegner vermutet
     fn enemy_direction(&self) -> Vec2 {
+        let nearest = self.nearest_enemy_structure(self.home);
+        nearest.unwrap_or_else(|| self.enemy_start())
+    }
+
+    /// Startplatz des Gegners
+    fn enemy_start(&self) -> Vec2 {
         let mut starts = self.lookouts.iter().filter(|l| l.is_start);
-        self.nearest_enemy_structure(self.home)
-            .or_else(|| starts.next().map(|l| l.at))
-            .unwrap_or(self.view.centre())
+        starts.next().map_or(self.view.centre(), |l| l.at)
     }
 
     /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt.

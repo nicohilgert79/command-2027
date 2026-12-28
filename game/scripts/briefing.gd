@@ -7,10 +7,10 @@ extends RefCounted
 const ROLES: Dictionary[String, Dictionary] = {
 	"engineer": {good = "Errichtet und repariert Gebäude.", bad = "Unbewaffnet."},
 	"supply_truck": {good = "Holt Nachschub von den Lagern.", bad = "Unbewaffnet und ungeschützt."},
-	"main_battle_tank": {good = "Fahrzeuge aller Art und Schützengruppen.", bad = "Panzerabwehrtrupps, Hubschrauber."},
+	"main_battle_tank": {good = "Fahrzeuge aller Art und Schützengruppen.", bad = "Panzerabwehrtrupps, Hubschrauber, Jagdbomber."},
 	"infantry_fighting_vehicle": {good = "Schützengruppen und Hubschrauber. Sieht weit.", bad = "Kampfpanzer, Panzerabwehrtrupps."},
 	"artillery": {good = "Gebäude und Gruppen aus 150 m. Braucht jemanden, der das Ziel sieht.", bad = "Alles, was nah herankommt."},
-	"air_defence": {good = "Hubschrauber und Drohnen.", bad = "Alles am Boden, dort ist sie wehrlos."},
+	"air_defence": {good = "Flugzeuge, Hubschrauber und Drohnen.", bad = "Alles am Boden, dort ist sie wehrlos."},
 	"infantry": {good = "Andere Trupps. Billig und schnell ausgebildet.", bad = "Panzer aller Art, Artillerie."},
 	"anti_tank_team": {good = "Panzer aller Art, auch auf große Entfernung.", bad = "Schützengruppen, Hubschrauber."},
 	"scout_vehicle": {good = "Leichte Fahrzeuge und Trupps. Sieht weit, entdeckt Minen und ist getarnt, sobald er steht.", bad = "Alles mit einer größeren Kanone."},
@@ -19,6 +19,8 @@ const ROLES: Dictionary[String, Dictionary] = {
 	"drone_team": {good = "Schickt im Stand eine kleine Drohne hoch und sieht damit weit.", bad = "Fast wehrlos. Unterwegs und gestört sieht er kaum etwas."},
 	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
 	"combat_drone": {good = "Fahrzeuge und Gebäude. Sieht weit und fliegt lange.", bad = "Flugabwehr aller Art, langsam und verletzlich."},
+	"fighter": {good = "Alles, was fliegt. Startet von selbst, wenn sich ein fremdes Fluggerät dem Horst nähert.", bad = "Flugabwehr. Erreicht nichts am Boden und ist dort selbst leichte Beute."},
+	"strike_aircraft": {good = "Gebäude, Panzer und Haubitzen. In Sekunden am Ziel, ein Anflug richtet schweren Schaden an.", bad = "Flugabwehr, Jagdflugzeuge. Fliegt nach wenigen Schuss heim und steht dort ungeschützt."},
 	"cargo_plane": {good = "Wirft Nachschub über einer Abwurfzone ab.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
 	"recon_drone": {good = "Sieht am weitesten und lenkt die Artillerie.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
 }
@@ -31,10 +33,11 @@ const STRUCTURES: Dictionary[String, String] = {
 	"vehicle_factory": "Stellt Panzer, Spähwagen, Haubitzen, Flugabwehr, Radare und Störsender her.",
 	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Drohnentrupps aus. Als Ausbau gibt es ein Lazarett oder einen Übungsplatz.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
+	"airbase": "Heimat für Jagdflugzeuge und Jagdbomber. Sie fliegen von hier zum Ziel und kehren zum Beladen zurück. Geht er verloren, sind auch die Flugzeuge darauf verloren.",
 	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
 	"research_centre": "Ohne Forschungszentrum bleibt es bei der ersten Stufe jedes Entwicklungswegs. Geht es verloren, behältst du, was du schon erforscht hast.",
 	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
-	"air_defence_post": "Schützt vor Hubschraubern, Drohnen und Transportflugzeugen. Schweigt bei Strommangel.",
+	"air_defence_post": "Schützt vor allem, was fliegt. Schweigt bei Strommangel.",
 	"oil_derrick": "Fördert auf einem Ölfeld Nachschub, ganz ohne Transporter. Eine Pipeline zum Nachschubzentrum steigert die Menge.",
 	"drop_zone": "Hier werfen Transportflugzeuge Nachschub ab. Schießt der Gegner sie vorher ab, kommt nichts an.",
 	"trench": "Mit gedrückter Maustaste ziehen. Trupps darin sind schwer zu treffen und bleiben unentdeckt, auch wenn sie gehen. Gegen Drohnen schützt er weniger.",
@@ -83,6 +86,8 @@ static func of_unit(type: Dictionary) -> String:
 	text += "\n[color=#e59a7f]%s[/color] %s" % ["Vorsicht vor:" if type.armed else "Schwäche:", notes.bad]
 	if type.armed:
 		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
+	if type.payload:
+		text += "\nSchuss für einen Einsatz: %d, danach %d s Beladen. Braucht einen Stellplatz." % [type.payload, type.rearm_seconds]
 	if type.seats:
 		text += "\nNimmt einen Trupp mit."
 	var gear := of_gear(type)
@@ -117,6 +122,8 @@ static func of_structure(type: Dictionary) -> String:
 		facts += " · %s %d Strom" % ["erzeugt" if type.power > 0 else "braucht", absi(type.power)]
 	if type.mine_count:
 		facts += " · %d Minen" % type.mine_count
+	if type.stands:
+		facts += " · %d Stellplätze" % type.stands
 	if type.limit:
 		facts += " · höchstens %d" % type.limit
 	var text := "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]

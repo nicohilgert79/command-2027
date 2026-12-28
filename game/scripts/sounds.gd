@@ -37,6 +37,7 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"weld": {files = 3, volume = -19.0, reach = 14.0, voices = 3},
 	"jamming": {files = 1, volume = -12.0, reach = 34.0, voices = 2},
 	"wings": {files = 2, volume = -13.0, reach = 24.0, voices = 2},
+	"bomb": {files = 2, volume = -11.0, reach = 34.0, voices = 4},
 	"train_horn": {files = 1, volume = -8.0, reach = 60.0, voices = 2},
 }
 
@@ -64,6 +65,7 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"rotor": {volume = -23.0, reach = 40.0, voices = 4},
 	"drone": {volume = -32.0, reach = 34.0, voices = 3},
 	"plane": {volume = -17.0, reach = 55.0, voices = 2},
+	"jet": {volume = -17.0, reach = 48.0, voices = 4},
 	"pump": {volume = -27.0, reach = 20.0, voices = 3},
 	"train": {volume = -20.0, reach = 38.0, voices = 2},
 	"fire": {volume = -23.0, reach = 24.0, voices = 4},
@@ -232,6 +234,9 @@ func _share_out() -> void:
 	for vehicle: VehicleView in world.vehicles.values() if running else []:
 		if vehicle is TransportView:
 			wanted["plane"].append(vehicle)
+		elif vehicle is JetView:
+			if not (vehicle as JetView).parked:
+				wanted["jet"].append(vehicle)
 		elif vehicle is AircraftView:
 			wanted["drone" if (vehicle as AircraftView).is_drone else "rotor"].append(vehicle)
 		elif not vehicle is SquadView:

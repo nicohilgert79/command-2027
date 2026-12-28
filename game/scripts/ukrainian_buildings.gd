@@ -56,12 +56,12 @@ static func headquarters(site: BuildingSite) -> void:
 
 
 ## Ausgezogener Mast mit Abspannseilen und kleinen Antennen.
-static func _telescope_mast(kit: MeshKit, foot: Vector3, tall: float) -> void:
+static func _telescope_mast(kit: MeshKit, foot: Vector3, tall: float, spread := 1.6) -> void:
 	kit.firm = true
 	for i in 4:
 		kit.tube(&"steel", 0.13 - i * 0.027, tall / 4.0 + 0.2, foot + Vector3.UP * tall * (i + 0.5) / 4.0, Vector3.UP, -1.0, 8)
 	for i in 3:
-		var out := Vector3(cos(i * TAU / 3.0 + 0.4), 0.0, sin(i * TAU / 3.0 + 0.4)) * 1.6
+		var out := Vector3(cos(i * TAU / 3.0 + 0.4), 0.0, sin(i * TAU / 3.0 + 0.4)) * spread
 		kit.pipe(&"dark", 0.012, [foot + Vector3.UP * tall * 0.75, foot + out], 3)
 	kit.box(&"white", Vector3(0.5, 0.5, 0.14), foot + Vector3(0.0, tall - 0.4, 0.14), Vector3.ZERO, 0.03)
 	kit.tube(&"dark", 0.025, 1.1, foot + Vector3.UP * (tall + 0.5), Vector3.UP, -1.0, 5)
@@ -245,6 +245,47 @@ static func airfield(site: BuildingSite) -> void:
 	kit.pipe(&"metal", 0.16, [trailer + Vector3(0.0, 1.1, 0.6), trailer + Vector3(0.0, 4.4, 0.6)], 10)
 	site.spin(Parts.radar_panel(Vector2(2.6, 1.8), &"canvas"), trailer + Vector3(0.0, 4.6, 0.6), 4.0)
 	Parts.sandbags(kit, Vector3(2.8, 0.1, -7.6), Vector3(6.0, 0.1, -7.6), 3)
+
+
+## Ausweichflugplatz auf einer Straße: Beobachtungsstand auf einem Container, Tarnnetz und Sandsäcke.
+static func airbase(site: BuildingSite) -> void:
+	var kit := site.kit
+	Parts.flight_line(site)
+	var tower := Parts.TOWER
+	kit.box(&"paint", Vector3(2.0, 2.3, 3.6), tower + Vector3(0.0, 1.35, -0.2), Vector3.ZERO, 0.05)
+	for i in 5:
+		for side: float in [-1.0, 1.0]:
+			kit.box(&"paint", Vector3(0.08, 2.0, 0.2), tower + Vector3(side * 1.02, 1.35, -1.6 + i * 0.7), Vector3.ZERO, 0.02)
+	kit.firm = true
+	for x: float in [-0.85, 0.85]:
+		for z: float in [-1.2, 0.8]:
+			kit.box(&"wood", Vector3(0.2, 3.4, 0.2), tower + Vector3(x, 4.1, z), Vector3.ZERO, 0.02)
+	kit.firm = false
+	for side: float in [-1.0, 1.0]:
+		kit.pipe(&"wood", 0.07, [tower + Vector3(side * 0.85, 2.6, -1.2), tower + Vector3(side * 0.85, 5.6, 0.8)], 6)
+	kit.box(&"timber", Vector3(3.2, 0.2, 3.2), tower + Vector3(0.0, 5.7, -0.2), Vector3.ZERO, 0.03)
+	kit.box(&"timber", Vector3(2.9, 1.0, 2.9), tower + Vector3(0.0, 6.3, -0.2), Vector3.ZERO, 0.03)
+	kit.box(&"glass", Vector3(2.8, 0.9, 2.8), tower + Vector3(0.0, 7.2, -0.2), Vector3.ZERO, 0.02)
+	for x: float in [-1.4, 1.4]:
+		for z: float in [-1.4, 1.4]:
+			kit.box(&"wood", Vector3(0.16, 1.2, 0.16), tower + Vector3(x, 7.2, z - 0.2), Vector3.ZERO, 0.02)
+	kit.box(&"roof", Vector3(3.6, 0.16, 3.6), tower + Vector3(0.0, 7.8, -0.2), Vector3(0.0, 0.0, 0.06), 0.03)
+	kit.box(&"team", Vector3(2.92, 0.24, 0.05), tower + Vector3(0.0, 6.6, 1.27), Vector3.ZERO, 0.01)
+	# Tarnnetz über dem Dach
+	var net: Array[PackedVector3Array] = []
+	for i in 7:
+		var row := PackedVector3Array()
+		for j in 7:
+			var share := Vector2(i - 3, j - 3) / 3.0
+			row.append(tower + Vector3(share.x * 2.5, 8.35 - share.length_squared() * 0.55 + 0.12 * ((i + j) % 2), share.y * 1.75 - 0.1))
+		net.append(row)
+	kit.sheet(&"net", net)
+	_telescope_mast(kit, tower + Vector3(0.0, 2.5, -1.6), 6.6, 0.9)
+	for side: float in [-1.0, 1.0]:
+		Parts.sandbags(kit, Vector3(side * 13.6, 0.0, -11.0), Vector3(side * 13.6, 0.0, -5.0), 2)
+		Parts.sandbags(kit, Vector3(side * 13.6, 0.0, 5.6), Vector3(side * 13.6, 0.0, 11.0), 2)
+		for i in 3:
+			kit.tube(&"rubber", 0.42, 0.24, Vector3(side * 8.0, 0.33 + i * 0.24, 4.6 + (i % 2) * 0.05), Vector3.UP, -1.0, 14)
 
 
 ## Viele kleine Gasmotoren in Containern statt eines großen Ziels, dazwischen Betonwände. Die

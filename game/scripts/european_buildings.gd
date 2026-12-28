@@ -247,6 +247,36 @@ static func airfield(site: BuildingSite) -> void:
 	_hedge(kit, Vector3(4.4, 0.0, -11.2), Vector3(4.0, 0.8, 0.8))
 
 
+## Fliegerhorst: schlanker weißer Turm mit runder Kanzel und Grün zwischen den Bahnen.
+static func airbase(site: BuildingSite) -> void:
+	var kit := site.kit
+	Parts.flight_line(site)
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"turf", Vector3(1.0, 0.14, 7.0), Vector3(side * 8.0, 0.18, 1.2), Vector3.ZERO, 0.04)
+		kit.box(&"white", Vector3(0.12, 0.2, 7.2), Vector3(side * 8.54, 0.2, 1.2), Vector3.ZERO, 0.01)
+		kit.box(&"white", Vector3(0.12, 0.2, 7.2), Vector3(side * 7.46, 0.2, 1.2), Vector3.ZERO, 0.01)
+	var tower := Parts.TOWER
+	kit.firm = true
+	kit.tube(&"concrete", 1.1, 0.5, tower + Vector3.UP * 0.3, Vector3.UP, -1.0, 24)
+	kit.tube(&"white", 0.95, 6.2, tower + Vector3.UP * 3.6, Vector3.UP, 0.78, 24)
+	kit.tube(&"white", 0.78, 1.0, tower + Vector3.UP * 7.2, Vector3.UP, 1.9, 24)
+	kit.firm = false
+	for i in 4:
+		kit.box(&"glass", Vector3(0.5, 0.6, 0.05), tower + Vector3(0.0, 2.0 + i * 1.3, 0.92 - i * 0.035), Vector3.ZERO, 0.005)
+	kit.box(&"dark", Vector3(0.8, 1.7, 0.06), tower + Vector3(0.0, 1.0, 0.95), Vector3.ZERO, 0.01)
+	kit.tube(&"team", 0.86, 0.5, tower + Vector3.UP * 6.2, Vector3.UP, -1.0, 24)
+	kit.tube(&"steel", 2.3, 0.14, tower + Vector3.UP * 7.75, Vector3.UP, -1.0, 24)
+	kit.tube(&"glass", 1.7, 1.4, tower + Vector3.UP * 8.5, Vector3.UP, 2.0, 12)
+	for i in 12:
+		var out := Vector3(cos(i * TAU / 12.0), 0.0, sin(i * TAU / 12.0))
+		kit.pipe(&"white", 0.05, [tower + out * 1.73 + Vector3.UP * 7.8, tower + out * 2.04 + Vector3.UP * 9.2], 5)
+	kit.tube(&"white", 2.35, 0.26, tower + Vector3.UP * 9.3, Vector3.UP, 2.05, 24)
+	kit.tube(&"metal", 0.05, 2.0, tower + Vector3(0.8, 10.4, 0.0), Vector3.UP, 0.02, 6)
+	kit.ball(&"beacon", Vector3.ONE * 0.12, tower + Vector3(0.8, 11.4, 0.0), 8)
+	kit.tube(&"steel", 0.16, 0.5, tower + Vector3(-0.4, 9.65, 0.0), Vector3.UP, -1.0, 10)
+	site.spin(_bar_radar(2.6), tower + Vector3(-0.4, 9.9, 0.0), 2.6)
+
+
 ## Windrad, zwei Gasspeicher und Solarfelder, dazu ein kleines Blockheizkraftwerk.
 static func power_plant(site: BuildingSite) -> void:
 	var kit := site.kit

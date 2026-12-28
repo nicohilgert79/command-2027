@@ -140,6 +140,7 @@ fn only_some_weapons_reach_aircraft() {
             Role::AirDefence
             | Role::InfantryFightingVehicle
             | Role::ScoutVehicle
+            | Role::Fighter
             | Role::Infantry => Some(true),
             Role::SupplyTruck
             | Role::Engineer

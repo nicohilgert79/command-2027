@@ -487,10 +487,12 @@ impl World {
         kind: usize,
         near: Vec2,
         cells: i32,
+        facing: Facing,
     ) -> Vec<Area> {
         let Ok(size) = self.may_place(player, kind) else {
             return Vec::new();
         };
+        let size = facing.turn(size);
         let layout = Layout::known(self, player);
         let line = -cells..=cells;
         let sites = line.clone().flat_map(|y| line.clone().map(move |x| (x, y)));
@@ -499,7 +501,7 @@ impl World {
             Area::around(near + way, size)
         });
         let (roomy, narrow): (Vec<Area>, Vec<Area>) = sites.partition(|a| layout.is_roomy(*a));
-        let fits = |a: &Area| layout.check(kind, *a, Facing::default()).is_ok();
+        let fits = |a: &Area| layout.check(kind, *a, facing).is_ok();
         let roomy: Vec<Area> = roomy.into_iter().filter(fits).collect();
         if roomy.is_empty() {
             narrow.into_iter().filter(fits).collect()

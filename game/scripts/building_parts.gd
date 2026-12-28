@@ -481,6 +481,59 @@ static func apron(site: BuildingSite, ground := &"tar") -> void:
 	barrels(kit, Vector3(size.x * 0.13, 0.0, -size.y * 0.3))
 
 
+## Stellplätze eines Fliegerhorsts, seitlich und nach vorne von der Mitte aus wie `STANDS` in der
+## Simulation. Gelandet wird von hinten über die Fläche, darum ist dazwischen alles niedrig.
+const STANDS: Array[Vector2] = [Vector2(-11.1, -1.5), Vector2(-4.9, 2.5), Vector2(4.9, 2.5), Vector2(11.1, -1.5)]
+## Mitte des Turms zwischen den inneren Bahnen. Unten ist nur für einen schmalen Schaft Platz.
+const TOWER := Vector3(0.0, 0.0, -9.4)
+
+
+## Fläche eines Fliegerhorsts: vier Bahnen mit Haltelinien, Lichtern und dem Gerät zum Beladen.
+static func flight_line(site: BuildingSite, ground := &"tar") -> void:
+	var kit := site.kit
+	var size := site.size
+	kit.box(ground, Vector3(size.x - 0.6, 0.08, size.y - 0.6), Vector3(0.0, 0.17, 0.0), Vector3.ZERO, 0.02)
+	for i in STANDS.size():
+		var stand := STANDS[i]
+		# Leitlinie, daneben die Schwelle mit Balken, an der sie aufsetzen
+		for step in 12:
+			var z := -size.y / 2.0 + 1.4 + step * (size.y - 2.6) / 11.0
+			if step % 2 == 0 or absf(z - stand.y) < 3.0:
+				kit.box(&"stripe", Vector3(0.2, 0.03, 1.5), Vector3(stand.x, 0.222, z), Vector3.ZERO, 0.002)
+		for bar in 6:
+			kit.box(&"mark", Vector3(0.32, 0.03, 1.7), Vector3(stand.x + (bar - 2.5) * 0.7, 0.222, -size.y / 2.0 + 1.5), Vector3.ZERO, 0.002)
+		# Halteplatz für das Bugrad und Reifenspuren
+		kit.box(&"stripe", Vector3(2.2, 0.03, 0.2), Vector3(stand.x, 0.225, stand.y + 2.6), Vector3.ZERO, 0.002)
+		for side: float in [-1.0, 1.0]:
+			kit.box(&"rubber", Vector3(0.18, 0.02, size.y * 0.4), Vector3(stand.x + side * 0.85, 0.214, -size.y * 0.24), Vector3.ZERO, 0.001)
+			for spot in 5:
+				var z := -size.y / 2.0 + 0.8 + spot * (size.y - 1.6) / 4.0
+				kit.tube(&"metal", 0.1, 0.1, Vector3(stand.x + side * 2.7, 0.24, z), Vector3.UP, 0.08, 8)
+				kit.ball(&"lamp", Vector3(0.08, 0.07, 0.08), Vector3(stand.x + side * 2.7, 0.31, z), 6)
+		# Nummer des Platzes als Reihe von Punkten in der Farbe des Spielers
+		for dot in i + 1:
+			kit.box(&"team", Vector3(0.42, 0.03, 0.42), Vector3(stand.x + (dot - i / 2.0) * 0.62, 0.224, size.y / 2.0 - 1.2), Vector3.ZERO, 0.002)
+	# Bombenwagen und Tankkarren zwischen den Plätzen, so flach, dass die Flügel darüber passen
+	for side: float in [-1.0, 1.0]:
+		for cart in 2:
+			var at := Vector3(side * 8.0, 0.2, -5.6 + cart * 13.4)
+			kit.box(&"stripe", Vector3(0.9, 0.12, 2.3), at + Vector3.UP * 0.36, Vector3.ZERO, 0.02)
+			for wheel in 4:
+				kit.tube(&"rubber", 0.18, 0.12, at + Vector3(0.48 * (1.0 if wheel % 2 == 0 else -1.0), 0.18, 0.75 if wheel < 2 else -0.75), Vector3.RIGHT, -1.0, 10)
+			for bomb in 2:
+				var place := at + Vector3((bomb - 0.5) * 0.44, 0.56, 0.0)
+				kit.tube(&"green", 0.15, 1.3, place, Vector3.BACK, -1.0, 12)
+				kit.tube(&"green", 0.15, 0.4, place + Vector3.BACK * 0.84, Vector3.BACK, 0.03, 12)
+				kit.box(&"metal", Vector3(0.34, 0.03, 0.26), place + Vector3.FORWARD * 0.74, Vector3(0.0, 0.0, 0.78), 0.003)
+				kit.box(&"metal", Vector3(0.34, 0.03, 0.26), place + Vector3.FORWARD * 0.74, Vector3(0.0, 0.0, -0.78), 0.003)
+	# Feuerlöscher und Schlauchtrommel vor dem Turm
+	for item in 3:
+		kit.tube(&"red", 0.16, 0.8, Vector3((item - 1) * 0.5, 0.6, TOWER.z + 2.2), Vector3.UP, 0.13, 10)
+	kit.tube(&"steel", 0.5, 0.5, Vector3(0.0, 0.72, TOWER.z + 3.4), Vector3.RIGHT, -1.0, 16)
+	kit.tube(&"rubber", 0.4, 0.4, Vector3(0.0, 0.72, TOWER.z + 3.4), Vector3.RIGHT, -1.0, 16)
+	windsock(site, Vector3(0.0, 0.0, size.y / 2.0 - 0.8), 4.2)
+
+
 static func windsock(site: BuildingSite, foot: Vector3, tall: float) -> void:
 	site.kit.firm = true
 	site.kit.tube(&"metal", 0.05, tall, foot + Vector3.UP * tall / 2.0, Vector3.UP, -1.0, 6)

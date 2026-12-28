@@ -256,6 +256,26 @@ fn whistle(seed: u32) -> Vec<f32> {
     sound
 }
 
+/// Bombe im freien Fall: Der Ton sinkt, das Rauschen der Luft schwillt an.
+fn bomb(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let top = rng.range(1500.0, 1800.0);
+    let mut phase = 0.0;
+    let mut filter = Filter::default();
+    let mut sound: Vec<f32> = times(1.25)
+        .map(|t| {
+            let share = t / 1.25;
+            let pitch = top * (1.0 - 0.55 * share) * (1.0 + 0.008 * sine(t, 23.0));
+            phase += pitch / RATE;
+            let air = filter.step(rng.white(), pitch * 0.7, 0.8).band;
+            let tone = (phase * TAU).sin() * 0.4;
+            (tone + air * (0.3 + share)) * (t / 0.12).min(1.0) * (0.35 + 0.65 * share)
+        })
+        .collect();
+    fade_out(&mut sound, 0.12);
+    sound
+}
+
 /// Feuerwerk zerplatzt und prasselt nach.
 fn crackle(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
@@ -476,6 +496,8 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("splash_2", splash(63)),
         ("whistle_1", whistle(65)),
         ("whistle_2", whistle(66)),
+        ("bomb_1", bomb(91)),
+        ("bomb_2", bomb(92)),
         ("crackle_1", crackle(57)),
         ("crackle_2", crackle(58)),
         ("bonk", bonk()),

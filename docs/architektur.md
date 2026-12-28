@@ -42,7 +42,7 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 10. Sicht aller Spieler neu berechnen
 
 Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `traffic`, `plans`, `combat`, `base`,
-`supply`, `oil`, `airdrop`, `works`, `berth`, `mines`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+`supply`, `oil`, `airdrop`, `wings`, `works`, `berth`, `mines`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Fahren und Befehle
@@ -143,6 +143,24 @@ nicht bei der Rolle: `drone_sight_m`, `lies_low`, `radar_m` und `jamming_m`.
 - **Im Bild:** `ReconFactory` baut Fahrzeuge und Drohnen. Mast oder Antenne sind ein eigenes Teil (`rig`), das
   `VehicleView` im Stand ausfährt. Die Drohne eines Trupps (`TeamDrone`) ist nur Darstellung.
 
+## Flugzeuge
+
+`world/wings.rs` führt alles, was von einem Fliegerhorst startet. Ob ein Typ dazugehört, sagt `sortie` in `units.ron`:
+Schuss je Einsatz, Zeit in der Luft, Zeit zum Beladen.
+
+- **Bahnen:** Der Horst hat vier Stellplätze (`STANDS`) und je einen eigenen Lande- und Startweg: von hinten über
+  den Zaun, nach vorne zum Tor hinaus. So warten Flugzeuge nie aufeinander, und kein Gebäude steht im Weg.
+- **Phasen** (`Stage`): geparkt, im Start, in der Luft, in der Landung. Geparkte sind Ziele am Boden, für die Flugabwehr
+  gibt es sie dann nicht. Beladen und ausgebessert wird nur mit Strom.
+- **Anflug:** Flugzeuge können nicht stehen bleiben und nicht beliebig eng wenden. Liegt ein Ziel im Wendekreis,
+  gewinnen sie erst Abstand (`Wing.extends`) und drehen dann ein. Ohne dieses Gedächtnis kreisten sie ewig um den Punkt.
+- **Waffen** zeigen in Flugrichtung, nur ihr Suchkopf schwenkt. Bomben (`Flight::Falling`, Schadensart `Bomb`) treffen
+  den Ort, an dem das Ziel beim Abwurf war.
+- **Aufträge:** Angriff, Kreisen und Streife enden, wenn Munition oder Treibstoff knapp werden, die Streife geht nach
+  dem Beladen weiter. Wer seinen Horst verliert, sucht einen freien Platz auf einem anderen und stürzt sonst ab.
+- **Im Bild:** `JetFactory` baut die zehn Flugzeuge aus Maßen in echten Metern, `JetView` rechnet Höhe, Kurvenlage,
+  Fahrwerk und Nachbrenner aus der Bewegung am Boden. `BuildingParts.flight_line` legt die Bahnen aller Horste an.
+
 ## Waffen
 
 Eine Waffe (`weapons.ron`) hat eine Schadensart, eine Flugbahn und zulässige Ziele.
@@ -152,6 +170,7 @@ Eine Waffe (`weapons.ron`) hat eine Schadensart, eine Flugbahn und zulässige Zi
 - **Gelenkt:** Panzerabwehr- und Flugabwehrraketen folgen ihrem Ziel.
 - **Ballistisch:** Haubitzen schießen auf einen Punkt, mit Mindestreichweite und Wirkung in der Fläche. Ihre
   Reichweite ist größer als ihre Sicht, sie brauchen also jemanden, der das Ziel sieht. Dafür gibt es Drohnen.
+- **Fallend:** Bomben und Gleitbomben der Jagdbomber, mit großer Wirkung in der Fläche.
 
 `damage.ron` sagt, wie viel eine Schadensart gegen welche Panzerung ausrichtet. Daraus ergibt sich der Kreislauf:
 Panzer schlagen Schützenpanzer und Schützen, Panzerabwehrtrupps und Hubschrauber schlagen Panzer, Schützen
@@ -231,7 +250,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
-- **Gebäude der Nationen:** Kommandozentrale, Kaserne, Fahrzeugwerk, Flugplatz und Kraftwerk baut jede Fraktion auf
+- **Gebäude der Nationen:** Kommandozentrale, Kaserne, Fahrzeugwerk, Heeresflugplatz, Fliegerhorst und Kraftwerk baut jede Fraktion auf
   ihre Art (`american_buildings.gd` und so weiter). Die übrigen teilen sich ein Modell (`StructureFactory`,
   `ServiceBuildings`) und bekommen Farben, Mauern und Dächer der Nation. Gemeinsame Bauteile stehen in `BuildingParts`.
   Grundfläche, Tor, Landeplätze und der Platz für das Lazarett sind überall gleich, das prüft der Testteil `nations`.
@@ -327,7 +346,16 @@ bleibt beim Plan seines Schwerpunkts, denn dort kostete die vorgezogene Kaserne 
 
 Weitere Nachschubzentren baut er nur dicht an einem Lager. Findet er dort keinen Platz, lässt er es: Ein Zentrum
 mitten auf der Karte verlor er regelmäßig samt der Truppe, die es schützen sollte. Wächst seine Reserve
-zweieinhalb Minuten lang nicht mehr, greift er auch mit einer kleineren Welle an.
+zweieinhalb Minuten lang nicht mehr, greift er auch mit einer kleineren Welle an. Nach sechs Minuten ohne Angriff genügt
+ihm die Stärke der ersten. „Schwer“ stellt ab der dritten Minute erst diese erste Welle und eine Werkstatt auf, bevor
+er weiter ausbaut, sonst überrannte ihn „Mittel“ auf kleinen Karten.
+
+Seine Tore zeigen auf die Seite des Gegners. Als sie alle nach Süden zeigten, gewann zwischen gleichen Computern der
+obere Startplatz 62 % der Partien, seither sind es 46 bis 50 %.
+
+Auf „Mittel“ und „Schwer“ baut er einen Fliegerhorst, sobald seine Truppe steht und der Nachschub gerade reicht
+(`computer/wings.rs`). Sparen lohnt sich dafür nicht. Jagdbomber schickt er zu zweit dorthin, wo sie nach Abzug der
+bekannten Flugabwehr am meisten zerstören. Jäger kauft er erst, wenn er fremde Flugzeuge gesehen hat.
 
 Auf „Mittel“ und „Schwer“ stellt er Aufklärer auf (`computer/recon.rs`), Radar und Störsender aber erst, wenn er
 Haubitzen oder Drohnen des Gegners gesehen hat. Radar und Störsender bekommen einen Platz abseits der Wege seiner
@@ -356,7 +384,7 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 41 bis
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
   56 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
   eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
@@ -382,8 +410,8 @@ Was dabei zählt, von stark nach schwach:
 | Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
-Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ schlägt „Leicht“ praktisch immer, „Schwer“ gewinnt gegen
-„Mittel“ gut 80 % der Partien. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
+Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ gewinnt gegen „Leicht“ neun von zehn Partien,
+„Schwer“ gegen „Mittel“ je nach Karte 80 bis 92 %. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
 zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpufften.
 
 ## Vergleich mit dem Original
@@ -401,13 +429,14 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
-- Die Startplätze sind nicht gleichwertig. Zwischen gleichen Computern gewinnt oben rechts etwa 60 % der
-  Partien, im Flusstal sogar gut 70 %. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
+- In der Kleinstadt gewinnt zwischen gleichen Computern der untere Startplatz etwa zwei Drittel der Partien. Die
+  Ursache ist offen, auf den anderen Karten ist es ausgeglichen.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
 - Werkstatt, Forschungszentrum, Nachschubzentrum und Stellungen unterscheiden sich je Fraktion nur in Material,
   Dach und Zubehör, nicht im Grundriss.
-- Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen.
+- Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen, ebenso die
+  Bordkanonen der Flugzeuge.
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
 - Musik und Sprachausgabe fehlen. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.

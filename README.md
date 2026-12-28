@@ -5,9 +5,9 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
-Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion vierzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
-Drohnentrupp, Kampfhubschrauber und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
+Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
 
 ## Starten
@@ -33,7 +33,7 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 2. Im Nachschubzentrum weitere Transporter bestellen. Leere Lager verschwinden, dann muss man sich
    auf der Karte ausbreiten.
 3. Das **Fahrzeugwerk** bauen, es liefert Panzer, Haubitzen, Flugabwehr und Aufklärer. Aus der **Kaserne** kommen
-   Trupps zu Fuß, vom **Heeresflugplatz** Hubschrauber und Drohnen.
+   Trupps zu Fuß, vom **Heeresflugplatz** Hubschrauber und Drohnen, vom **Fliegerhorst** Flugzeuge.
 4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer,
    und Flugabwehrstellungen schießen nicht.
 5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern, Trupps in Gräben und Bunkern
@@ -53,14 +53,16 @@ langsamer, und Flüge kommen seltener.
 
 | Einheit | gut gegen | Vorsicht vor |
 |---|---|---|
-| Kampfpanzer | Fahrzeuge, Trupps | Panzerabwehrtrupps, Hubschraubern |
+| Kampfpanzer | Fahrzeuge, Trupps | Panzerabwehrtrupps, Hubschraubern, Jagdbombern |
 | Schützenpanzer | Schützengruppen, Hubschrauber | Kampfpanzern, Panzerabwehrtrupps |
 | Panzerhaubitze | Gebäude und Gruppen aus 150 m | allem, was nah herankommt |
-| Flugabwehr | Hubschrauber, Drohnen, Transportflugzeuge | allem am Boden |
+| Flugabwehr | alles, was fliegt | allem am Boden |
 | Schützengruppe | andere Trupps | Panzern aller Art, Artillerie |
 | Panzerabwehrtrupp | Panzer aller Art | Schützengruppen, Hubschraubern |
 | Kampfhubschrauber | Panzer, Haubitzen, Panzerabwehrtrupps | Flugabwehr, Schützenpanzern |
 | Aufklärungsdrohne | sieht weit, lenkt die Artillerie | Flugabwehr |
+| Jagdflugzeug | alles, was fliegt | Flugabwehr; erreicht nichts am Boden |
+| Jagdbomber | Gebäude, Panzer, Haubitzen | Flugabwehr, Jagdflugzeugen |
 | Spähwagen | leichte Fahrzeuge, Trupps; im Stand getarnt, entdeckt Minen | allem mit größerer Kanone |
 | Drohnentrupp | sieht im Stand doppelt so weit | fast allem |
 | Artillerieradar | zeigt feuernde Haubitzen im Umkreis von über 200 m | allem, es ist unbewaffnet |
@@ -68,6 +70,24 @@ langsamer, und Flüge kommen seltener.
 
 Haubitzen schießen weiter, als sie sehen. Eine Drohne, ein Spähwagen oder ein Schützenpanzer muss das Ziel für sie im
 Blick haben. Drohnentrupp, Radar und Störsender arbeiten nur im Stand und brauchen zwei Sekunden, bis sie so weit sind.
+
+**Flugzeuge** starten von einem **Fliegerhorst** mit vier Stellplätzen. Sie fliegen zum Ziel, werfen ab, kehren von selbst
+zurück und stehen etwa zwanzig Sekunden lang zum Beladen auf ihrem Platz. Dort sind sie leichte Beute für alles, was am
+Boden schießt. Geht der Horst verloren, sind auch die Flugzeuge darauf verloren; wer gerade fliegt, sucht sich einen
+freien Platz auf einem anderen Horst.
+
+| Nation | Jagdflugzeug | Jagdbomber |
+|---|---|---|
+| USA | F-35A mit AIM-120 | F-15E mit GBU-31 |
+| Europa | Eurofighter mit Meteor | Tornado mit GBU-54 |
+| China | J-20 mit PL-15 | J-16 mit KD-88 |
+| Russland | Su-35S mit R-77-1 | Su-34 mit FAB-500 und Gleitsatz UMPK |
+| Ukraine | F-16AM mit AIM-120 | Su-25 mit AASM Hammer |
+
+Ein Bewegungsbefehl lässt sie dort kreisen, bis der Treibstoff knapp wird. Auf Patrouille fliegen sie nach jedem Beladen
+wieder los. Jäger auf dem Horst starten von selbst, wenn sich ein fremdes Fluggerät nähert, außer bei „Position halten“.
+Eine einzelne Flugabwehr beschädigt Jagdbomber nur. Von zweien, die zusammen angreifen, verlieren sie gegen zwei
+Flugabwehrfahrzeuge etwa jeden dritten, gegen vier fast jeden zweiten.
 
 | Gelände | Vorteil | Nachteil |
 |---|---|---|
@@ -172,6 +192,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick auf Bunker oder Schützenpanzer | gewählte Trupps besetzen ihn oder steigen ein |
+| Rechtsklick auf den Fliegerhorst | gewählte Flugzeuge kehren zurück |
 | P | Trupps steigen aus |
 | Linksklick und ziehen bei Graben und Panzersperre | Länge und Richtung festlegen; Umschalt behält das Werkzeug |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
@@ -189,8 +210,8 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | F2, F3 | Position halten, Feuer einstellen – beides gilt, bis man es wieder abschaltet |
 | F4, dann Linksklick | Patrouille, mit Umschalt über mehrere Punkte |
 | F5, dann Linksklick auf eine eigene Einheit | begleiten |
-| F6 | Rückzug zur Werkstatt oder zum Lazarett |
-| X, T | Halt, alle Kampffahrzeuge auswählen |
+| F6 | Rückzug zur Werkstatt oder zum Lazarett, Flugzeuge auf ihren Horst |
+| X, T, F7 | Halt, alle Kampfeinheiten außer Flugzeugen auswählen, alle Flugzeuge auswählen |
 | Tab | nächsten untätigen Pionier oder Transporter auswählen |
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen; zweimal kurz hintereinander springt zu ihr. Die Nummer steht über jeder Einheit |
 | WASD, Pfeile, Bildschirmrand, mit der mittleren Maustaste ziehen | Kamera verschieben, das Tempo steht in den Einstellungen |
@@ -224,7 +245,7 @@ Entwicklungswege stehen in `game/data/upgrades.ron`, auch jede Stufe braucht ein
 Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`,
-die fünf großen Gebäude je Fraktion in `american_buildings.gd` und den anderen Dateien mit dieser Endung.
+die sechs großen Gebäude je Fraktion in `american_buildings.gd` und den anderen Dateien mit dieser Endung.
 
 Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 

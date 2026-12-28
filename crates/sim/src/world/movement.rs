@@ -235,6 +235,7 @@ impl World {
     pub(super) fn drive(&mut self, contacts: &[Contact]) {
         let before: Vec<Vec2> = self.units.iter().map(|u| u.pos).collect();
         self.follow_orders(contacts);
+        self.fly_wings(contacts);
         self.separate();
         self.measure_movement(&before);
     }
@@ -256,7 +257,7 @@ impl World {
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
         let road = Road::new(map, rules, units);
         for (index, unit) in units.iter_mut().enumerate() {
-            if !unit.is_outside() {
+            if !unit.is_outside() || unit.wing.is_some() {
                 continue;
             }
             taken[index] = None;

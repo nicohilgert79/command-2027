@@ -282,7 +282,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	elif event.is_action("order_stop"):
 		stop()
 	elif event.is_action("select_all"):
-		_select(_armed(_mine()), false)
+		# Flugzeuge führt man für sich, sonst startete mit dem Heer auch jeder Bomber.
+		_select(_armed(_filter(_mine(), func(v: VehicleView) -> bool: return not v is JetView)), false)
+	elif event.is_action("select_wings"):
+		_select(_filter(_mine(), func(v: VehicleView) -> bool: return v is JetView), false)
 	elif event.is_action("development") and placing >= 0:
 		# Im Uhrzeigersinn. Die Entwicklung öffnet dieselbe Taste erst wieder nach dem Bauen.
 		_facing = (_facing + 1) % 4
@@ -385,6 +388,9 @@ func _order_at(at: Vector2, later: bool) -> void:
 		for squad in _squads(units):
 			simulation.order_move(player, [squad], _beside(landmark, squad), false)
 		others = _without(others, _squads(units))
+	if structure and structure.type.stands and structure.player == player:
+		simulation.order_retreat(player, _ids(units, "payload"))
+		others = _without(others, _ids(units, "payload"))
 	var depot := _depot_at(at)
 	if depot or (structure and structure.type.takes_supplies):
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
@@ -650,6 +656,8 @@ func _draw() -> void:
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
+		if vehicle is JetView and vehicle.player == player and (vehicle.selected or vehicle.cargo < 1.0) and _is_on_screen(vehicle):
+			_draw_shots(vehicle)
 		if vehicle.rank > 0 and _is_on_screen(vehicle):
 			_draw_rank(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(30.0, 7.0), vehicle.rank)
 		if group_of(vehicle) > 0 and _is_on_screen(vehicle):
@@ -1037,6 +1045,18 @@ func _draw_bar(at: Vector3, width: float, share: float, color: Color) -> void:
 	var bar := Rect2(top - Vector2(width / 2.0, 0.0), Vector2(width, 5.0))
 	draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.65))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), color)
+
+
+## Kästchen unter dem Balken: was ein Flugzeug noch verschießen kann
+func _draw_shots(vehicle: VehicleView) -> void:
+	var payload: int = vehicle.type.payload
+	var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-22.0, 8.0)
+	var width := (44.0 - (payload - 1) * 2.0) / payload
+	for i in payload:
+		var box := Rect2(top + Vector2(i * (width + 2.0), 0.0), Vector2(width, 4.0))
+		draw_rect(box.grow(1.0), Color(0, 0, 0, 0.65))
+		if i < roundi(vehicle.cargo * payload):
+			draw_rect(box, GOLD)
 
 
 func _draw_text(at: Vector2, text: String, color: Color) -> void:

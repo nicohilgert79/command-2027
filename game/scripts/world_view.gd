@@ -170,6 +170,8 @@ func unit_model(kind: int) -> Dictionary:
 			_vehicle_models[kind] = SquadFactory.build(type.id, type.category, type.faction)
 		elif type.category == "cargo_plane":
 			_vehicle_models[kind] = TransportFactory.build(type.id, type.faction)
+		elif type.payload > 0:
+			_vehicle_models[kind] = JetFactory.build(type.id, type.faction, weapon_types[type.weapon_index].id)
 		elif type.flies:
 			_vehicle_models[kind] = AircraftFactory.build(type.id, type.faction)
 		else:
@@ -256,11 +258,16 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 				(vehicles[id] as SquadView).trenches = trenches
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
-		var at := i * 7
+		var at := i * 8
 		var flags := int(poses[at + 6])
 		var is_aboard := flags & RtsSimulation.ABOARD != 0
 		if vehicle.aboard != is_aboard:
 			vehicle.aboard = is_aboard
+		if vehicle is JetView:
+			var jet := vehicle as JetView
+			jet.lift = poses[at + 7]
+			jet.parked = flags & RtsSimulation.PARKED != 0
+			jet.apron = _apron_height(poses[at], poses[at + 1]) if jet.lift < 0.3 else NAN
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.mending = maxf(vehicle.mending - delta, 0.0)
 		if poses[at + 4] > vehicle.health and delta > 0.0:
@@ -284,6 +291,17 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 	for id: int in gone:
 		vehicles[id].queue_free()
 		vehicles.erase(id)
+
+
+## Höhe der Platte des Fliegerhorsts an diesem Ort, NAN wenn dort keiner steht
+func _apron_height(x: float, z: float) -> float:
+	for structure: StructureView in structures.values():
+		if structure.type.stands > 0:
+			var gap := Vector2(absf(structure.position.x - x), absf(structure.position.z - z))
+			var half: Vector2 = structure.state.size / 2.0
+			if gap.x < half.x and gap.y < half.y:
+				return structure.position.y + 0.15
+	return NAN
 
 
 ## Eine Einheit gewinnt Trefferpunkte zurück, das geschieht einmal in der Sekunde.
@@ -316,6 +334,8 @@ func new_unit_view(kind: int, player: int) -> VehicleView:
 		vehicle = SquadView.new()
 	elif type.category == "cargo_plane":
 		vehicle = TransportView.new()
+	elif type.payload > 0:
+		vehicle = JetView.new()
 	elif type.flies:
 		vehicle = AircraftView.new()
 	else:

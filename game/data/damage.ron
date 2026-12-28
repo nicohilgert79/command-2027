@@ -27,5 +27,10 @@
     (HighExplosive, None): 120,
     (HighExplosive, Infantry): 120,
     (HighExplosive, Building): 130,
+    (Bomb, Heavy): 70,
+    (Bomb, Light): 95,
+    (Bomb, None): 120,
+    (Bomb, Infantry): 110,
+    (Bomb, Building): 75,
     (AntiAir, Aircraft): 100,
 }

@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wie der Computergegner Werkstatt, Lazarett und Forschungszentrum baut und nutzt.
 
-use super::{EXPANSION_RESERVE, Turn};
+use super::Turn;
 use crate::map::Area;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Care, Patients, Role, StructureType};
@@ -9,6 +9,8 @@ use crate::world::{Order, Structure, Unit};
 
 /// Ab dieser Stärke der Truppe lohnt sich eine Werkstatt.
 const ARMY_FOR_WORKSHOP: usize = 7;
+/// So viel Nachschub soll nach ihrem Bau noch übrig sein.
+const WORKSHOP_RESERVE: u32 = 400;
 /// Vorher ist die Truppe wichtiger als die Forschung.
 const ARMY_FOR_RESEARCH: usize = 5;
 /// Wer weniger Trefferpunkte hat (in Prozent), sucht Hilfe und bleibt, bis er fast heil ist.
@@ -55,7 +57,7 @@ impl<'a> Turn<'a> {
             && strength >= ARMY_FOR_WORKSHOP
             && self.structures(is_workshop).is_empty()
         {
-            self.build_with_power(is_workshop, self.gathering_place(), EXPANSION_RESERVE)?;
+            self.build_with_power(is_workshop, self.gathering_place(), WORKSHOP_RESERVE)?;
         }
         Some(())
     }

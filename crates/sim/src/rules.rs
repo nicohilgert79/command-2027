@@ -13,7 +13,7 @@ use crate::ground::{self, Footing, Ground};
 use crate::map::{CELL_SIZE, Costs, Gait, Terrain};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Rank, Upgrade};
-use crate::world::{FIELD_SIZE, TICKS_PER_SECOND};
+use crate::world::{FIELD_SIZE, STANDS, TICKS_PER_SECOND};
 
 #[derive(Debug)]
 pub struct DataError(pub String);
@@ -90,12 +90,16 @@ pub enum Role {
     ReconDrone,
     /// Große Drohne mit Lenkwaffen, die lange über dem Gefecht bleibt.
     CombatDrone,
+    /// Bekämpft andere Flugzeuge und Hubschrauber, startet und landet auf einem Fliegerhorst.
+    Fighter,
+    /// Greift Ziele am Boden an, startet und landet auf einem Fliegerhorst.
+    StrikeAircraft,
     /// Transportflugzeug, das Nachschub abwirft. Niemand kann es lenken.
     CargoPlane,
 }
 
 impl Role {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
@@ -111,6 +115,8 @@ impl Role {
         Self::AttackHelicopter,
         Self::ReconDrone,
         Self::CombatDrone,
+        Self::Fighter,
+        Self::StrikeAircraft,
         Self::CargoPlane,
     ];
 
@@ -136,6 +142,8 @@ impl Role {
             Self::AttackHelicopter => "Kampfhubschrauber",
             Self::ReconDrone => "Aufklärungsdrohne",
             Self::CombatDrone => "Kampfdrohne",
+            Self::Fighter => "Jagdflugzeug",
+            Self::StrikeAircraft => "Jagdbomber",
             Self::CargoPlane => "Transportflugzeug",
         }
     }
@@ -153,6 +161,9 @@ pub enum DamageKind {
     ShapedCharge,
     /// Sprenggranate der Artillerie.
     HighExplosive,
+    /// Bombe oder schwere Lenkwaffe eines Flugzeugs: gegen Panzer stärker, gegen Gebäude schwächer als
+    /// eine Granate.
+    Bomb,
     /// Flugabwehrrakete oder Flugabwehrkanone.
     AntiAir,
 }
@@ -167,6 +178,8 @@ pub enum Flight {
     Guided,
     /// Im hohen Bogen, auch auf Ziele, die nur andere sehen.
     Ballistic,
+    /// Bombe, die aus einem Flugzeug fällt oder gleitet.
+    Falling,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Deserialize)]
@@ -259,7 +272,17 @@ struct UnitFile {
     cargo: u32,
     #[serde(default)]
     seats: u32,
+    #[serde(default)]
+    sortie: Option<SortieFile>,
     reality: Reality,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SortieFile {
+    payload: u32,
+    endurance_s: u32,
+    rearm_s: u32,
 }
 
 #[derive(Deserialize)]
@@ -300,6 +323,8 @@ struct StructureFile {
     airdrop: Option<AirdropFile>,
     #[serde(default)]
     care: Option<CareFile>,
+    #[serde(default)]
+    stands: u32,
     #[serde(default)]
     annexes: Vec<AnnexFile>,
     #[serde(default)]
@@ -458,6 +483,8 @@ pub struct UnitType {
     pub cargo: u32,
     /// So viele Trupps fahren mit.
     pub seats: u32,
+    /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
+    pub sortie: Option<Sortie>,
     /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
     pub unlocked_by: Option<usize>,
     /// Vor- und Nachteile je Gelände, siehe [`UnitType::footing`].
@@ -467,9 +494,25 @@ pub struct UnitType {
     pub reality: Reality,
 }
 
+/// Was ein Flugzeug auf einem Einsatz leistet, bevor es zurückkehren muss.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Sortie {
+    /// So oft kann es schießen oder werfen.
+    pub payload: u32,
+    /// Höchstens so viele Ticks bleibt es in der Luft.
+    pub endurance: u32,
+    /// So viele Ticks dauert es am Boden, bis es wieder voll beladen ist.
+    pub rearm: u32,
+}
+
 impl UnitType {
     pub fn flies(&self) -> bool {
         self.mobility == Mobility::Air
+    }
+
+    /// Flugzeug, das nur von einem Fliegerhorst aus kämpft?
+    pub fn is_jet(&self) -> bool {
+        self.sortie.is_some()
     }
 
     pub fn gait(&self) -> Gait {
@@ -516,6 +559,8 @@ pub struct StructureType {
     pub airdrop: Option<Airdrop>,
     /// Wen es in seiner Nähe instand setzt oder behandelt.
     pub care: Option<Care>,
+    /// Stellplätze für Flugzeuge. Mehr kann es nicht versorgen und auch nicht bauen.
+    pub stands: u32,
     /// Ausbauten, von denen der Spieler einen dazukaufen kann.
     pub annexes: Vec<Annex>,
     /// Ohne so ein Gebäude bleibt es bei der ersten Stufe jedes Entwicklungswegs.
@@ -1025,6 +1070,20 @@ impl UnitFile {
                 "{owner}: Was fliegt, hat die Panzerung Aircraft, und nur das"
             )));
         }
+        let is_jet = matches!(self.role, Role::Fighter | Role::StrikeAircraft);
+        if is_jet != self.sortie.is_some() {
+            return Err(DataError(format!(
+                "{owner}: sortie gehört zu Flugzeugen eines Fliegerhorsts und nur zu ihnen"
+            )));
+        }
+        if let Some(sortie) = &self.sortie {
+            let fields = [
+                ("payload", sortie.payload.into()),
+                ("endurance_s", sortie.endurance_s.into()),
+                ("rearm_s", sortie.rearm_s.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
         // Die Wegfindung hält genau eine Zelle Abstand zu Hindernissen.
         if self.radius_cm > CELL_SIZE as u32 * 100 {
             return Err(DataError(format!(
@@ -1071,6 +1130,11 @@ impl UnitFile {
             weapon,
             cargo: self.cargo,
             seats: self.seats,
+            sortie: self.sortie.map(|sortie| Sortie {
+                payload: sortie.payload,
+                endurance: sortie.endurance_s * TICKS_PER_SECOND,
+                rearm: sortie.rearm_s * TICKS_PER_SECOND,
+            }),
             unlocked_by: None,
             footings: [Footing::PLAIN; Terrain::COUNT],
             costs: Costs::PLAIN,
@@ -1177,6 +1241,12 @@ impl StructureFile {
             ];
             require_positive(&owner, &fields)?;
         }
+        if self.stands as usize > STANDS.len() {
+            return Err(DataError(format!(
+                "{owner}: stands ist höchstens {}",
+                STANDS.len()
+            )));
+        }
         let mines = self.mines.map(|mines| mines.check(&owner, weapons));
         let mines = mines.transpose()?;
         if mines.is_some() != (self.form == Form::Minefield) {
@@ -1209,6 +1279,7 @@ impl StructureFile {
                 interval: airdrop.every_s * TICKS_PER_SECOND,
             }),
             care,
+            stands: self.stands,
             annexes,
             is_research_centre: self.is_research_centre,
             limit: self.limit,

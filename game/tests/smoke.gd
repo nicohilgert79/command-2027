@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks", "animals"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks", "animals", "wings"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -81,6 +81,8 @@ func _run() -> void:
 				await _test_train()
 			"animals":
 				await _test_animals()
+			"wings":
+				await _test_wings()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -704,7 +706,7 @@ func _test_base_building() -> void:
 	_check(_panel.visible and _panel._actions.size() == 6 and _panel._tabs.visible, "der Pionier bietet sechs Gebäude für die Wirtschaft an")
 	await _press(KEY_M)
 	await process_frame
-	_check(_panel._actions.size() == 4 and _panel._tab == "military", "M blättert zu vier weiteren für das Militär")
+	_check(_panel._actions.size() == 5 and _panel._tab == "military", "M blättert zu fünf weiteren für das Militär")
 	_check(_panel._actions[0].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 	await _click(_panel._tabs.get_child(0).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	await process_frame
@@ -1129,6 +1131,128 @@ func _test_recon() -> void:
 
 ## Erste Einheit einer Rolle
 ## Zivile Gebäude: Trupps besetzen sie mit einem Rechtsklick, die Fahne wechselt, und sie bringen etwas.
+## Flugzeuge: Jede Nation hat eigene Modelle. Sie starten vom Horst, werfen ihre Bomben und laden nach.
+func _test_wings() -> void:
+	for kind in _world.unit_types.size():
+		var type := _world.unit_types[kind]
+		if type.payload:
+			var jet := _world.new_unit_view(kind, 0) as JetView
+			# Zwei verbergen ihre Waffen im Rumpf.
+			var hides: bool = type.id in ["f_35a", "j_20"]
+			_check(jet != null and jet._stores.is_empty() == hides, "%s trägt seine Waffen %s" % [type.name, "im Schacht" if hides else "sichtbar"])
+			_check(_world.missile_model(type.weapon_index).mesh != null, "%s hat ein Modell für %s" % [type.name, type.weapon])
+			jet.free()
+
+	var original: String = _main._scenario
+	_main._scenario = original.replace("supplies: 8000", "supplies: 60000")
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var home := _structure("headquarters").position
+	await _build("power_plant", home + Vector3(-8.0, 0.0, -4.0) * CELL)
+	await _build("supply_centre", _free_spot("supply_centre", home))
+	await _build("vehicle_factory", _free_spot("vehicle_factory", home))
+	await _build("airbase", _free_spot("airbase", home))
+	var base := _structure("airbase")
+	_check(base != null and base.is_complete(), "der Fliegerhorst steht")
+	if not base:
+		return
+	_choose(base)
+	await process_frame
+	_check("0 von 4 Stellplätzen" in _panel._details.text, "die Leiste nennt die Stellplätze")
+	await _press(KEY_C)
+	for i in 3:
+		await _press(KEY_V)
+	_advance(1)
+	await process_frame
+	_check(base.state.queue.size() == 4 and base.state.free_stands == 0, "vier Bestellungen belegen alle Plätze")
+	_panel.show_selection([], base)
+	_panel.update_actions(50000, func(_kind: int) -> bool: return true)
+	_check(_panel._actions[0].button.disabled and "Stellplätze" in _panel._actions[0].button.tooltip_text, "mehr lässt sich nicht bestellen, und der Knopf sagt warum")
+	for i in 120:
+		_advance(5)
+		if _own("payload").size() == 4:
+			break
+	var jets := _own("payload")
+	_check(jets.size() == 4 and jets.all(func(v: VehicleView) -> bool: return (v as JetView).parked), "vier Flugzeuge stehen auf ihren Plätzen")
+	_check(jets.all(func(v: VehicleView) -> bool: return v.position.y >= base.position.y), "und zwar auf dem Beton")
+	var bomber := jets.filter(func(v: VehicleView) -> bool: return v.type.category == "strike_aircraft")[0] as JetView
+	_commander._select([bomber], false)
+	await process_frame
+	_check("Startklar" in _panel._details.text, "die Leiste meldet Startklar")
+
+	# Ein Panzer des Gegners rollt in Sicht, der Bomber bekommt ihn als Ziel.
+	_simulation.viewer = 1
+	_advance(1)
+	var prey := _with_role("main_battle_tank", 1)
+	var to := Vector2(base.position.x, base.position.z).lerp(Vector2(prey.position.x, prey.position.z), 0.35)
+	_simulation.order_move(1, PackedInt32Array([prey.id]), to, false)
+	_simulation.viewer = 0
+	_advance(1)
+	var id := bomber.id
+	var seen := false
+	for i in 300:
+		_advance(1)
+		if _world.vehicles.has(prey.id):
+			seen = true
+			break
+	_check(seen, "der Panzer kommt in Sicht")
+	_simulation.order_attack(0, PackedInt32Array([id]), prey.id)
+	var highest := 0.0
+	var least := 1.0
+	var steepest := 0.0
+	for i in 400:
+		_advance(1)
+		bomber = _world.vehicles[id]
+		highest = maxf(highest, bomber.position.y - base.position.y)
+		least = minf(least, bomber.cargo)
+		steepest = maxf(steepest, absf(bomber._bank))
+		if least < 1.0 and bomber.parked:
+			break
+	_check(highest > 15.0 and steepest > 0.2, "der Bomber steigt auf und legt sich in die Kurve")
+	_check(least < 1.0, "er wirft ab")
+	_check(bomber.parked, "und steht wieder auf seinem Platz")
+	_commander._select([bomber], false)
+	await process_frame
+	_check("Wird beladen" in _panel._details.text, "die Leiste zeigt, dass er beladen wird")
+	_advance(150)
+	await process_frame
+	_check(is_equal_approx(_world.vehicles[id].cargo, 1.0), "danach ist er wieder voll")
+
+	# Ein Rechtsklick auf den Horst holt Kreisende zurück.
+	var fighter := _with_role("fighter", 0) as JetView
+	_simulation.order_move(0, PackedInt32Array([fighter.id]), Vector2(home.x, home.z), false)
+	_advance(60)
+	_check(not fighter.parked, "der Jäger kreist")
+	_commander._select([fighter], false)
+	_commander.camera.look_at_point(Vector3(base.position.x, 0.0, base.position.z), 0.0)
+	_commander._order_at(_commander.camera.camera.unproject_position(base.position + Vector3(0.0, 0.0, 10.0)), false)
+	_advance(120)
+	_check(fighter.parked, "ein Rechtsklick auf den Horst holt ihn zurück")
+
+	await _press(KEY_T)
+	_check(not _commander.selection().is_empty() and not _commander.selection().any(func(v: VehicleView) -> bool: return v is JetView), "T wählt das Heer ohne Flugzeuge")
+	await _press(KEY_F7)
+	_check(_commander.selection().size() == 4 and _commander.selection().all(func(v: VehicleView) -> bool: return v is JetView), "F7 wählt alle Flugzeuge")
+
+	# Verkauft wird der Horst mit allem, was darauf steht.
+	_check(base.state.refund > base.type.cost, "der Erlös zählt die Flugzeuge mit")
+	_simulation.order_sell(0, base.id)
+	_advance(4)
+	_check(_own("payload").is_empty() and _structure("airbase") == null, "mit dem Horst gehen die Flugzeuge")
+
+
+## Freier Platz für ein Gebäude in der Nähe
+func _free_spot(id: String, home: Vector3) -> Vector3:
+	var kind := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == id)
+	for ring in range(5, 30):
+		for step in 16:
+			var at := Vector2(home.x, home.z) + Vector2.from_angle(step * TAU / 16.0) * ring * CELL
+			if _simulation.placement(0, kind, at, 0).problem.is_empty():
+				return Vector3(at.x, 0.0, at.y)
+	return home
+
+
 ## Tiere fliehen rechtzeitig, vor allem, was der Spieler sieht, und nur davor.
 func _test_animals() -> void:
 	for map: String in Landscapes.MAPS:

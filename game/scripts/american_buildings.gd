@@ -269,6 +269,33 @@ static func _bow(x: float, z: float, wide: float, rise: float) -> PackedVector3A
 	return row
 
 
+## Fliegerhorst: schmaler Gitterturm mit breiter Kanzel, am Rand flache Reihen von Sandsäcken.
+static func airbase(site: BuildingSite) -> void:
+	var kit := site.kit
+	Parts.flight_line(site, &"slab")
+	const DECK := 6.4
+	var tower := Parts.TOWER
+	kit.box(&"concrete", Vector3(2.0, 0.3, 2.0), tower + Vector3.UP * 0.25, Vector3.ZERO, 0.04)
+	kit.firm = true
+	for x: float in [-0.8, 0.8]:
+		for z: float in [-0.8, 0.8]:
+			kit.pipe(&"metal", 0.1, [tower + Vector3(x, 0.3, z), tower + Vector3(x, DECK, z)], 8)
+	for level in 5:
+		var low := 0.4 + level * 1.2
+		for side: float in [-0.8, 0.8]:
+			kit.pipe(&"steel", 0.045, [tower + Vector3(-0.8, low, side), tower + Vector3(0.8, low + 1.2, side)], 5)
+			kit.pipe(&"steel", 0.045, [tower + Vector3(side, low, 0.8), tower + Vector3(side, low + 1.2, -0.8)], 5)
+			kit.pipe(&"steel", 0.045, [tower + Vector3(-0.8, low, side), tower + Vector3(0.8, low, side)], 5)
+	kit.firm = false
+	for i in 15:
+		kit.box(&"metal", Vector3(0.6, 0.04, 0.08), tower + Vector3(0.0, 0.6 + i * 0.4, 0.92), Vector3.ZERO, 0.005)
+	_cab(kit, tower + Vector3.UP * DECK)
+	site.spin(Parts.radar_scoop(Vector2(2.6, 1.1)), tower + Vector3(0.9, DECK + 3.0, 0.0), 4.0)
+	for side: float in [-1.0, 1.0]:
+		Parts.sandbags(kit, Vector3(side * 13.6, 0.0, -11.2), Vector3(side * 13.6, 0.0, -8.6), 2)
+		Parts.sandbags(kit, Vector3(side * 13.6, 0.0, 6.4), Vector3(side * 13.6, 0.0, 11.0), 2)
+
+
 ## Turmkanzel mit schrägen Scheiben.
 static func _cab(kit: MeshKit, at: Vector3) -> void:
 	kit.box(&"metal", Vector3(4.2, 0.2, 4.2), at)

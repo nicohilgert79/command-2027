@@ -29,6 +29,8 @@ const LANE_WIDTH: Fx = Fx::const_from_int(18);
 pub(super) struct Threats {
     /// Bewaffnete Fluggeräte oder Schläge aus der Ferne
     pub(super) air: bool,
+    /// Flugzeuge oder ein Fliegerhorst
+    pub(super) wings: bool,
     pub(super) drones: bool,
     pub(super) guns: bool,
 }

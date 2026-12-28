@@ -3,7 +3,7 @@
 //! Ferne.
 
 use super::{EntityId, Event, Player, PlayerId, Projectile, Structure, TICKS_PER_SECOND, Unit};
-use super::{World, combat};
+use super::{World, combat, wings};
 use crate::map::Map;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Flight, Rules, WeaponType};
@@ -286,15 +286,14 @@ impl World {
             own.any(|p| p.target() == Some(id))
         };
         let units = self.units.iter().filter(|u| {
-            let kind = &self.rules.units[u.kind];
             u.owner != player
-                && weapon.can_hit(kind.flies())
+                && weapon.can_hit(self.is_aloft(u))
                 && u.pos.is_within(at, SEEKER_RADIUS)
                 && sight.spots_unit(u)
         });
         let worth = |u: &Unit| {
             let kind = &self.rules.units[u.kind];
-            i64::from(kind.cost) * i64::from(self.rules.effect(weapon, kind.armor))
+            i64::from(kind.cost) * i64::from(self.rules.effect(weapon, wings::armor_of(kind, u)))
         };
         units
             .max_by_key(|u| (!taken(u.id), worth(u), std::cmp::Reverse(u.id)))
@@ -325,7 +324,7 @@ impl World {
             }
             let batteries = units
                 .iter_mut()
-                .filter(|u| u.owner != shell.owner)
+                .filter(|u| u.owner != shell.owner && u.wing.is_none())
                 .filter_map(|u| {
                     rules.units[u.kind]
                         .weapon

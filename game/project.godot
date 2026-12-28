@@ -87,6 +87,10 @@ select_all={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":84)]
 }
+select_wings={
+"deadzone": 0.5,
+"events": [Object(InputEventKey,"device":-1,"physical_keycode":4194338)]
+}
 next_idle={
 "deadzone": 0.5,
 "events": [Object(InputEventKey,"device":-1,"physical_keycode":4194306)]

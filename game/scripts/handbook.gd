@@ -27,7 +27,8 @@ const ORDERS: Array[Dictionary] = [
 	{title = "Auswählen", lines = [
 		["Linksklick, Rahmen", "Einheiten oder ein Gebäude auswählen, mit Umschalt dazu oder weg"],
 		["Doppelklick", "Alle sichtbaren Einheiten dieses Typs"],
-		[KEY_T, "Alle Kampfeinheiten"],
+		[KEY_T, "Alle Kampfeinheiten außer Flugzeugen"],
+		["F7", "Alle Flugzeuge"],
 		["Tab", "Nächster untätiger Arbeiter"],
 		["Strg + 1 bis 9", "Auswahl als Gruppe merken"],
 		["1 bis 9", "Gruppe wählen, zweimal kurz: hinspringen"],
@@ -41,7 +42,8 @@ const ORDERS: Array[Dictionary] = [
 		["F3", "Feuer einstellen: nur noch auf Ziele schießen, die du anklickst"],
 		["F4", "Patrouille zwischen hier und dem angeklickten Ort, mit Umschalt über mehrere Punkte"],
 		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
-		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett"],
+		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett, Flugzeuge auf ihren Horst"],
+		["Rechtsklick auf den Fliegerhorst", "Gewählte Flugzeuge kehren zurück und landen"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
 		["Rechtsklick auf Krankenhaus, Funkturm, Raffinerie, Bahnhof", "Gewählte Trupps besetzen es. Das dauert zehn Sekunden, und kein Gegner darf danebenstehen"],
 		["Rechtsklick auf Bunker oder Schützenpanzer", "Gewählte Trupps besetzen ihn oder steigen ein"],
@@ -284,6 +286,10 @@ func _show_unit(kind: int) -> void:
 	if type.armed:
 		facts.append(["Waffe", type.weapon])
 		facts.append(["Reichweite", "%d m" % roundi(type.range) if type.min_range <= 0.0 else "%d bis %d m" % [roundi(type.min_range), roundi(type.range)]])
+	if type.payload:
+		facts.append(["Schuss je Einsatz", str(type.payload)])
+		facts.append(["Beladen", "%d s auf dem Fliegerhorst" % type.rearm_seconds])
+		facts.append(["In der Luft", "bis zu %d s" % type.air_seconds])
 	if type.seats:
 		facts.append(["Nimmt mit", "einen Trupp" if type.seats == 1 else "%d Trupps" % type.seats])
 	if type.unlocked_by >= 0:
@@ -318,6 +324,8 @@ func _show_structure(kind: int) -> void:
 	var type := structure_types[kind]
 	var per := " je Stück" if type.is_line else ""
 	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost) + per], ["Bauzeit", "%d s%s" % [type.seconds, per]]]
+	if type.stands:
+		facts.append(["Stellplätze", str(type.stands)])
 	if type.garrison:
 		facts.append(["Platz für", "einen Trupp" if type.garrison == 1 else "%d Trupps" % type.garrison])
 	if type.mine_count:
@@ -444,7 +452,7 @@ func _show_duels() -> void:
 		for target: int in targets:
 			grid.add_child(_duel(attacker, target))
 	_write("Sekunden, die der Angreifer für ein unversehrtes Ziel braucht. [color=%s]Grün[/color]: Er ist deutlich schneller als umgekehrt oder bleibt unbehelligt. [color=%s]Rot[/color]: Das Ziel ist deutlich schneller. Leer: Seine Waffe erreicht das Ziel nicht." % [GOOD, BAD])
-	_write("[color=%s]Gerechnet wird eins gegen eins, jeder Schuss trifft. Im Gefecht zählen auch Reichweite, Preis, Gelände und wer den anderen zuerst sieht: Eine Haubitze gewinnt aus 150 m, was sie aus der Nähe verliert.[/color]" % MUTED)
+	_write("[color=%s]Gerechnet wird eins gegen eins, jeder Schuss trifft. Im Gefecht zählen auch Reichweite, Preis, Gelände und wer den anderen zuerst sieht: Eine Haubitze gewinnt aus 150 m, was sie aus der Nähe verliert. Jagdflugzeuge und Jagdbomber stehen nicht in der Übersicht, denn sie kämpfen in einzelnen Anflügen.[/color]" % MUTED)
 
 
 ## Je Rolle die erste Einheit der Fraktion, die es ohne Entwicklung gibt.

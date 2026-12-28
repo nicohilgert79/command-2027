@@ -500,7 +500,7 @@ impl Car {
     }
 }
 
-/// Fluggeräte dieser Rolle fliegen weit über allem anderen.
+/// Diese Fluggeräte fliegen weit über allem anderen.
 pub(super) fn is_high(kind: &UnitType) -> bool {
-    kind.role == Role::CargoPlane
+    kind.role == Role::CargoPlane || kind.is_jet()
 }

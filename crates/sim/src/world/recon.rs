@@ -141,7 +141,7 @@ impl Sight {
             return;
         }
         let foreign = units.iter().filter(|u| u.owner != player);
-        let flying = foreign.filter(|u| rules.units[u.kind].flies());
+        let flying = foreign.filter(|u| super::wings::is_aloft(&rules.units[u.kind], u));
         let seen = flying.filter(|u| {
             watches
                 .iter()

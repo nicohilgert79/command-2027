@@ -4,7 +4,8 @@
 // die mitfahren. Eine Schützengruppe und ein Panzerabwehrtrupp sind je eine Einheit.
 // `sight_m` ist die Sichtweite im Nebel des Krieges, sie muss größer sein als die Waffenreichweite.
 // `drone_sight_m` ist sie mit einer Drohne, die ein Störsender lahmlegen kann. `lies_low` tarnt eine
-// stehende Einheit, `radar_m` ortet feuernde Geschütze, `jamming_m` stört fremde Drohnen.
+// stehende Einheit, `radar_m` ortet feuernde Geschütze, `jamming_m` stört fremde Drohnen. `sortie`
+// gehört zu Flugzeugen, die einen Fliegerhorst brauchen.
 // Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
 // docs/architektur.md.
 [
@@ -13,7 +14,7 @@
         id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
         faction: Usa, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 550, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
-        sight_m: 80, cost: 1130, build_s: 14,
+        sight_m: 80, cost: 1135, build_s: 14,
         weapon: "m256",
         reality: (
             status: InService,
@@ -176,7 +177,7 @@
         id: "leopard_2a7v", name: "Leopard 2A7V",
         faction: Europe, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
-        sight_m: 80, cost: 1150, build_s: 14,
+        sight_m: 80, cost: 1130, build_s: 14,
         weapon: "l55a1",
         reality: (
             status: InService,
@@ -188,7 +189,7 @@
         id: "puma", name: "Puma",
         faction: Europe, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 330, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
-        sight_m: 92, cost: 850, build_s: 12, seats: 1,
+        sight_m: 92, cost: 790, build_s: 12, seats: 1,
         weapon: "mk30_2",
         reality: (
             status: InService,
@@ -503,8 +504,8 @@
     (
         id: "t_90m", name: "T-90M Proryw",
         faction: Russia, role: MainBattleTank, armor: Heavy, mobility: Tracked,
-        hit_points: 510, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
-        sight_m: 80, cost: 1120, build_s: 13,
+        hit_points: 525, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
+        sight_m: 80, cost: 1095, build_s: 13,
         weapon: "2a46m5",
         reality: (
             status: InService,
@@ -666,8 +667,8 @@
     (
         id: "t_64bv", name: "T-64BV (2017)",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
-        hit_points: 505, speed_cm_s: 1050, acceleration_cm_s2: 430, turn_deg_s: 80, radius_cm: 320,
-        sight_m: 80, cost: 1000, build_s: 12,
+        hit_points: 502, speed_cm_s: 1050, acceleration_cm_s2: 430, turn_deg_s: 80, radius_cm: 320,
+        sight_m: 80, cost: 1070, build_s: 12,
         weapon: "2a46m1",
         reality: (
             status: InService,
@@ -679,7 +680,7 @@
         id: "bmp_2", name: "BMP-2",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 280, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 670, build_s: 10, seats: 1,
+        sight_m: 92, cost: 730, build_s: 10, seats: 1,
         weapon: "2a42",
         reality: (
             status: InService,
@@ -725,7 +726,7 @@
         id: "2s3", name: "2S3 Akazija",
         faction: Ukraine, role: Artillery, armor: Light, mobility: Tracked,
         hit_points: 310, speed_cm_s: 900, acceleration_cm_s2: 380, turn_deg_s: 70, radius_cm: 350,
-        sight_m: 56, cost: 1150, build_s: 15,
+        sight_m: 56, cost: 1200, build_s: 15,
         weapon: "d22",
         reality: (
             status: InService,
@@ -830,7 +831,7 @@
         id: "ua_bradley", name: "M2A2 Bradley ODS-SA",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 310, speed_cm_s: 1050, acceleration_cm_s2: 480, turn_deg_s: 90, radius_cm: 310,
-        sight_m: 92, cost: 800, build_s: 11, seats: 1,
+        sight_m: 92, cost: 770, build_s: 11, seats: 1,
         weapon: "m242",
         reality: (
             status: InService,
@@ -854,7 +855,7 @@
         id: "ua_abrams", name: "M1A1 SA Abrams",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 560, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
-        sight_m: 80, cost: 1020, build_s: 12,
+        sight_m: 80, cost: 1040, build_s: 12,
         weapon: "m256",
         reality: (
             status: InService,
@@ -878,7 +879,7 @@
         id: "cv9040c", name: "CV9040C",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 330, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 320,
-        sight_m: 92, cost: 850, build_s: 12, seats: 1,
+        sight_m: 92, cost: 820, build_s: 12, seats: 1,
         weapon: "bofors_40",
         reality: (
             status: InService,
@@ -902,7 +903,7 @@
         id: "ua_leopard", name: "Leopard 2A6",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
-        sight_m: 80, cost: 1030, build_s: 13,
+        sight_m: 80, cost: 1000, build_s: 13,
         weapon: "l55",
         reality: (
             status: InService,
@@ -993,6 +994,139 @@
             status: InService,
             armament: "zwei 30-mm-Maschinenkanonen 2A42, vier Lenkflugkörper Ataka",
             source: "https://en.wikipedia.org/wiki/BMPT_Terminator",
+        ),
+    ),
+    // --- Flugzeuge ---
+    // Sie starten von einem Fliegerhorst. `sortie` sagt, wie oft sie je Einsatz schießen, wie lange sie
+    // in der Luft bleiben und wie lange sie danach beladen werden.
+    (
+        id: "f_35a", name: "F-35A Lightning II",
+        faction: Usa, role: Fighter, armor: Aircraft, mobility: Air,
+        hit_points: 200, speed_cm_s: 4200, acceleration_cm_s2: 1600, turn_deg_s: 95, radius_cm: 380,
+        sight_m: 108, cost: 1450, build_s: 22,
+        sortie: (payload: 4, endurance_s: 75, rearm_s: 18),
+        weapon: "aim_120",
+        reality: (
+            status: InService,
+            armament: "25-mm-Kanone GAU-22/A, zwei AIM-120 AMRAAM und zwei Bomben GBU-31 im Schacht",
+            source: "https://www.airandspaceforces.com/weapons/f-35",
+        ),
+    ),
+    (
+        id: "f_15e", name: "F-15E Strike Eagle",
+        faction: Usa, role: StrikeAircraft, armor: Aircraft, mobility: Air,
+        hit_points: 230, speed_cm_s: 3900, acceleration_cm_s2: 1600, turn_deg_s: 82, radius_cm: 380,
+        sight_m: 92, cost: 1750, build_s: 26,
+        sortie: (payload: 2, endurance_s: 70, rearm_s: 22),
+        weapon: "gbu_31",
+        reality: (
+            status: InService,
+            armament: "Bomben GBU-31 JDAM und GBU-24, AIM-120, AIM-9, 20-mm-Kanone",
+            source: "https://www.eglin.af.mil/News/Article-Display/Article/2764143/f-15e-completes-first-successful-maritime-jdam-test/",
+        ),
+    ),
+    (
+        id: "eurofighter", name: "Eurofighter",
+        faction: Europe, role: Fighter, armor: Aircraft, mobility: Air,
+        hit_points: 205, speed_cm_s: 4200, acceleration_cm_s2: 1600, turn_deg_s: 98, radius_cm: 380,
+        sight_m: 108, cost: 1400, build_s: 22,
+        sortie: (payload: 4, endurance_s: 75, rearm_s: 18),
+        weapon: "meteor",
+        reality: (
+            status: InService,
+            armament: "Meteor, AMRAAM, IRIS-T, 27-mm-Kanone BK 27",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/ausruestung-bewaffnung/luft-luft-rakete-meteor",
+        ),
+    ),
+    (
+        id: "tornado", name: "PA-200 Tornado",
+        faction: Europe, role: StrikeAircraft, armor: Aircraft, mobility: Air,
+        hit_points: 220, speed_cm_s: 4000, acceleration_cm_s2: 1600, turn_deg_s: 80, radius_cm: 380,
+        sight_m: 92, cost: 1750, build_s: 25,
+        sortie: (payload: 4, endurance_s: 70, rearm_s: 22),
+        weapon: "gbu_54",
+        reality: (
+            status: InService,
+            armament: "Lasergelenkte Bomben GBU-54 und GBU-24, Taurus, IRIS-T, 27-mm-Kanone",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/pa-200-tornado",
+        ),
+    ),
+    (
+        id: "j_20", name: "J-20",
+        faction: China, role: Fighter, armor: Aircraft, mobility: Air,
+        hit_points: 200, speed_cm_s: 4200, acceleration_cm_s2: 1600, turn_deg_s: 92, radius_cm: 380,
+        sight_m: 110, cost: 1400, build_s: 22,
+        sortie: (payload: 4, endurance_s: 75, rearm_s: 18),
+        weapon: "pl_15",
+        reality: (
+            status: InService,
+            armament: "PL-15 und PL-10",
+            source: "https://en.wikipedia.org/wiki/Chengdu_J-20",
+        ),
+    ),
+    (
+        id: "j_16", name: "J-16",
+        faction: China, role: StrikeAircraft, armor: Aircraft, mobility: Air,
+        hit_points: 230, speed_cm_s: 3900, acceleration_cm_s2: 1600, turn_deg_s: 82, radius_cm: 380,
+        sight_m: 96, cost: 1850, build_s: 26,
+        sortie: (payload: 2, endurance_s: 70, rearm_s: 22),
+        weapon: "kd_88",
+        reality: (
+            status: InService,
+            armament: "Lenkflugkörper KD-88 und YJ-83K, PL-15, PL-10, 30-mm-Kanone",
+            source: "https://www.janes.com/defence-intelligence-insights/defence-news/images-show-plaaf-j-16-armed-with-yj-83k-anti-ship-missile",
+        ),
+    ),
+    (
+        id: "su_35s", name: "Su-35S",
+        faction: Russia, role: Fighter, armor: Aircraft, mobility: Air,
+        hit_points: 210, speed_cm_s: 4150, acceleration_cm_s2: 1600, turn_deg_s: 96, radius_cm: 380,
+        sight_m: 108, cost: 1350, build_s: 22,
+        sortie: (payload: 4, endurance_s: 75, rearm_s: 18),
+        weapon: "r_77_1",
+        reality: (
+            status: InService,
+            armament: "R-77-1, R-37M, R-73, Ch-31PD, 30-mm-Kanone",
+            source: "https://en.wikipedia.org/wiki/Sukhoi_Su-35",
+        ),
+    ),
+    (
+        id: "su_34", name: "Su-34",
+        faction: Russia, role: StrikeAircraft, armor: Aircraft, mobility: Air,
+        hit_points: 250, speed_cm_s: 3800, acceleration_cm_s2: 1600, turn_deg_s: 76, radius_cm: 380,
+        sight_m: 92, cost: 1850, build_s: 26,
+        sortie: (payload: 2, endurance_s: 70, rearm_s: 22),
+        weapon: "fab_500",
+        reality: (
+            status: InService,
+            armament: "Bomben FAB-500 mit Gleitsatz UMPK, 30-mm-Kanone",
+            source: "https://www.armyrecognition.com/news/aerospace-news/2026/russian-su-34-strike-fighter-carrying-four-umpk-kitted-fab-500t-bombs-signals-a-new-shift-in-stand-off-warfare",
+        ),
+    ),
+    (
+        id: "f_16am", name: "F-16AM Fighting Falcon",
+        faction: Ukraine, role: Fighter, armor: Aircraft, mobility: Air,
+        hit_points: 190, speed_cm_s: 4100, acceleration_cm_s2: 1600, turn_deg_s: 98, radius_cm: 380,
+        sight_m: 106, cost: 1250, build_s: 20,
+        sortie: (payload: 4, endurance_s: 75, rearm_s: 18),
+        weapon: "aim_120",
+        reality: (
+            status: InService,
+            armament: "AIM-120 AMRAAM, AIM-9, 20-mm-Kanone M61A1",
+            source: "https://armyinform.com.ua/en/2025/11/20/more-than-1300-aerial-targets-the-air-force-reveals-the-results-of-f-16-operations/",
+        ),
+    ),
+    (
+        id: "su_25", name: "Su-25",
+        faction: Ukraine, role: StrikeAircraft, armor: Aircraft, mobility: Air,
+        hit_points: 270, speed_cm_s: 3300, acceleration_cm_s2: 1600, turn_deg_s: 84, radius_cm: 380,
+        sight_m: 92, cost: 1450, build_s: 22,
+        sortie: (payload: 2, endurance_s: 70, rearm_s: 22),
+        weapon: "aasm",
+        reality: (
+            status: InService,
+            armament: "Bomben AASM Hammer, ungelenkte Raketen, 30-mm-Kanone",
+            source: "https://www.twz.com/air/ukraines-su-25s-seen-launching-hammer-rocket-boosted-bombs-for-the-first-time",
         ),
     ),
     // --- Transportflugzeuge für Versorgungsflüge, alle gleich stark ---

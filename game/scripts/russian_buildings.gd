@@ -277,6 +277,36 @@ static func airfield(site: BuildingSite) -> void:
 	site.spin(antenna, hut + Vector3.UP * 3.6, 6.5)
 
 
+## Fliegerhorst aus Betonplatten: Ziegelturm mit Betonkanzel, daneben ein Radar im Schachbrett.
+static func airbase(site: BuildingSite) -> void:
+	var kit := site.kit
+	Parts.flight_line(site, &"slab")
+	var tower := Parts.TOWER
+	kit.firm = true
+	kit.box(&"concrete", Vector3(2.2, 0.6, 2.2), tower + Vector3.UP * 0.4, Vector3.ZERO, 0.05)
+	kit.box(&"brick", Vector3(1.8, 5.4, 1.8), tower + Vector3.UP * 3.3, Vector3.ZERO, 0.04)
+	for x: float in [-0.86, 0.86]:
+		for z: float in [-0.86, 0.86]:
+			kit.box(&"concrete", Vector3(0.32, 5.4, 0.32), tower + Vector3(x, 3.3, z), Vector3.ZERO, 0.03)
+	kit.box(&"concrete", Vector3(3.9, 0.4, 3.9), tower + Vector3.UP * 6.2, Vector3.ZERO, 0.07)
+	kit.firm = false
+	for y: float in [2.4, 4.2]:
+		kit.box(&"glass", Vector3(0.7, 0.9, 0.05), tower + Vector3(0.0, y, 0.92), Vector3.ZERO, 0.01)
+	kit.tube(&"glass", 1.7, 1.4, tower + Vector3.UP * 7.1, Vector3.UP, 1.8, 8)
+	for i in 8:
+		var out := Vector3(cos(i * TAU / 8.0), 0.0, sin(i * TAU / 8.0))
+		kit.pipe(&"concrete", 0.1, [tower + out * 1.73 + Vector3.UP * 6.4, tower + out * 1.83 + Vector3.UP * 7.8], 6)
+	kit.box(&"concrete", Vector3(4.1, 0.4, 4.1), tower + Vector3.UP * 7.95, Vector3.ZERO, 0.07)
+	kit.box(&"team", Vector3(3.92, 0.24, 0.05), tower + Vector3(0.0, 6.2, 1.97), Vector3.ZERO, 0.01)
+	for i in 3:
+		kit.tube(&"metal", 0.04, 2.2 - i * 0.4, tower + Vector3(-1.2 + i * 1.2, 9.2 - i * 0.2, -1.0), Vector3.UP, 0.02, 6)
+	kit.ball(&"beacon", Vector3.ONE * 0.13, tower + Vector3(-1.2, 10.3, -1.0), 8)
+	for side: float in [-1.0, 1.0]:
+		for i in 8:
+			kit.box(&"red" if i % 2 == 0 else &"white", Vector3(0.4, 0.44, 1.4), Vector3(side * 13.6, 0.4, -10.4 + i * 3.0), Vector3.ZERO, 0.04)
+	site.spin(Parts.radar_panel(Vector2(2.4, 1.3), &"steel"), tower + Vector3(1.0, 8.3, 0.4), 6.0)
+
+
 ## Heizkraftwerk mit Kühlturm, Maschinenhaus aus Ziegeln und silbernen Fernwärmerohren.
 static func power_plant(site: BuildingSite) -> void:
 	var kit := site.kit

@@ -15,10 +15,10 @@ use rts_sim::ground::{Footing, Ground};
 use rts_sim::map::{CELL_SIZE, Facing, Terrain};
 use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Form, Mobility, Role, RuleFiles,
-    StructureType,
+    StructureType, UnitType,
 };
 use rts_sim::world::{
-    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal,
+    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal, Stage,
     Structure, Task, Unit, View,
 };
 use rts_sim::{
@@ -252,12 +252,18 @@ impl RtsSimulation {
                     "hauls" => unit.role == Role::SupplyTruck,
                     // So viele Trupps fahren mit.
                     "seats" => unit.seats,
+                    // Schüsse je Einsatz und Sekunden zum Beladen, 0 bei allem, was keinen Fliegerhorst braucht
+                    "payload" => unit.sortie.map_or(0, |s| s.payload),
+                    "rearm_seconds" => unit.sortie.map_or(0, |s| s.rearm / TICKS_PER_SECOND),
+                    "air_seconds" => unit.sortie.map_or(0, |s| s.endurance / TICKS_PER_SECOND),
                     "armed" => unit.weapon.is_some(),
                     "heavy" => unit.role == Role::MainBattleTank,
                     "radius" => unit.radius.to_num::<f32>(),
                     "cost" => unit.cost,
                     "seconds" => unit.build_ticks / TICKS_PER_SECOND,
                     "weapon" => weapon.map_or("unbewaffnet", |w| w.name.as_str()),
+                    // Index in `weapon_types` oder -1
+                    "weapon_index" => unit.weapon.map_or(-1, |w| w as i64),
                     "range" => weapon.map_or(0.0, |w| w.range.to_num::<f32>()),
                     "min_range" => weapon.map_or(0.0, |w| w.min_range.to_num::<f32>()),
                     "hit_points" => unit.hit_points,
@@ -351,12 +357,15 @@ impl RtsSimulation {
         let Some(rules) = &self.rules else {
             return Array::new();
         };
-        let weapons = rules.weapons.iter();
+        let weapons = rules.weapons.iter().enumerate();
         weapons
-            .map(|weapon| {
+            .map(|(position, weapon)| {
                 let heavy = matches!(
                     weapon.damage_kind,
-                    DamageKind::Penetrator | DamageKind::ShapedCharge | DamageKind::HighExplosive
+                    DamageKind::Penetrator
+                        | DamageKind::ShapedCharge
+                        | DamageKind::HighExplosive
+                        | DamageKind::Bomb
                 );
                 vdict! {
                     "id" => weapon.id.as_str(),
@@ -365,6 +374,9 @@ impl RtsSimulation {
                     "flight" => identifier(&weapon.flight).as_str(),
                     "guided" => weapon.flight == Flight::Guided,
                     "ballistic" => weapon.flight == Flight::Ballistic,
+                    "falling" => weapon.flight == Flight::Falling,
+                    // Hängt sie unter einem Flugzeug?
+                    "from_jet" => is_jet_weapon(rules, position),
                     "heavy" => heavy,
                     "is_mine" => is_mine(rules, &weapon.id),
                     "is_drone" => weapon.is_drone,
@@ -437,6 +449,8 @@ impl RtsSimulation {
                     "is_line" => structure.form.is_line(),
                     // So viele Trupps können es besetzen.
                     "garrison" => structure.garrison,
+                    // Stellplätze für Flugzeuge
+                    "stands" => structure.stands,
                     // Name der Mine je Fraktion, sonst leer
                     "mines" => &mine_names(rules, structure),
                     "mine_count" => structure.mines.map_or(0, |m| m.count),
@@ -894,6 +908,9 @@ impl RtsSimulation {
     /// Sie hat ab Werk eine Zusatzpanzerung.
     #[constant]
     const PLATED: i32 = 256;
+    /// Das Flugzeug steht auf seinem Platz im Fliegerhorst.
+    #[constant]
+    const PARKED: i32 = 512;
 
     #[constant]
     const ON_THE_WAY: i32 = 0;
@@ -902,9 +919,10 @@ impl RtsSimulation {
     #[constant]
     const ON_ESCORT: i32 = 2;
 
-    /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
-    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und die Summe
-    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::PLATED`].
+    /// Je Einheit acht Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
+    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, die Summe
+    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::PARKED`] und bei Fluggeräten der
+    /// Anteil der Reiseflughöhe. Die Ladung eines Flugzeugs ist seine Bewaffnung.
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
@@ -912,7 +930,7 @@ impl RtsSimulation {
         };
         let units = game.units(self.viewer);
         let view = game.view(self.viewer);
-        let mut values = Vec::with_capacity(units.len() * 7);
+        let mut values = Vec::with_capacity(units.len() * 8);
         for unit in units {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
             let (pos, heading, gun) = match old {
@@ -929,8 +947,9 @@ impl RtsSimulation {
                 blend_rotation(heading, unit.heading, game.clock),
                 blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
-                unit.cargo as f32 / kind.cargo.max(1) as f32,
+                load(unit, kind),
                 flags(unit, view) as f32,
+                game.world.lift_of(unit).to_num(),
             ]);
         }
         values.into()
@@ -1525,11 +1544,32 @@ fn structure_to_dict(
         "power" => structure.power(rules),
         "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
         // Was der Verkauf bringt, und wie viele Sekunden er nach einem Treffer noch gesperrt ist
-        "refund" => if is_own { structure.refund(rules) } else { 0 },
+        "refund" => if is_own { world.refund_for(structure) } else { 0 },
+        // Freie Stellplätze, bestellte Flugzeuge haben ihren schon
+        "free_stands" => if is_own { world.free_stands(structure) } else { 0 },
         "alarm" => if is_own { structure.alarm(world.tick()) as f32 / TICKS_PER_SECOND as f32 } else { 0.0 },
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
     }
+}
+
+fn is_parked(unit: &Unit) -> bool {
+    let wing = unit.wing.as_ref();
+    wing.is_some_and(|w| w.stage == Stage::Parked)
+}
+
+/// Ladung von 0 bis 1: Kisten eines Transporters oder Bewaffnung eines Flugzeugs
+fn load(unit: &Unit, kind: &UnitType) -> f32 {
+    match (&unit.wing, &kind.sortie) {
+        (Some(wing), Some(sortie)) => wing.ammo as f32 / sortie.payload as f32,
+        _ => unit.cargo as f32 / kind.cargo.max(1) as f32,
+    }
+}
+
+/// Gehört die Waffe zu einem Flugzeug, das einen Fliegerhorst braucht?
+fn is_jet_weapon(rules: &Rules, weapon: usize) -> bool {
+    let mut jets = rules.units.iter().filter(|u| u.is_jet());
+    jets.any(|u| u.weapon == Some(weapon))
 }
 
 /// Besonderheiten einer Einheit für [`RtsSimulation::unit_poses`]
@@ -1545,6 +1585,7 @@ fn flags(unit: &Unit, view: Option<View>) -> i32 {
         (unit.jammed, RtsSimulation::JAMMED),
         (is_located, RtsSimulation::LOCATED),
         (unit.plating > 0, RtsSimulation::PLATED),
+        (is_parked(unit), RtsSimulation::PARKED),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }

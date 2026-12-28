@@ -84,6 +84,9 @@ func unit(kind: int, player := 0) -> Texture2D:
 	return _picture(Vector3i(0, kind, player), func() -> Node3D:
 		var view := world.new_unit_view(kind, player)
 		view.raise_rig()
+		if view is JetView:
+			(view as JetView).lift = 1.0
+			view.cargo = 1.0
 		view.apply_pose(_flat, 4.0, 4.0, FACING, FACING + 0.3)
 		return view)
 

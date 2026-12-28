@@ -131,7 +131,14 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 			var number := int(values[i * 8 + 3])
 			if not _strikes.has(number):
 				_strikes[number] = _swarm_of(strikes[number].mesh, true)
-			var place := _strike_place(Vector2(values[i * 8], values[i * 8 + 1]), values[i * 8 + 2], share, length, strikes[number].course)
+			var spot := Vector2(values[i * 8], values[i * 8 + 1])
+			var place: Transform3D
+			if weapon.from_jet:
+				var rest := Vector2.from_angle(-values[i * 8 + 2]) * length * (1.0 - share)
+				var goal: float = air_height.call(spot + rest) if values[i * 8 + 7] > 0.5 else 0.8
+				place = _air_place(spot, values[i * 8 + 2], share, length, goal, strikes[number].course)
+			else:
+				place = _strike_place(spot, values[i * 8 + 2], share, length, strikes[number].course)
 			_draw_exhaust(place, strikes[number], weapon.speed * delta)
 			_put(_strikes[number], counts, place)
 			continue
@@ -172,7 +179,22 @@ func _strike_place(at: Vector2, turn: float, share: float, length: float, course
 	var height := _strike_height(left, course)
 	var slope := height - _strike_height(maxf(left - 1.0, 0.0), course)
 	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
-	var way := (flat + Vector3.DOWN * slope).normalized()
+	return _pointing(at, height, flat + Vector3.DOWN * slope)
+
+
+## Lage einer Waffe, die ein Flugzeug aus seiner Flughöhe abgeworfen oder abgeschossen hat. `goal`
+## ist die Höhe ihres Ziels.
+func _air_place(at: Vector2, turn: float, share: float, length: float, goal: float, course: MissileFactory.Course) -> Transform3D:
+	var start := JetView.CRUISE - 1.0
+	# Bomben fallen immer schneller, Lenkwaffen halten geradewegs auf ihr Ziel zu.
+	var fallen := share * share if course == MissileFactory.Course.FALL else share
+	var steepness := 2.0 * share if course == MissileFactory.Course.FALL else 1.0
+	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
+	return _pointing(at, lerpf(start, goal, fallen), flat + Vector3.UP * (goal - start) * steepness / length)
+
+
+func _pointing(at: Vector2, height: float, direction: Vector3) -> Transform3D:
+	var way := direction.normalized()
 	var aside := way.cross(Vector3.UP).normalized()
 	var ground := battlefield.ground(at.x, at.y)
 	return Transform3D(Basis(way, aside.cross(way), aside), ground + Vector3.UP * height)
@@ -193,7 +215,7 @@ func _draw_exhaust(place: Transform3D, strike: Dictionary, length: float) -> voi
 	var way := place.basis.x
 	var tail: Vector3 = place.origin - way * strike.tail
 	match strike.course:
-		MissileFactory.Course.ROCKET:
+		MissileFactory.Course.ROCKET, MissileFactory.Course.AIR:
 			_draw_trail(tail, way, length)
 		MissileFactory.Course.CRUISE:
 			if length > 0.0:
@@ -221,7 +243,9 @@ func _draw_trail(at: Vector3, way: Vector3, length: float) -> void:
 
 ## `way` ist die Richtung des Rohrs, `weapon` stammt aus `RtsSimulation.weapon_types`.
 func muzzle_flash(at: Vector3, way: Vector3, weapon: Dictionary) -> void:
-	if weapon.guided:
+	if weapon.falling:
+		sounds.play("bomb", at)
+	elif weapon.guided:
 		_launch(at, way)
 		sounds.play("launch", at)
 	elif weapon.kind == "small_arms":
@@ -350,6 +374,14 @@ func trail_smoke(vehicle: VehicleView, at: Vector3, delta: float) -> void:
 	_puff(_smoke, engine, Vector3(0, 2.2, 0) + _any(0.4), Vector2(0.7, 3.0), randf_range(2.0, 3.6), 0.4, 0.8, Color(0.14, 0.135, 0.13, 0.42))
 	if vehicle.health < 0.25:
 		_puff(_flame, engine - Vector3.UP * 0.3, Vector3.ZERO, Vector2(1.2, 1.7), 0.7, 1.0, 0.0, Color(0.12, 0.11, 0.1, 0.5))
+
+
+## Kondensfaden an einer Flügelspitze
+func vapour(at: Vector3, velocity: Vector2, delta: float) -> void:
+	var way := Vector3(velocity.x, 0.0, velocity.y)
+	var count := int(way.length() * delta / 0.7 + randf())
+	for i in count:
+		_puff(_smoke, at - way * delta * randf(), way * 0.06, Vector2(0.16, 0.5), randf_range(0.45, 0.75), 1.0, 0.0, Color(0.9, 0.92, 0.95, 0.2))
 
 
 ## Zerstörung eines Fahrzeugs. Art: "vehicle", "ammo" für eine Munitionsexplosion, "fuel" für

@@ -185,6 +185,8 @@ func _show_units(units: Array[VehicleView]) -> void:
 ## Was Aufklärer mit ihrem Gerät gerade tun
 func _condition(units: Array[VehicleView]) -> String:
 	var type := units[0].type
+	if type.payload:
+		return _describe_sortie(units)
 	if units.any(func(v: VehicleView) -> bool: return v.jammed):
 		return "Gestört: Die Drohne sieht nichts"
 	if units.size() == 1 and units[0].plated:
@@ -194,6 +196,19 @@ func _condition(units: Array[VehicleView]) -> String:
 	if units.all(func(v: VehicleView) -> bool: return v.set_up):
 		return "Im Einsatz" if not type.lies_low else "Steht getarnt"
 	return "Baut auf, sobald er steht" if not type.lies_low else "Tarnt sich, sobald er steht"
+
+
+## Wo die ausgewählten Flugzeuge sind und wie viel sie noch unter den Flügeln haben
+func _describe_sortie(units: Array[VehicleView]) -> String:
+	var payload: int = units[0].type.payload
+	if units.size() > 1:
+		var ready := units.filter(func(v: VehicleView) -> bool: return (v as JetView).parked and v.cargo >= 1.0).size()
+		var aloft := units.filter(func(v: VehicleView) -> bool: return not (v as JetView).parked).size()
+		return "%d startklar, %d in der Luft" % [ready, aloft]
+	var shots := roundi(units[0].cargo * payload)
+	if not (units[0] as JetView).parked:
+		return "In der Luft, %d von %d Schuss" % [shots, payload] if shots else "Leer geschossen, fliegt heim"
+	return "Startklar, %d Schuss" % payload if shots == payload else "Wird beladen, %d von %d Schuss" % [shots, payload]
 
 
 func _show_structure(structure: StructureView, plan: Dictionary) -> void:
@@ -235,6 +250,10 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 		if crews.has(structure.id):
 			_add_unload()
 		_queue.visible = not products.is_empty()
+	if structure.type.stands:
+		# Bestellte Flugzeuge belegen ihren Platz schon.
+		for i in products.size():
+			_actions[i].problem = "" if structure.state.free_stands else "Alle Stellplätze sind belegt"
 	_show_queue(structure)
 	_sell.update(structure.state.refund, structure.state.alarm, complete)
 	_details.text = _status(structure)
@@ -284,6 +303,9 @@ func _status(structure: StructureView) -> String:
 		lines.append("Nächster Flug in %s" % Briefing.clock(ceili((1.0 - structure.state.waited) * type.airdrop_seconds)))
 	if type.is_research_centre:
 		lines.append("Gibt die Stufen 2 und 3 der Entwicklung frei")
+	if type.stands:
+		lines.append("%d von %d Stellplätzen belegt" % [type.stands - structure.state.free_stands, type.stands])
+		lines.append("Belädt, betankt und repariert Flugzeuge" if not power_short else "Strommangel: Niemand wird beladen")
 	if type.garrison:
 		lines.append(_describe_crew(structure.id, "Besetzt: %s", "Unbesetzt. Rechtsklick mit einem Trupp besetzt ihn."))
 	var care := structure.care()
@@ -437,15 +459,15 @@ func _add_orders(armed: bool, builds: bool) -> void:
 	_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab und vergisst alle Wegpunkte.", stop_requested.emit)
 	if armed:
 		_add_habit(RtsSimulation.HOLDS, preload("res://assets/icons/hold.svg"), KEY_F2,
-			"[b]Position halten[/b]\nBleibt auf ihrem Platz, auch wenn nebenan geschossen wird. Ohne diesen Befehl eilt sie Nachbarn zu Hilfe und kehrt danach zurück.")
+			"[b]Position halten[/b]\nBleibt auf ihrem Platz, auch wenn nebenan geschossen wird. Ohne diesen Befehl eilt sie Nachbarn zu Hilfe und kehrt danach zurück. Flugzeuge auf dem Horst starten damit nicht mehr von selbst.")
 		_add_habit(RtsSimulation.HOLDS_FIRE, preload("res://assets/icons/hold_fire.svg"), KEY_F3,
 			"[b]Feuer einstellen[/b]\nSchießt nur noch auf Ziele, die du anklickst. So bleibt sie im Wald unentdeckt.")
 	_add_mission(Commander.Mission.PATROL, preload("res://assets/icons/patrol.svg"), KEY_F4,
-		"[b]Patrouille[/b]\nPendelt zwischen hier und dem angeklickten Ort und bekämpft unterwegs alles. Mit Umschalt kommen weitere Punkte dazu.")
+		"[b]Patrouille[/b]\nPendelt zwischen hier und dem angeklickten Ort und bekämpft unterwegs alles. Mit Umschalt kommen weitere Punkte dazu. Flugzeuge kreisen dort und fliegen nach jedem Beladen wieder hin.")
 	_add_mission(Commander.Mission.ESCORT, preload("res://assets/icons/escort.svg"), KEY_F5,
 		"[b]Begleiten[/b]\nBleibt bei der angeklickten eigenen Einheit und verteidigt sie.")
 	_add_order(preload("res://assets/icons/retreat.svg"), KEY_F6,
-		"[b]Rückzug[/b]\nFährt ohne anzuhalten zur nächsten Werkstatt, Trupps zum Lazarett. Gibt es keines, geht es zur Kommandozentrale.", retreat_requested.emit)
+		"[b]Rückzug[/b]\nFährt ohne anzuhalten zur nächsten Werkstatt, Trupps zum Lazarett. Gibt es keines, geht es zur Kommandozentrale. Flugzeuge kehren auf ihren Fliegerhorst zurück.", retreat_requested.emit)
 	if builds:
 		_add_habit(RtsSimulation.TENDS, preload("res://assets/icons/work.svg"), KEY_Z,
 			"[b]Auto-Reparatur[/b]\nWer nichts zu tun hat, bessert beschädigte Gebäude im Umkreis von 90 m aus und kehrt dann zurück. Beschossene Gebäude warten, bis es zehn Sekunden ruhig ist.")

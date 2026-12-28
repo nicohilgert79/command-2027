@@ -37,7 +37,7 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 	var paints := FieldWorks.materials(Landscapes.LOOKS.temperate, faction) if is_field_work else coats(faction)
 	var site := BuildingSite.new(size, faction, paints)
 	match id:
-		"headquarters", "power_plant", "vehicle_factory", "barracks", "airfield":
+		"headquarters", "power_plant", "vehicle_factory", "barracks", "airfield", "airbase":
 			NATIONS[faction].call(id, site)
 		"supply_centre":
 			_supply_centre(site)

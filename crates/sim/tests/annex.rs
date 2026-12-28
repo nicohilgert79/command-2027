@@ -264,7 +264,7 @@ fn a_hardened_store_takes_less_damage() {
         run_until(world, 6000, |w| {
             w.structure(centre).unwrap().hit_points < full
         });
-        for _ in 0..30 * TICKS_PER_SECOND {
+        for _ in 0..20 * TICKS_PER_SECOND {
             world.step(&[]);
         }
         full - world.structure(centre).unwrap().hit_points
