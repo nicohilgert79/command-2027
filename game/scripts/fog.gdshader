@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Nebel des Krieges: dunkelt das fertige Bild ab, je nachdem, welches Stück Boden hinter einem
-// Bildpunkt liegt. So verschwinden Gelände, Felsen, Bäume und Gebäude gleichmäßig.
+// Bildpunkt liegt. So verschwinden Gelände, Felsen, Bäume und Gebäude gleichmäßig. Auch das Land
+// jenseits der Karte ist dunkler, damit man ihren Rand erkennt.
 shader_type spatial;
 render_mode unshaded, cull_disabled, depth_draw_never, depth_test_disabled, shadows_disabled, fog_disabled;
 
@@ -11,6 +12,9 @@ uniform sampler2D depth_texture : hint_depth_texture, filter_nearest, repeat_dis
 uniform vec3 tint : source_color = vec3(0.035, 0.045, 0.06);
 // So deutlich scheint unerkundetes Gelände durch.
 uniform float faint = 0.07;
+// So weit reicht die Landschaft über die Karte hinaus.
+uniform float margin = 200.0;
+uniform vec3 border : source_color = vec3(0.95, 0.8, 0.5);
 
 void vertex() {
 	// Das Rechteck füllt immer den ganzen Bildschirm.
@@ -44,7 +48,19 @@ void fragment() {
 #endif
 	vec4 view = INV_PROJECTION_MATRIX * vec4(SCREEN_UV * 2.0 - 1.0, depth, 1.0);
 	vec3 world = (INV_VIEW_MATRIX * vec4(view.xyz / view.w, 1.0)).xyz;
-	float seen = smooth_light(world.xz / map_size);
-	ALBEDO = tint;
-	ALPHA = 1.0 - max(seen, faint);
+	float seen = max(smooth_light(world.xz / map_size), faint);
+	// Abstand zum Kartenrand, außerhalb positiv
+	vec2 beyond = abs(world.xz - map_size * 0.5) - map_size * 0.5;
+	float outside = max(beyond.x, beyond.y);
+	seen *= mix(1.0, 0.55, smoothstep(0.0, 5.0, outside));
+	// Wo die Landschaft aufhört, ist es schon dunkel.
+	seen *= 1.0 - smoothstep(margin - 70.0, margin - 8.0, outside);
+	// Gestrichelte Grenze, auch weit herausgezoomt noch gut einen Bildpunkt breit
+	float along = beyond.x > beyond.y ? world.z : world.x;
+	float width = max(0.22, fwidth(outside) * 0.8);
+	float line = 1.0 - smoothstep(width, width * 1.8, abs(outside));
+	line *= smoothstep(0.42, 0.5, abs(fract(along / 6.0) - 0.5) + 0.22) * step(max(beyond.x, beyond.y), 1.0);
+	line *= 0.6 * step(abs(world.y), 60.0);
+	ALBEDO = mix(tint, border, line);
+	ALPHA = max(1.0 - seen, line);
 }

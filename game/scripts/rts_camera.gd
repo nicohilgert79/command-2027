@@ -1,26 +1,55 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name RtsCamera
 extends Node3D
-## Kamera, die einem Punkt am Boden folgt: verschieben, drehen, zoomen.
+## Kamera, die einem Punkt am Boden folgt: verschieben, drehen, zoomen. Jede Bewegung läuft weich
+## an und wieder aus.
 
-const EDGE := 6.0
+## Breite des Streifens am Bildschirmrand, der die Kamera schiebt, je weiter außen, desto schneller.
+const EDGE := 14.0
+## Anteil des vollen Tempos am inneren Rand dieses Streifens.
+const EDGE_START := 0.25
+## Wie schnell die Kamera Fahrt aufnimmt und ausrollt, jeweils je Sekunde.
+const SPEED_UP := 10.0
+const SLOW_DOWN := 13.0
+const TURN_SPEED := 1.8
+## Bis hierhin stellt sich die Kamera beim Herauszoomen steil, danach nur noch wenig.
+const MIDDLE_DISTANCE := 130.0
+## So weit bleibt der Blickpunkt ganz herausgezoomt vom Kartenrand weg. Sonst sähe man das Ende der
+## Landschaft.
+const INSET := 70.0
 
 @export var min_distance := 28.0
-@export var max_distance := 130.0
+@export var max_distance := 260.0
 @export var near_pitch := 38.0
-@export var far_pitch := 58.0
+@export var middle_pitch := 58.0
+@export var far_pitch := 64.0
 ## Verschiebt die Kamera, wenn die Maus am Bildschirmrand steht.
 @export var edge_scroll := true
 
+## Tempo beim Verschieben, 1 ist normal.
+var scroll_speed := 1.0
 ## Bereich, in dem der Blickpunkt bleiben muss.
 var bounds := Rect2(0, 0, 100, 100)
-var enabled := false
+var enabled := false:
+	set(value):
+		enabled = value
+		_velocity = Vector2.ZERO
+		_turn = 0.0
+		_dragging = false
 ## Höhe des Bodens unter dem Blickpunkt und unter der Maus.
 var terrain: Terrain
+## Ihre Schatten reichen mindestens so weit, herausgezoomt bis zum fernen Bildrand.
+var sun: DirectionalLight3D
+var shadow_range := 260.0
 
 var _distance := 75.0
 var _wanted_distance := 75.0
-var _turning := false
+## Tempo in m/s, nach rechts und nach unten im Bild.
+var _velocity := Vector2.ZERO
+var _turn := 0.0
+## Die mittlere Maustaste hält den Boden fest. `_dragged` ist der Weg seit dem letzten Bild.
+var _dragging := false
+var _dragged := Vector2.ZERO
 ## Erschütterung durch Explosionen, klingt schnell ab.
 var _shake := 0.0
 
@@ -30,12 +59,14 @@ var _shake := 0.0
 func look_at_point(point: Vector3, facing: float) -> void:
 	position = point
 	rotation.y = facing
+	_velocity = Vector2.ZERO
 	_place()
 
 
 ## Versetzt den Blick, ohne Drehung und Zoom zu ändern.
 func jump_to(at: Vector2) -> void:
-	position = Vector3(at.x, position.y, at.y)
+	position = Vector3(at.x, _ground_height(at.x, at.y), at.y)
+	_velocity = Vector2.ZERO
 
 
 ## Lässt das Bild wackeln, je nach Stärke und Entfernung der Explosion.
@@ -44,24 +75,30 @@ func shake(at: Vector3, strength: float) -> void:
 	_shake = minf(maxf(_shake, strength * clampf(1.0 - distance / 130.0, 0.0, 1.0)), 1.6)
 
 
+## Abstand der Kamera vom Blickpunkt in Metern.
+func distance() -> float:
+	return _distance
+
+
 func _process(delta: float) -> void:
-	if enabled:
-		var move := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")
-		if move == Vector2.ZERO and edge_scroll and not _turning and get_window().has_focus():
-			move = _edge_direction()
-		var step := move * _distance * 0.95 * delta
-		position += Basis(Vector3.UP, rotation.y) * Vector3(step.x, 0.0, step.y)
-		position.x = clampf(position.x, bounds.position.x, bounds.end.x)
-		position.z = clampf(position.z, bounds.position.y, bounds.end.y)
-		rotation.y += Input.get_axis("camera_turn_right", "camera_turn_left") * 1.8 * delta
 	_distance = lerpf(_distance, _wanted_distance, 1.0 - exp(-12.0 * delta))
+	if enabled:
+		_scroll(delta)
+		var turn := Input.get_axis("camera_turn_right", "camera_turn_left") * TURN_SPEED
+		_turn = lerpf(_turn, turn, 1.0 - exp(-SPEED_UP * delta))
+		rotation.y += _turn * delta
 	if terrain:
-		position.y = lerpf(position.y, terrain.at(position.x, position.z), 1.0 - exp(-6.0 * delta))
+		position.y = lerpf(position.y, _ground_height(position.x, position.z), 1.0 - exp(-4.0 * delta))
 	_place()
 	if _shake > 0.01:
 		var wobble := Vector2(sin(Time.get_ticks_msec() * 0.061), sin(Time.get_ticks_msec() * 0.083)) * _shake
 		camera.position += camera.basis * Vector3(wobble.x, wobble.y, 0.0) * _distance * 0.004
 		_shake *= exp(-6.0 * delta)
+
+
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_dragging = false
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -75,10 +112,12 @@ func _unhandled_input(event: InputEvent) -> void:
 			MOUSE_BUTTON_WHEEL_DOWN when button.pressed:
 				_wanted_distance = minf(_wanted_distance / 0.88, max_distance)
 			MOUSE_BUTTON_MIDDLE:
-				_turning = button.pressed
+				_dragging = button.pressed
 	var motion := event as InputEventMouseMotion
-	if motion and _turning:
-		rotation.y -= motion.relative.x * 0.006
+	if motion and _dragging:
+		# Der Boden unter der Maus wandert mit ihr mit.
+		var way := _level_point(motion.position - motion.relative) - _level_point(motion.position)
+		_dragged += Vector2(way.x, way.z)
 
 
 ## Punkt am Boden unter einer Bildschirmposition.
@@ -95,19 +134,85 @@ func ground_point(screen: Vector2) -> Vector3:
 	return point
 
 
+## Wie `ground_point`, aber auf einer Ebene in Höhe des Blickpunkts. Beim Ziehen ruckelt es sonst
+## über jede Bodenwelle.
+func _level_point(screen: Vector2) -> Vector3:
+	var hit: Variant = Plane(Vector3.UP, position.y).intersects_ray(
+		camera.project_ray_origin(screen), camera.project_ray_normal(screen))
+	return position if hit == null else hit
+
+
+func _scroll(delta: float) -> void:
+	var before := _velocity
+	if _dragging:
+		# Das Tempo merkt sich die Kamera, damit sie nach dem Loslassen ausrollt.
+		var way := _dragged.rotated(rotation.y)
+		_velocity = _velocity.lerp(way / maxf(delta, 0.001), 0.4)
+		position += Vector3(_dragged.x, 0.0, _dragged.y)
+		_dragged = Vector2.ZERO
+	else:
+		var wanted := Input.get_vector("camera_left", "camera_right", "camera_up", "camera_down")
+		if wanted == Vector2.ZERO and edge_scroll and get_window().has_focus():
+			wanted = _edge_direction()
+		wanted *= _speed()
+		var rate := SLOW_DOWN if wanted == Vector2.ZERO else SPEED_UP
+		_velocity = _velocity.lerp(wanted, 1.0 - exp(-rate * delta))
+		if wanted == Vector2.ZERO and _velocity.length() < 0.3:
+			_velocity = Vector2.ZERO
+		var way := (before + _velocity) / 2.0 * delta
+		position += Basis(Vector3.UP, rotation.y) * Vector3(way.x, 0.0, way.y)
+	var room := bounds.grow(-minf(INSET * _far(), minf(bounds.size.x, bounds.size.y) / 3.0))
+	position.x = clampf(position.x, room.position.x, room.end.x)
+	position.z = clampf(position.z, room.position.y, room.end.y)
+
+
+## Volles Tempo in m/s. Weiter weg geht es schneller voran, aber nicht im selben Maß: Sonst wäre man
+## ganz herausgezoomt in zwei Sekunden am anderen Ende der Karte.
+func _speed() -> float:
+	return 72.0 * pow(_distance / 75.0, 0.7) * scroll_speed
+
+
 func _edge_direction() -> Vector2:
 	var view := get_viewport().get_visible_rect()
 	var mouse := get_viewport().get_mouse_position()
 	if not view.has_point(mouse):
 		return Vector2.ZERO
 	return Vector2(
-		float(mouse.x > view.end.x - EDGE) - float(mouse.x < EDGE),
-		float(mouse.y > view.end.y - EDGE) - float(mouse.y < EDGE)
-	)
+		_edge_push(view.end.x - mouse.x) - _edge_push(mouse.x),
+		_edge_push(view.end.y - mouse.y) - _edge_push(mouse.y)
+	).limit_length()
+
+
+## Schub am Bildschirmrand, der `gap` Pixel entfernt ist.
+func _edge_push(gap: float) -> float:
+	# Der letzte Bildpunkt vor dem Rand zählt schon als ganz außen.
+	return remap(maxf(gap - 1.0, 0.0), 0.0, EDGE, 1.0, EDGE_START) if gap < EDGE else 0.0
+
+
+## Mittlere Höhe rund um einen Ort. Sie ändert sich langsamer als der Boden selbst, sonst wippte das
+## Bild beim Verschieben.
+func _ground_height(x: float, z: float) -> float:
+	if not terrain:
+		return 0.0
+	var reach := 6.0 + _distance * 0.08
+	var sum := terrain.at(x, z)
+	for side: Vector2 in [Vector2.LEFT, Vector2.RIGHT, Vector2.UP, Vector2.DOWN]:
+		sum += terrain.at(x + side.x * reach, z + side.y * reach)
+	return sum / 5.0
+
+
+## 0 bis zur mittleren Entfernung, 1 ganz herausgezoomt.
+func _far() -> float:
+	return clampf(inverse_lerp(MIDDLE_DISTANCE, max_distance, _distance), 0.0, 1.0)
 
 
 func _place() -> void:
-	var zoom := inverse_lerp(min_distance, max_distance, _distance)
-	var pitch := deg_to_rad(lerpf(near_pitch, far_pitch, zoom))
+	var near := clampf(inverse_lerp(min_distance, MIDDLE_DISTANCE, _distance), 0.0, 1.0)
+	var pitch := deg_to_rad(lerpf(lerpf(near_pitch, middle_pitch, near), far_pitch, _far()))
 	camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * _distance
 	camera.rotation = Vector3(-pitch, 0.0, 0.0)
+	if sun:
+		var sight := _distance * sin(pitch) / sin(pitch - deg_to_rad(camera.fov / 2.0))
+		# Das letzte Fünftel blendet Godot aus. In Stufen, denn mit der Reichweite ändert sich auch
+		# das Raster der Schatten, und sie flimmern.
+		sun.directional_shadow_max_distance = maxf(shadow_range, snappedf(sight / 0.8, 20.0))

@@ -30,6 +30,7 @@ func reset(size: Vector2, light: PackedByteArray) -> void:
 	_cells = Vector2i(size / Battlefield.CELL)
 	light_map = ImageTexture.create_from_image(_image(light))
 	_material.set_shader_parameter("map_size", size)
+	_material.set_shader_parameter("margin", Battlefield.MARGIN)
 	_material.set_shader_parameter("light", light_map)
 
 

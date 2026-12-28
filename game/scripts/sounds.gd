@@ -182,12 +182,13 @@ func _process(delta: float) -> void:
 
 
 ## Man hört von einem Punkt zwischen Kamera und Boden: So wird beim Heranzoomen alles lauter, und
-## links im Bild ist auch links im Ohr.
+## links im Bild ist auch links im Ohr. Weit herausgezoomt bleibt der Punkt tiefer, sonst hörte man
+## vom Gefecht nichts mehr.
 func _ear() -> Transform3D:
 	if not camera:
 		return Transform3D.IDENTITY
 	var eye := camera.camera.global_transform
-	return Transform3D(eye.basis, camera.global_position.lerp(eye.origin, 0.45))
+	return Transform3D(eye.basis, camera.global_position.lerp(eye.origin, minf(0.45, 70.0 / camera.distance())))
 
 
 ## Gibt die nächsten Quellen den Stimmen der Dauerklänge. Wer schon eine hat, behält sie.

@@ -48,7 +48,7 @@ func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictio
 			var outside := maxf(maxf(-at.x, at.x - size.x), maxf(-at.y, at.y - size.y))
 			if outside > 20.0:
 				# Rund um die Karte steigt das Land an, im Fluss bleibt es unten.
-				var rise := smoothstep(20.0, margin, outside) * (0.55 + far.get_noise_2dv(at))
+				var rise := smoothstep(20.0, 160.0, outside) * (0.55 + far.get_noise_2dv(at))
 				height += maxf(rise, 0.0) * look.horizon * (1.0 - smoothstep(0.0, 0.3, soft.r))
 			heights[y * points.x + x] = height
 	texture = ImageTexture.create_from_image(_image())

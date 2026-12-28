@@ -119,6 +119,14 @@ func _faction_pictures() -> Array[Texture2D]:
 
 func _apply_settings() -> void:
 	_settings.apply(get_window(), ($Environment as WorldEnvironment).environment, $Sun, _battlefield, _camera)
+	_hold_mouse()
+
+
+## Im Vollbild verlässt die Maus während des Gefechts den Bildschirm nicht. Sonst rutschte sie am
+## Rand auf einen zweiten Monitor, und die Kamera bliebe stehen.
+func _hold_mouse() -> void:
+	if DisplayServer.get_name() != "headless":
+		Input.mouse_mode = Input.MOUSE_MODE_CONFINED if _running and _settings.fullscreen else Input.MOUSE_MODE_VISIBLE
 
 
 ## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
@@ -285,6 +293,7 @@ func _set_running(value: bool) -> void:
 	_running = value
 	_sounds.running = value
 	_camera.enabled = value
+	_hold_mouse()
 	_commander.enabled = value
 	if value:
 		_hud.hide_menu()

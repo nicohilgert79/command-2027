@@ -12,6 +12,8 @@ var quality := 2
 var fullscreen := true
 ## Kamera wandert, wenn die Maus am Bildschirmrand steht.
 var edge_scroll := true
+## Tempo der Kamera beim Verschieben.
+var scroll_speed := 1.0
 ## Größe der Oberfläche.
 var scale := 1.0
 ## Lautstärke von 0 bis 1.
@@ -28,6 +30,7 @@ func _init() -> void:
 		fullscreen = file.get_value("bild", "vollbild", fullscreen)
 		scale = clampf(file.get_value("bild", "groesse", scale), SCALES[0], SCALES[-1])
 		edge_scroll = file.get_value("steuerung", "rand", edge_scroll)
+		scroll_speed = clampf(file.get_value("steuerung", "tempo", scroll_speed), 0.5, 2.0)
 		volume = clampf(file.get_value("ton", "lautstaerke", volume), 0.0, 1.0)
 
 
@@ -37,6 +40,7 @@ func save() -> void:
 	file.set_value("bild", "vollbild", fullscreen)
 	file.set_value("bild", "groesse", scale)
 	file.set_value("steuerung", "rand", edge_scroll)
+	file.set_value("steuerung", "tempo", scroll_speed)
 	file.set_value("ton", "lautstaerke", volume)
 	file.save(FILE)
 
@@ -47,7 +51,8 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	environment.ssao_enabled = quality >= 1
 	environment.ssil_enabled = quality >= 2
 	environment.ssr_enabled = quality >= 2
-	sun.directional_shadow_max_distance = [150.0, 220.0, 260.0][quality]
+	camera.sun = sun
+	camera.shadow_range = [150.0, 220.0, 260.0][quality]
 	RenderingServer.directional_shadow_atlas_set_size([2048, 4096, 4096][quality], true)
 	RenderingServer.directional_soft_shadow_filter_set_quality([
 		RenderingServer.SHADOW_QUALITY_HARD, RenderingServer.SHADOW_QUALITY_SOFT_LOW, RenderingServer.SHADOW_QUALITY_SOFT_MEDIUM,
@@ -56,6 +61,7 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	battlefield.show_weather = quality >= 1
 	window.content_scale_factor = scale
 	camera.edge_scroll = edge_scroll
+	camera.scroll_speed = scroll_speed
 	AudioServer.set_bus_mute(0, volume <= 0.0)
 	# Das Ohr empfindet Lautstärke nicht linear.
 	AudioServer.set_bus_volume_linear(0, volume * volume)

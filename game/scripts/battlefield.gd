@@ -6,7 +6,7 @@ extends Node3D
 ## Kantenlänge einer Zelle in Metern, wie `CELL_SIZE` im Simulationskern.
 const CELL := 4.0
 ## So weit reicht die Landschaft über die Karte hinaus.
-const MARGIN := 160.0
+const MARGIN := 210.0
 const WATER_LEVEL := -0.6
 ## Bildpunkte je Zelle für niedergefahrenes Gras.
 const WORN := 4

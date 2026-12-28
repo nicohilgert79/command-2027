@@ -115,6 +115,9 @@ func set_settings(value: Settings) -> void:
 	var volume: HSlider = %Volume
 	volume.value = settings.volume * 100.0
 	volume.value_changed.connect(func(percent: float) -> void: _change("volume", percent / 100.0))
+	var speed: HSlider = %ScrollSpeed
+	speed.value = settings.scroll_speed * 100.0
+	speed.value_changed.connect(func(percent: float) -> void: _change("scroll_speed", percent / 100.0))
 	var fullscreen: CheckBox = %Fullscreen
 	fullscreen.button_pressed = settings.fullscreen
 	fullscreen.toggled.connect(func(on: bool) -> void: _change("fullscreen", on))

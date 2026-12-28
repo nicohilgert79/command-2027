@@ -160,10 +160,11 @@ func _test_landscapes() -> void:
 	trees.sort_custom(func(a: Vector3, b: Vector3) -> bool:
 		return a.distance_squared_to(tank.position) < b.distance_squared_to(tank.position))
 	_simulation.order_move(0, PackedInt32Array([tank.id]), Vector2(trees[0].x, trees[0].z), false)
-	for i in 60:
+	for i in 120:
 		_advance(1)
 		if forest.is_wooded(tank.position):
 			break
+	_check(forest.is_wooded(tank.position), "der Panzer erreicht den Wald")
 	_check(not forest._shown.is_empty(), "über ihm wird das Laub durchsichtig")
 	_advance(1)
 	_check(tank.concealed, "im Wald steht er getarnt")
@@ -208,6 +209,7 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	var distance := camera._wanted_distance
 	await _click(Vector2(400, 300), MOUSE_BUTTON_WHEEL_UP)
 	_check(camera._wanted_distance < distance, "das Mausrad zoomt")
+	await _test_camera(camera)
 	await _press(KEY_ESCAPE)
 	_check(menu.visible, "Esc hält das Spiel an")
 	await _press(KEY_ESCAPE)
@@ -225,6 +227,44 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _press(KEY_TAB)
 	_check(_commander.selection() == _own("builds"), "Tab wählt den untätigen Pionier")
 	await _test_groups(camera, tank)
+
+
+func _test_camera(camera: RtsCamera) -> void:
+	var before := camera.position
+	for i in 30:
+		await _click(Vector2(400, 300), MOUSE_BUTTON_WHEEL_DOWN)
+	_check(is_equal_approx(camera._wanted_distance, 260.0), "es zoomt bis 260 m hinaus")
+	camera._wanted_distance = 75.0
+	camera._distance = 75.0
+	camera.position = Vector3(200, 0, 128)
+	camera._place()
+	await _mouse(Vector2(800, 450), MOUSE_BUTTON_MIDDLE, true)
+	var grabbed := camera._level_point(Vector2(800, 450))
+	var motion := InputEventMouseMotion.new()
+	motion.position = Vector2(600, 550)
+	motion.relative = Vector2(-200, 100)
+	root.push_input(motion, true)
+	camera._process(0.02)
+	_check(camera._level_point(Vector2(600, 550)).distance_to(grabbed) < 1.0, "mit der mittleren Maustaste zieht man die Karte")
+	await _mouse(Vector2(600, 550), MOUSE_BUTTON_MIDDLE, false)
+	var at := camera.position
+	camera._process(0.02)
+	_check(camera.position.x > at.x, "danach rollt sie aus")
+	for i in 60:
+		camera._process(0.02)
+	_check(camera._velocity == Vector2.ZERO, "und bleibt stehen")
+	at = camera.position
+	Input.action_press("camera_right")
+	camera._process(0.02)
+	var first := camera.position.x - at.x
+	for i in 60:
+		camera._process(0.02)
+	at = camera.position
+	camera._process(0.02)
+	Input.action_release("camera_right")
+	_check(first > 0.0 and first < (camera.position.x - at.x) * 0.3, "die Kamera nimmt weich Fahrt auf")
+	_check(camera._edge_push(1.0) == 1.0 and camera._edge_push(10.0) < 0.6 and camera._edge_push(20.0) == 0.0, "am Rand zählt der Abstand")
+	camera.look_at_point(before, 0.0)
 
 
 func _test_groups(camera: RtsCamera, tank: VehicleView) -> void:

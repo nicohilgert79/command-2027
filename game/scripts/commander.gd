@@ -12,6 +12,8 @@ const LINE_COLOR := Color(0.75, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.36)
 ## So schnell hintereinander gedrückt springt die Ziffer einer Gruppe auch zu ihr.
 const DOUBLE_PRESS_MSEC := 400
+## Ab dieser Entfernung der Kamera tragen Einheiten Punkte in der Farbe ihres Spielers.
+const MARK_DISTANCE := Vector2(135.0, 190.0)
 const HIDDEN := preload("res://assets/icons/hidden.svg")
 const BOLD := preload("res://assets/fonts/BarlowSemiCondensed-Bold.ttf")
 
@@ -447,6 +449,7 @@ func _screen_position(view: EntityView) -> Vector2:
 func _draw() -> void:
 	if not enabled:
 		return
+	_draw_marks()
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
@@ -476,6 +479,30 @@ func _draw() -> void:
 		var area := Rect2(_drag_start, get_local_mouse_position() - _drag_start).abs()
 		draw_rect(area, Color(LINE_COLOR, 0.12))
 		draw_rect(area, Color(LINE_COLOR, 0.9), false, 1.5)
+
+
+## Weit herausgezoomt sind die Farbstreifen der Einheiten nicht mehr zu erkennen. Dann zeigt ein Punkt,
+## wem sie gehören: rund am Boden, eine Raute in der Luft.
+func _draw_marks() -> void:
+	var strength := smoothstep(MARK_DISTANCE.x, MARK_DISTANCE.y, camera.distance())
+	if strength <= 0.0:
+		return
+	for vehicle: VehicleView in world.vehicles.values():
+		if not _is_on_screen(vehicle):
+			continue
+		var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 2.0)
+		var color := Color(EntityView.TEAM_COLORS[vehicle.player].lightened(0.15), strength)
+		var dark := Color(0, 0, 0, 0.65 * strength)
+		var corners := 4 if vehicle.type.flies else 12
+		draw_colored_polygon(_polygon(at, 6.0, corners), dark)
+		draw_colored_polygon(_polygon(at, 4.5, corners), color)
+
+
+func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
+	var points := PackedVector2Array()
+	for i in corners:
+		points.append(at + Vector2.from_angle(i * TAU / corners) * radius)
+	return points
 
 
 func _draw_structure(structure: StructureView) -> void:
