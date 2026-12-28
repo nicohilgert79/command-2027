@@ -24,6 +24,10 @@ var concealed := false
 var mending := 0.0
 ## Bessert als Pionier von selbst Gebäude aus.
 var tends := false
+## Verlässt ihren Platz nur auf Befehl.
+var holds := false
+## Schießt nur auf ausdrücklichen Befehl.
+var holds_fire := false
 ## Rang, 0 ohne Rang.
 var rank := 0
 
@@ -59,6 +63,17 @@ var _hull: MeshInstance3D
 var _soot := 0.0
 ## Rückstoß, klingt von 1 auf 0 ab.
 var _recoil := 0.0
+
+
+## Ist dieser Dauerbefehl eingeschaltet: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`?
+func has_habit(habit: int) -> bool:
+	match habit:
+		RtsSimulation.TENDS:
+			return tends
+		RtsSimulation.HOLDS:
+			return holds
+		_:
+			return holds_fire
 
 
 ## `model` stammt aus `VehicleFactory.build`, `player` und `type` müssen gesetzt sein.

@@ -226,6 +226,8 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		var flags := int(poses[at + 6])
 		vehicle.concealed = flags & RtsSimulation.HIDDEN != 0
 		vehicle.tends = flags & RtsSimulation.TENDS != 0
+		vehicle.holds = flags & RtsSimulation.HOLDS != 0
+		vehicle.holds_fire = flags & RtsSimulation.HOLDS_FIRE != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0:

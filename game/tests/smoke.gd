@@ -139,6 +139,12 @@ func _test_damage() -> void:
 	_world.sync(_simulation)
 	var base := _enemy_base()
 	_check(base._breakage.holes.is_empty() and base.wounds().is_empty(), "ein unversehrtes Gebäude hat keine Löcher")
+	# Die Verteidiger schießen nicht zurück, damit es nur um das Gebäude geht.
+	var defenders := PackedInt32Array()
+	for vehicle: VehicleView in _world.vehicles.values():
+		if vehicle.player == 1:
+			defenders.append(vehicle.id)
+	_simulation.order_habit(1, defenders, RtsSimulation.HOLDS_FIRE, true)
 	_simulation.order_move(0, _commander._ids(_own("armed")), ENEMY_BASE, true)
 	var most := 0
 	var smoke := false
@@ -540,8 +546,8 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _press(KEY_T)
 	_check(_commander.selection().size() == 4, "T wählt alle Kampffahrzeuge")
 	await _press(KEY_F)
-	_check(_commander.attack_move, "F bereitet den Angriffsmarsch vor")
-	_commander.attack_move = false
+	_check(_commander.mission == Commander.Mission.ATTACK, "F bereitet den Angriffsmarsch vor")
+	await _test_orders(tank)
 	await process_frame
 	_check(_panel._members.size() == 2, "die Leiste zeigt je Typ ein Bild")
 	_panel._members.values()[0].pressed.emit()
@@ -550,6 +556,46 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	await _press(KEY_TAB)
 	_check(_commander.selection() == _own("builds"), "Tab wählt den untätigen Pionier")
 	await _test_groups(camera, tank)
+
+
+## Dauerbefehle, Wegpunkte, Streife, Geleit und Rückzug
+func _test_orders(tank: VehicleView) -> void:
+	await _press(KEY_ESCAPE)
+	_check(_commander.mission == Commander.Mission.NONE, "Esc bricht die Zielsuche ab")
+	for habit: Array in [[KEY_F2, RtsSimulation.HOLDS], [KEY_F3, RtsSimulation.HOLDS_FIRE]]:
+		for on: bool in [true, false]:
+			await _press(habit[0])
+			_advance(1)
+			await process_frame
+			_check(tank.has_habit(habit[1]) == on and _panel._habits[habit[1]].lit == on, "Dauerbefehl %d lässt sich schalten" % habit[1])
+	var centre := root.get_visible_rect().size / 2.0
+	var spots: Array[Vector2] = [centre + Vector2(-120, -160), centre + Vector2(120, -160)]
+	await _press(KEY_F4)
+	_check(_panel._missions[Commander.Mission.PATROL].active, "F4 wartet auf ein Ziel")
+	await _click(spots[0], MOUSE_BUTTON_LEFT)
+	_advance(2)
+	var routes := _commander._routes()
+	_check(not routes.is_empty() and routes[0].mode == RtsSimulation.ON_PATROL and routes[0].points.size() == 3, "die Streife geht hin und zurück")
+	_check(_commander.mission == Commander.Mission.NONE, "nach dem Klick ist der Befehl gegeben")
+	await _click(spots[0], MOUSE_BUTTON_RIGHT)
+	_advance(1)
+	_check(_commander._routes().is_empty(), "ein neuer Befehl beendet die Streife")
+	_commander._order_at(spots[1], true)
+	_advance(1)
+	routes = _commander._routes()
+	_check(not routes.is_empty() and routes[0].points.size() == 2, "mit Umschalt kommt ein Wegpunkt dazu")
+	_commander.prepare(Commander.Mission.ESCORT)
+	_commander._fulfil(Vector2.ZERO, null, false)
+	_check(_commander.mission == Commander.Mission.ESCORT, "begleiten kann man nur eigene Einheiten")
+	_commander._fulfil(Vector2.ZERO, _own("builds")[0], false)
+	_advance(1)
+	routes = _commander._routes()
+	_check(not routes.is_empty() and routes[0].mode == RtsSimulation.ON_ESCORT, "sie begleiten den Pionier")
+	await _press(KEY_F6)
+	_advance(2)
+	_check(_commander._routes().is_empty(), "F6 ruft sie zurück")
+	await _press(KEY_X)
+	_advance(1)
 
 
 func _test_camera(camera: RtsCamera) -> void:
@@ -703,11 +749,11 @@ func _test_selling(centre: StructureView) -> void:
 	await _press(KEY_Z)
 	_advance(1)
 	await process_frame
-	_check(_own("builds")[0].tends and _panel._tend.lit, "die Auto-Reparatur lässt sich einschalten")
-	_panel._tend.pressed.emit()
+	_check(_own("builds")[0].tends and _panel._habits[RtsSimulation.TENDS].lit, "die Auto-Reparatur lässt sich einschalten")
+	_panel._habits[RtsSimulation.TENDS].pressed.emit()
 	_advance(1)
 	await process_frame
-	_check(not _own("builds")[0].tends and not _panel._tend.lit, "und wieder aus")
+	_check(not _own("builds")[0].tends and not _panel._habits[RtsSimulation.TENDS].lit, "und wieder aus")
 
 
 ## F1 hält das Gefecht an und schlägt nach, was ausgewählt ist.

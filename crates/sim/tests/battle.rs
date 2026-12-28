@@ -3,9 +3,13 @@
 
 mod common;
 
-use common::{FILES, by, find_and_attack, rules, set_count, units_of, with_role, world_with};
+use common::{
+    FILES, by, find_and_attack, rules, run_until, set_count, units_of, with_role, world_of,
+    world_with,
+};
 use rts_sim::rules::{Armor, Faction, Role, RuleFiles};
-use rts_sim::{Command, Event, PlayerCommand, Rules, Vec2, World};
+use rts_sim::world::Habit;
+use rts_sim::{Command, Event, PlayerCommand, PlayerId, Rules, Vec2, World};
 
 fn world() -> World {
     world_with(|_| {})
@@ -126,6 +130,9 @@ fn group_reaches_its_destination_without_overlap() {
 fn attackers_pursue_and_destroy_their_target() {
     let mut world = world_with(|s| set_count(s, Role::MainBattleTank, 5));
     let target = with_role(&world, 1, Role::MainBattleTank)[0];
+    // Die Verteidiger schießen nicht zurück, damit nur das Verfolgen zählt.
+    let (units, habit, on) = (units_of(&world, 1), Habit::HoldFire, true);
+    world.step(&[by(1, Command::Habit { units, habit, on })]);
     let units = units_of(&world, 0);
     find_and_attack(&mut world, 0, units, target);
     let mut destroyed = false;
@@ -137,6 +144,24 @@ fn attackers_pursue_and_destroy_their_target() {
             .any(|e| matches!(e, Event::Destroyed { id, .. } if *id == target));
     }
     assert!(destroyed, "Ziel hat überlebt");
+}
+
+/// Wer schon schießen kann, rückt beim Angriffsmarsch weiter vor. Sonst käme, wer dahinter fährt,
+/// nicht zum Schuss.
+#[test]
+fn attackers_close_in_while_they_shoot() {
+    let mut world = world_of(&[(Role::MainBattleTank, 10)]);
+    let (units, habit, on) = (units_of(&world, 1), Habit::HoldFire, true);
+    world.step(&[by(1, Command::Habit { units, habit, on })]);
+    let to = world.map().starts()[1];
+    world.step(&[attack_move(&world, 0, to)]);
+    let shooters = |w: &World| {
+        let own = w.units().iter().filter(|u| u.owner == PlayerId(0));
+        own.filter(|u| u.gun.target.is_some()).count()
+    };
+    run_until(&mut world, 3600, |w| shooters(w) > 0);
+    // Blieben alle sofort stehen, dauerte es doppelt so lange.
+    run_until(&mut world, 400, |w| shooters(w) >= 9);
 }
 
 #[test]

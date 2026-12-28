@@ -108,9 +108,10 @@ func _connect_panel() -> void:
 	_hud.development.weapon_types = _world.weapon_types
 	_hud.development.portraits = _portraits
 	_hud.development.research_requested.connect(func(upgrade: int) -> void: _simulation.order_research(PLAYER, upgrade))
-	panel.attack_move_requested.connect(_commander.prepare_attack_move)
+	panel.mission_requested.connect(_commander.prepare)
+	panel.retreat_requested.connect(_commander.retreat)
 	panel.stop_requested.connect(_commander.stop)
-	panel.tend_requested.connect(_commander.tend)
+	panel.habit_requested.connect(_commander.set_habit)
 	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)
 	panel.produce_requested.connect(func(kind: int) -> void:
@@ -376,6 +377,7 @@ func _update_interface() -> void:
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()
+	_hud.panel.mission = _commander.mission
 	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure))
 	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))

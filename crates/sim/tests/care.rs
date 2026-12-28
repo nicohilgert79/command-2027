@@ -38,9 +38,18 @@ fn move_to(world: &mut World, units: Vec<EntityId>, x: i32, y: i32) {
     });
 }
 
-/// Eigene Panzer und Schützen gegen die gegnerischen, bis von beidem etwas beschädigt ist und kein
-/// Gegner mehr lebt.
+/// Eigene Panzer und Schützen haben die gegnerischen besiegt, und von beidem ist etwas beschädigt.
 fn after_battle() -> World {
+    let is_hurt = |w: &World| {
+        let roles = [Role::MainBattleTank, Role::Infantry];
+        roles.iter().all(|role| !injured(w, *role).is_empty())
+    };
+    let mut battles = (2..=6).map(battle_in_waves);
+    battles.find(is_hurt).expect("zu gut gekämpft")
+}
+
+/// Der Gegner kommt in Wellen dieser Größe, damit genug eigene Einheiten übrig bleiben.
+fn battle_in_waves(size: usize) -> World {
     let army = [
         (Role::Engineer, 1),
         (Role::MainBattleTank, 6),
@@ -48,14 +57,13 @@ fn after_battle() -> World {
     ];
     let mut world = world_of(&army);
     let foes: Vec<EntityId> = common::units_of(&world, 1);
-    // Der Gegner kommt in zwei Hälften, damit genug eigene Einheiten übrig bleiben.
     let to = near_base(&world, 0, 12);
-    for half in foes.chunks(foes.len().div_ceil(2)) {
-        let units = half.to_vec();
+    for wave in foes.chunks(size) {
+        let units = wave.to_vec();
         let attack = true;
         world.step(&[by(1, Command::Move { units, to, attack })]);
         run_until(&mut world, 9000, |w| {
-            half.iter().all(|id| w.unit(*id).is_none())
+            wave.iter().all(|id| w.unit(*id).is_none())
         });
     }
     world

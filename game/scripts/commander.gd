@@ -6,6 +6,9 @@ extends Control
 ## Etwas ist geschehen, das man hören soll: "select", "order", "place" oder "deny".
 signal acted(what: String)
 
+## Befehle, die auf ein Ziel warten: Der nächste Linksklick gibt es an.
+enum Mission { NONE, ATTACK, PATROL, ESCORT }
+
 const DRAG_THRESHOLD := 8.0
 ## So weit muss man die Maus in Metern ziehen, damit sich ein neues Gebäude dreht.
 const TURN_THRESHOLD := 7.0
@@ -17,6 +20,16 @@ const DOUBLE_PRESS_MSEC := 400
 ## Ab dieser Entfernung der Kamera tragen Einheiten Punkte in der Farbe ihres Spielers.
 const MARK_DISTANCE := Vector2(135.0, 190.0)
 const HIDDEN := preload("res://assets/icons/hidden.svg")
+const HOLD := preload("res://assets/icons/hold.svg")
+const HOLD_FIRE := preload("res://assets/icons/hold_fire.svg")
+## Farben der Linien, die zeigen, was die Auswahl vorhat
+const PLAN_COLORS: Dictionary[int, Color] = {
+	RtsSimulation.ON_THE_WAY: LINE_COLOR,
+	RtsSimulation.ON_PATROL: GOLD,
+	RtsSimulation.ON_ESCORT: Color(0.62, 0.86, 1.0),
+}
+## Einheiten, deren Ziele nicht weiter auseinanderliegen, teilen sich eine Linie.
+const SHARED_PLAN := 35.0
 const REPAIR := preload("res://assets/icons/work.svg")
 const TREATMENT := preload("res://assets/icons/care.svg")
 const BOLD := preload("res://assets/fonts/BarlowSemiCondensed-Bold.ttf")
@@ -33,17 +46,17 @@ var enabled := false:
 		if not value:
 			cancel()
 
-## Der nächste Linksklick ist ein Angriffsmarsch.
-var attack_move := false:
+## Dafür wird gerade ein Ziel gesucht.
+var mission := Mission.NONE:
 	set(value):
-		attack_move = value
+		mission = value
 		_update_cursor()
 
 ## Gebäudetyp, für den gerade ein Bauplatz gesucht wird, sonst -1.
 var placing := -1:
 	set(value):
 		placing = value
-		attack_move = false
+		mission = Mission.NONE
 		_anchor = Vector2.INF
 		if value >= 0:
 			aiming = -1
@@ -56,6 +69,7 @@ var aiming := -1:
 		aiming = value
 		if value >= 0:
 			placing = -1
+			mission = Mission.NONE
 		_update_cursor()
 
 ## Bauplatz unter der Maus aus `RtsSimulation.placement`: `position`, `rotation` und `problem`.
@@ -85,6 +99,7 @@ func reset() -> void:
 func cancel() -> void:
 	placing = -1
 	aiming = -1
+	mission = Mission.NONE
 
 
 func selection() -> Array[VehicleView]:
@@ -129,7 +144,7 @@ func landed(at: Vector2) -> void:
 			warning.left = minf(warning.left, 0.5)
 
 
-## Befehl an die Auswahl für einen Punkt am Boden: Sammelpunkt, Angriffsmarsch oder Fahrt.
+## Befehl an die Auswahl für einen Punkt am Boden: Sammelpunkt, Fahrt oder was gerade ein Ziel sucht.
 func order_to(to: Vector2) -> void:
 	var own := selected_structure()
 	if aiming >= 0:
@@ -137,25 +152,63 @@ func order_to(to: Vector2) -> void:
 	elif own:
 		simulation.order_rally(player, own.id, to)
 		acted.emit("order")
+	elif mission != Mission.NONE:
+		_fulfil(to, null, Input.is_key_pressed(KEY_SHIFT))
 	elif not selection().is_empty():
-		simulation.order_move(player, _ids(selection()), to, attack_move)
+		_send(_ids(selection()), to, false, Input.is_key_pressed(KEY_SHIFT))
 		acted.emit("order")
-	attack_move = false
 
 
-## Der nächste Linksklick wird ein Angriffsmarsch, wenn jemand Bewaffnetes ausgewählt ist.
-func prepare_attack_move() -> void:
-	attack_move = not _ids(selection(), "armed").is_empty()
+## Der nächste Linksklick gibt das Ziel dieses Befehls an, ein zweites Mal bricht er ab.
+func prepare(wanted: Mission) -> void:
+	var able := not _ids(selection(), "armed" if wanted == Mission.ATTACK else "").is_empty()
+	var chosen := wanted if able and wanted != mission else Mission.NONE
+	cancel()
+	mission = chosen
 
 
-## Schaltet die Auto-Reparatur der gewählten Pioniere.
-func tend(on: bool) -> void:
-	simulation.order_tend(player, _ids(selection(), "builds"), on)
+## Schaltet einen Dauerbefehl der Auswahl: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`.
+func set_habit(habit: int, on: bool) -> void:
+	simulation.order_habit(player, _ids(selection(), "builds" if habit == RtsSimulation.TENDS else "armed"), habit, on)
 	acted.emit("order")
 
 
 func stop() -> void:
 	simulation.order_stop(player, _ids(selection()))
+
+
+## Zur nächsten Werkstatt oder zum nächsten Lazarett.
+func retreat() -> void:
+	simulation.order_retreat(player, _ids(selection()))
+	acted.emit("order")
+
+
+## Gibt den wartenden Befehl mit dem Ziel `to`, beim Begleiten zählt die Einheit `ward`. Mit `more`
+## wird es ein weiterer Wegpunkt, und der nächste Klick setzt noch einen.
+func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
+	var units := _ids(selection())
+	match mission:
+		Mission.ATTACK:
+			_send(units, to, true, more)
+		Mission.PATROL:
+			simulation.order_patrol(player, units, to, more)
+		Mission.ESCORT:
+			more = false
+			if not ward or not _is_ours(ward) or units == PackedInt32Array([ward.id]):
+				acted.emit("deny")
+				return
+			simulation.order_escort(player, units, ward.id)
+	acted.emit("order")
+	if not more:
+		mission = Mission.NONE
+
+
+## Schickt Einheiten los, mit `later` erst nach allem, was sie schon vorhaben.
+func _send(units: PackedInt32Array, to: Vector2, attack: bool, later: bool) -> void:
+	if later:
+		simulation.append_move(player, units, to, attack)
+	else:
+		simulation.order_move(player, units, to, attack)
 
 
 ## Behält von der Auswahl nur Einheiten dieses Typs.
@@ -190,10 +243,10 @@ func _gui_input(event: InputEvent) -> void:
 			_left_button(button)
 			accept_event()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
-			if attack_move or placing >= 0 or aiming >= 0:
+			if mission != Mission.NONE or placing >= 0 or aiming >= 0:
 				cancel()
 			else:
-				_order_at(button.position)
+				_order_at(button.position, button.shift_pressed)
 			accept_event()
 
 
@@ -201,7 +254,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if not enabled or event.is_echo() or not event.is_pressed():
 		return
 	if event.is_action("order_attack_move"):
-		prepare_attack_move()
+		prepare(Mission.ATTACK)
 	elif event.is_action("order_stop"):
 		stop()
 	elif event.is_action("select_all"):
@@ -210,7 +263,7 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		# Im Uhrzeigersinn. Die Entwicklung öffnet dieselbe Taste erst wieder nach dem Bauen.
 		_facing = (_facing + 1) % 4
 		get_viewport().set_input_as_handled()
-	elif event.is_action("menu") and (placing >= 0 or aiming >= 0):
+	elif event.is_action("menu") and (placing >= 0 or aiming >= 0 or mission != Mission.NONE):
 		cancel()
 		get_viewport().set_input_as_handled()
 	else:
@@ -225,10 +278,8 @@ func _left_button(button: InputEventMouseButton) -> void:
 		if aiming >= 0:
 			_strike(_ground(button.position))
 			return
-		if attack_move:
-			attack_move = false
-			simulation.order_move(player, _ids(selection()), _ground(button.position), true)
-			acted.emit("order")
+		if mission != Mission.NONE:
+			_fulfil(_ground(button.position), _vehicle_at(button.position), button.shift_pressed)
 			return
 		_dragging = true
 		_drag_start = button.position
@@ -264,7 +315,8 @@ func _click(at: Vector2, add: bool) -> void:
 		acted.emit("select")
 
 
-func _order_at(at: Vector2) -> void:
+## Rechtsklick: Das Ziel bestimmt den Befehl. Mit `later` kommt er erst nach allen anderen dran.
+func _order_at(at: Vector2, later: bool) -> void:
 	var structure := _structure_at(at)
 	var own := selected_structure()
 	if own:
@@ -280,7 +332,13 @@ func _order_at(at: Vector2) -> void:
 	if not target:
 		target = structure if structure else pipe
 	if target and target.player != player:
-		simulation.order_attack(player, _ids(units), target.id)
+		if later:
+			simulation.append_attack(player, _ids(units), target.id)
+		else:
+			simulation.order_attack(player, _ids(units), target.id)
+		return
+	if later:
+		_send(_ids(units), _ground(at), false, true)
 		return
 
 	# Pioniere und Transporter arbeiten am angeklickten Gebäude, der Rest fährt nur hin.
@@ -323,7 +381,7 @@ func _reach(weapon: int) -> float:
 
 
 func _update_cursor() -> void:
-	mouse_default_cursor_shape = CURSOR_CROSS if attack_move or aiming >= 0 else CURSOR_ARROW
+	mouse_default_cursor_shape = CURSOR_CROSS if mission != Mission.NONE or aiming >= 0 else CURSOR_ARROW
 
 
 func _update_ghost() -> void:
@@ -485,7 +543,7 @@ func grounded_kind() -> int:
 
 ## Ort unter der Maus, `Vector2.INF` über Bedienfeldern.
 func pointed_at() -> Vector2:
-	if not enabled or placing >= 0 or aiming >= 0 or get_viewport().gui_get_hovered_control() != self:
+	if not enabled or placing >= 0 or aiming >= 0 or mission != Mission.NONE or get_viewport().gui_get_hovered_control() != self:
 		return Vector2.INF
 	return _ground(get_local_mouse_position())
 
@@ -502,6 +560,7 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_marks()
+	_draw_plans()
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
@@ -509,12 +568,8 @@ func _draw() -> void:
 			_draw_rank(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(30.0, 7.0), vehicle.rank)
 		if group_of(vehicle) > 0 and _is_on_screen(vehicle):
 			_draw_group(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-32.0, 2.5), group_of(vehicle))
-		if vehicle.concealed and vehicle.player == player and _is_on_screen(vehicle):
-			var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
-			draw_circle(top + Vector2(0.0, -16.0), 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
-			draw_texture_rect(HIDDEN, Rect2(top + Vector2(-10.0, -26.0), Vector2(20, 20)), false, LINE_COLOR)
-		if vehicle.mending > 0.0 and _is_on_screen(vehicle):
-			_draw_care(vehicle)
+		if _is_on_screen(vehicle):
+			_draw_signs(vehicle)
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
@@ -533,6 +588,12 @@ func _draw() -> void:
 	for warning in _warnings:
 		var pulse := 0.6 + 0.4 * sin(warning.left * 9.0)
 		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
+	if mission == Mission.ESCORT:
+		var ward := _vehicle_at(get_local_mouse_position())
+		if ward and _is_ours(ward):
+			_draw_circle_on_ground(Vector2(ward.position.x, ward.position.z), ward.type.radius + 3.0, PLAN_COLORS[RtsSimulation.ON_ESCORT], false)
+		else:
+			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Wen begleiten?", PLAN_COLORS[RtsSimulation.ON_ESCORT])
 	if aiming >= 0:
 		var at := _ground(get_local_mouse_position())
 		var problem := simulation.strike_problem(player, aiming, at)
@@ -562,6 +623,88 @@ func _draw_marks() -> void:
 		draw_colored_polygon(_polygon(at, 4.5, corners), color)
 
 
+## Wegpunkte, Streifen und Geleit der Auswahl als Linien am Boden. Wer nur zu einem Ziel unterwegs ist,
+## bekommt keine.
+func _draw_plans() -> void:
+	for route in _routes():
+		var color: Color = PLAN_COLORS[route.mode]
+		var from: Vector2 = route.from
+		for i in route.points.size():
+			var to: Vector2 = route.points[i]
+			_draw_line_on_ground(from, to, Color(color, 0.8 if i == 0 else 0.55))
+			from = to
+		if route.mode == RtsSimulation.ON_ESCORT:
+			continue
+		for i in route.points.size():
+			var spot: Vector2 = route.points[i]
+			var ground := world.battlefield.ground(spot.x, spot.y)
+			if _in_front(ground):
+				var at := camera.camera.unproject_position(ground)
+				draw_circle(at, 7.0, Color(0, 0, 0, 0.6), true, -1.0, true)
+				draw_circle(at, 5.0, color, true, -1.0, true)
+
+
+## Zusammengefasste Vorhaben der Auswahl: `from`, `points`, `mode` und `count`, die Zahl der
+## Einheiten. Auf Streife schließt sich der Kreis.
+func _routes() -> Array[Dictionary]:
+	var routes: Array[Dictionary] = []
+	var plans := simulation.plans(player, _ids(selection()))
+	var at := 0
+	while at < plans.size():
+		var unit := world.vehicles.get(int(plans[at])) as VehicleView
+		var points := PackedVector2Array()
+		var id := plans[at]
+		var mode := RtsSimulation.ON_THE_WAY
+		while at < plans.size() and plans[at] == id:
+			points.append(Vector2(plans[at + 1], plans[at + 2]))
+			mode = int(plans[at + 3])
+			at += 4
+		if not unit or points.size() < 2 and mode == RtsSimulation.ON_THE_WAY:
+			continue
+		# Meist steht der laufende Punkt der Streife schon wieder hinten in der Liste.
+		if mode == RtsSimulation.ON_PATROL and points[0].distance_to(points[-1]) > 8.0:
+			points.append(points[0])
+		var from := Vector2(unit.position.x, unit.position.z)
+		var is_new := true
+		for route in routes:
+			if _runs_along(route, points, mode):
+				is_new = false
+				var weight: float = 1.0 / (route.count + 1.0)
+				route.count += 1
+				route.from = route.from.lerp(from, weight)
+				for i in points.size():
+					route.points[i] = route.points[i].lerp(points[i], weight)
+				break
+		if is_new:
+			routes.append({from = from, points = points, mode = mode, count = 1})
+	return routes
+
+
+func _runs_along(route: Dictionary, points: PackedVector2Array, mode: int) -> bool:
+	if route.mode != mode or route.points.size() != points.size():
+		return false
+	for i in points.size():
+		if points[i].distance_to(route.points[i]) > SHARED_PLAN:
+			return false
+	return true
+
+
+## Gestrichelte Linie, die dem Gelände folgt.
+func _draw_line_on_ground(from: Vector2, to: Vector2, color: Color) -> void:
+	const DASH := 3.0
+	var count := int(from.distance_to(to) / DASH / 2.0)
+	var way := from.direction_to(to) * DASH
+	for i in count:
+		var a := from + way * (i * 2.0 + 0.5)
+		var b := a + way
+		var start := world.battlefield.ground(a.x, a.y) + Vector3.UP * 0.3
+		var end := world.battlefield.ground(b.x, b.y) + Vector3.UP * 0.3
+		if _in_front(start) and _in_front(end):
+			var ends := [camera.camera.unproject_position(start), camera.camera.unproject_position(end)]
+			draw_line(ends[0], ends[1], Color(0, 0, 0, color.a * 0.5), 4.5)
+			draw_line(ends[0], ends[1], color, 2.5)
+
+
 func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
 	var points := PackedVector2Array()
 	for i in corners:
@@ -569,10 +712,29 @@ func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
 	return points
 
 
-## Zeichen über einer Einheit, die gerade instand gesetzt oder behandelt wird.
-func _draw_care(vehicle: VehicleView) -> void:
-	var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(29.0 if vehicle.concealed else 0.0, -16.0)
-	_draw_sign(at, vehicle.type.infantry)
+## Zeichen über einer Einheit, nebeneinander: getarnt, Feuer eingestellt, hält ihre Position und wird
+## gerade instand gesetzt oder behandelt.
+func _draw_signs(vehicle: VehicleView) -> void:
+	const STEP := 29.0
+	var states: Array[Texture2D] = []
+	if vehicle.player == player:
+		if vehicle.concealed:
+			states.append(HIDDEN)
+		if vehicle.holds_fire:
+			states.append(HOLD_FIRE)
+		if vehicle.holds and vehicle.selected:
+			states.append(HOLD)
+	var is_treated := vehicle.mending > 0.0
+	if states.is_empty() and not is_treated:
+		return
+	var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(0.0, -16.0)
+	at.x -= STEP / 2.0 * (states.size() + int(is_treated) - 1)
+	for state in states:
+		draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
+		draw_texture_rect(state, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, Color(1.0, 0.62, 0.45) if state == HOLD_FIRE else LINE_COLOR)
+		at.x += STEP
+	if is_treated:
+		_draw_sign(at, vehicle.type.infantry)
 
 
 ## Schraubenschlüssel oder Äskulapstab, der leicht pulsiert

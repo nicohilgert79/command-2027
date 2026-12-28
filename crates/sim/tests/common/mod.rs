@@ -7,7 +7,8 @@ use std::sync::Arc;
 use rts_sim::map::{CELL_SIZE, Facing};
 use rts_sim::rules::{Role, RuleFiles};
 use rts_sim::scenario::Squad;
-use rts_sim::{Command, EntityId, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
+use rts_sim::world::Order;
+use rts_sim::{Command, EntityId, Fx, Map, PlayerCommand, PlayerId, Rules, Scenario, Vec2, World};
 
 pub const FILES: RuleFiles = RuleFiles {
     units: include_str!("../../../../game/data/units.ron"),
@@ -49,6 +50,51 @@ pub fn world_of(army: &[(Role, u32)]) -> World {
     world_with(|s| s.army = squads.collect())
 }
 
+pub fn metres(x: i32, y: i32) -> Vec2 {
+    Vec2::from_metres(x, y)
+}
+
+/// Leeres Feld von 320 mal 240 Metern, `change` darf Zeilen der Karte ändern. Jede Einheit steht am
+/// genannten Ort in Metern. Ihre Kennungen kommen in derselben Reihenfolge zurück.
+pub fn field_of(
+    army: &[(Role, i32, i32)],
+    change: impl FnOnce(&mut [String]),
+) -> (World, Vec<EntityId>) {
+    let mut rows = vec![".".repeat(80); 60];
+    rows[5].replace_range(5..6, "1");
+    rows[54].replace_range(74..75, "2");
+    change(&mut rows);
+    let mut scenario = scenario();
+    let squads = army.iter().map(|&(role, ..)| Squad { role, count: 1 });
+    scenario.army = squads.collect();
+    let map = Map::from_text(&rows.join("\n")).unwrap();
+    let mut world = World::new(Arc::new(rules()), map, &scenario).unwrap();
+    let ids = units_of(&world, 0);
+    for (id, &(_, x, y)) in ids.iter().zip(army) {
+        let (units, to, attack) = (vec![*id], metres(x, y), false);
+        world.step(&[by(0, Command::Move { units, to, attack })]);
+        run_until(&mut world, 3000, |w| {
+            matches!(w.unit(*id).unwrap().order, Order::Idle)
+        });
+    }
+    for (id, &(_, x, y)) in ids.iter().zip(army) {
+        let pos = world.unit(*id).unwrap().pos;
+        assert!(
+            pos.is_within(metres(x, y), Fx::from_num(4)),
+            "{pos:?} statt {x}, {y}"
+        );
+    }
+    // Wer unterwegs Platz gemacht hat, kehrt noch zurück.
+    for _ in 0..150 {
+        world.step(&[]);
+    }
+    (world, ids)
+}
+
+pub fn field_with(army: &[(Role, i32, i32)]) -> (World, Vec<EntityId>) {
+    field_of(army, |_| {})
+}
+
 pub fn units_of(world: &World, player: u8) -> Vec<EntityId> {
     let owned = world.units().iter().filter(|u| u.owner == PlayerId(player));
     owned.map(|u| u.id).collect()
@@ -84,7 +130,7 @@ pub fn find_and_attack(world: &mut World, player: u8, units: Vec<EntityId>, targ
 }
 
 /// Rechnet weiter, bis die Bedingung gilt. Liefert die Zahl der Ticks.
-pub fn run_until(world: &mut World, limit: u32, done: impl Fn(&World) -> bool) -> u32 {
+pub fn run_until(world: &mut World, limit: u32, mut done: impl FnMut(&World) -> bool) -> u32 {
     for ticks in 0..limit {
         if done(world) {
             return ticks;

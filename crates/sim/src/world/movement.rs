@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahren: Aufträge, Wege, Ausweichen.
 
+use super::traffic::{self, Helm, Road, Shape};
 use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
-use super::{Place, base, progress, supply};
+use super::{Place, base, find, progress, supply};
 use crate::map::{Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
-use crate::rules::{Role, Rules, UnitType};
+use crate::rules::{Mobility, Rules, UnitType};
+use crate::upgrades::Bonus;
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
 const WAYPOINT_RADIUS: Fx = Fx::const_from_int(2);
@@ -13,17 +15,58 @@ const WAYPOINT_RADIUS: Fx = Fx::const_from_int(2);
 const ARRIVAL_RADIUS: Fx = Fx::lit("0.3");
 /// Wer so nah am Ziel nicht weiterkommt, ist angekommen: Der Platz ist besetzt.
 const CROWDED_RADIUS: Fx = Fx::const_from_int(12);
-/// Größte Verschiebung pro Tick, wenn sich zwei Fahrzeuge überlappen.
-const MAX_PUSH: Fx = Fx::lit("0.5");
+/// Größte Verschiebung pro Tick, wenn sich zwei Fahrzeuge trotz allem überlappen.
+const MAX_PUSH: Fx = Fx::lit("0.2");
+/// Liegt der übernächste Punkt frei vor ihr, muss eine Einheit einem Zwischenpunkt nur so nahe kommen.
+const PASSED_RADIUS: Fx = Fx::const_from_int(9);
+/// Abstand, den Begleiter halten
+const ESCORT_DISTANCE: Fx = Fx::const_from_int(13);
 /// Verfolger halten bei diesem Anteil der Reichweite an, damit das Ziel nicht sofort entwischt.
 const CHASE_RANGE: Fx = Fx::lit("0.9");
+/// Beim Angriffsmarsch rücken Schützen bis auf diesen Anteil ihrer Reichweite an ihr Ziel heran.
+const CLOSING_RANGE: Fx = Fx::lit("0.8");
 
 const FULL_SPEED_ANGLE: u32 = Angle::from_degrees(8).0;
 const HALF_SPEED_ANGLE: u32 = Angle::from_degrees(30).0;
 
 const RENEW_INTERVAL: u32 = TICKS_PER_SECOND;
+/// Ab hier lenkt ein Radfahrzeug nicht mehr ein, sondern setzt zurück.
+const WIDE_ANGLE: u32 = Angle::from_degrees(105).0;
+/// Liegt ein nahes Ziel so weit hinten, geht es rückwärts bis dorthin.
+const BACK_ANGLE: u32 = Angle::from_degrees(130).0;
+/// Rückwärts geht es, bis die Nase so weit herum ist.
+const NARROW_ANGLE: u32 = Angle::from_degrees(60).0;
+/// Halbmesser des Wendekreises von Radfahrzeugen und die Drehung je gefahrenem Meter dabei:
+/// 2³² / (2π · 6,5)
+const TURN_RADIUS: Fx = Fx::lit("6.5");
+const TURN_PER_METRE: u64 = 105_164_010;
+/// So genau treffen Radfahrzeuge einen Punkt im Gelände.
+const WHEELED_ARRIVAL: Fx = Fx::lit("1.2");
+/// Liegt das Ziel so nahe hinter ihnen, drehen Fahrzeuge nicht um.
+const REVERSE_DISTANCE: Fx = Fx::const_from_int(26);
+/// Tempo im Rückwärtsgang und in engen Kurven, in Prozent
+const REVERSE_PACE: i32 = 50;
+const CURVE_PACE: i32 = 45;
+
+/// War hinter ihnen kein Platz, versuchen sie es so lange nicht noch einmal.
+const FORWARD_TICKS: u32 = 45;
+
+/// So oft prüft, wer ausweicht, ob sein Weg noch frei vor ihm liegt.
+const ASTRAY_CHECK: u32 = 10;
+
+/// Kommt eine Einheit nahe am Ziel so lange nicht voran, bleibt sie dort.
 const STUCK_ARRIVED: u32 = 10;
-const STUCK_REPATH: u32 = 45;
+/// Wer lange auf der Stelle tritt, bleibt nahe am Ziel, wo er ist, setzt sonst ein Stück zurück und
+/// sucht sich zuletzt einen neuen Weg. Gezählt wie in [`Helm::watch_progress`].
+const STALLED_ARRIVED: u32 = 150;
+/// So viele Ticks lang sucht sie höchstens nach einem Weg auf ihren Platz, wenn er schon nahe ist.
+const LONGEST_ARRIVAL: u32 = 10 * TICKS_PER_SECOND;
+const STALLED_BACK: u32 = 150;
+const STALLED_REPATH: u32 = 260;
+/// So lange rangieren Räder, bevor sie sich auf der Stelle drehen dürfen.
+const STALLED_PIVOT: u32 = 90;
+/// So lange setzt sie zurück.
+const BACKING_TICKS: u32 = 24;
 /// So lange darf sich ein festsitzendes Fahrzeug an eigenen vorbeischieben. Sonst blockieren sich
 /// Kolonnen, die sich an einer Engstelle begegnen, für immer.
 const SQUEEZE_TICKS: u32 = 3 * TICKS_PER_SECOND;
@@ -52,6 +95,11 @@ pub enum Order {
         route: Route,
         /// Aus eigenem Antrieb, also durch die Auto-Reparatur
         by_itself: bool,
+    },
+    /// Einer eigenen Einheit folgen.
+    Escort {
+        unit: EntityId,
+        route: Route,
     },
     /// Zwischen Lager und Nachschubzentrum pendeln.
     Supply {
@@ -98,17 +146,26 @@ impl World {
         to: Vec2,
         attack: bool,
     ) {
-        let movers = self.owned(player, units);
+        for (index, to) in self.places(self.owned(player, units), to) {
+            let unit = &mut self.units[index];
+            unit.drive_to(&self.rules.units[unit.kind], &self.map, to, attack);
+        }
+    }
+
+    /// Wo jede Einheit steht, wenn alle zusammen dorthin fahren
+    pub(super) fn places(&self, movers: Vec<usize>, to: Vec2) -> Vec<(usize, Vec2)> {
         let flies = |i: &usize| self.rules.units[self.units[*i].kind].flies();
         let (air, ground): (Vec<usize>, Vec<usize>) = movers.into_iter().partition(flies);
         let slots = self.map.formation(to, ground.len());
-        self.assign(ground, slots, attack);
+        let mut places = self.assign(ground, slots);
         let slots = self.map.air_formation(to, air.len());
-        self.assign(air, slots, attack);
+        places.extend(self.assign(air, slots));
+        places
     }
 
-    /// Schickt jede Einheit an einen der Plätze.
-    fn assign(&mut self, mut movers: Vec<usize>, slots: Vec<Vec2>, attack: bool) {
+    /// Verteilt die Einheiten auf die Plätze.
+    fn assign(&self, mut movers: Vec<usize>, slots: Vec<Vec2>) -> Vec<(usize, Vec2)> {
+        let mut places = Vec::with_capacity(movers.len());
         for slot in slots {
             // Der jeweils Nächste bekommt den Platz, das vermeidet gekreuzte Wege.
             let Some(nearest) = (0..movers.len()).min_by_key(|m| {
@@ -117,9 +174,9 @@ impl World {
             }) else {
                 break;
             };
-            let unit = &mut self.units[movers.swap_remove(nearest)];
-            unit.drive_to(&self.rules.units[unit.kind], &self.map, slot, attack);
+            places.push((movers.swap_remove(nearest), slot));
         }
+        places
     }
 
     /// Freier Parkplatz in der Nähe, auf den auch niemand anderes zufährt.
@@ -173,6 +230,7 @@ impl World {
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
         let mut taken: Vec<Option<Vec2>> = units.iter().map(|u| Some(u.destination())).collect();
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
+        let road = Road::new(map, rules, units);
         for (index, unit) in units.iter_mut().enumerate() {
             taken[index] = None;
             let others = || taken.iter().flatten().copied();
@@ -180,6 +238,7 @@ impl World {
             let sight = &sights[usize::from(unit.owner.0)];
             let bonus = progress::bonus_of(rules, players, map, unit);
             unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;
+            unit.take_next_task(kind, map);
             unit.keep_post();
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
@@ -189,8 +248,11 @@ impl World {
                     Order::Move { path, attack }
                 }
                 Order::Idle => {
-                    unit.brake(kind);
-                    if unit.tends && (tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
+                    if !unit.step_aside(kind, &road) {
+                        unit.helm.stalled = 0;
+                        unit.brake(kind);
+                    }
+                    if unit.habits.tends && (tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
                         let next = base::next_repair(structures, rules, tick, unit, &worked_on);
                         next.map_or(Order::Idle, Order::tend)
                     } else {
@@ -199,13 +261,16 @@ impl World {
                 }
                 // Zum Schießen anhalten, aber nicht in einem Gebäude
                 Order::Move { path, attack }
-                    if attack && unit.gun.target.is_some() && kind.fits(map, unit.pos) =>
+                    if attack
+                        && kind.fits(map, unit.pos)
+                        && (unit.gun.target)
+                            .is_some_and(|t| !unit.closes_in(rules, bonus, find(contacts, t))) =>
                 {
                     unit.brake(kind);
                     Order::Move { path, attack }
                 }
                 Order::Move { mut path, attack } => {
-                    unit.follow(kind, map, &mut path);
+                    unit.follow(kind, &road, &mut path, Some(kind.precision()));
                     if path.is_empty() {
                         Order::Idle
                     } else {
@@ -220,8 +285,20 @@ impl World {
                 Order::Attack { target, mut route } => {
                     let range = rules.range_of(unit, bonus) * CHASE_RANGE;
                     let goal = sight.place_of(contacts, target);
-                    unit.approach(kind, map, &mut route, goal, range, std::iter::empty());
+                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
                     Order::Attack { target, route }
+                }
+                Order::Escort {
+                    unit: ward,
+                    mut route,
+                } => {
+                    let goal = find(contacts, ward).map(|c| c.place);
+                    let range = ESCORT_DISTANCE;
+                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
+                    match goal {
+                        Some(_) => Order::Escort { unit: ward, route },
+                        None => Order::Idle,
+                    }
                 }
                 Order::Work {
                     structure,
@@ -232,7 +309,7 @@ impl World {
                     let site = site.filter(|s| s.needs_work(rules));
                     let site = site.filter(|s| !by_itself || s.alarm(tick) == 0);
                     let goal = site.map(|s| Place::Area(s.area));
-                    unit.approach(kind, map, &mut route, goal, REACH, others());
+                    unit.approach(kind, &road, &mut route, goal, REACH, others());
                     if goal.is_some() {
                         Order::Work {
                             structure,
@@ -260,7 +337,7 @@ impl World {
                         sight.depot(depot).map(|d| d.area)
                     };
                     let goal = goal.map(Place::Area);
-                    unit.approach(kind, map, &mut route, goal, REACH, others());
+                    unit.approach(kind, &road, &mut route, goal, REACH, others());
                     Order::Supply {
                         depot,
                         returning,
@@ -271,9 +348,11 @@ impl World {
             };
             taken[index] = Some(unit.destination());
         }
+        road.grant(units, rules);
     }
 
-    /// Schiebt überlappende Fahrzeuge auseinander.
+    /// Notbehelf, falls jemand trotz Vorsicht einem anderen zu nahe kommt: schiebt überlappende
+    /// Fahrzeuge auseinander. Wer steht, den schiebt keiner weg.
     fn separate(&mut self) {
         for i in 1..self.units.len() {
             let (left, right) = self.units.split_at_mut(i);
@@ -283,33 +362,34 @@ impl World {
                     continue;
                 }
                 let (kind_a, kind_b) = (&self.rules.units[a.kind], &self.rules.units[b.kind]);
-                // Transportflugzeuge fliegen weit über allem anderen.
-                let is_high = [kind_a, kind_b].iter().any(|k| k.role == Role::CargoPlane);
+                let is_high = traffic::is_high(kind_a) || traffic::is_high(kind_b);
                 if kind_a.flies() != kind_b.flies() || is_high {
                     continue;
                 }
-                let gap = kind_a.radius + kind_b.radius;
+                let far = kind_a.radius + kind_b.radius;
                 let delta = b.pos - a.pos;
-                if delta.x.abs() >= gap || delta.y.abs() >= gap {
+                if delta.x.abs() >= far || delta.y.abs() >= far {
                     continue;
                 }
-                let distance = delta.length();
-                if distance >= gap {
+                let outline = |u: &Unit, kind| (Shape::of(kind), u.pos, u.heading.unit());
+                let Some((normal, depth)) =
+                    traffic::overlap(outline(a, kind_a), outline(b, kind_b))
+                else {
                     continue;
-                }
-                let normal = if distance == 0 {
-                    Vec2::from_metres(1, 0)
-                } else {
-                    delta / distance
                 };
-                let amount = ((gap - distance) / 2).min(MAX_PUSH);
+                let (share_a, share_b) = match (a.speed > 0, b.speed > 0) {
+                    (true, false) => (2, 0),
+                    (false, true) => (0, 2),
+                    _ => (1, 1),
+                };
+                let amount = (depth / 2).min(MAX_PUSH);
                 let mut push = normal * amount;
-                if a.speed > 0 && b.speed > 0 {
+                if share_a == share_b && a.speed > 0 {
                     // Wer sich frontal begegnet, weicht zur gleichen Seite aus.
                     push += normal.perp() * (amount / 4);
                 }
-                slide(kind_a, &self.map, &mut a.pos, -push);
-                slide(kind_b, &self.map, &mut b.pos, push);
+                slide(kind_a, &self.map, &mut a.pos, -push * Fx::from_num(share_a));
+                slide(kind_b, &self.map, &mut b.pos, push * Fx::from_num(share_b));
             }
         }
     }
@@ -319,7 +399,8 @@ impl World {
             unit.velocity = unit.pos - *old;
             unit.squeeze = unit.squeeze.saturating_sub(1);
             let driving = unit.speed > self.rules.units[unit.kind].speed / 4;
-            if driving && unit.velocity.length() < unit.speed / 4 {
+            let held_up = driving && unit.velocity.length() < unit.speed / 4;
+            if held_up || unit.helm.waits {
                 unit.stuck += 1;
             } else {
                 unit.stuck = unit.stuck.saturating_sub(1);
@@ -370,12 +451,13 @@ impl Unit {
     }
 
     /// Wo die Einheit nach ihrem Auftrag stehen wird, soweit sich das sagen lässt.
-    fn destination(&self) -> Vec2 {
+    pub fn destination(&self) -> Vec2 {
         let path = match &self.order {
             Order::Idle => return self.pos,
             Order::Airdrop { exit, .. } => return *exit,
             Order::Move { path, .. } => path,
             Order::Attack { route, .. }
+            | Order::Escort { route, .. }
             | Order::Work { route, .. }
             | Order::Supply { route, .. } => &route.path,
         };
@@ -396,48 +478,113 @@ impl Unit {
     fn approach(
         &mut self,
         kind: &UnitType,
-        map: &Map,
+        road: &Road,
         route: &mut Route,
         goal: Option<Place>,
         range: Fx,
         taken: impl Iterator<Item = Vec2>,
     ) {
+        let map = road.map;
         let has_reached =
             |goal: &Place| goal.is_within(self.pos, range) && kind.fits(map, self.pos);
         let Some(goal) = goal.filter(|goal| !has_reached(goal)) else {
             *route = Route::default();
+            self.helm = Helm::default();
             self.brake(kind);
             return;
         };
         // Solange die Einheit aus einem Gebäude fährt, bleibt der Weg durch das Tor gültig.
         if route.renew_in == 0 && (route.path.is_empty() || kind.fits(map, self.pos)) {
-            route.path = match goal {
-                Place::Point(pos) => kind.find_path(map, self.pos, pos),
-                Place::Area(area) if kind.flies() => vec![area.nearest_point(self.pos)],
-                Place::Area(area) => map.find_path_beside(self.pos, area, taken, &kind.costs),
-            };
+            match goal {
+                Place::Point(pos) => route.path = kind.find_path(map, self.pos, pos),
+                Place::Area(area) if kind.flies() => {
+                    route.path = vec![area.nearest_point(self.pos)];
+                }
+                Place::Area(area) => {
+                    let taken: Vec<Vec2> = taken.collect();
+                    // Ein Platz, der noch frei ist, bleibt es: Sonst rangieren Lastwagen hin und her.
+                    let is_free = |spot: &Vec2| {
+                        area.is_within(*spot, range)
+                            && !taken.iter().any(|t| t.is_within(*spot, PARKING_DISTANCE))
+                    };
+                    if !route.path.first().is_some_and(is_free) {
+                        let taken = taken.into_iter();
+                        route.path = map.find_path_beside(self.pos, area, taken, &kind.costs);
+                    }
+                }
+            }
             route.renew_in = RENEW_INTERVAL;
         }
         route.renew_in = route.renew_in.saturating_sub(1);
-        self.follow(kind, map, &mut route.path);
+        self.follow(kind, road, &mut route.path, None);
+    }
+
+    /// Rückt sie beim Angriffsmarsch weiter vor, obwohl sie schon schießen kann? Bliebe die erste Reihe
+    /// am Rand ihrer Reichweite stehen, käme die zweite nicht zum Schuss. Haubitzen bleiben hinten.
+    fn closes_in(&self, rules: &Rules, bonus: Bonus, target: Option<&Contact>) -> bool {
+        let is_direct = rules.weapon_of(self).is_some_and(|w| w.min_range == 0);
+        let reach = rules.range_of(self, bonus) * CLOSING_RANGE;
+        is_direct && target.is_some_and(|c| !c.place.is_within(self.pos, reach))
+    }
+
+    /// Macht untätig Platz, wenn jemand darum gebeten hat, und kehrt danach zurück. Liefert, ob sie
+    /// unterwegs ist.
+    fn step_aside(&mut self, kind: &UnitType, road: &Road) -> bool {
+        let Some(mut aside) = self.helm.aside.take() else {
+            return false;
+        };
+        if self.gun.target.is_some() {
+            return false;
+        }
+        if aside.path.is_empty() {
+            aside.wait = aside.wait.saturating_sub(1);
+            if aside.wait == 0 {
+                // Der Heimweg ist kein neuer Gefallen: Danach ist die Sache erledigt.
+                let post = self.post.unwrap_or(self.pos);
+                if self.pos.is_within(post, WAYPOINT_RADIUS) {
+                    return false;
+                }
+                aside.path = kind.find_path(road.map, self.pos, post);
+                aside.wait = 1;
+            }
+            self.helm.aside = Some(aside);
+            return false;
+        }
+        self.follow(kind, road, &mut aside.path, Some(kind.precision()));
+        self.helm.aside = Some(aside);
+        true
     }
 
     /// Fährt den Weg ein Stück ab und entfernt erreichte Punkte. Ist er danach leer, ist das
-    /// Fahrzeug am Ziel.
-    fn follow(&mut self, kind: &UnitType, map: &Map, path: &mut Vec<Vec2>) {
-        while path.len() > 1
-            && path
-                .last()
-                .is_some_and(|p| self.pos.is_within(*p, WAYPOINT_RADIUS))
-        {
+    /// Fahrzeug am Ziel. `precision` sagt, wie genau es den letzten Punkt treffen muss. Ist dort kein
+    /// Platz, gibt es sich mit einem in der Nähe zufrieden. Ohne Angabe zählt nur der Punkt selbst.
+    fn follow(
+        &mut self,
+        kind: &UnitType,
+        road: &Road,
+        path: &mut Vec<Vec2>,
+        precision: Option<Fx>,
+    ) {
+        let map = road.map;
+        while path.len() > 1 && self.has_passed(map, path) {
             path.pop();
         }
-        if self.stuck >= STUCK_REPATH && !path.is_empty() {
+        if self.helm.astray % ASTRAY_CHECK == ASTRAY_CHECK - 1
+            && let Some(next) = path.last()
+            && !map.is_path_clear(self.pos, &[*next])
+        {
+            // Beim Ausweichen vom Weg abgekommen, und jetzt ist eine Ecke dazwischen
             *path = kind.find_path(map, self.pos, path[0]);
-            self.stuck = 0;
+        }
+        let arriving = matches!(path[..], [to] if to.is_within(self.pos, CROWDED_RADIUS));
+        self.helm.watch_progress(self.pos, self.speed, arriving);
+        if self.helm.stalled >= STALLED_REPATH && !path.is_empty() {
+            *path = kind.find_path(map, self.pos, path[0]);
+            self.helm.stalled = 0;
             self.squeeze = SQUEEZE_TICKS;
         }
         let Some(next) = path.last().copied() else {
+            self.helm.waits = false;
             self.brake(kind);
             return;
         };
@@ -446,31 +593,201 @@ impl Unit {
         let distance = delta.length();
         let last_leg = path.len() == 1;
         // Wer noch im Gebäude steht, drückt weiter, bis das Tor frei ist.
-        let crowded =
-            self.stuck >= STUCK_ARRIVED && distance < CROWDED_RADIUS && kind.fits(map, self.pos);
-        if last_leg && (distance <= self.speed.max(ARRIVAL_RADIUS) || crowded) {
+        let is_held_up = self.stuck >= STUCK_ARRIVED
+            || self.helm.stalled >= STALLED_ARRIVED
+            || self.helm.arriving >= LONGEST_ARRIVAL;
+        let crowded = precision.is_some()
+            && is_held_up
+            && distance < CROWDED_RADIUS
+            && kind.fits(map, self.pos);
+        let near = self.speed.max(precision.unwrap_or(ARRIVAL_RADIUS));
+        if last_leg && (distance <= near || crowded) {
             path.clear();
             self.speed = Fx::ZERO;
+            self.helm.waits = false;
+            self.helm.reversing = false;
+            self.helm.stalled = 0;
+            self.helm.arriving = 0;
             return;
         }
 
-        let off = self.heading.turn_towards(delta.angle(), kind.turn);
-        let top = percent(kind.speed, self.pace);
-        let mut wanted = match off {
-            0..FULL_SPEED_ANGLE => top,
-            FULL_SPEED_ANGLE..HALF_SPEED_ANGLE => top / 2,
-            _ => Fx::ZERO,
-        };
+        if (STALLED_BACK..STALLED_BACK + 2).contains(&self.helm.stalled) && kind.steers() {
+            self.helm.backing = BACKING_TICKS;
+        }
+        if self.helm.backing > 0 {
+            self.helm.backing -= 1;
+            self.helm.waits = false;
+            if self.back_up(kind, road) {
+                return;
+            }
+            self.helm.backing = 0;
+        }
+
+        let aim = delta / distance;
+        let is_far = !last_leg || distance > CROWDED_RADIUS;
+        let course = road.steer(self, kind, aim, distance, is_far);
+        let mut top = percent(percent(kind.speed, self.pace), course.pace);
         if last_leg {
             // Bremsweg: v² = 2·a·s
-            wanted = wanted.min((kind.acceleration * distance * 2).sqrt());
+            top = top.min((kind.acceleration * distance * 2).sqrt());
         }
+        let wanted_reverse = self.wants_reverse(kind, road, course.direction, distance, last_leg);
+        if wanted_reverse != self.helm.reversing {
+            // Erst anhalten, dann den Gang wechseln
+            if self.speed > kind.acceleration * 3 {
+                self.brake(kind);
+                self.roll(kind, map);
+                return;
+            }
+            self.helm.reversing = wanted_reverse;
+        }
+        self.turn_and_go(kind, road, course.direction, top);
+    }
+
+    /// Ist der nächste Zwischenpunkt erledigt? In seiner Nähe genügt es, wenn der übernächste frei vor
+    /// der Einheit liegt, denn auf dem Punkt selbst könnte jemand stehen.
+    fn has_passed(&self, map: &Map, path: &[Vec2]) -> bool {
+        let (next, after) = (path[path.len() - 1], path[path.len() - 2]);
+        self.pos.is_within(next, WAYPOINT_RADIUS)
+            || self.pos.is_within(next, PASSED_RADIUS) && map.is_path_clear(self.pos, &[after])
+    }
+
+    /// Lohnt der Rückwärtsgang? Räder können nicht auf der Stelle drehen, und für ein paar Meter
+    /// dreht auch ein Panzer nicht um.
+    fn wants_reverse(
+        &mut self,
+        kind: &UnitType,
+        road: &Road,
+        direction: Vec2,
+        distance: Fx,
+        last_leg: bool,
+    ) -> bool {
+        self.helm.forward = self.helm.forward.saturating_sub(1);
+        if !kind.steers() || !road.map.is_open(self.pos) || self.helm.forward > 0 {
+            return false;
+        }
+        let mut heading = self.heading;
+        let off = heading.turn_towards(direction.angle(), 0);
+        let is_wheeled = kind.mobility == Mobility::Wheeled;
+        let limit = match (is_wheeled, self.helm.reversing) {
+            (_, true) => NARROW_ANGLE,
+            (true, false) => WIDE_ANGLE,
+            (false, false) => BACK_ANGLE,
+        };
+        let is_short = last_leg && distance < REVERSE_DISTANCE;
+        let mut room = kind.radius + Fx::from_num(2);
+        if is_short {
+            room = room.min(distance);
+        }
+        let circles = is_wheeled && self.would_circle(direction * distance);
+        let is_behind = off > limit && (is_wheeled || is_short);
+        if !is_behind && !circles {
+            return false;
+        }
+        // Ketten drehen das Heck auf der Stelle zum Ziel, Räder rollen dorthin, wo es gerade hinzeigt.
+        let back = if is_wheeled {
+            -self.heading.unit()
+        } else {
+            direction
+        };
+        if !road.is_free(self, kind, back, room) {
+            self.helm.forward = FORWARD_TICKS;
+            return false;
+        }
+        if !self.helm.reversing {
+            self.helm.backs_in = is_short && off > BACK_ANGLE;
+        } else if circles {
+            // Auch rückwärts käme sie nur im Kreis herum: erst die Nase zum Ziel schwenken.
+            self.helm.backs_in = false;
+        }
+        true
+    }
+
+    /// Liegt der Punkt `way` neben der Einheit so nahe, dass sie ihn vorwärts nur umkreisen würde?
+    fn would_circle(&self, way: Vec2) -> bool {
+        let nose = self.heading.unit();
+        let side = (way.x * nose.perp().x + way.y * nose.perp().y).signum();
+        let slack = if self.helm.reversing { 1 } else { 0 };
+        way.is_within(
+            nose.perp() * (TURN_RADIUS * side),
+            TURN_RADIUS - Fx::from_num(1 - slack),
+        )
+    }
+
+    /// Lenkt in Richtung `direction` und fährt je nach Gang vorwärts oder rückwärts, höchstens mit
+    /// Tempo `top`.
+    fn turn_and_go(&mut self, kind: &UnitType, road: &Road, direction: Vec2, top: Fx) {
+        // Wo es zum Wenden zu eng ist, dreht zur Not auch ein Lastwagen auf der Stelle.
+        let is_wheeled = kind.mobility == Mobility::Wheeled
+            && road.map.is_open(self.pos)
+            && self.helm.stalled < STALLED_PIVOT;
+        // Zu einem nahen Ziel geht es gerade zurück, sonst schwenkt dabei die Nase herum.
+        let backs_straight = self.helm.reversing && self.helm.backs_in;
+        let course = if backs_straight {
+            -direction
+        } else {
+            direction
+        };
+        let nose = self.heading.unit();
+        let blocked = is_wheeled
+            && !self.helm.reversing
+            && !road.map.is_open(self.pos + nose * (kind.radius + Fx::ONE));
+        let turn = if is_wheeled && !blocked {
+            let reach = u64::try_from(self.speed.max(Fx::lit("0.03")).to_bits()).unwrap_or(0);
+            let limit = (reach * TURN_PER_METRE) >> 32;
+            kind.turn.min(u32::try_from(limit).unwrap_or(u32::MAX))
+        } else {
+            kind.turn
+        };
+        let off = self.heading.turn_towards(course.angle(), turn);
+        let wanted = if self.helm.reversing {
+            match off {
+                _ if !backs_straight => percent(top, CURVE_PACE),
+                0..HALF_SPEED_ANGLE => percent(top, REVERSE_PACE),
+                _ if is_wheeled => percent(top, CURVE_PACE),
+                _ => Fx::ZERO,
+            }
+        } else {
+            match off {
+                0..FULL_SPEED_ANGLE => top,
+                FULL_SPEED_ANGLE..HALF_SPEED_ANGLE => top / 2,
+                _ if is_wheeled && !blocked => percent(top, CURVE_PACE),
+                _ => Fx::ZERO,
+            }
+        };
+        self.helm.turning = wanted == 0;
+        self.change_speed(kind, wanted);
+        self.roll(kind, road.map);
+    }
+
+    /// Setzt gerade zurück. Liefert, ob dahinter Platz ist.
+    fn back_up(&mut self, kind: &UnitType, road: &Road) -> bool {
+        let behind = -self.heading.unit();
+        if !road.is_free(self, kind, behind, kind.radius + Fx::from_num(2)) {
+            return false;
+        }
+        if !self.helm.reversing {
+            self.speed = Fx::ZERO;
+            self.helm.reversing = true;
+        }
+        self.change_speed(kind, percent(kind.speed, REVERSE_PACE / 2));
+        self.roll(kind, road.map);
+        true
+    }
+
+    fn change_speed(&mut self, kind: &UnitType, wanted: Fx) {
         self.speed = if self.speed < wanted {
             (self.speed + kind.acceleration).min(wanted)
         } else {
             (self.speed - kind.acceleration * 3).max(wanted)
         };
-        slide(kind, map, &mut self.pos, self.heading.unit() * self.speed);
+    }
+
+    /// Rollt einen Tick lang in Fahrtrichtung.
+    fn roll(&mut self, kind: &UnitType, map: &Map) {
+        let way = self.heading.unit() * self.speed;
+        let step = if self.helm.reversing { -way } else { way };
+        slide(kind, map, &mut self.pos, step);
     }
 }
 
@@ -478,6 +795,20 @@ impl UnitType {
     /// Kann die Einheit hier sein, ohne in einem Hindernis zu stecken?
     fn fits(&self, map: &Map, pos: Vec2) -> bool {
         self.flies() || map.is_open(pos)
+    }
+
+    /// So nahe kommt sie einem Punkt, zu dem man sie schickt. Räder rangieren nicht um jeden Meter.
+    fn precision(&self) -> Fx {
+        if self.mobility == Mobility::Wheeled {
+            WHEELED_ARRIVAL
+        } else {
+            ARRIVAL_RADIUS
+        }
+    }
+
+    /// Hat sie ein Lenkrad oder Ketten? Dann kann sie auch zurücksetzen.
+    fn steers(&self) -> bool {
+        matches!(self.mobility, Mobility::Tracked | Mobility::Wheeled)
     }
 
     /// Weg wie in [`Map::find_path`]. Was fliegt, nimmt den geraden.
@@ -513,7 +844,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::rules::{Faction, RuleFiles, Rules};
+    use crate::rules::{Faction, Role, RuleFiles, Rules};
     use crate::scenario::Scenario;
     use crate::world::Event;
 

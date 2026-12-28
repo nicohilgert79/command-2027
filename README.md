@@ -140,6 +140,11 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Y bei gewähltem Pionier | Auto-Reparatur ein- und ausschalten |
 | F1 | Feldhandbuch: Einheiten, Gebäude, Gelände, Befehle und wer wen schlägt. Hält das Gefecht an und zeigt, was gerade ausgewählt ist |
 | F, dann Linksklick | Angriffsmarsch |
+| Umschalt + Rechtsklick | Wegpunkt oder weiteres Ziel anhängen |
+| F2, F3 | Position halten, Feuer einstellen – beides gilt, bis man es wieder abschaltet |
+| F4, dann Linksklick | Patrouille, mit Umschalt über mehrere Punkte |
+| F5, dann Linksklick auf eine eigene Einheit | begleiten |
+| F6 | Rückzug zur Werkstatt oder zum Lazarett |
 | X, T | Halt, alle Kampffahrzeuge auswählen |
 | Tab | nächsten untätigen Pionier oder Transporter auswählen |
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen; zweimal kurz hintereinander springt zu ihr. Die Nummer steht über jeder Einheit |

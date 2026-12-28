@@ -7,10 +7,12 @@ mod care;
 mod combat;
 mod movement;
 mod oil;
+mod plans;
 mod progress;
 mod sight;
 mod site;
 mod supply;
+mod traffic;
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
@@ -21,6 +23,7 @@ pub use base::{Power, Structure};
 pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
 pub use oil::{FIELD_SIZE, Leg, Pipe, Pipeline, PipelinePlan, PipelineProblem, Well};
+pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
@@ -34,6 +37,7 @@ use crate::rules::{Armor, DataError, Faction, Role, Rules};
 use crate::scenario::Scenario;
 use crate::upgrades::Bonus;
 use sight::Sight;
+use traffic::Helm;
 
 pub const TICKS_PER_SECOND: u32 = 30;
 
@@ -79,10 +83,32 @@ pub enum Command {
         units: Vec<EntityId>,
         structure: EntityId,
     },
-    /// Auto-Reparatur von Pionieren: Wer nichts zu tun hat, bessert Gebäude in der Nähe aus.
-    Tend {
+    /// Dauerbefehl ein- oder ausschalten.
+    Habit {
         units: Vec<EntityId>,
+        habit: Habit,
         on: bool,
+    },
+    /// Auftrag, der nach allen anderen an die Reihe kommt.
+    Append {
+        units: Vec<EntityId>,
+        task: Task,
+    },
+    /// Zwischen dem jetzigen Ort und `to` Streife gehen.
+    Patrol {
+        units: Vec<EntityId>,
+        to: Vec2,
+        /// Weiterer Punkt einer Streife, statt sie neu zu beginnen
+        more: bool,
+    },
+    /// Eine eigene Einheit begleiten und verteidigen.
+    Escort {
+        units: Vec<EntityId>,
+        target: EntityId,
+    },
+    /// Zur nächsten Werkstatt oder zum nächsten Lazarett, sonst zur Kommandozentrale.
+    Retreat {
+        units: Vec<EntityId>,
     },
     /// Zwischen Nachschublager und Nachschubzentrum pendeln. `at` ist eines von beiden.
     Supply {
@@ -127,6 +153,23 @@ pub enum Command {
         weapon: usize,
         at: Vec2,
     },
+}
+
+impl Command {
+    /// Einheiten, die ein neuer Befehl alles andere vergessen lässt
+    fn replaces_plans_of(&self) -> Option<&[EntityId]> {
+        match self {
+            Self::Move { units, .. }
+            | Self::Attack { units, .. }
+            | Self::Stop { units }
+            | Self::Build { units, .. }
+            | Self::Work { units, .. }
+            | Self::Supply { units, .. }
+            | Self::Escort { units, .. }
+            | Self::Retreat { units } => Some(units),
+            _ => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -227,8 +270,9 @@ pub struct Unit {
     pub gun: Gun,
     pub hit_points: i32,
     pub order: Order,
-    /// Bessert als Pionier von selbst Gebäude in der Nähe aus.
-    pub tends: bool,
+    pub habits: Habits,
+    /// Was sie danach noch vorhat
+    pub plan: Plan,
     /// Hier steht sie ohne Befehl.
     post: Option<Vec2>,
     /// Geladene Kisten.
@@ -249,6 +293,7 @@ pub struct Unit {
     stuck: u32,
     /// So viele Ticks lang schiebt sich die Einheit an eigenen Fahrzeugen vorbei.
     squeeze: u32,
+    helm: Helm,
 }
 
 /// Wo etwas ist: Fahrzeuge an einem Punkt, Gebäude auf einer Fläche.
@@ -404,7 +449,8 @@ impl World {
             gun: Gun::pointing(heading),
             hit_points: self.rules.units[kind].hit_points,
             order: Order::Idle,
-            tends: false,
+            habits: Habits::default(),
+            plan: Plan::default(),
             post: None,
             cargo: 0,
             wound: None,
@@ -416,6 +462,7 @@ impl World {
             pace: 100,
             stuck: 0,
             squeeze: 0,
+            helm: Helm::default(),
         };
         self.units.push(unit);
     }
@@ -567,6 +614,9 @@ impl World {
 
     fn apply(&mut self, PlayerCommand { player, command }: &PlayerCommand) {
         let player = *player;
+        if let Some(units) = command.replaces_plans_of() {
+            self.drop_plans(player, units);
+        }
         match command {
             Command::Move { units, to, attack } => self.move_group(player, units, *to, *attack),
             Command::Attack { units, target } => self.attack_group(player, units, *target),
@@ -589,7 +639,11 @@ impl World {
                     }
                 }
             }
-            Command::Tend { units, on } => self.set_tending(player, units, *on),
+            Command::Habit { units, habit, on } => self.set_habit(player, units, *habit, *on),
+            Command::Append { units, task } => self.append(player, units, *task),
+            Command::Patrol { units, to, more } => self.patrol(player, units, *to, *more),
+            Command::Escort { units, target } => self.escort(player, units, *target),
+            Command::Retreat { units } => self.retreat(player, units),
             Command::Supply { units, at } => self.start_hauling(player, units, *at),
             Command::Produce { structure, kind } => self.enqueue(player, *structure, *kind),
             Command::Cancel { structure, index } => self.cancel(player, *structure, *index),

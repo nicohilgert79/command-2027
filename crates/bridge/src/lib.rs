@@ -17,7 +17,8 @@ use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles,
 };
 use rts_sim::world::{
-    Barrier, Depot, FALL_TICKS, Hold, Order, PipelineProblem, Refusal, Structure, Unit, View,
+    Barrier, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal, Structure, Task,
+    Unit, View,
 };
 use rts_sim::{
     Angle, Area, Bonus, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map,
@@ -690,7 +691,9 @@ impl RtsSimulation {
         };
         let units = game.world.units().iter();
         units
-            .filter(|u| u.owner == PlayerId(player) && matches!(u.order, Order::Idle) && !u.tends)
+            .filter(|u| {
+                u.owner == PlayerId(player) && matches!(u.order, Order::Idle) && !u.habits.tends
+            })
             .filter(|u| {
                 let role = game.world.rules().units[u.kind].role;
                 matches!(role, Role::Engineer | Role::SupplyTruck)
@@ -720,10 +723,24 @@ impl RtsSimulation {
     /// Der Pionier bessert von selbst Gebäude aus.
     #[constant]
     const TENDS: i32 = 2;
+    /// Sie verlässt ihren Platz nur auf Befehl.
+    #[constant]
+    const HOLDS: i32 = 4;
+    /// Sie schießt nur auf ausdrücklichen Befehl.
+    #[constant]
+    const HOLDS_FIRE: i32 = 8;
+
+    #[constant]
+    const ON_THE_WAY: i32 = 0;
+    #[constant]
+    const ON_PATROL: i32 = 1;
+    #[constant]
+    const ON_ESCORT: i32 = 2;
 
     /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
     /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und die Summe
-    /// aus [`Self::HIDDEN`] und [`Self::TENDS`], soweit sie zutreffen.
+    /// aus [`Self::HIDDEN`], [`Self::TENDS`], [`Self::HOLDS`] und [`Self::HOLDS_FIRE`], soweit sie
+    /// zutreffen.
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
@@ -883,11 +900,102 @@ impl RtsSimulation {
         self.order(player, Command::Work { units, structure });
     }
 
-    /// Auto-Reparatur von Pionieren an- oder abschalten.
+    /// Dauerbefehl an- oder abschalten: [`Self::TENDS`], [`Self::HOLDS`] oder [`Self::HOLDS_FIRE`].
     #[func]
-    fn order_tend(&mut self, player: u8, units: PackedInt32Array, on: bool) {
+    fn order_habit(&mut self, player: u8, units: PackedInt32Array, habit: i32, on: bool) {
         let units = id_list(&units);
-        self.order(player, Command::Tend { units, on });
+        let habit = match habit {
+            Self::TENDS => Habit::Tend,
+            Self::HOLDS => Habit::Hold,
+            Self::HOLDS_FIRE => Habit::HoldFire,
+            _ => return,
+        };
+        self.order(player, Command::Habit { units, habit, on });
+    }
+
+    /// Weiterer Wegpunkt, der erst nach allen anderen Aufträgen an die Reihe kommt.
+    #[func]
+    fn append_move(&mut self, player: u8, units: PackedInt32Array, to: Vector2, attack: bool) {
+        if let Some(to) = to_vec2(to) {
+            let units = id_list(&units);
+            let task = Task::Move { to, attack };
+            self.order(player, Command::Append { units, task });
+        }
+    }
+
+    #[func]
+    fn append_attack(&mut self, player: u8, units: PackedInt32Array, target: u32) {
+        let units = id_list(&units);
+        let target = EntityId(target);
+        let task = Task::Attack { target };
+        self.order(player, Command::Append { units, task });
+    }
+
+    /// Streife zwischen dem jetzigen Ort und `to`. `more` fügt einer laufenden einen Punkt hinzu.
+    #[func]
+    fn order_patrol(&mut self, player: u8, units: PackedInt32Array, to: Vector2, more: bool) {
+        if let Some(to) = to_vec2(to) {
+            let units = id_list(&units);
+            self.order(player, Command::Patrol { units, to, more });
+        }
+    }
+
+    /// `target` ist eine eigene Einheit.
+    #[func]
+    fn order_escort(&mut self, player: u8, units: PackedInt32Array, target: u32) {
+        let units = id_list(&units);
+        let target = EntityId(target);
+        self.order(player, Command::Escort { units, target });
+    }
+
+    #[func]
+    fn order_retreat(&mut self, player: u8, units: PackedInt32Array) {
+        let units = id_list(&units);
+        self.order(player, Command::Retreat { units });
+    }
+
+    /// Was eigene Einheiten vorhaben, für Linien im Gelände. Je Punkt vier Zahlen: Kennung der
+    /// Einheit, x, z und [`Self::ON_THE_WAY`], [`Self::ON_PATROL`] oder [`Self::ON_ESCORT`]. Der
+    /// erste Punkt ist das Ziel des laufenden Wegs.
+    #[func]
+    fn plans(&self, player: u8, units: PackedInt32Array) -> PackedFloat32Array {
+        let mut points = PackedFloat32Array::new();
+        let Some(view) = self.game.as_ref().and_then(|g| g.view(player.into())) else {
+            return points;
+        };
+        // Ein Ziel, das der Spieler nicht mehr sieht, verrät auch die Linie nicht.
+        let place_of = |id: EntityId| {
+            let unit = view.units().find(|u| u.id == id).map(|u| u.pos);
+            unit.or_else(|| view.structure(id).map(|s| s.area.centre()))
+        };
+        let own = |id: EntityId| view.units().find(|u| u.id == id && u.owner == view.id());
+        for unit in id_list(&units).into_iter().filter_map(own) {
+            let mode = if unit.plan.repeats() {
+                Self::ON_PATROL
+            } else {
+                Self::ON_THE_WAY
+            };
+            let mut add = |at: Option<Vec2>, mode: i32| {
+                if let Some(at) = at {
+                    let (x, z) = (at.x.to_num(), at.y.to_num());
+                    points.extend([unit.id.0 as f32, x, z, mode as f32]);
+                }
+            };
+            match unit.order {
+                Order::Idle => {}
+                Order::Escort { unit, .. } => add(place_of(unit), Self::ON_ESCORT),
+                Order::Attack { target, .. } => add(place_of(target), mode),
+                _ => add(Some(unit.destination()), mode),
+            }
+            for task in unit.plan.tasks() {
+                match task {
+                    Task::Move { to, .. } => add(Some(*to), mode),
+                    Task::Attack { target } => add(place_of(*target), mode),
+                    Task::Escort { unit } => add(place_of(*unit), Self::ON_ESCORT),
+                }
+            }
+        }
+        points
     }
 
     /// `at` ist ein Nachschublager oder ein eigenes Nachschubzentrum.
@@ -1182,7 +1290,9 @@ fn structure_to_dict(
 fn flags(unit: &Unit) -> i32 {
     let marks = [
         (unit.hidden, RtsSimulation::HIDDEN),
-        (unit.tends, RtsSimulation::TENDS),
+        (unit.habits.tends, RtsSimulation::TENDS),
+        (unit.habits.holds, RtsSimulation::HOLDS),
+        (unit.habits.holds_fire, RtsSimulation::HOLDS_FIRE),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }

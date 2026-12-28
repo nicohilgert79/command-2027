@@ -146,6 +146,10 @@ impl World {
                     Order::Idle
                 };
             }
+            if unit.habits.holds_fire {
+                unit.gun.target = None;
+                continue;
+            }
             let scan = is_turn(unit.id);
             let idle = matches!(unit.order, Order::Idle);
             unit.gun
@@ -350,11 +354,11 @@ impl World {
             let kind = &self.rules.units[unit.kind];
             let weapon = kind.weapon.map(|w| &self.rules.weapons[w]);
             if unit.owner == owner
-                && matches!(unit.order, Order::Idle)
-                && unit.gun.target.is_none()
+                && unit.is_ready_to_help()
                 && weapon.is_some_and(|w| w.can_hit(airborne))
                 && unit.pos.is_within(shell.pos, HELP_RADIUS)
             {
+                unit.plan_return();
                 if is_visible {
                     unit.attack(shell.shooter);
                 } else {
@@ -412,7 +416,7 @@ impl World {
 }
 
 impl Rules {
-    fn weapon_of(&self, unit: &Unit) -> Option<&WeaponType> {
+    pub(super) fn weapon_of(&self, unit: &Unit) -> Option<&WeaponType> {
         self.units[unit.kind].weapon.map(|w| &self.weapons[w])
     }
 
@@ -459,7 +463,7 @@ impl WeaponType {
 }
 
 impl Unit {
-    fn attack(&mut self, target: EntityId) {
+    pub(super) fn attack(&mut self, target: EntityId) {
         self.order = Order::Attack {
             target,
             route: Route::default(),

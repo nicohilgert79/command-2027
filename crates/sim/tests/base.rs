@@ -9,7 +9,7 @@ use common::{
 };
 use rts_sim::map::Facing;
 use rts_sim::rules::Role;
-use rts_sim::world::{BOX_VALUE, Order, Refusal};
+use rts_sim::world::{BOX_VALUE, Habit, Order, Refusal};
 use rts_sim::{Command, EntityId, Event, Fx, PlayerId, Vec2, World};
 
 const ME: PlayerId = PlayerId(0);
@@ -607,7 +607,14 @@ fn engineers_with_auto_repair_wait_for_the_fire_to_end_and_return_to_their_post(
             attack,
         },
     )]);
-    world.step(&[by(0, Command::Tend { units, on: true })]);
+    world.step(&[by(
+        0,
+        Command::Habit {
+            units,
+            habit: Habit::Tend,
+            on: true,
+        },
+    )]);
     run_until(&mut world, 1500, |w| {
         matches!(w.unit(engineer).unwrap().order, Order::Idle)
     });

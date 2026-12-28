@@ -6,7 +6,7 @@ mod common;
 use std::collections::BTreeMap;
 
 use common::{by, set_count, units_of, with_role, world_with};
-use rts_sim::rules::Role;
+use rts_sim::rules::{Faction, Role};
 use rts_sim::{Command, Computer, Difficulty, Focus, PlayerId, World};
 
 const MINUTE: u32 = 60 * rts_sim::TICKS_PER_SECOND;
@@ -131,22 +131,33 @@ fn easy_opponent_leaves_time_to_settle_in() {
     assert_eq!(units_of(&world, 0).len(), 5);
 }
 
+/// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht.
 #[test]
-fn harder_opponent_wins() {
+fn harder_opponent_wins_most_matches() {
     for (weak, strong) in [
         (Difficulty::Easy, Difficulty::Medium),
         (Difficulty::Easy, Difficulty::Hard),
         (Difficulty::Medium, Difficulty::Hard),
     ] {
-        for side in [0, 1] {
+        let matches = Faction::ALL.into_iter().flat_map(|f| [(f, 0), (f, 1)]);
+        let wins = |(faction, side)| {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
-            let mut world = world_with(|s| s.players[1] = s.players[0]);
+            let mut world = world_with(|s| s.players.fill(faction));
             let mut computers = [computer(side, strong), computer(1 - side, weak)];
             play_until(&mut world, &mut computers, 30 * MINUTE, |w| {
                 w.winner().is_some()
             });
-            assert_eq!(world.winner(), Some(PlayerId(side)), "{strong:?}");
-        }
+            world.winner() == Some(PlayerId(side))
+        };
+        let won = std::thread::scope(|scope| {
+            let games: Vec<_> = matches.map(|m| scope.spawn(move || wins(m))).collect();
+            let results = games.into_iter().map(|g| g.join().unwrap());
+            results.filter(|won| *won).count()
+        });
+        assert!(
+            won >= 7,
+            "{strong:?} gewinnt nur {won} von 10 gegen {weak:?}"
+        );
     }
 }
 

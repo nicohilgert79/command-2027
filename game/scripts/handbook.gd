@@ -35,7 +35,13 @@ const ORDERS: Array[Dictionary] = [
 	{title = "Führen", lines = [
 		["Rechtsklick", "Bewegen, angreifen, Nachschub holen, weiterbauen, reparieren – je nach Ziel"],
 		[KEY_F, "Angriffsmarsch: unterwegs alles bekämpfen, was auftaucht"],
-		[KEY_X, "Halt: laufenden Befehl abbrechen"],
+		["Umschalt + Rechtsklick", "Wegpunkt: erst dorthin, wenn alles andere erledigt ist. Geht auch auf Gegner und beim Angriffsmarsch"],
+		[KEY_X, "Halt: laufenden Befehl abbrechen und Wegpunkte vergessen"],
+		["F2", "Position halten: Einheiten bleiben stehen, statt beschossenen Nachbarn zu helfen"],
+		["F3", "Feuer einstellen: nur noch auf Ziele schießen, die du anklickst"],
+		["F4", "Patrouille zwischen hier und dem angeklickten Ort, mit Umschalt über mehrere Punkte"],
+		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
+		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
 	]},
 	{title = "Bauen und bestellen", lines = [

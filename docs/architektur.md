@@ -32,7 +32,7 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 
 1. Befehle ausführen
 2. Ziele wählen
-3. Fahren und fliegen, danach überlappende Einheiten auseinanderschieben
+3. Nächste Aufträge beginnen, fahren und fliegen, danach überlappende Einheiten auseinanderschieben
 4. Bauen und reparieren, Nachschub laden, abliefern und abwerfen, Öl fördern, Fahrzeuge herstellen
 5. Türme und bewaffnete Gebäude richten und feuern
 6. Geschosse der Schläge starten und abfangen
@@ -41,9 +41,33 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 9. Instandsetzung
 10. Sicht aller Spieler neu berechnen
 
-Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base`,
+Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `traffic`, `plans`, `combat`, `base`,
 `supply`, `oil`, `airdrop`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
+
+## Fahren und Befehle
+
+- **Vorausschauen** (`world/traffic.rs`): Jede Einheit am Boden probiert je Tick neun Richtungen und drei
+  Geschwindigkeiten durch und schätzt, wie nahe sie dabei den anderen in den nächsten anderthalb Sekunden käme.
+  Die billigste gewinnt. Rechts ausweichen kostet weniger als links, deshalb fahren Entgegenkommende rechts aneinander
+  vorbei. Ein Fahrzeug zählt dabei als zwei Kreise hintereinander, ein Trupp als einer.
+  Je länger jemand schon steht, desto enger fährt er vorbei.
+- **Engstellen:** Ist die Fahrbahn für zwei zu schmal, lässt der weiter Entfernte den anderen zuerst durch, höchstens
+  eine Sekunde lang.
+- **Nachrücken:** Beim Angriffsmarsch fahren Schützen bis auf 80 % ihrer Reichweite an ihr Ziel heran. Bliebe die
+  erste Reihe am Rand der Reichweite stehen, käme die zweite nicht zum Schuss. Das gilt nicht für Haubitzen.
+- **Platz machen:** Wer untätig im Weg steht, fährt auf Bitte zur Seite und danach zurück. Wer seine Position hält
+  oder schießt, bleibt stehen, die anderen fahren um ihn herum.
+- **Rückwärtsgang:** Räder wenden nicht auf der Stelle. Liegt das Ziel hinter ihnen oder innerhalb ihres Wendekreises,
+  setzen sie zurück. Panzer tun das nur auf kurzen Strecken.
+- **Notbehelf:** Wer zu lange auf der Stelle tritt (`Helm::watch_progress`), setzt erst ein Stück zurück und sucht sich
+  dann einen neuen Weg. Drei Sekunden lang darf er sich dabei an eigenen Fahrzeugen vorbeischieben, sonst
+  blockieren sich Kolonnen für immer. `separate` trennt nur noch, was sich trotz allem überlappt.
+- **Aufträge** (`world/plans.rs`): Neben dem laufenden `Order` hat jede Einheit einen `Plan` mit weiteren. Wegpunkte,
+  Streifen und die Rückkehr zum Posten sind Einträge darin. Ein neuer Befehl löscht den Plan (`Command::replaces_plans_of`).
+- **Dauerbefehle** (`Habits`) gelten über Aufträge hinweg: Auto-Reparatur, Position halten, Feuer einstellen.
+  Untätige eilen Nachbarn zu Hilfe, die beschossen werden, und kehren danach auf ihren Posten zurück, außer sie
+  halten ihre Position.
 
 ## Basisbau und Wirtschaft
 
@@ -56,8 +80,6 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   wohin das Tor zeigt, damit Wege aus einem Gebäude immer dort beginnen.
 - **Tor:** Fahrzeuge verlassen ein Gebäude immer durch das Tor, passend zum Modell. Wer in einem Gebäude
   steht, fährt zuerst hinaus, auch nach einem Haltbefehl oder während eines Angriffsmarsches.
-- **Stau:** Fahrzeuge schieben einander weg. Wer anderthalb Sekunden festsitzt, darf sich drei Sekunden
-  lang an eigenen Fahrzeugen vorbeischieben, sonst blockieren sich Kolonnen an Engstellen für immer.
 - **Strom:** Kraftwerke erzeugen, andere Gebäude verbrauchen (`power` in `structures.ron`). Bei Mangel
   läuft die Fertigung nur in dem Anteil der Ticks, für den der Strom reicht, mindestens in jedem dritten.
 - **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
@@ -215,7 +237,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
   Feldhandbuch: Zahlen und die Übersicht, wer wen schlägt, kommen aus den Regeln (`Rules::time_to_destroy`), die
   Texte aus `Briefing`, die Tasten aus `Handbook.ORDERS`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
-  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele und zeichnet, was die Auswahl vorhat (`RtsSimulation.plans`). Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
   Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.
   Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser
@@ -263,8 +285,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 42 bis
-  58 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
+  60 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
   eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der

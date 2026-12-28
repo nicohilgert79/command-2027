@@ -441,15 +441,6 @@ pub(super) fn next_repair(
         .map(|s| s.id)
 }
 
-impl World {
-    /// Schaltet die Auto-Reparatur von Pionieren an oder aus.
-    pub(super) fn set_tending(&mut self, player: PlayerId, units: &[EntityId], on: bool) {
-        for index in self.owned_with(player, units, Role::Engineer) {
-            self.units[index].tends = on;
-        }
-    }
-}
-
 impl Unit {
     pub(super) fn work_on(&mut self, structure: EntityId) {
         self.order = Order::work(structure);

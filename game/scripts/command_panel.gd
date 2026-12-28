@@ -11,10 +11,12 @@ signal sell_requested
 signal pipeline_requested
 signal extend_requested
 signal development_requested
-signal attack_move_requested
+## Ein Befehl, für den danach ein Ziel anzuklicken ist.
+signal mission_requested(mission: Commander.Mission)
 signal stop_requested
-## Auto-Reparatur der gewählten Pioniere
-signal tend_requested(on: bool)
+signal retreat_requested
+## Dauerbefehl an die Auswahl: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`
+signal habit_requested(habit: int, on: bool)
 ## Nur noch Einheiten dieses Typs auswählen.
 signal narrow_requested(kind: int)
 
@@ -40,6 +42,8 @@ var structure_types: Array[Dictionary] = []
 ## Aus `RtsSimulation.ranks`
 var ranks: Array[Dictionary] = []
 var portraits: Portraits
+## Dieser Befehl wartet gerade auf ein Ziel.
+var mission := Commander.Mission.NONE
 ## Bei zu wenig Strom arbeiten die Gebäude langsamer.
 var power_short := false
 
@@ -54,8 +58,10 @@ var _actions: Array[Dictionary] = []
 var _tab: String = TABS.keys()[0]
 ## Knopf eines Anbaus, der gerade entsteht.
 var _annex: ActionButton
-## Knopf der Auto-Reparatur
-var _tend: ActionButton
+## Knöpfe der Dauerbefehle: `RtsSimulation.TENDS`, `HOLDS` und `HOLDS_FIRE`
+var _habits: Dictionary[int, ActionButton] = {}
+## Knöpfe der Befehle, die auf ein Ziel warten
+var _missions: Dictionary[Commander.Mission, ActionButton] = {}
 ## Knöpfe der ausgewählten Typen, wenn es mehrere sind.
 var _members: Dictionary[int, ActionButton] = {}
 
@@ -122,6 +128,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 		counts[vehicle.kind] = counts.get(vehicle.kind, 0) + 1
 		healths[vehicle.kind] = healths.get(vehicle.kind, 0.0) + vehicle.health
 	var engineers := units.filter(func(v: VehicleView) -> bool: return v.type.builds)
+	var fighters := units.filter(func(v: VehicleView) -> bool: return v.type.armed)
 	var rank := units[0].rank if units.size() == 1 else 0
 	if _begin("%s %d %s" % [counts, rank, _tab]):
 		_single.visible = counts.size() == 1
@@ -136,13 +143,8 @@ func _show_units(units: Array[VehicleView]) -> void:
 		else:
 			for kind in counts:
 				_add_member(kind, counts[kind])
-		if units.any(func(v: VehicleView) -> bool: return v.type.armed):
-			_add_order(preload("res://assets/icons/attack.svg"), KEY_F, "[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.", attack_move_requested.emit)
-		_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab.", stop_requested.emit)
+		_add_orders(not fighters.is_empty(), not engineers.is_empty())
 		if engineers:
-			_tend = _add_order(preload("res://assets/icons/work.svg"), KEY_Z,
-				"[b]Auto-Reparatur[/b]\nWer nichts zu tun hat, bessert beschädigte Gebäude im Umkreis von 90 m aus und kehrt dann zurück. Beschossene Gebäude warten, bis es zehn Sekunden ruhig ist.",
-				func() -> void: tend_requested.emit(not _tend.lit))
 			_add_tabs()
 			var offered := range(structure_types.size()).filter(func(kind: int) -> bool:
 				return structure_types[kind].group == _tab and not structure_types[kind].is_pipeline)
@@ -150,8 +152,11 @@ func _show_units(units: Array[VehicleView]) -> void:
 			for kind: int in offered:
 				var type := structure_types[kind]
 				_add_action(type, portraits.structure(kind), Briefing.of_structure(type), type.requires, build_requested.emit.bind(kind))
-	if _tend:
-		_tend.lit = engineers.all(func(v: VehicleView) -> bool: return v.tends)
+	for habit in _habits:
+		var addressed := engineers if habit == RtsSimulation.TENDS else fighters
+		_habits[habit].lit = addressed.all(func(v: VehicleView) -> bool: return v.has_habit(habit))
+	for waiting in _missions:
+		_missions[waiting].active = waiting == mission
 	if counts.size() == 1:
 		_health.value = healths.values()[0] / units.size()
 	for kind in _members:
@@ -274,7 +279,8 @@ func _begin(description: String) -> bool:
 		return false
 	_shown = description
 	_annex = null
-	_tend = null
+	_habits.clear()
+	_missions.clear()
 	_sell.hide()
 	_tabs.hide()
 	_queue.hide()
@@ -359,6 +365,36 @@ func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) ->
 	button.set_key(key)
 	_orders.add_child(button)
 	return button
+
+
+## Alle Befehle an Einheiten. Kampfeinheiten und Pioniere haben eigene.
+func _add_orders(armed: bool, builds: bool) -> void:
+	if armed:
+		_add_mission(Commander.Mission.ATTACK, preload("res://assets/icons/attack.svg"), KEY_F,
+			"[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.")
+	_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab und vergisst alle Wegpunkte.", stop_requested.emit)
+	if armed:
+		_add_habit(RtsSimulation.HOLDS, preload("res://assets/icons/hold.svg"), KEY_F2,
+			"[b]Position halten[/b]\nBleibt auf ihrem Platz, auch wenn nebenan geschossen wird. Ohne diesen Befehl eilt sie Nachbarn zu Hilfe und kehrt danach zurück.")
+		_add_habit(RtsSimulation.HOLDS_FIRE, preload("res://assets/icons/hold_fire.svg"), KEY_F3,
+			"[b]Feuer einstellen[/b]\nSchießt nur noch auf Ziele, die du anklickst. So bleibt sie im Wald unentdeckt.")
+	_add_mission(Commander.Mission.PATROL, preload("res://assets/icons/patrol.svg"), KEY_F4,
+		"[b]Patrouille[/b]\nPendelt zwischen hier und dem angeklickten Ort und bekämpft unterwegs alles. Mit Umschalt kommen weitere Punkte dazu.")
+	_add_mission(Commander.Mission.ESCORT, preload("res://assets/icons/escort.svg"), KEY_F5,
+		"[b]Begleiten[/b]\nBleibt bei der angeklickten eigenen Einheit und verteidigt sie.")
+	_add_order(preload("res://assets/icons/retreat.svg"), KEY_F6,
+		"[b]Rückzug[/b]\nFährt ohne anzuhalten zur nächsten Werkstatt, Trupps zum Lazarett. Gibt es keines, geht es zur Kommandozentrale.", retreat_requested.emit)
+	if builds:
+		_add_habit(RtsSimulation.TENDS, preload("res://assets/icons/work.svg"), KEY_Z,
+			"[b]Auto-Reparatur[/b]\nWer nichts zu tun hat, bessert beschädigte Gebäude im Umkreis von 90 m aus und kehrt dann zurück. Beschossene Gebäude warten, bis es zehn Sekunden ruhig ist.")
+
+
+func _add_habit(habit: int, symbol: Texture2D, key: Key, hint: String) -> void:
+	_habits[habit] = _add_order(symbol, key, hint, func() -> void: habit_requested.emit(habit, not _habits[habit].lit))
+
+
+func _add_mission(waiting: Commander.Mission, symbol: Texture2D, key: Key, hint: String) -> void:
+	_missions[waiting] = _add_order(symbol, key, hint, mission_requested.emit.bind(waiting))
 
 
 func _add_member(kind: int, count: int) -> void:
