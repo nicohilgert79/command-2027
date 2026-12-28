@@ -3,6 +3,7 @@
 
 mod airdrop;
 mod base;
+mod care;
 mod combat;
 mod movement;
 mod oil;
@@ -106,6 +107,10 @@ pub enum Command {
     Pipeline {
         structure: EntityId,
     },
+    /// Anbau eines fertigen Gebäudes kaufen, zum Beispiel das Lazarett der Kaserne.
+    Extend {
+        structure: EntityId,
+    },
     /// Stufe eines Entwicklungswegs mit Punkten erwerben.
     Research {
         /// Index in [`Rules::upgrades`].
@@ -149,6 +154,8 @@ pub enum Event {
     },
     /// Gebäude fertiggestellt.
     Completed { structure: EntityId },
+    /// Anbau eines Gebäudes fertiggestellt.
+    Extended { structure: EntityId },
     /// Bestellte Einheit ausgeliefert.
     Produced { unit: EntityId, owner: PlayerId },
     /// Einheit im Rang gestiegen.
@@ -510,6 +517,7 @@ impl World {
         self.haul();
         let running = self.running();
         self.produce(&running);
+        self.grow_annexes(&running);
         self.pump(&running);
         self.schedule_flights(&running);
         self.fire();
@@ -580,6 +588,7 @@ impl World {
             }
             Command::Sell { structure } => self.sell(player, *structure),
             Command::Pipeline { structure } => self.lay_pipeline(player, *structure),
+            Command::Extend { structure } => self.extend(player, *structure),
             Command::Research { upgrade } => self.research(player, *upgrade),
             Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
         }

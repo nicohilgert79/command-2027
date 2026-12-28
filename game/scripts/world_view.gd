@@ -212,6 +212,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		var vehicle := vehicles[id]
 		var at := i * 7
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
+		vehicle.mending = maxf(vehicle.mending - delta, 0.0)
+		if poses[at + 4] > vehicle.health and delta > 0.0:
+			_mend(vehicle)
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
 		vehicle.concealed = poses[at + 6] > 0.0
@@ -224,6 +227,28 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 	for id: int in gone:
 		vehicles[id].queue_free()
 		vehicles.erase(id)
+
+
+## Eine Einheit gewinnt Trefferpunkte zurück, das geschieht einmal in der Sekunde.
+func _mend(vehicle: VehicleView) -> void:
+	vehicle.mending = 1.5
+	if vehicle is SquadView:
+		(vehicle as SquadView).refuge = _hospital_near(vehicle)
+	elif not vehicle.type.flies:
+		effects.weld(vehicle)
+
+
+## Vor dem Tor des nächsten eigenen Lazaretts, `Vector2.INF` ohne eines.
+func _hospital_near(squad: VehicleView) -> Vector2:
+	var best := Vector2.INF
+	for structure: StructureView in structures.values():
+		if structure.player == squad.player and structure.has_annex():
+			var gate: Vector3 = structure.global_position + structure.global_basis.z * structure.type.size.y / 2.0
+			var at := Vector2(gate.x, gate.z)
+			var from := Vector2(squad.position.x, squad.position.z)
+			if best == Vector2.INF or at.distance_to(from) < best.distance_to(from):
+				best = at
+	return best
 
 
 ## Neue Darstellung einer Einheit. Einfügen muss sie, wer sie haben will.

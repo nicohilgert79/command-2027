@@ -17,8 +17,6 @@ const LAUNCH_DISTANCE: Fx = Fx::const_from_int(70);
 const SEEKER_RADIUS: Fx = Fx::const_from_int(16);
 /// So lange braucht eine Flugabwehr nach einem Versuch, einen Schlag abzufangen.
 const INTERCEPT_PAUSE: u32 = 2 * TICKS_PER_SECOND;
-/// Erst wer so lange nicht getroffen wurde, kommt zur Instandsetzung.
-const REPAIR_PAUSE: u32 = 10 * TICKS_PER_SECOND;
 
 /// Warum ein Spieler eine Stufe nicht erwerben kann.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -30,6 +28,8 @@ pub enum Barrier {
     Closed(usize),
     /// Diese Stufe (Index in [`Rules::upgrades`]) kommt vorher.
     Requires(usize),
+    /// Dafür braucht es dieses Gebäude (Index in [`Rules::structures`]), fertig gebaut.
+    Structure(usize),
     Points,
 }
 
@@ -94,8 +94,8 @@ impl Player {
         self.upgrades.contains(&upgrade)
     }
 
-    /// Kann der Spieler diese Stufe jetzt erwerben?
-    pub fn barrier(&self, rules: &Rules, upgrade: usize) -> Result<(), Barrier> {
+    /// Was von der Entwicklung des Spielers her gegen diese Stufe spricht.
+    fn barrier(&self, rules: &Rules, upgrade: usize) -> Result<(), Barrier> {
         let step = &rules.upgrades[upgrade];
         let path = &rules.paths[step.path];
         if path.faction != self.faction {
@@ -110,9 +110,6 @@ impl Player {
         let before = path.steps[..step.step].iter().find(|s| !self.has(**s));
         if let Some(before) = before {
             return Err(Barrier::Requires(*before));
-        }
-        if self.points < step.cost {
-            return Err(Barrier::Points);
         }
         Ok(())
     }
@@ -147,14 +144,30 @@ pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit
 }
 
 impl World {
+    /// Kann der Spieler diese Stufe jetzt erwerben?
+    pub fn barrier(&self, player: PlayerId, upgrade: usize) -> Result<(), Barrier> {
+        let state = &self.players[usize::from(player.0)];
+        let step = &self.rules.upgrades[upgrade];
+        state.barrier(&self.rules, upgrade)?;
+        let centre = self.rules.research_centre();
+        if let Some(centre) = centre.filter(|_| step.commits()) {
+            let mut own = self.structures.iter().filter(|s| s.owner == player);
+            if !own.any(|s| s.kind == centre && s.is_complete(&self.rules)) {
+                return Err(Barrier::Structure(centre));
+            }
+        }
+        if state.points < step.cost {
+            return Err(Barrier::Points);
+        }
+        Ok(())
+    }
+
     pub(super) fn research(&mut self, player: PlayerId, upgrade: usize) {
-        let state = &mut self.players[usize::from(player.0)];
-        let Some(step) = self.rules.upgrades.get(upgrade) else {
-            return;
-        };
-        if state.barrier(&self.rules, upgrade).is_err() {
+        if upgrade >= self.rules.upgrades.len() || self.barrier(player, upgrade).is_err() {
             return;
         }
+        let state = &mut self.players[usize::from(player.0)];
+        let step = &self.rules.upgrades[upgrade];
         state.points -= step.cost;
         state.upgrades.insert(upgrade);
         for (role, bonus) in &step.boosts {
@@ -367,34 +380,6 @@ impl World {
                     rank,
                 });
             }
-        }
-    }
-
-    /// Setzt Einheiten instand, die gerade nicht im Gefecht stehen, einmal in der Sekunde.
-    pub(super) fn maintain(&mut self) {
-        let Self {
-            rules,
-            tick,
-            players,
-            units,
-            map,
-            ..
-        } = self;
-        for unit in units {
-            if !(*tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
-                continue;
-            }
-            let full = rules.units[unit.kind].hit_points;
-            let resting = |w: Wound| *tick >= w.tick + REPAIR_PAUSE;
-            if unit.hit_points >= full || !unit.wound.is_none_or(resting) {
-                continue;
-            }
-            let repair = bonus_of(rules, players, map, unit).repair;
-            // Bruchteile gehen reihum in ganzen Punkten auf.
-            let due = |seconds: u32| i64::from(full * repair) * i64::from(seconds) / 6000;
-            let second = *tick / TICKS_PER_SECOND;
-            let gain = (due(second + 1) - due(second)) as i32;
-            unit.hit_points = (unit.hit_points + gain).min(full);
         }
     }
 }

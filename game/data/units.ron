@@ -625,7 +625,7 @@
         id: "ua_abrams", name: "M1A1 SA Abrams",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 560, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
-        sight_m: 80, cost: 1130, build_s: 14,
+        sight_m: 80, cost: 1020, build_s: 12,
         weapon: "m256",
         reality: (
             status: InService,
@@ -673,7 +673,7 @@
         id: "ua_leopard", name: "Leopard 2A6",
         faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
-        sight_m: 80, cost: 1140, build_s: 15,
+        sight_m: 80, cost: 1030, build_s: 13,
         weapon: "l55",
         reality: (
             status: InService,

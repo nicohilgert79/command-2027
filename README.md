@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf vier Karten.
-Es gibt acht Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Es gibt zwölf Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
 und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
@@ -89,6 +89,13 @@ Fernwaffen passen zu beiden:
 | China | Reaktivpanzerung → GL-6 → Bergepanzer | ASN-301 → GJ-2 → Salve | WS-35 → PHL-16 → CJ-10 |
 | Russland | Relikt → BMPT Terminator → BREM-1M | Lancet → Orion → Salve | Krasnopol → Tornado-S → Iskander-M |
 
+Die erste Stufe jedes Wegs steht sofort offen, für die zweite und dritte brauchst du ein **Forschungszentrum**.
+
+**Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. Die Kaserne lässt sich
+um ein **Lazarett** erweitern, dann kehren im selben Umkreis gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei
+Strommangel und zehn Sekunden lang nach jedem Treffer. Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie
+wirken überall.
+
 **Ränge:** Wer Gegner zerstört, sammelt Erfahrung. Hat eine Einheit so viel zerstört, wie sie selbst gekostet hat,
 ist sie „Erfahren“, später „Veteran“ und „Elite“. Sie trifft besser und schießt schneller, Elite hält auch mehr aus und
 setzt sich schneller instand. Winkel über der Einheit zeigen den Rang.
@@ -118,6 +125,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
 | C, V, B, N, M, G, H, J, K, L | Gebäude oder Einheit aus der Leiste unten bauen |
+| N bei gewähltem Pionier | im Baumenü zwischen Wirtschaft und Militär wechseln |
 | Linksklick bei der Platzsuche | bauen; zieht man vor dem Loslassen, zeigt das Tor dorthin. Der Platz rückt von selbst bis zu 16 m zurecht |
 | R | bei der Platzsuche das Gebäude drehen, sonst Entwicklung öffnen und schließen |
 | Z, U, I, O (die Reihe über dem Bauen) | Schlag auslösen, dann Linksklick auf das Ziel |

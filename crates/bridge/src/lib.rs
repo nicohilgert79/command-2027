@@ -12,7 +12,9 @@ use std::sync::Arc;
 
 use godot::prelude::*;
 use rts_sim::map::{CELL_SIZE, Facing};
-use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
+use rts_sim::rules::{
+    Annex, Care, DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles,
+};
 use rts_sim::world::{
     Barrier, Depot, FALL_TICKS, Hold, Order, PipelineProblem, Refusal, Structure, Unit, View,
 };
@@ -385,6 +387,16 @@ impl RtsSimulation {
                     "airdrop_seconds" => structure.airdrop.map_or(0, |a| a.interval / TICKS_PER_SECOND),
                     // 0 heißt beliebig viele.
                     "limit" => structure.limit.unwrap_or(0),
+                    // Reiter im Baumenü
+                    "group" => identifier(&structure.group),
+                    // Umkreis in Metern ab dem Rand, in dem es Einheiten hilft, sonst 0
+                    "care_radius" => structure.care.map_or(0.0, |c| c.radius.to_num::<f32>()),
+                    "care_percent" => structure.care.map_or(0, |c| c.repair),
+                    // `vehicles` oder `squads`
+                    "care_patients" => care_patients(structure.care),
+                    "is_research_centre" => structure.is_research_centre,
+                    // Leer oder `name`, `cost`, `seconds`, `power`, `care_…` wie oben
+                    "annex" => &structure.annex.as_ref().map_or(VarDictionary::new(), annex_to_dict),
                     // Pipelines verlegt der Förderturm, nicht der Pionier.
                     "is_pipeline" => structure.is_pipeline,
                     "armed" => structure.armament.is_some(),
@@ -401,7 +413,8 @@ impl RtsSimulation {
     /// 2 Norden, 3 Osten) und `rotation` die Drehung des Modells. `health`, `built` und `progress`
     /// gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`]. `connected`
     /// sagt, ob ein Förderturm eine heile Pipeline hat, `waited` gibt an, wie viel der Wartezeit bis
-    /// zum nächsten Versorgungsflug vorbei ist. Beides ist nur bei eigenen Gebäuden bekannt.
+    /// zum nächsten Versorgungsflug vorbei ist. Beides ist nur bei eigenen Gebäuden bekannt. `annex` ist
+    /// der Baufortschritt des Anbaus von 0 bis 1 oder -1, solange ihn niemand bestellt hat.
     #[func]
     fn structures(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
@@ -532,23 +545,24 @@ impl RtsSimulation {
 
     /// Stand jeder Stufe aus [`Self::upgrade_types`] für einen Spieler: `available`, `owned`,
     /// `points` (es fehlen Punkte), `step` (erst die Stufe davor), `closed` (ein anderer Weg
-    /// verschließt sie) oder `foreign`.
+    /// verschließt sie), `centre` (es fehlt ein Forschungszentrum) oder `foreign`.
     #[func]
     fn upgrade_states(&self, player: u8) -> PackedStringArray {
         let game = self.game.as_ref();
-        let Some((world, state)) =
-            game.and_then(|g| Some((&g.world, g.world.player(PlayerId(player))?)))
-        else {
+        let player = PlayerId(player);
+        let world = game.map(|g| &g.world);
+        let Some(world) = world.filter(|w| w.player(player).is_some()) else {
             return PackedStringArray::new();
         };
         let upgrades = 0..world.rules().upgrades.len();
         upgrades
-            .map(|upgrade| match state.barrier(world.rules(), upgrade) {
+            .map(|upgrade| match world.barrier(player, upgrade) {
                 Ok(()) => "available",
                 Err(Barrier::Owned) => "owned",
                 Err(Barrier::Points) => "points",
                 Err(Barrier::Requires(_)) => "step",
                 Err(Barrier::Closed(_)) => "closed",
+                Err(Barrier::Structure(_)) => "centre",
                 Err(Barrier::Foreign) => "foreign",
             })
             .map(GString::from)
@@ -871,6 +885,13 @@ impl RtsSimulation {
         self.order(player, Command::Pipeline { structure });
     }
 
+    /// Kauft den Anbau eines fertigen Gebäudes.
+    #[func]
+    fn order_extend(&mut self, player: u8, structure: u32) {
+        let structure = EntityId(structure);
+        self.order(player, Command::Extend { structure });
+    }
+
     /// `upgrade` ist ein Index in [`Self::upgrade_types`].
     #[func]
     fn order_research(&mut self, player: u8, upgrade: u32) {
@@ -1062,7 +1083,7 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
                 || view.sees(*pos)
                 || known.contains(id) && view.structure(*id).is_none()
         }
-        Event::Completed { structure } => is_own(*structure),
+        Event::Completed { structure } | Event::Extended { structure } => is_own(*structure),
         Event::Produced { owner, .. } | Event::Promoted { owner, .. } => *owner == view.id(),
         Event::Researched { player, .. } => *player == view.id(),
         // Vor Schlägen werden alle gewarnt.
@@ -1076,6 +1097,7 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
     let kind = &rules.structures[structure.kind];
     let share = |part: u32, whole: u32| part as f32 / whole as f32;
     let current = structure.queue.front().map(|unit| &rules.units[*unit]);
+    let annex = structure.annex.zip(kind.annex.as_ref());
     vdict! {
         "id" => structure.id.0,
         "player" => i32::from(structure.owner.0),
@@ -1092,9 +1114,26 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "products" => &indices(world.products(structure)),
         "gun" => rotation(structure.gun.direction),
         "connected" => structure.well.connected,
+        "annex" => annex.map_or(-1.0, |(built, a)| share(built, a.build_ticks)),
         "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
+    }
+}
+
+fn care_patients(care: Option<Care>) -> String {
+    care.map_or(String::new(), |c| identifier(&c.patients))
+}
+
+fn annex_to_dict(annex: &Annex) -> VarDictionary {
+    vdict! {
+        "name" => annex.name.as_str(),
+        "cost" => annex.cost,
+        "seconds" => annex.build_ticks / TICKS_PER_SECOND,
+        "power" => annex.power,
+        "care_radius" => annex.care.radius.to_num::<f32>(),
+        "care_percent" => annex.care.repair,
+        "care_patients" => care_patients(Some(annex.care)),
     }
 }
 
@@ -1218,6 +1257,10 @@ fn event_to_dict(event: &Event) -> VarDictionary {
         },
         Event::Completed { structure } => vdict! {
             "type" => "completed",
+            "structure" => structure.0,
+        },
+        Event::Extended { structure } => vdict! {
+            "type" => "extended",
             "structure" => structure.0,
         },
         Event::Produced { unit, .. } => vdict! {

@@ -321,6 +321,33 @@ fn zap() -> Vec<f32> {
     sound
 }
 
+/// Lichtbogen beim Schweißen: unruhiges Prasseln, dazwischen setzt er kurz aus.
+fn weld(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut filter = Filter::default();
+    let mut burning = 1.0;
+    let mut left = 0;
+    let mut sound: Vec<f32> = times(0.8)
+        .map(|t| {
+            if left == 0 {
+                burning = if rng.range(0.0, 1.0) < 0.8 { 1.0 } else { 0.1 };
+                left = rng.range(RATE * 0.004, RATE * 0.05) as u32;
+            }
+            left -= 1;
+            let hum = 0.7 + 0.3 * sine(t, 100.0);
+            let hiss = filter.step(rng.white(), 3400.0, 0.7).band;
+            let drop = if rng.range(0.0, 1.0) < 0.004 {
+                0.8
+            } else {
+                0.0
+            };
+            (hiss * hum + drop) * burning * (t / 0.04).min(1.0)
+        })
+        .collect();
+    fade_out(&mut sound, 0.25);
+    sound
+}
+
 pub fn once() -> Vec<(String, Vec<f32>)> {
     let sounds = [
         ("crush_1", crush(51)),
@@ -343,6 +370,9 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("timber_1", timber(73)),
         ("timber_2", timber(75)),
         ("zap", zap()),
+        ("weld_1", weld(76)),
+        ("weld_2", weld(77)),
+        ("weld_3", weld(78)),
     ];
     sounds
         .into_iter()

@@ -150,7 +150,19 @@ layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Actions" type="GridContainer" parent="Selection/Line"]
+[node name="Choice" type="VBoxContainer" parent="Selection/Line"]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Tabs" type="HBoxContainer" parent="Selection/Line/Choice"]
+unique_name_in_owner = true
+visible = false
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="Actions" type="GridContainer" parent="Selection/Line/Choice"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2

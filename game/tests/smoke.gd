@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds", "damage", "props"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -55,6 +55,8 @@ func _run() -> void:
 				await _test_arms()
 			"development":
 				await _test_development()
+			"care":
+				await _test_care()
 			"landscapes":
 				await _test_landscapes()
 			"results":
@@ -469,8 +471,14 @@ func _test_base_building() -> void:
 	var engineer := _own("builds")[0]
 	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
 	await process_frame
-	_check(_panel.visible and _panel._actions.size() == 10, "der Pionier bietet zehn Gebäude an")
-	_check(_panel._actions[3].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
+	_check(_panel.visible and _panel._actions.size() == 6 and _panel._tabs.visible, "der Pionier bietet sechs Gebäude für die Wirtschaft an")
+	await _press(KEY_N)
+	await process_frame
+	_check(_panel._actions.size() == 6 and _simulation.structure_types().filter(func(t: Dictionary) -> bool: return not t.is_pipeline).size() == 12,
+		"N blättert zu sechs weiteren für das Militär")
+	_check(_panel._actions[0].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
+	await _click(_panel._tabs.get_child(0).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
+	await process_frame
 
 	await _press(KEY_V)
 	_check(_commander.placing == 1, "V sucht einen Platz für das Nachschubzentrum")
@@ -524,7 +532,10 @@ func _test_production() -> void:
 
 	_commander._select(_own("builds"), false)
 	await process_frame
-	_check(not _panel._actions[3].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
+	_panel.show_tab("military")
+	await process_frame
+	_check(not _panel._actions[0].button.disabled, "jetzt lässt sich das Fahrzeugwerk bauen")
+	_panel.show_tab("economy")
 	_commander.placing = 3
 	await _drag_at(_structure("headquarters").position + Vector3(2.0, 0.0, -10.0) * CELL, Vector3(12.0, 0.0, 0.0))
 	_advance(300)
@@ -766,21 +777,41 @@ func _test_development() -> void:
 		_check(steps.all(func(of: Dictionary) -> bool: return not of.unlocks.is_empty() or of.strike >= 0 or of.improves >= 0),
 			"jede ihrer Stufen bewirkt etwas")
 	var original: String = _main._scenario
-	_main._scenario = original.replace("supplies:", "points: 260, supplies:")
+	_main._scenario = original.replace("supplies: 8000", "points: 260, supplies: 30000")
 	_main.start(4, 3, -1)
 	_main._scenario = original
 	await process_frame
 	var hud: Hud = _main.get_node("Interface/Hud")
 	_check(hud.get_node("%Points").text == "260", "die Punkte stehen in der Kopfleiste")
-	await _press(KEY_R)
 	var window := hud.development
+	var first: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_usa")[0].steps
+	_simulation.order_research(0, first[0])
+	_advance(1)
+	await process_frame
+	_check(_simulation.upgrade_states(0)[first[1]] == "centre", "die zweite Stufe braucht ein Forschungszentrum")
+	var home := _structure("headquarters").position
+	await _build("supply_centre", home + Vector3(9.0, 0.0, 0.0) * CELL)
+	await _build("power_plant", home + Vector3(-8.0, 0.0, -2.0) * CELL)
+	await _build("vehicle_factory", home + Vector3(2.0, 0.0, -10.0) * CELL)
+	await _build("research_centre", home + Vector3(-9.0, 0.0, 6.0) * CELL)
+	var centre := _structure("research_centre")
+	_check(centre and centre.is_complete(), "das Forschungszentrum steht")
+	if not centre:
+		return
+	_choose(centre)
+	await process_frame
+	await _press(KEY_C)
+	_check(window.visible, "C öffnet am Forschungszentrum die Entwicklung")
+	await _press(KEY_R)
+	_check(not window.visible, "R schließt sie")
+	await _press(KEY_R)
 	_check(window.visible and window._cards.size() == 9, "R öffnet die Entwicklung mit drei Wegen")
 	_check(root.get_visible_rect().encloses(window.get_global_rect()), "das Fenster passt auf den Bildschirm")
 	var own: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_own")[0].steps
 	var usa: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_usa")[0].steps
 	var europe: PackedInt32Array = window.paths.filter(func(p: Dictionary) -> bool: return p.id == "ua_europe")[0].steps
-	_check(window._cards[usa[1]].disabled, "die zweite Stufe braucht zuerst die erste")
-	for step: int in [own[0], usa[0], usa[1]]:
+	_check(window._cards[europe[1]].disabled, "die zweite Stufe braucht zuerst die erste")
+	for step: int in [own[0], usa[1]]:
 		await _click(window._cards[step].get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 		_advance(1)
 		await process_frame
@@ -803,6 +834,84 @@ func _test_development() -> void:
 	await process_frame
 	_check(flying == 2, "zwei Drohnen sind in der Luft zu sehen")
 	_check(hud._strike_buttons.values()[0].disabled, "danach lädt er nach")
+
+
+## Werkstatt und Lazarett: Anbau, Reichweite, Schweißlicht und genesene Soldaten.
+func _test_care() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")).replace("supplies: 8000", "supplies: 30000") \
+		+ "army: [(role: Engineer, count: 1), (role: MainBattleTank, count: 2), (role: Infantry, count: 2)])"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var home := _structure("headquarters").position
+	await _build("supply_centre", home + Vector3(9.0, 0.0, 0.0) * CELL)
+	await _build("power_plant", home + Vector3(-8.0, 0.0, -2.0) * CELL)
+	await _build("vehicle_factory", home + Vector3(2.0, 0.0, -10.0) * CELL)
+	await _build("barracks", home + Vector3(10.0, 0.0, -9.0) * CELL)
+	await _build("workshop", home + Vector3(-9.0, 0.0, 6.0) * CELL)
+	var barracks := _structure("barracks")
+	var workshop := _structure("workshop")
+	_check(barracks and barracks.is_complete() and workshop and workshop.is_complete(), "Kaserne und Werkstatt stehen")
+	if not barracks or not workshop:
+		return
+
+	_choose(barracks)
+	await process_frame
+	_check(_panel._actions.size() == 3 and _panel._actions[2].cost > 0 and not barracks._annex.visible, "die Kaserne bietet das Lazarett an")
+	var before := _simulation.supplies(0)
+	await _press(KEY_B)
+	_advance(6)
+	await process_frame
+	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "B baut es an")
+	_check(_panel._actions[2].button.disabled and barracks._annex.visible, "es wächst auf dem Dach und lässt sich kein zweites Mal bestellen")
+	_advance(120)
+	await process_frame
+	_check(barracks.has_annex() and _panel._actions.size() == 2, "das Lazarett ist fertig")
+	_check("Behandelt Trupps" in _panel._details.text, "die Leiste nennt seine Reichweite")
+	_choose(workshop)
+	await process_frame
+	_check("Setzt Fahrzeuge" in _panel._details.text, "die der Werkstatt auch")
+
+	# Erst kämpfen die Trupps und ziehen sich angeschlagen zurück, danach fechten es die Panzer aus.
+	var sounds: Sounds = _main.get_node("Sounds")
+	sounds._started.erase("weld")
+	_commander.camera.look_at_point(workshop.position + Vector3(20.0, 0.0, 16.0), 0.0)
+	var is_alive := func(v: Variant) -> bool: return is_instance_valid(v) and _world.vehicles.has(v.id)
+	var seen := {}
+	var factory := _structure("vehicle_factory")
+	for i in 3:
+		_simulation.order_produce(0, factory.id, _own("heavy")[0].kind)
+	for on_foot: bool in [true, false]:
+		var army := _own("armed")
+		var group := army.filter(func(v: VehicleView) -> bool: return (v is SquadView) == on_foot)
+		_simulation.order_move(0, _commander._ids(group), ENEMY_BASE, true)
+		var strength := 0.0
+		var quiet := 0
+		for i in 3000:
+			_advance(1)
+			group = group.filter(is_alive)
+			var now: float = group.reduce(func(sum: float, v: VehicleView) -> float: return sum + v.health, 0.0)
+			quiet = quiet + 1 if is_equal_approx(now, strength) else 0
+			strength = now
+			if group.any(func(v: VehicleView) -> bool: return v.health < (0.75 if on_foot else 1.0)) and (on_foot or quiet > 60):
+				break
+		var gate := (barracks if on_foot else workshop).position + Vector3(20.0, 0.0, 16.0)
+		_simulation.order_move(0, _commander._ids(group), Vector2(gate.x, gate.z), false)
+		for i in 900:
+			_advance(1)
+			group = group.filter(is_alive)
+			if group.any(func(v: VehicleView) -> bool: return v is not SquadView and v.mending > 0.0):
+				seen["welded"] = true
+			if group.any(func(v: VehicleView) -> bool: return v is SquadView and (v as SquadView)._returning.has(1)):
+				seen["returning"] = true
+			if group.all(func(v: VehicleView) -> bool: return v.health >= 1.0):
+				break
+		_check(not group.is_empty() and group.all(func(v: VehicleView) -> bool: return v.health >= 1.0),
+			"%s erholen sich ganz vom Gefecht" % ("Trupps" if on_foot else "Panzer"))
+	_check(seen.has("returning"), "genesene Soldaten laufen vom Lazarett zu ihrem Trupp")
+	_check(seen.has("welded"), "die Werkstatt setzt Fahrzeuge instand")
+	_check(sounds._started.has("weld"), "dabei hört man es schweißen")
 
 
 func _test_fog() -> void:

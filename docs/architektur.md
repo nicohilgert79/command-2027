@@ -72,6 +72,11 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Versorgungsflüge:** Eine Abwurfzone ruft in festem Takt ein Transportflugzeug (`Role::CargoPlane`). Es kommt vom
   Kartenrand, hört auf keine Befehle und zahlt erst aus, wenn die Kisten gelandet sind. Wer es vorher abschießt,
   bekommt dafür Punkte.
+- **Instandsetzung:** `care` macht ein Gebäude zur Werkstatt oder zum Lazarett (`world/care.rs`). Es zählt die beste
+  Quelle in Reichweite, mehrere Werkstätten nebeneinander helfen also nicht. Einmal in der Sekunde heilt sie einen festen Anteil
+  der Trefferpunkte. Trupps verlieren und gewinnen damit Soldaten, `SquadView` lässt sie vom Lazarett herbeilaufen.
+- **Anbau:** `annex` erweitert ein fertiges Gebäude am selben Platz (`Command::Extend`). Er wächst ohne Pionier und
+  kostet eigenen Strom.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
 
 ## Waffen
@@ -107,7 +112,8 @@ Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Hö
 - **Punkte** bekommt, wer zuletzt getroffen hat: einen je 100 Nachschub, die das Zerstörte gekostet hat. Dafür merkt
   sich jede Einheit und jedes Gebäude die letzte Verwundung (`Wound`).
 - **Wege** stehen in `upgrades.ron`, ihre Stufen folgen aufeinander. Ab der zweiten Stufe verschließt ein Weg die unter
-  `closes` genannten. `Player::barrier` prüft einen Kauf und nennt den Grund einer Ablehnung.
+  `closes` genannten und braucht das Forschungszentrum. `World::barrier` prüft einen Kauf und nennt den Grund einer
+  Ablehnung.
 - **Erfahrung** sammelt die Einheit, die zuletzt getroffen hat, in Höhe des Preises. `ranks.ron` nennt die Schwellen in
   Prozent ihres eigenen Preises, sonst stiegen billige Einheiten kaum auf. Schläge und Gebäude sammeln keine.
 - **Bilanz:** `Record` zählt je Spieler für die Auswertung mit. Den Verlauf der Truppenstärke misst die Brücke,
@@ -217,6 +223,10 @@ sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In
 Je nach Schwierigkeit betreibt er bis zu einen, zwei oder vier Fördertürme, schließt sie an, flickt ihre Pipelines
 und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
 Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
+
+Auf „Mittel“ und „Schwer“ baut er Werkstatt und Lazarett an seinem Sammelplatz und zieht angeschlagene Einheiten aus dem
+Gefecht dorthin zurück (`computer/care.rs`). Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
+Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle fährt deshalb zum
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand

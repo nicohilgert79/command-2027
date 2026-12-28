@@ -2,8 +2,8 @@
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
 use super::{
-    Contact, Depot, EntityId, Hold, PipelinePlan, PipelineProblem, Place, Player, PlayerId, Power,
-    Refusal, Structure, Unit, World, find, progress,
+    Barrier, Contact, Depot, EntityId, Hold, PipelinePlan, PipelineProblem, Place, Player,
+    PlayerId, Power, Refusal, Structure, Unit, World, find, progress,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, Costs, Facing, Map, Terrain};
@@ -297,6 +297,10 @@ impl<'a> View<'a> {
     /// Bauplätze wie in [`World::sites_around`].
     pub fn sites_around(self, kind: usize, near: Vec2, cells: i32) -> Vec<Area> {
         self.world.sites_around(self.player, kind, near, cells)
+    }
+
+    pub fn barrier(self, upgrade: usize) -> Result<(), Barrier> {
+        self.world.barrier(self.player, upgrade)
     }
 
     pub fn check_strike(self, weapon: usize, at: Vec2) -> Result<(), Hold> {

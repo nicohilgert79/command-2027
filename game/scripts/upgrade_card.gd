@@ -71,6 +71,8 @@ func _draw() -> void:
 			_write_chip(chip, DONE, "erworben", Hud.GOOD)
 		"closed":
 			_write_chip(chip, LOCK, "verschlossen", Hud.BAD)
+		"centre":
+			_write_chip(chip, LOCK, "Zentrum fehlt", Color(0.75, 0.68, 0.5))
 		_:
 			_write_chip(chip, STAR, str(_cost), GOLD if _state == "available" else Color(0.75, 0.68, 0.5))
 	var frame := Rect2(Vector2.ZERO, size).grow(-1.0)

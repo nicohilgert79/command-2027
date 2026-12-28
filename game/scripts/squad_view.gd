@@ -27,6 +27,10 @@ var _jitter := PackedVector2Array()
 var _index := PackedInt32Array()
 var _alert := 0.0
 var _shooter := 0
+## Von hier laufen genesene Soldaten herbei. Ohne Lazarett stehen sie auf, wo sie liegen.
+var refuge := Vector2.INF
+## Wer noch auf dem Weg vom Lazarett zu seinem Trupp ist (1) und wer nicht (0).
+var _returning := PackedByteArray()
 
 
 func setup(model: Dictionary) -> void:
@@ -56,6 +60,7 @@ func setup(model: Dictionary) -> void:
 		_stride.append(0.0)
 		_kneel.append(0.0)
 		_fallen.append(0.0)
+		_returning.append(0)
 		_jitter.append(Vector2(randf_range(-0.35, 0.35), randf_range(-0.35, 0.35)))
 	_add_ring()
 
@@ -84,8 +89,13 @@ func apply_pose(
 			_facing[i] = hull_rotation
 		if i >= standing:
 			_fallen[i] += delta
+			_returning[i] = 0
 		elif _fallen[i] > 0.0:
 			_fallen[i] = 0.0
+			if refuge != Vector2.INF:
+				_places[i] = refuge + _jitter[i] * 6.0
+				_returning[i] = 1
+				_set_reach(refuge.distance_to(goal) + 12.0)
 		else:
 			_walk(i, goal, gun_facing, delta)
 		_show_soldier(i)
@@ -96,7 +106,12 @@ func _walk(i: int, goal: Vector2, gun_facing: float, delta: float) -> void:
 	var step := way.limit_length(RUN_SPEED * delta)
 	# Kleine Abweichungen gleicht niemand aus, sonst trippeln alle auf der Stelle.
 	var walking := way.length() > (0.15 if _stride[i] > 0.1 else 0.5)
-	if way.length() > 12.0:
+	if _returning[i] == 1:
+		if way.length() < 1.5:
+			_returning[i] = 0
+			if not _returning.has(1):
+				_set_reach(9.0)
+	elif way.length() > 12.0:
 		step = way
 	elif not walking:
 		step = Vector2.ZERO
@@ -108,6 +123,12 @@ func _walk(i: int, goal: Vector2, gun_facing: float, delta: float) -> void:
 	_facing[i] = rotate_toward(_facing[i], wanted, delta * 9.0)
 	var kneels: bool = _alert > 0.0 and not walking and (i % 2 == 0 or _model.get("kneels", false))
 	_kneel[i] = move_toward(_kneel[i], 1.0 if kneels else 0.0, delta * 4.0)
+
+
+## So weit um die Mitte des Trupps herum sind Soldaten zu zeichnen.
+func _set_reach(reach: float) -> void:
+	for crowd in _crowds:
+		crowd.multimesh.custom_aabb = AABB(Vector3(-reach, -4.0 - reach * 0.2, -reach), Vector3(reach * 2.0, 9.0 + reach * 0.4, reach * 2.0))
 
 
 func _show_soldier(i: int) -> void:

@@ -37,6 +37,10 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 			height = _vehicle_factory(kit, size, smoke)
 		"barracks":
 			height = _barracks(kit, size)
+		"workshop":
+			height = ServiceBuildings.workshop(kit, size)
+		"research_centre":
+			height = ServiceBuildings.research_centre(kit, size)
 		"airfield":
 			height = _airfield(kit, size)
 		"anti_tank_post", "air_defence_post":
@@ -57,6 +61,9 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		size = size,
 		smoke = smoke,
 	}
+	if id == "barracks":
+		model.annex_floor = ServiceBuildings.ANNEX_FLOOR
+		model.annex = ServiceBuildings.hospital(size).finish(materials)
 	if id == "oil_derrick":
 		model.beam = _walking_beam().finish(materials)
 		model.pivot = BEAM_PIVOT
@@ -187,6 +194,11 @@ static func _materials(paint: Color) -> Dictionary[StringName, Material]:
 		&"red": _surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
 		&"wood": _surface("bark", Color(0.8, 0.66, 0.46), 1.7, 0.0, 0.5),
 		&"sand": _surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
+		&"white": _surface("cladding", Color(0.86, 0.87, 0.85), 2.4, 0.92, 0.55),
+		&"shell": _surface("concrete", Color(0.9, 0.91, 0.9), 6.0, 0.95, 0.45),
+		&"green": _fitting(Color(0.03, 0.3, 0.16), 0.75),
+		&"rubber": _fitting(Color(0.035, 0.035, 0.037), 0.95),
+		&"solar": _fitting(Color(0.02, 0.035, 0.11), 0.16, 0.4, true),
 		&"team": team_material(Color.WHITE),
 	}
 

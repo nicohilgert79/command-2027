@@ -240,6 +240,7 @@ struct UnitFile {
 struct StructureFile {
     id: String,
     name: String,
+    group: StructureGroup,
     /// Breite und Tiefe in Zellen.
     size: (i32, i32),
     hit_points: i32,
@@ -267,7 +268,32 @@ struct StructureFile {
     #[serde(default)]
     airdrop: Option<AirdropFile>,
     #[serde(default)]
+    care: Option<CareFile>,
+    #[serde(default)]
+    annex: Option<AnnexFile>,
+    #[serde(default)]
+    is_research_centre: bool,
+    #[serde(default)]
     limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct CareFile {
+    patients: Patients,
+    radius_m: u32,
+    percent_per_min: i32,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AnnexFile {
+    name: String,
+    cost: u32,
+    build_s: u32,
+    #[serde(default)]
+    power: i32,
+    care: CareFile,
 }
 
 #[derive(Deserialize)]
@@ -351,6 +377,7 @@ impl UnitType {
 pub struct StructureType {
     pub id: String,
     pub name: String,
+    pub group: StructureGroup,
     /// Breite und Tiefe in Zellen.
     pub size: (i32, i32),
     pub hit_points: i32,
@@ -378,8 +405,56 @@ pub struct StructureType {
     pub is_pipeline: bool,
     /// Hier werfen Transportflugzeuge Nachschub ab.
     pub airdrop: Option<Airdrop>,
+    /// Wen es in seiner Nähe instand setzt oder behandelt.
+    pub care: Option<Care>,
+    /// Anbau, den der Spieler dazukaufen kann.
+    pub annex: Option<Annex>,
+    /// Ohne so ein Gebäude bleibt es bei der ersten Stufe jedes Entwicklungswegs.
+    pub is_research_centre: bool,
     /// So viele darf ein Spieler gleichzeitig haben.
     pub limit: Option<u32>,
+}
+
+/// Womit ein Gebäude im Baumenü zusammensteht.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+pub enum StructureGroup {
+    Economy,
+    Military,
+}
+
+/// Wem Werkstatt und Lazarett helfen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
+pub enum Patients {
+    /// Alles mit Motor, auch Hubschrauber und Drohnen
+    Vehicles,
+    Squads,
+}
+
+impl Patients {
+    pub fn include(self, unit: &UnitType) -> bool {
+        (self == Self::Squads) == (unit.mobility == Mobility::Foot)
+    }
+}
+
+/// Hilfe für eigene Einheiten in der Nähe eines Gebäudes.
+#[derive(Clone, Copy, Debug)]
+pub struct Care {
+    pub patients: Patients,
+    /// Umkreis in Metern, gemessen ab dem Rand des Gebäudes.
+    pub radius: Fx,
+    /// Trefferpunkte in Prozent, die eine Einheit in einer Minute zurückgewinnt.
+    pub repair: i32,
+}
+
+/// Anbau eines Gebäudes. Er entsteht von selbst, ohne Pionier.
+#[derive(Clone, Debug)]
+pub struct Annex {
+    pub name: String,
+    pub cost: u32,
+    pub build_ticks: u32,
+    /// Erzeugter Strom, negativ beim Verbrauch.
+    pub power: i32,
+    pub care: Care,
 }
 
 /// Förderung eines Ölturms in Nachschub je Minute.
@@ -594,6 +669,11 @@ impl Rules {
     pub fn find_structure(&self, id: &str) -> Option<usize> {
         self.structures.iter().position(|s| s.id == id)
     }
+
+    /// Gebäude, ohne das es bei der ersten Stufe jedes Entwicklungswegs bleibt.
+    pub fn research_centre(&self) -> Option<usize> {
+        self.structures.iter().position(|s| s.is_research_centre)
+    }
 }
 
 fn require_unique<'a>(file: &str, ids: impl Iterator<Item = &'a str>) -> Result<(), DataError> {
@@ -746,6 +826,36 @@ impl UnitFile {
     }
 }
 
+impl CareFile {
+    fn check(self, owner: &str) -> Result<Care, DataError> {
+        let fields = [
+            ("radius_m", self.radius_m.into()),
+            ("percent_per_min", self.percent_per_min.into()),
+        ];
+        require_positive(owner, &fields)?;
+        Ok(Care {
+            patients: self.patients,
+            radius: Fx::from_num(self.radius_m),
+            repair: self.percent_per_min,
+        })
+    }
+}
+
+impl AnnexFile {
+    fn check(self, owner: &str) -> Result<Annex, DataError> {
+        let owner = format!("{owner}, {}", self.name);
+        let fields = [("cost", self.cost.into()), ("build_s", self.build_s.into())];
+        require_positive(&owner, &fields)?;
+        Ok(Annex {
+            care: self.care.check(&owner)?,
+            name: self.name,
+            cost: self.cost,
+            build_ticks: self.build_s * TICKS_PER_SECOND,
+            power: self.power,
+        })
+    }
+}
+
 impl StructureFile {
     /// `ids` sind die Kennungen aller Gebäude in der Reihenfolge der Datei.
     fn check(self, ids: &[String]) -> Result<StructureType, DataError> {
@@ -780,9 +890,12 @@ impl StructureFile {
             ];
             require_positive(&owner, &fields)?;
         }
+        let care = self.care.map(|care| care.check(&owner)).transpose()?;
+        let annex = self.annex.map(|annex| annex.check(&owner)).transpose()?;
         Ok(StructureType {
             id: self.id,
             name: self.name,
+            group: self.group,
             size: self.size,
             hit_points: self.hit_points,
             sight: cells_from_metres(self.sight_m),
@@ -800,6 +913,9 @@ impl StructureFile {
                 supplies: airdrop.supplies,
                 interval: airdrop.every_s * TICKS_PER_SECOND,
             }),
+            care,
+            annex,
+            is_research_centre: self.is_research_centre,
             limit: self.limit,
         })
     }

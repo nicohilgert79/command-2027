@@ -30,33 +30,13 @@ impl Focus {
 }
 
 impl Turn<'_> {
-    /// Erwirbt die nächste Stufe, sobald die Punkte reichen: erst den Weg des Schwerpunkts bis zum
-    /// Ende, dann die übrigen, soweit sie noch offen stehen.
+    /// Erwirbt die nächste Stufe, sobald die Punkte reichen. Fehlt für den bevorzugten Weg noch das
+    /// Forschungszentrum, nimmt er solange die ersten Stufen der anderen.
     pub(super) fn research(&mut self) {
-        let player = self.view.player();
-        if player.upgrades.len() >= self.style.upgrades {
-            return;
-        }
-        let paths = self.rules.paths.iter().enumerate();
-        let own: Vec<usize> = paths
-            .filter(|(_, p)| p.faction == player.faction)
-            .map(|(index, _)| index)
-            .collect();
-        let Some(first) = own.get(self.focus.preferred_path()).or(own.first()) else {
-            return;
-        };
-        // Was sich mit dem ersten Weg ausschließt, kommt zuletzt.
-        let closes = &self.rules.paths[*first].closes;
-        let mut order = own.clone();
-        order.sort_by_key(|path| (path != first, closes.contains(path)));
-        for path in order {
-            let mut steps = self.rules.paths[path].steps.iter();
-            let Some(next) = steps.find(|s| !player.has(**s)) else {
-                continue;
-            };
-            match player.barrier(self.rules, *next) {
+        for (upgrade, barrier) in self.next_steps() {
+            match barrier {
                 Ok(()) => {
-                    self.commands.push(Command::Research { upgrade: *next });
+                    self.commands.push(Command::Research { upgrade });
                     return;
                 }
                 // Darauf wird gespart.
@@ -64,6 +44,44 @@ impl Turn<'_> {
                 Err(_) => {}
             }
         }
+    }
+
+    /// Hält ihn auf dem Weg, den er gerade geht, nur noch ein fehlendes Forschungszentrum auf?
+    pub(super) fn lacks_research_centre(&self) -> bool {
+        let steps = self.next_steps().into_iter();
+        let mut open = steps.filter_map(|(_, barrier)| match barrier {
+            Ok(()) | Err(Barrier::Points) => Some(false),
+            Err(Barrier::Structure(_)) => Some(true),
+            Err(_) => None,
+        });
+        open.next().unwrap_or(false)
+    }
+
+    /// Nächste Stufe jedes Wegs und was sie noch verhindert: erst der Weg des Schwerpunkts bis zum
+    /// Ende, dann die übrigen.
+    fn next_steps(&self) -> Vec<(usize, Result<(), Barrier>)> {
+        let player = self.view.player();
+        if player.upgrades.len() >= self.style.upgrades {
+            return Vec::new();
+        }
+        let paths = self.rules.paths.iter().enumerate();
+        let own: Vec<usize> = paths
+            .filter(|(_, p)| p.faction == player.faction)
+            .map(|(index, _)| index)
+            .collect();
+        let Some(first) = own.get(self.focus.preferred_path()).or(own.first()) else {
+            return Vec::new();
+        };
+        // Was sich mit dem ersten Weg ausschließt, kommt zuletzt.
+        let closes = &self.rules.paths[*first].closes;
+        let mut order = own.clone();
+        order.sort_by_key(|path| (path != first, closes.contains(path)));
+        let next = |path: usize| {
+            let mut steps = self.rules.paths[path].steps.iter();
+            let next = *steps.find(|s| !player.has(**s))?;
+            Some((next, self.view.barrier(next)))
+        };
+        order.into_iter().filter_map(next).collect()
     }
 
     /// Setzt jeden bereiten Schlag dort ein, wo er am meisten zerstört.

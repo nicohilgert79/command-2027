@@ -89,9 +89,18 @@ func unit(kind: int, player := 0) -> Texture2D:
 
 ## Bild eines Gebäudetyps in der Bauweise des Spielers.
 func structure(kind: int, player := 0) -> Texture2D:
-	return _picture(Vector3i(1 + world.faction_of(player), kind, player), func() -> Node3D:
-		var view := world.new_structure_view(kind, player)
-		view.apply({health = 1.0, built = 1.0, gun = 0.5, visible = true})
+	return _structure(Vector3i(1 + world.faction_of(player), kind, player), -1.0)
+
+
+## Dasselbe Gebäude mit seinem Anbau.
+func annex(kind: int, player := 0) -> Texture2D:
+	return _structure(Vector3i(101 + world.faction_of(player), kind, player), 1.0)
+
+
+func _structure(key: Vector3i, annex_built: float) -> Texture2D:
+	return _picture(key, func() -> Node3D:
+		var view := world.new_structure_view(key.y, key.z)
+		view.apply({health = 1.0, built = 1.0, annex = annex_built, gun = 0.5, visible = true})
 		view.position = Vector3(4.0, 0.0, 4.0)
 		view.rotation.y = 0.5
 		return view)

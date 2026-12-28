@@ -51,6 +51,8 @@ pub struct Structure {
     /// Nur bei Stücken einer Pipeline.
     pub pipe: Option<Pipe>,
     pub zone: Zone,
+    /// Geleistete Bauzeit des Anbaus in Ticks, sobald er bestellt ist.
+    pub annex: Option<u32>,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -102,7 +104,7 @@ impl Structure {
     }
 
     /// Punkt auf dem Vorplatz, ein Stück vor dem Tor.
-    pub(super) fn in_front(&self) -> Vec2 {
+    pub(crate) fn in_front(&self) -> Vec2 {
         let size = self.area.size();
         let depth = match self.facing {
             Facing::South | Facing::North => size.y,
@@ -204,6 +206,7 @@ impl World {
             well: Well::default(),
             pipe: None,
             zone: Zone::default(),
+            annex: None,
         });
         self.structures.len() - 1
     }
@@ -297,7 +300,9 @@ impl World {
             self.map.vacate(structure.area);
         }
         self.remove_loose_pipes();
-        let price = self.rules.structures[structure.kind].cost;
+        let kind = &self.rules.structures[structure.kind];
+        let annex = kind.annex.as_ref().filter(|_| structure.annex.is_some());
+        let price = kind.cost + annex.map_or(0, |a| a.cost);
         let mut refund = if structure.is_complete(&self.rules) {
             price * SELL_PERCENT / 100
         } else {
@@ -315,7 +320,7 @@ impl World {
         let mut power = Power::default();
         let own = self.structures.iter().filter(|s| s.owner == player);
         for structure in own.filter(|s| s.is_complete(&self.rules)) {
-            let amount = structure.kind(&self.rules).power;
+            let amount = structure.power(&self.rules);
             power.produced += amount.max(0);
             power.used -= amount.min(0);
         }

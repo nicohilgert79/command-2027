@@ -4,9 +4,10 @@
 mod common;
 
 use common::{FILES, build, by, near_base, run_until, set_count, units_of, with_role, world_with};
+use rts_sim::map::Facing;
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::scenario::Squad;
-use rts_sim::world::{Barrier, Hold};
+use rts_sim::world::{Barrier, Hold, Refusal};
 use rts_sim::{Command, Event, Fx, PlayerId, Rules, Vec2, World};
 
 const UKRAINE: PlayerId = PlayerId(0);
@@ -39,12 +40,20 @@ fn weapon(world: &World, id: &str) -> usize {
 
 fn research(world: &mut World, id: &str) -> Result<(), Barrier> {
     let upgrade = upgrade(world, id);
-    let player = world.player(UKRAINE).unwrap();
-    let barrier = player.barrier(world.rules(), upgrade);
+    let barrier = world.barrier(UKRAINE, upgrade);
     world.step(&[by(0, Command::Research { upgrade })]);
     let owned = world.player(UKRAINE).unwrap().has(upgrade);
     assert_eq!(owned, barrier.is_ok() || barrier == Err(Barrier::Owned));
     barrier
+}
+
+/// Baut alles, was es für die zweite Stufe braucht. Danach gibt es wieder 1000 Punkte.
+fn build_research_centre(world: &mut World) {
+    let chain = ["supply_centre", "vehicle_factory", "research_centre"];
+    for (id, (x, y)) in chain.into_iter().zip([(9, 0), (2, -10), (10, -8)]) {
+        let at = near_base(world, x, y);
+        build(world, id, at);
+    }
 }
 
 /// Schickt die ganze Truppe zu diesem Ort, bis die Ukraine ihn gesehen hat.
@@ -132,6 +141,33 @@ fn steps_come_in_order_and_cost_points() {
 }
 
 #[test]
+fn the_second_step_needs_a_research_centre() {
+    let mut world = rich_ukraine(1, &[(Role::Engineer, 1)]);
+    let centre = world.rules().research_centre().unwrap();
+    for id in ["ua_usa_1", "ua_own_1"] {
+        assert_eq!(research(&mut world, id), Ok(()), "{id}");
+    }
+    let missing = Err(Barrier::Structure(centre));
+    assert_eq!(research(&mut world, "ua_usa_2"), missing);
+    build_research_centre(&mut world);
+    assert_eq!(research(&mut world, "ua_usa_2"), Ok(()));
+    // Ein zweites wäre nutzlos. Geht es verloren, bleibt das Erreichte, und mehr gibt es nicht.
+    let built = world.structures().iter().find(|s| s.kind == centre);
+    let structure = built.unwrap().id;
+    let at = near_base(&world, -8, -8);
+    let second = world.placement(UKRAINE, centre, at, Facing::South);
+    assert_eq!(second, Err(Refusal::Limit));
+    world.step(&[by(0, Command::Sell { structure })]);
+    assert!(
+        world
+            .player(UKRAINE)
+            .unwrap()
+            .has(upgrade(&world, "ua_usa_2"))
+    );
+    assert_eq!(research(&mut world, "ua_usa_3"), missing);
+}
+
+#[test]
 fn points_have_to_suffice() {
     let mut world = world_with(|s| {
         s.players = vec![Faction::Ukraine, Faction::Russia];
@@ -144,6 +180,7 @@ fn points_have_to_suffice() {
 #[test]
 fn the_second_step_closes_the_opposite_path() {
     let mut world = rich_ukraine(1, &[(Role::Engineer, 1)]);
+    build_research_centre(&mut world);
     for id in ["ua_usa_1", "ua_europe_1", "ua_europe_2"] {
         assert_eq!(research(&mut world, id), Ok(()), "{id}");
     }
@@ -213,6 +250,7 @@ fn western_vehicles_have_to_be_unlocked() {
 /// Die Ukraine kennt die gegnerische Basis und verfügt über den Flamingo.
 fn with_flamingo(seed: u64, army: &[(Role, u32)]) -> (World, usize, Vec2) {
     let mut world = rich_ukraine(seed, army);
+    build_research_centre(&mut world);
     for id in ["ua_own_1", "ua_own_2", "ua_own_3"] {
         assert_eq!(research(&mut world, id), Ok(()));
     }
@@ -226,7 +264,8 @@ fn with_flamingo(seed: u64, army: &[(Role, u32)]) -> (World, usize, Vec2) {
 
 #[test]
 fn a_cruise_missile_gives_a_warning_and_needs_a_pause() {
-    let (mut world, weapon, at) = with_flamingo(1, &[(Role::ReconDrone, 1)]);
+    let army = [(Role::ReconDrone, 1), (Role::Engineer, 1)];
+    let (mut world, weapon, at) = with_flamingo(1, &army);
     let before = world.structures()[1].hit_points;
     world.step(&[by(0, Command::Strike { weapon, at })]);
     let warned = |e: &Event| {
@@ -260,7 +299,11 @@ fn strikes_on_unexplored_ground_do_nothing() {
 fn air_defence_shoots_down_some_strikes() {
     let mut downed = 0;
     for seed in 0..24 {
-        let army = [(Role::ReconDrone, 1), (Role::AirDefence, 3)];
+        let army = [
+            (Role::Engineer, 1),
+            (Role::ReconDrone, 1),
+            (Role::AirDefence, 3),
+        ];
         let (mut world, weapon, at) = with_flamingo(seed, &army);
         world.step(&[by(0, Command::Strike { weapon, at })]);
         for _ in 0..900 {

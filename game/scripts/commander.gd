@@ -17,6 +17,8 @@ const DOUBLE_PRESS_MSEC := 400
 ## Ab dieser Entfernung der Kamera tragen Einheiten Punkte in der Farbe ihres Spielers.
 const MARK_DISTANCE := Vector2(135.0, 190.0)
 const HIDDEN := preload("res://assets/icons/hidden.svg")
+const REPAIR := preload("res://assets/icons/work.svg")
+const TREATMENT := preload("res://assets/icons/care.svg")
 const BOLD := preload("res://assets/fonts/BarlowSemiCondensed-Bold.ttf")
 
 var player := 0
@@ -505,12 +507,15 @@ func _draw() -> void:
 			var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
 			draw_circle(top + Vector2(0.0, -16.0), 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
 			draw_texture_rect(HIDDEN, Rect2(top + Vector2(-10.0, -26.0), Vector2(20, 20)), false, LINE_COLOR)
+		if vehicle.mending > 0.0 and _is_on_screen(vehicle):
+			_draw_care(vehicle)
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
 	for pipe: PipeView in world.pipes.values():
 		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
 			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
+	_draw_care_radius()
 	if placing >= 0 and world.structure_types[placing].income > 0:
 		for field: Vector2 in world.oil_fields:
 			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
@@ -558,6 +563,28 @@ func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
 	return points
 
 
+## Zeichen über einer Einheit, die gerade instand gesetzt oder behandelt wird.
+func _draw_care(vehicle: VehicleView) -> void:
+	var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(29.0 if vehicle.concealed else 0.0, -16.0)
+	var is_squad: bool = vehicle.type.infantry
+	draw_circle(at, 12.0, Color(0.04, 0.3, 0.16, 0.85) if is_squad else Color(0, 0, 0, 0.6), true, -1.0, true)
+	var side := 19.0 + 2.0 * sin(vehicle.mending * 6.0)
+	draw_texture_rect(TREATMENT if is_squad else REPAIR, Rect2(at - Vector2.ONE * side / 2.0, Vector2.ONE * side), false, Color.WHITE if is_squad else GOLD)
+
+
+## So weit helfen die Werkstatt oder das Lazarett, das ausgewählt ist oder gerade geplant wird.
+func _draw_care_radius() -> void:
+	var color := Color(0.6, 0.95, 0.8, 0.75)
+	if placing >= 0:
+		var type := world.structure_types[placing]
+		if type.care_radius > 0.0:
+			_draw_circle_on_ground(_spot.position, type.care_radius + type.size.x / 2.0, color, false)
+	var structure := selected_structure()
+	var care := structure.care() if structure else {}
+	if care:
+		_draw_circle_on_ground(Vector2(structure.position.x, structure.position.z), care.care_radius + structure.type.size.x / 2.0, color, false)
+
+
 func _draw_structure(structure: StructureView) -> void:
 	if not structure.state.visible:
 		return
@@ -575,8 +602,8 @@ func _draw_structure(structure: StructureView) -> void:
 			draw_circle(end, 6.0, LINE_COLOR)
 
 
-## Kreis und Fadenkreuz, die dem Gelände folgen.
-func _draw_circle_on_ground(at: Vector2, radius: float, color: Color) -> void:
+## Kreis, der dem Gelände folgt, bei Zielen mit Fadenkreuz.
+func _draw_circle_on_ground(at: Vector2, radius: float, color: Color, cross := true) -> void:
 	var points := PackedVector2Array()
 	for i in 49:
 		var spot := at + Vector2.from_angle(i * TAU / 48.0) * radius
@@ -587,7 +614,7 @@ func _draw_circle_on_ground(at: Vector2, radius: float, color: Color) -> void:
 	draw_colored_polygon(points.slice(1), Color(color, color.a * 0.12))
 	draw_polyline(points, Color(0, 0, 0, color.a * 0.5), 5.0, true)
 	draw_polyline(points, color, 2.5, true)
-	for i in 4:
+	for i in 4 if cross else 0:
 		var way := Vector2.from_angle(i * TAU / 4.0) * radius
 		var ends := PackedVector2Array()
 		for share: float in [0.72, 1.18]:

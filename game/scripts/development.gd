@@ -29,7 +29,7 @@ func _ready() -> void:
 	lines.add_child(head)
 	var title := _label("Entwicklung", 26, Color.WHITE, ActionButton.BOLD)
 	head.add_child(title)
-	var about := _label("Zerstöre Gegner und sammle Punkte. Ab der zweiten Stufe legst du dich auf einen Weg fest.", 14, Color(0.7, 0.75, 0.69))
+	var about := _label("Zerstöre Gegner und sammle Punkte. Ab der zweiten Stufe brauchst du ein Forschungszentrum und legst dich auf einen Weg fest.", 14, Color(0.7, 0.75, 0.69))
 	about.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	head.add_child(about)
 	var star := TextureRect.new()
@@ -129,6 +129,8 @@ func _hint(index: int, state: String) -> String:
 			text += "\n\n[color=#ff8a70]Dir fehlen noch Punkte.[/color]"
 		"step":
 			text += "\n\n[color=#ff8a70]Zuerst nötig: %s[/color]" % upgrades[path.steps[upgrade.step - 1]].name
+		"centre":
+			text += "\n\n[color=#ff8a70]Zuerst nötig: Forschungszentrum[/color]"
 		"closed":
 			text += "\n\n[color=#ff8a70]Verschlossen, weil du einen anderen Weg gewählt hast.[/color]"
 		"available" when upgrade.step == 1 and path.closes:

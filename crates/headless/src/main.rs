@@ -294,7 +294,8 @@ impl RandomPlayer {
                 structure,
                 to: self.position(world),
             },
-            (3..=9, Some(kind)) => Command::Produce { structure, kind },
+            (3, _) => Command::Extend { structure },
+            (4..=9, Some(kind)) => Command::Produce { structure, kind },
             _ => {
                 let depots = world.depots();
                 let at = self.pick(depots).map_or(structure, |i| depots[i].id);

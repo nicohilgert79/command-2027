@@ -8,6 +8,7 @@
 //! denselben Regeln wie der übrige Kern, deshalb kann er im Mehrspielermodus auf jedem Rechner
 //! mitlaufen.
 
+mod care;
 mod progress;
 
 use crate::map::{Area, CELL_SIZE, Facing};
@@ -93,6 +94,7 @@ impl Difficulty {
             Self::Easy => Style {
                 interval: seconds(3),
                 trucks: 2,
+                engineers: 1,
                 centres: 1,
                 factories: 1,
                 airfields: 0,
@@ -103,11 +105,14 @@ impl Difficulty {
                 first_wave: 4,
                 wave_growth: 1,
                 peace: seconds(6 * 60),
-                upgrades: 2,
+                upgrades: 1,
+                has_workshop: false,
+                retreat: 0,
             },
             Self::Medium => Style {
                 interval: seconds(1),
                 trucks: 3,
+                engineers: 2,
                 centres: 2,
                 factories: 2,
                 airfields: 1,
@@ -119,10 +124,13 @@ impl Difficulty {
                 wave_growth: 2,
                 peace: seconds(4 * 60),
                 upgrades: 5,
+                has_workshop: true,
+                retreat: 20,
             },
             Self::Hard => Style {
                 interval: seconds(1) / 2,
                 trucks: 4,
+                engineers: 3,
                 centres: 3,
                 factories: 3,
                 airfields: 1,
@@ -135,6 +143,8 @@ impl Difficulty {
                 wave_growth: 3,
                 peace: seconds(2 * 60),
                 upgrades: usize::MAX,
+                has_workshop: true,
+                retreat: 35,
             },
         }
     }
@@ -196,6 +206,8 @@ struct Style {
     interval: u32,
     /// Transporter je Nachschubzentrum.
     trucks: usize,
+    /// Pioniere, sobald er sie bezahlen kann. Einer allein käme mit dem Bauen nicht nach.
+    engineers: usize,
     /// So viele Zentren baut er, auch wenn die alten Lager noch voll sind.
     centres: usize,
     factories: usize,
@@ -215,6 +227,9 @@ struct Style {
     peace: u32,
     /// So viele Stufen von Entwicklungswegen erwirbt er höchstens.
     upgrades: usize,
+    has_workshop: bool,
+    /// Angreifer mit weniger Trefferpunkten (in Prozent) fahren zur Instandsetzung zurück.
+    retreat: i32,
 }
 
 /// Ort auf der Karte, an dem der Computer nachsehen kann.
@@ -329,14 +344,33 @@ impl Computer {
         }
 
         let army = turn.army();
-        self.attackers.retain(|id| army.iter().any(|u| u.id == *id));
+        // Wer keinen Nachwuchs mehr bekommt, schont sich nicht.
+        let stations = if turn.can_grow() {
+            turn.stations()
+        } else {
+            Vec::new()
+        };
+        let is_fit = |id: &EntityId| {
+            let unit = army.iter().find(|u| u.id == *id);
+            unit.is_some_and(|u| !turn.gives_up(&stations, u))
+        };
+        self.attackers.retain(is_fit);
         self.send_scout(turn, &army);
-        let reserve: Vec<&Unit> = army
+        let mut reserve: Vec<&Unit> = army
             .iter()
             .copied()
             .filter(|u| !self.attackers.contains(&u.id) && self.scout != Some(u.id))
             .collect();
-        if let Some(intruder) = turn.intruder() {
+        let intruder = turn.intruder();
+        if intruder.is_none() {
+            let patients: Vec<_> = reserve
+                .iter()
+                .filter_map(|u| Some((*u, turn.haven(&stations, u)?)))
+                .collect();
+            reserve.retain(|u| !patients.iter().any(|(patient, _)| patient.id == u.id));
+            turn.send_to_care(&stations, &patients);
+        }
+        if let Some(intruder) = intruder {
             turn.attack_towards(reserve.into_iter(), intruder);
         } else if self.is_time_to_attack(turn, &reserve) {
             self.attackers.extend(reserve.iter().map(|u| u.id));
@@ -754,9 +788,16 @@ impl<'a> Turn<'a> {
         if centres > 0 && !is_building && (boxes < POOR_DEPOT || wants_more) {
             self.build_centre()?;
         }
+        let is_engineer = |r: Role| r == Role::Engineer;
+        let engineers = self.with_role(Role::Engineer).count() + self.queued(is_engineer);
+        if engineers < self.style.engineers && self.supplies > RICH * 2 {
+            self.produce(Role::Engineer, |_| true)?;
+        }
         self.connect_wells();
+        self.study()?;
         self.drill()?;
         self.expand()?;
+        self.provide_care()?;
         self.fortify()?;
         self.call_flights()?;
         let is_drone = |r: Role| r == Role::ReconDrone;
@@ -934,7 +975,7 @@ impl<'a> Turn<'a> {
 
     /// Bestellt ein Fahrzeug in dem Gebäude mit der kürzesten Warteschlange, falls eines frei ist.
     fn produce(&mut self, role: Role, place: impl Fn(&Structure) -> bool) -> Option<()> {
-        let limit = if self.supplies > RICH { 2 } else { 1 };
+        let limit = if self.supplies > RICH * 2 { 2 } else { 1 };
         let producer = self
             .structures(|t| t.produces.contains(&role))
             .into_iter()
@@ -1069,8 +1110,8 @@ impl<'a> Turn<'a> {
     /// Kraftwerk, falls der Strom für alle Gebäude samt Baustellen nicht reicht. `planned` ist der
     /// Bedarf des nächsten Gebäudes, als negative Zahl.
     fn build_power(&mut self, planned: i32) -> Option<()> {
-        let kinds = self.structures(|_| true).into_iter();
-        let current: i32 = kinds.map(|s| self.rules.structures[s.kind].power).sum();
+        let own = self.structures(|_| true).into_iter();
+        let current: i32 = own.map(|s| s.power(self.rules)).sum();
         if current + planned >= 0 {
             return Some(());
         }

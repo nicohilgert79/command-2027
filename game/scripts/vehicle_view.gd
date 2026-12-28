@@ -20,6 +20,8 @@ var cargo := 0.0:
 
 ## Steht getarnt, der Gegner sieht sie nur aus der Nähe.
 var concealed := false
+## So viele Sekunden lang gilt sie noch als in Instandsetzung oder Behandlung.
+var mending := 0.0
 ## Rang, 0 ohne Rang.
 var rank := 0
 

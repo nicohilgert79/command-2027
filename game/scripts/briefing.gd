@@ -25,8 +25,10 @@ const STRUCTURES: Dictionary[String, String] = {
 	"supply_centre": "Hier laden Transporter ab. Ein Transporter ist dabei. Baue es in die Nähe eines Lagers.",
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
 	"vehicle_factory": "Stellt Panzer, Haubitzen und Flugabwehr her.",
-	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus.",
+	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus. Lässt sich um ein Lazarett erweitern.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
+	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
+	"research_centre": "Ohne Forschungszentrum bleibt es bei der ersten Stufe jedes Entwicklungswegs. Geht es verloren, behältst du, was du schon erforscht hast.",
 	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
 	"air_defence_post": "Schützt vor Hubschraubern, Drohnen und Transportflugzeugen. Schweigt bei Strommangel.",
 	"oil_derrick": "Fördert auf einem Ölfeld Nachschub, ganz ohne Transporter. Eine Pipeline zum Nachschubzentrum steigert die Menge.",
@@ -75,6 +77,20 @@ static func of_structure(type: Dictionary) -> String:
 	if type.airdrop:
 		text += "\n\n[color=#9fd08a]Ertrag:[/color] %s Nachschub alle %s min" % [Hud.format_number(type.airdrop), clock(type.airdrop_seconds)]
 	return text
+
+
+## Hinweis zum Anbau eines Gebäudes in BBCode.
+static func of_annex(annex: Dictionary) -> String:
+	var facts := "Anbau · %d s" % annex.seconds
+	if annex.power:
+		facts += " · %s %d Strom" % ["erzeugt" if annex.power > 0 else "braucht", absi(annex.power)]
+	return "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s. Gefallene Soldaten eines Trupps kehren zurück. Entsteht ohne Pionier, ruht bei Strommangel." % [annex.name, facts, of_care(annex)]
+
+
+## Wem eine Werkstatt oder ein Lazarett hilft und wie weit das reicht.
+static func of_care(care: Dictionary) -> String:
+	var help := "Behandelt Trupps im Umkreis von %d m" if care.care_patients == "squads" else "Setzt Fahrzeuge im Umkreis von %d m instand"
+	return help % care.care_radius
 
 
 ## Sekunden als Minuten und Sekunden.

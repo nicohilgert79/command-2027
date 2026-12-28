@@ -25,6 +25,8 @@ var _gun: Node3D
 var _muzzle: Vector3
 var _aim: Vector3
 var _fixed := false
+## Anbau, wächst aus dem Dach, sobald er bestellt ist.
+var _annex: MeshInstance3D
 ## Schwengel der Ölpumpe, wippt, solange sie fördert.
 var _beam: Node3D
 var _swing := randf() * TAU
@@ -61,6 +63,10 @@ func setup(model: Dictionary) -> void:
 		_beam = _part(model.beam)
 		_beam.position = model.pivot
 		_body.add_child(_beam)
+	if model.has("annex"):
+		_annex = _part(model.annex)
+		_annex.hide()
+		_body.add_child(_annex)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -74,6 +80,10 @@ func apply(value: Dictionary) -> void:
 	# Kamine rauchen erst, wenn das Gebäude steht.
 	_body.set_meta("working", is_complete())
 	_scaffold.visible = state.built < 1.0
+	if _annex:
+		_annex.visible = state.annex >= 0.0
+		_annex.scale.y = clampf(state.annex, 0.02, 1.0)
+		_annex.position.y = _model.annex_floor * (1.0 - _annex.scale.y)
 	if _gun and not _fixed:
 		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
 
@@ -105,6 +115,19 @@ func body() -> Node3D:
 
 func is_complete() -> bool:
 	return state.built >= 1.0
+
+
+func has_annex() -> bool:
+	return state.get("annex", -1.0) >= 1.0
+
+
+## Wem das Gebäude in seiner Nähe hilft: Angaben mit `care_radius` oder leer.
+func care() -> Dictionary:
+	if state.is_empty() or not is_complete():
+		return {}
+	if type.care_radius > 0.0:
+		return type
+	return type.annex if has_annex() else {}
 
 
 func is_hit_by(origin: Vector3, direction: Vector3) -> bool:
@@ -169,7 +192,7 @@ func _show_damage() -> void:
 
 
 func _set_damage(property: StringName, value: Variant) -> void:
-	for part: Node3D in [_body, _gun, _beam, _rubble]:
+	for part: Node3D in [_body, _gun, _beam, _annex, _rubble]:
 		if part:
 			(part as MeshInstance3D).set_instance_shader_parameter(property, value)
 
@@ -200,6 +223,8 @@ func dismantle() -> void:
 func collapse() -> void:
 	_marker.free()
 	_scaffold.visible = false
+	if _annex:
+		_annex.hide()
 	set_process(false)
 	_body.set_meta("working", false)
 	_rubble = _part(_model.rubble)

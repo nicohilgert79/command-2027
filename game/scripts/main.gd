@@ -111,6 +111,9 @@ func _connect_panel() -> void:
 	panel.pipeline_requested.connect(func() -> void:
 		_simulation.order_pipeline(PLAYER, _commander.selected_structure().id)
 		_plan_tick = -PLAN_INTERVAL)
+	panel.extend_requested.connect(func() -> void:
+		_simulation.order_extend(PLAYER, _commander.selected_structure().id))
+	panel.development_requested.connect(_hud.toggle_development)
 	panel.sell_requested.connect(func() -> void:
 		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
 
@@ -182,6 +185,8 @@ func _process(delta: float) -> void:
 		match event.type:
 			"completed":
 				_announce(event.structure)
+			"extended":
+				_announce(event.structure, true)
 			"impact":
 				_warn(event.hit)
 				if _world.missile_model(event.weapon):
@@ -322,7 +327,7 @@ func _update_interface() -> void:
 	var power := _simulation.power(PLAYER)
 	_hud.show_power(power)
 	if power.x < power.y and not _power_short:
-		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehrstellungen schweigen.")
+		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehr und Werkstätten ruhen.")
 		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
 	_hud.panel.power_short = _power_short
@@ -394,10 +399,12 @@ func _announce_strike(event: Dictionary) -> void:
 		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss: %s" % weapon.name, event.position, Hud.BAD)
 
 
-func _announce(id: int) -> void:
+## Meldet ein fertiges Gebäude oder seinen Anbau.
+func _announce(id: int, is_annex := false) -> void:
 	var structure: StructureView = _world.structures.get(id)
 	if structure and structure.player == PLAYER:
-		_report(preload("res://assets/icons/done.svg"), "%s fertiggestellt", structure)
+		var title: String = structure.type.annex.name if is_annex else structure.type.name
+		_hud.report(preload("res://assets/icons/done.svg"), "%s fertiggestellt" % title, Vector2(structure.position.x, structure.position.z))
 		_sounds.signal_with("done")
 
 

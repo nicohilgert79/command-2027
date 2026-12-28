@@ -3,6 +3,8 @@
 
 mod common;
 
+use std::collections::BTreeMap;
+
 use common::{by, set_count, units_of, with_role, world_with};
 use rts_sim::rules::Role;
 use rts_sim::{Command, Computer, Difficulty, Focus, PlayerId, World};
@@ -69,6 +71,47 @@ fn every_difficulty_builds_up_and_beats_an_idle_player() {
             w.winner() == Some(PlayerId(1))
         });
     }
+}
+
+#[test]
+fn stronger_opponents_research_and_take_care_of_their_units() {
+    for difficulty in [Difficulty::Medium, Difficulty::Hard] {
+        // Genug Punkte für einen ganzen Weg, und niemand stört.
+        let mut world = world_with(|s| s.points = 500);
+        let mut computers = [Computer::new(PlayerId(1), difficulty, Focus::Infantry)];
+        let has_hospital = |w: &World| {
+            let mut structures = w.structures().iter();
+            structures.any(|s| s.owner == PlayerId(1) && s.has_annex(w.rules()))
+        };
+        let upgrades = |w: &World| w.player(PlayerId(1)).unwrap().upgrades.len();
+        play_until(&mut world, &mut computers, 12 * MINUTE, |w| {
+            count(w, 1, "research_centre") == 1
+                && count(w, 1, "workshop") == 1
+                && has_hospital(w)
+                && upgrades(w) >= 3
+        });
+    }
+}
+
+#[test]
+fn damaged_units_come_back_to_be_repaired() {
+    let mut healed = 0;
+    for seed in 0..3 {
+        let mut world = world_with(|s| s.seed = seed);
+        let mut computers = [0, 1].map(|p| computer(p, Difficulty::Hard));
+        let mut before = BTreeMap::new();
+        for _ in 0..9 * MINUTE {
+            let commands = computers.iter_mut().flat_map(|c| c.commands(&world));
+            let commands: Vec<_> = commands.collect();
+            world.step(&commands);
+            for unit in world.units() {
+                let old = before.insert(unit.id, unit.hit_points);
+                healed += old.map_or(0, |old| (unit.hit_points - old).max(0));
+            }
+        }
+    }
+    // Das entspricht zwei Kampfpanzern.
+    assert!(healed > 1000, "nur {healed} Trefferpunkte instand gesetzt");
 }
 
 #[test]

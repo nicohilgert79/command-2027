@@ -477,6 +477,17 @@ func arc(at: Vector3) -> void:
 		_sparks.add(_any(1.0).normalized() * randf_range(3.0, 11.0), Vector3(0.06, randf_range(0.4, 1.1), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(0.55, 0.75, 1.0))
 
 
+## Schweißarbeiten an einem Fahrzeug, das instand gesetzt wird.
+func weld(vehicle: VehicleView) -> void:
+	var side := Vector3(randf_range(-2.2, 2.2), randf_range(0.7, 1.7), (1.7 if randf() < 0.5 else -1.7))
+	var at := vehicle.global_transform * side
+	sounds.play("weld", at)
+	_light(at, 2.6, 9.0, 0.5)
+	for i in 14:
+		_sparks.add(_any(1.0).normalized() * randf_range(1.5, 4.5) + Vector3.UP * 1.2, Vector3(0.035, randf_range(0.25, 0.7), _now),
+			Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(1.0, 0.82, 0.5) if i % 3 else Color(0.65, 0.82, 1.0))
+
+
 ## Feuerwerksrakete mit Schweif. Liefert den Ort, an dem sie nach `seconds` zerplatzt.
 func rocket(at: Vector3, speed: Vector3, seconds: float) -> Vector3:
 	sounds.play("whistle", at)
