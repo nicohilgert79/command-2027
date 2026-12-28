@@ -10,7 +10,7 @@ use crate::ground::Threat;
 use crate::map::Map;
 use crate::num::{Angle, Fx, Vec2, percent};
 use crate::rng::Rng;
-use crate::rules::{Armor, Faction, Flight, Rules, WeaponType};
+use crate::rules::{Armor, Faction, Flight, Form, Rules, WeaponType};
 use crate::upgrades::Bonus;
 
 const AIM_TOLERANCE: u32 = Angle::from_degrees(2).0;
@@ -103,6 +103,11 @@ impl World {
         // Angreifen lässt sich nur, was der Spieler sieht oder als Gebäude in Erinnerung hat.
         let sight = self.sight_of(player);
         let unit = self.unit(target).filter(|u| u.owner != player);
+        let is_target = |s: &Structure| s.form.is_target();
+        let aboard = unit.is_some_and(|u| !u.is_outside());
+        if aboard || !self.structure(target).is_none_or(is_target) {
+            return;
+        }
         if !unit.is_some_and(|u| sight.spots(u.pos, u.hidden)) && !sight.knows_structure(target) {
             return;
         }
@@ -132,6 +137,10 @@ impl World {
             let Some(shooter) = rules.shooter(unit, players, map) else {
                 continue;
             };
+            if unit.aboard.is_some_and(|b| !b.fights) {
+                unit.gun.target = None;
+                continue;
+            }
             let sight = &sights[usize::from(unit.owner.0)];
             if let Order::Attack { target, route } = &mut unit.order {
                 if sight.place_of(contacts, *target).is_some() {
@@ -309,7 +318,8 @@ impl World {
         };
         // (Abstand vom Rand des Ziels, Abstand von seiner Mitte, Kennung, Schaden)
         let mut hits = Vec::new();
-        for unit in self.units.iter().filter(|u| u.owner != shell.owner) {
+        let units = self.units.iter().filter(|u| u.is_outside());
+        for unit in units.filter(|u| u.owner != shell.owner) {
             let kind = &rules.units[unit.kind];
             let limit = kind.radius + weapon.splash;
             if kind.flies() == shell.airborne && unit.pos.is_within(shell.pos, limit) {
@@ -323,7 +333,13 @@ impl World {
         }
         // Einzelne Treffer gehen durch Fahrzeuge vor einem Gebäude nicht hindurch.
         if !shell.airborne && (hits.is_empty() || weapon.splash > 0) {
-            for structure in self.structures.iter().filter(|s| s.owner != shell.owner) {
+            let is_exposed = |s: &&Structure| match s.form {
+                Form::Trench => false,
+                Form::Minefield => weapon.splash > 0,
+                _ => true,
+            };
+            let targets = self.structures.iter().filter(is_exposed);
+            for structure in targets.filter(|s| s.owner != shell.owner) {
                 if structure.area.is_within(shell.pos, weapon.splash) {
                     let gap = (structure.area.nearest_point(shell.pos) - shell.pos).length();
                     let damage = damage(Armor::Building, 0, 0, gap);
@@ -343,10 +359,13 @@ impl World {
     /// zu sehen, geht es dorthin, wo sein Geschoss eingeschlagen ist.
     fn call_for_help(&mut self, owner: PlayerId, shell: &Projectile) {
         let sight = self.sight_of(owner);
-        let unit = self.unit(shell.shooter);
+        // Wer aus einem Bunker schießt, den bekämpft man samt Bunker.
+        let berth = self.unit(shell.shooter).and_then(|u| u.aboard);
+        let culprit = berth.map_or(shell.shooter, |b| b.carrier);
+        let unit = self.unit(culprit);
         let is_visible = match unit {
             Some(unit) => sight.spots(unit.pos, unit.hidden),
-            None if self.structure(shell.shooter).is_some() => sight.knows_structure(shell.shooter),
+            None if self.structure(culprit).is_some() => sight.knows_structure(culprit),
             None => return,
         };
         let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
@@ -360,7 +379,7 @@ impl World {
             {
                 unit.plan_return();
                 if is_visible {
-                    unit.attack(shell.shooter);
+                    unit.attack(culprit);
                 } else {
                     unit.drive_to(kind, &self.map, shell.pos, true);
                 }
@@ -388,10 +407,15 @@ impl World {
             u.hit_points > 0
         });
         let map = &mut self.map;
+        let mut mines_gone = false;
         self.structures.retain(|s| {
             if s.hit_points <= 0 {
+                if s.form == Form::Barrier {
+                    map.set_barred(s.area, false);
+                }
+                mines_gone |= s.form == Form::Minefield;
                 // Ein Loch in der Pipeline zählt nicht als verlorenes Gebäude.
-                if s.pipe.is_none() {
+                if s.form.is_building() {
                     map.vacate(s.area);
                     losses.push(Loss {
                         owner: s.owner,
@@ -408,6 +432,9 @@ impl World {
             }
             s.hit_points > 0
         });
+        if mines_gone {
+            self.mark_mines();
+        }
         if losses.iter().any(|l| !l.is_unit) {
             self.remove_loose_pipes();
         }
@@ -507,7 +534,7 @@ impl Gun {
         idle: bool,
     ) {
         let is_possible = |c: &Contact| {
-            (idle || !c.is_pipe)
+            (idle || !c.is_minor)
                 && shooter.can_hit(c)
                 && match c.place {
                     Place::Point(pos) => sight.spots(pos, c.hidden),
@@ -528,9 +555,9 @@ impl Gun {
                 .min_by_key(|c| {
                     let distance = (c.place.aim_point(shooter.pos) - shooter.pos).length();
                     let effect = i64::from(rules.effect(shooter.weapon, c.armor).max(1));
-                    let is_building = matches!(c.place, Place::Area(_));
+                    let is_building = matches!(c.place, Place::Area(_)) && !c.shoots;
                     // Was die Waffe doppelt so stark trifft, darf doppelt so weit weg sein.
-                    (is_building, c.is_pipe, distance * 100 / effect, c.id)
+                    (is_building, c.is_minor, distance * 100 / effect, c.id)
                 })
                 .map(|c| c.id);
         }

@@ -7,6 +7,12 @@ extends RefCounted
 const STEP := 2.0
 ## So tief liegt das Flussbett unter dem Ufer.
 const RIVER_DEPTH := 1.9
+## So tief liegt die Sohle eines Grabens unter dem Gelände.
+const TRENCH_DEPTH := 1.25
+## So tief sinken die Stützpunkte darunter ein, damit nirgends Boden durch die Sohle ragt, und bis
+## hierhin reicht die Mulde nach beiden Seiten.
+const TRENCH_CUT := 2.7
+const TRENCH_REACH := 2.4
 
 var heights := PackedFloat32Array()
 ## Zahl der Stützpunkte in beiden Richtungen.
@@ -14,6 +20,9 @@ var points := Vector2i.ZERO
 var texture: ImageTexture
 
 var _margin: float
+## Höhen, als gäbe es keine Gräben
+var _natural := PackedFloat32Array()
+var _has_trenches := false
 
 
 ## `mask` zeigt die Karte von oben: Rot Wasser, Grün Fels, Blau Hügel. `size` ist die Karte in
@@ -51,25 +60,37 @@ func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictio
 				var rise := smoothstep(20.0, 160.0, outside) * (0.55 + far.get_noise_2dv(at))
 				height += maxf(rise, 0.0) * look.horizon * (1.0 - smoothstep(0.0, 0.3, soft.r))
 			heights[y * points.x + x] = height
+	_natural = heights.duplicate()
 	texture = ImageTexture.create_from_image(_image())
 
 
-## Höhe an einer Stelle der Karte in Metern.
+## Höhe an einer Stelle der Karte in Metern. Im Graben ist es die seiner Sohle.
 func at(x: float, z: float) -> float:
+	var level := _height(heights, x, z)
+	return maxf(level, _height(_natural, x, z) - TRENCH_DEPTH) if _has_trenches else level
+
+
+## Höhe des Geländes neben einem Graben, auch wenn er genau hier verläuft
+func natural(x: float, z: float) -> float:
+	return _height(_natural, x, z)
+
+
+func _height(from: PackedFloat32Array, x: float, z: float) -> float:
 	var gx := clampf((x + _margin) / STEP, 0.0, points.x - 1.001)
 	var gz := clampf((z + _margin) / STEP, 0.0, points.y - 1.001)
 	var column := int(gx)
 	var row := int(gz)
 	var index := row * points.x + column
 	var share := gx - column
-	var top := lerpf(heights[index], heights[index + 1], share)
-	var bottom := lerpf(heights[index + points.x], heights[index + points.x + 1], share)
+	var top := lerpf(from[index], from[index + 1], share)
+	var bottom := lerpf(from[index + points.x], from[index + points.x + 1], share)
 	return lerpf(top, bottom, gz - row)
 
 
-## Ebnet den Boden unter einem Gebäude ein und liefert dessen Höhe.
+## Ebnet den Boden unter einem Gebäude ein und liefert dessen Höhe. Gräben daneben muss man danach neu
+## ausheben.
 func flatten(centre: Vector2, size: Vector2) -> float:
-	var level := at(centre.x, centre.y)
+	var level := natural(centre.x, centre.y)
 	var half := size / 2.0 + Vector2.ONE * 1.5
 	const SLOPE := 7.0
 	var from := _index(centre - half - Vector2.ONE * SLOPE)
@@ -79,9 +100,39 @@ func flatten(centre: Vector2, size: Vector2) -> float:
 			var place := Vector2(x, y) * STEP - Vector2.ONE * _margin
 			var beside := ((place - centre).abs() - half).max(Vector2.ZERO).length()
 			var index := y * points.x + x
-			heights[index] = lerpf(level, heights[index], smoothstep(0.0, SLOPE, beside))
+			_natural[index] = lerpf(level, _natural[index], smoothstep(0.0, SLOPE, beside))
+			heights[index] = _natural[index]
 	texture.update(_image())
 	return level
+
+
+## Hebt einen Graben aus. Zu sehen ist er erst nach `publish`.
+func dig(start: Vector2, end: Vector2) -> void:
+	_has_trenches = true
+	_shape(start, end, func(index: int, distance: float) -> void:
+		var cut := TRENCH_CUT * (1.0 - smoothstep(1.0, TRENCH_REACH, distance))
+		heights[index] = minf(heights[index], _natural[index] - cut))
+
+
+## Schüttet einen Graben zu. Nachbarn, die darin münden, muss man danach neu ausheben.
+func fill(start: Vector2, end: Vector2) -> void:
+	_shape(start, end, func(index: int, _distance: float) -> void: heights[index] = _natural[index])
+
+
+func publish() -> void:
+	texture.update(_image())
+
+
+## Ruft `change` für alle Stützpunkte in der Mulde eines Grabens mit ihrem Abstand von der Mitte auf.
+func _shape(start: Vector2, end: Vector2, change: Callable) -> void:
+	var low := _index(start.min(end) - Vector2.ONE * TRENCH_REACH)
+	var high := _index(start.max(end) + Vector2.ONE * (TRENCH_REACH + STEP))
+	for y in range(low.y, high.y + 1):
+		for x in range(low.x, high.x + 1):
+			var place := Vector2(x, y) * STEP - Vector2.ONE * _margin
+			var distance := place.distance_to(Geometry2D.get_closest_point_to_segment(place, start, end))
+			if distance < TRENCH_REACH:
+				change.call(y * points.x + x, distance)
 
 
 func _index(place: Vector2) -> Vector2i:

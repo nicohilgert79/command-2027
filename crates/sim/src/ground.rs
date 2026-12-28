@@ -67,6 +67,23 @@ impl Footing {
         conceals: false,
     };
 
+    /// Beides zugleich, zum Beispiel ein Graben auf einer Anhöhe: der bessere Schutz und das langsamere
+    /// Tempo.
+    fn joined(self, other: &Self) -> Self {
+        let (a, b) = (self.shelter, other.shelter);
+        Self {
+            pace: self.pace.min(other.pace),
+            sight: self.sight.max(other.sight),
+            range: self.range.max(other.range),
+            shelter: Shelter {
+                air: a.air.max(b.air),
+                blast: a.blast.max(b.blast),
+                direct: a.direct.max(b.direct),
+            },
+            conceals: self.conceals || other.conceals,
+        }
+    }
+
     /// Benannte Abweichungen vom offenen Boden in Prozent, für die Anzeige.
     pub fn entries(self) -> impl Iterator<Item = (&'static str, i32)> {
         [
@@ -104,8 +121,9 @@ struct GroundFile {
     range: i32,
     #[serde(default)]
     shelter: Vec<(Vec<Armor>, Shelter)>,
+    /// Wen es verbirgt
     #[serde(default)]
-    conceals: bool,
+    conceals: Vec<Armor>,
 }
 
 /// Liest die Geländearten und trägt bei jeder Einheit ein, was sie für sie bedeuten.
@@ -128,7 +146,7 @@ pub(crate) fn load(text: &str, units: &mut [UnitType]) -> Result<Vec<Ground>, Da
         });
     }
     for unit in units {
-        unit.costs = Costs::from_paces(unit.footings.map(|f| f.pace));
+        unit.costs = Costs::from_paces(unit.footings.map(|f| f.pace), unit.gait());
     }
     Ok(grounds)
 }
@@ -171,15 +189,20 @@ impl GroundFile {
             sight: self.sight,
             range: self.range,
             shelter: shelter.map_or(Shelter::default(), |(_, s)| *s),
-            conceals: self.conceals,
+            conceals: self.conceals.contains(&unit.armor),
         }
     }
 }
 
 impl UnitType {
     /// Was der Boden an dieser Stelle für die Einheit bedeutet.
-    pub fn footing(&self, map: &Map, pos: Vec2) -> &Footing {
-        self.footing_on(map.terrain_at(pos))
+    pub fn footing(&self, map: &Map, pos: Vec2) -> Footing {
+        let ground = *self.footing_on(map.terrain_at(pos));
+        if map.has_trench(pos) {
+            ground.joined(self.footing_on(Terrain::Trench))
+        } else {
+            ground
+        }
     }
 
     pub fn footing_on(&self, terrain: Terrain) -> &Footing {

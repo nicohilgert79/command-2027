@@ -376,7 +376,7 @@ fn vehicles_stopped_in_the_gate_still_come_out() {
     let inside = world.unit(id).unwrap().pos;
     assert!(!world.map().is_open(inside));
     // Ein anderes Fahrzeug parkt genau vor dem Tor.
-    let to = world.map().exit(inside).unwrap();
+    let to = world.map().exit(inside, Default::default()).unwrap();
     let units = vec![units_of(&world, 0)[0]];
     let attack = false;
     let block = by(0, Command::Move { units, to, attack });

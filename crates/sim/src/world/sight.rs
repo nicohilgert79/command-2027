@@ -2,13 +2,13 @@
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
 use super::{
-    Barrier, Contact, Depot, EntityId, Hold, PipelinePlan, PipelineProblem, Place, Player,
-    PlayerId, Power, Refusal, Structure, Unit, World, find, progress,
+    Barrier, Contact, Depot, EntityId, Hold, LinePlan, PipelinePlan, PipelineProblem, Place,
+    Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress,
 };
 use crate::cells::CellSet;
-use crate::map::{Area, Costs, Facing, Map, Terrain};
-use crate::num::Vec2;
-use crate::rules::Rules;
+use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
+use crate::num::{Fx, Vec2};
+use crate::rules::{Form, Rules};
 
 /// Von einer Baustelle aus sieht man nur die nächste Umgebung, in Zellen.
 const SITE_SIGHT: i32 = 6;
@@ -121,6 +121,16 @@ impl World {
             let conceals = rules.units[unit.kind].footing(map, unit.pos).conceals;
             unit.hidden = conceals && unit.exposed == 0;
         }
+        let mut found_mines = false;
+        for field in structures.iter_mut().filter(|s| s.form == Form::Minefield) {
+            let owner = field.owner;
+            for unit in units.iter().filter(|u| u.is_outside() && u.owner != owner) {
+                let range = Fx::from_num(rules.units[unit.kind].mine_sight() * CELL_SIZE);
+                if range > 0 && field.area.is_within(unit.pos, range) {
+                    found_mines |= field.reveal_to(unit.owner);
+                }
+            }
+        }
         for (index, sight) in sights.iter_mut().enumerate() {
             let player = PlayerId(index as u8);
             sight.visible.clear();
@@ -129,11 +139,13 @@ impl World {
                 sight.visible.add_disc(at, radius);
                 sight.revealed.add_disc(at, radius.min(REVEAL_SIGHT));
             };
-            for unit in units.iter() {
+            let is_blind = |u: &Unit| u.aboard.is_some_and(|b| !b.fights);
+            for unit in units.iter().filter(|u| !is_blind(u)) {
                 let radius = if unit.owner == player {
                     let bonus = progress::bonus_of(rules, players, map, unit);
                     rules.units[unit.kind].sight * (100 + bonus.sight) / 100
-                } else if structures.iter().any(|s| s.owner == unit.owner) {
+                } else if (structures.iter()).any(|s| s.owner == unit.owner && s.form.is_building())
+                {
                     continue;
                 } else {
                     EXPOSED_SIGHT
@@ -155,13 +167,17 @@ impl World {
             let visible = &sight.visible;
             sight.structures.retain(|s| !visible.touches(s.area));
             let foreign = structures.iter().filter(|s| s.owner != player);
-            let seen = foreign.filter(|s| visible.touches(s.area));
+            let known = foreign.filter(|s| s.is_known_to(player));
+            let seen = known.filter(|s| visible.touches(s.area));
             sight.structures.extend(seen.map(Structure::appearance));
             sight.structures.sort_unstable_by_key(|s| s.id);
             sight.depots.retain(|d| !visible.touches(d.area));
             let seen = depots.iter().filter(|d| visible.touches(d.area));
             sight.depots.extend(seen.cloned());
             sight.depots.sort_unstable_by_key(|d| d.id);
+        }
+        if found_mines {
+            self.mark_mines();
         }
     }
 
@@ -258,10 +274,12 @@ impl<'a> View<'a> {
         &self.sight.explored
     }
 
-    /// Eigene und sichtbare fremde Einheiten.
+    /// Eigene und sichtbare fremde Einheiten. Fremde an Bord bleiben verborgen.
     pub fn units(self) -> impl Iterator<Item = &'a Unit> {
         let units = self.world.units().iter();
-        units.filter(move |u| u.owner == self.player || self.sight.spots(u.pos, u.hidden))
+        units.filter(move |u| {
+            u.owner == self.player || u.is_outside() && self.sight.spots(u.pos, u.hidden)
+        })
     }
 
     /// Eigene Gebäude, danach fremde, so wie sie zuletzt aussahen.
@@ -288,6 +306,21 @@ impl<'a> View<'a> {
 
     pub fn plan_pipeline(self, well: EntityId) -> Result<PipelinePlan, PipelineProblem> {
         self.world.plan_pipeline(self.player, well)
+    }
+
+    pub fn plan_line(self, kind: usize, from: Vec2, to: Vec2) -> Result<LinePlan, Refusal> {
+        self.world.plan_line(self.player, kind, from, to)
+    }
+
+    /// Eigene Trupps in diesem Fahrzeug oder Gebäude
+    pub fn crew_of(self, carrier: EntityId) -> impl Iterator<Item = &'a Unit> {
+        let crew = self.world.crew_of(carrier);
+        crew.filter(move |u| u.owner == self.player)
+    }
+
+    /// Verläuft hier ein fertiger Graben, den der Spieler kennt?
+    pub fn has_trench(self, pos: Vec2) -> bool {
+        self.world.map.has_trench(pos) && self.has_explored(pos)
     }
 
     pub fn placement(self, kind: usize, at: Vec2, facing: Facing) -> Result<Area, Refusal> {

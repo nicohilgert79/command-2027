@@ -256,7 +256,7 @@ fn buildings_see_everyone_who_can_shoot_at_them() {
     let direct = weapons.filter(|w| w.flight != Flight::Ballistic && w.can_hit(false));
     let range = direct.map(|w| w.range).max().unwrap();
     // Pipelines sind viel zu lang, um sie zu bewachen.
-    for structure in rules.structures.iter().filter(|s| !s.is_pipeline) {
+    for structure in rules.structures.iter().filter(|s| s.form.is_building()) {
         let (width, depth) = structure.size;
         let corner = Vec2::from_metres(width * 2, depth * 2).length();
         let sight = Fx::from_num(structure.sight * rts_sim::map::CELL_SIZE);

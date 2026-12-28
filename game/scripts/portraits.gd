@@ -179,6 +179,9 @@ func _aim_at(view: Node3D) -> void:
 	var flies: bool = view is AircraftView or view.get_meta("aloft", false)
 	_ground.visible = not flies
 	var pitch := 0.12 if flies else PITCH
+	if view is StructureView and view.type.form == "trench":
+		# Sonst verdeckt der Erdwall, was darin ist.
+		pitch = 0.85
 	var middle := bounds.get_center()
 	var back := Vector3(0.0, sin(pitch), cos(pitch))
 	# Lange Rohre und Rotoren dürfen angeschnitten sein.

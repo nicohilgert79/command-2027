@@ -16,7 +16,7 @@
         terrain: Forest, name: "Wald",
         text: "Tarnt und schützt vor Angriffen aus der Luft, bremst aber. Trupps trifft Artillerie härter, weil Granaten in den Baumkronen zerspringen.",
         pace: {Wheeled: 62, Tracked: 76, Foot: 88},
-        conceals: true,
+        conceals: [Heavy, Light, None, Infantry],
         shelter: [
             ([Heavy, Light, None], (air: 40)),
             ([Infantry], (air: 40, direct: 30, blast: -15)),
@@ -40,5 +40,13 @@
         text: "Zwischen den Häusern sind Trupps gut gedeckt. Fahrzeuge kommen nur langsam durch.",
         pace: {Wheeled: 55, Tracked: 70, Foot: 95},
         shelter: [([Infantry], (air: 25, direct: 40, blast: 25))],
+    ),
+    // Pioniere heben ihn aus, auf der Karte gibt es ihn zu Beginn nicht.
+    (
+        terrain: Trench, name: "Schützengraben",
+        text: "Verbirgt und deckt Trupps, solange sie darin bleiben. Drohnen sehen von oben hinein, deshalb schützt er vor ihnen weniger. Er nützt jedem, der ihn besetzt.",
+        pace: {Wheeled: 50, Tracked: 78, Foot: 92},
+        conceals: [Infantry],
+        shelter: [([Infantry], (air: 20, direct: 55, blast: 50))],
     ),
 ]

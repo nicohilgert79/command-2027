@@ -5,12 +5,12 @@ use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
 use super::{
-    EntityId, Event, Gun, Order, Pipe, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, Well, World,
-    Wound, Zone,
+    EntityId, Event, Gun, Leg, Mines, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, Well,
+    World, Wound, Zone,
 };
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
-use crate::rules::{Role, Rules, StructureType};
+use crate::rules::{Form, Role, Rules, StructureType};
 use crate::world::site::Layout;
 
 /// So weit fährt ein Pionier von sich aus zur nächsten Baustelle.
@@ -50,8 +50,12 @@ pub struct Structure {
     /// Letzter Treffer.
     pub wound: Option<Wound>,
     pub well: Well,
-    /// Nur bei Stücken einer Pipeline.
-    pub pipe: Option<Pipe>,
+    pub form: Form,
+    /// Verlauf eines Stücks von Pipeline, Graben oder Sperre.
+    pub leg: Option<Leg>,
+    /// Förderturm, zu dem ein Stück Pipeline gehört.
+    pub feeds: Option<EntityId>,
+    pub mines: Mines,
     pub zone: Zone,
     /// Geleistete Bauzeit des Anbaus in Ticks, sobald er bestellt ist.
     pub annex: Option<u32>,
@@ -193,9 +197,15 @@ impl World {
             return;
         }
         *self.supplies_of(player) -= self.rules.structures[kind].cost;
-        let index = self.add_structure(player, kind, area, facing);
+        let index = if self.rules.structures[kind].form.lies_flat() {
+            self.found(player, kind, area, facing)
+        } else {
+            self.add_structure(player, kind, area, facing)
+        };
+        let id = self.structures[index].id;
+        self.fill_trenches(area);
         for engineer in engineers {
-            self.units[engineer].work_on(self.structures[index].id);
+            self.units[engineer].work_on(id);
         }
         self.reroute();
     }
@@ -235,7 +245,10 @@ impl World {
             gun: Gun::pointing(facing.angle()),
             wound: None,
             well: Well::default(),
-            pipe: None,
+            form: self.rules.structures[kind].form,
+            leg: None,
+            feeds: None,
+            mines: Mines::laid(self.rules.structures[kind].mines.map_or(0, |m| m.count)),
             zone: Zone::default(),
             annex: None,
         });
@@ -264,10 +277,16 @@ impl World {
                 continue;
             };
             let site = &mut self.structures[index];
-            if self.units[i].has_reached(&self.rules, &self.map, Place::Area(site.area), REACH)
-                && site.work(&self.rules)
-                && site.pipe.is_none()
-            {
+            if site.owner != self.units[i].owner {
+                continue;
+            }
+            let form = site.form;
+            let place = Place::Area(site.area);
+            let is_done = self.units[i].has_reached(&self.rules, &self.map, place, REACH)
+                && site.work(&self.rules);
+            if is_done && form == Form::Trench {
+                self.mark_trenches();
+            } else if is_done && form.is_building() {
                 self.events.push(Event::Completed { structure });
                 let faction = self.players[usize::from(site.owner.0)].faction;
                 let gift = self.rules.structures[site.kind].comes_with;
@@ -328,9 +347,14 @@ impl World {
         let Some(index) = index.filter(|i| self.structures[*i].alarm(self.tick) == 0) else {
             return;
         };
+        self.disembark(structure, 100);
         let structure = self.structures.remove(index);
-        if structure.pipe.is_none() {
-            self.map.vacate(structure.area);
+        match structure.form {
+            Form::Building => self.map.vacate(structure.area),
+            Form::Barrier => self.map.set_barred(structure.area, false),
+            Form::Trench => self.mark_trenches(),
+            Form::Minefield => self.mark_mines(),
+            Form::Pipeline => {}
         }
         self.remove_loose_pipes();
         *self.supplies_of(player) += structure.refund(&self.rules);

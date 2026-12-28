@@ -222,6 +222,16 @@ func trample(at: Vector3, radius: float, bare := false) -> void:
 					_built_changed = true
 
 
+## Räumt einen Streifen von `width` Metern frei. Bei `bare` wächst dort auch kein Gras mehr.
+func clear_strip(from: Vector2, to: Vector2, width: float, bare := false) -> void:
+	var steps := maxi(ceili(from.distance_to(to) / 2.0), 1)
+	for i in steps + 1:
+		var at := from.lerp(to, float(i) / steps)
+		forest.clear(at, Vector2.ONE * width)
+		props.clear(at, Vector2.ONE * width)
+		trample(Vector3(at.x, 0.0, at.y), width / 2.0, bare)
+
+
 func _process(_delta: float) -> void:
 	if _built_changed and Engine.get_process_frames() % 12 == 0:
 		_built_texture.update(_built)

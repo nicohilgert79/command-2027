@@ -83,6 +83,17 @@ func setup(model: Dictionary) -> void:
 	_add_marker(StructureFactory.frame(model.size))
 
 
+## Erdwälle und Grassoden bekommen die Farben der Landschaft `look`.
+func dress(look: Dictionary) -> void:
+	for part: MeshInstance3D in [_body, _pad]:
+		for i in part.mesh.get_surface_count():
+			match part.mesh.surface_get_name(i):
+				"turf":
+					part.set_surface_override_material(i, FieldWorks.soil(look, 0))
+				"earth":
+					part.set_surface_override_material(i, FieldWorks.soil(look, 2))
+
+
 func apply(value: Dictionary) -> void:
 	if state.get("built", 0.0) >= 1.0 and value.health > health and value.visible:
 		mending = 0.6
@@ -124,6 +135,11 @@ func _runs(when: StringName) -> bool:
 		&"powered":
 			return is_powered()
 	return is_complete()
+
+
+## Schießscharte eines Bunkers, aus der man in diese Richtung feuert
+func embrasure(way: Vector3) -> Vector3:
+	return position + way / maxf(absf(way.x), absf(way.z)) * 3.7 + Vector3.UP * 1.75
 
 
 func is_powered() -> bool:

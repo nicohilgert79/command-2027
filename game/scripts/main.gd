@@ -102,6 +102,7 @@ func _connect_panel() -> void:
 	_hud.handbook.structure_types = _world.structure_types
 	_hud.handbook.portraits = _portraits
 	panel.portraits = _portraits
+	panel.crews = _world.crews
 	_portraits.world = _world
 	_hud.development.paths = _simulation.paths()
 	_hud.development.upgrades = _simulation.upgrade_types()
@@ -111,6 +112,7 @@ func _connect_panel() -> void:
 	panel.mission_requested.connect(_commander.prepare)
 	panel.retreat_requested.connect(_commander.retreat)
 	panel.stop_requested.connect(_commander.stop)
+	panel.unload_requested.connect(_commander.unload)
 	panel.habit_requested.connect(_commander.set_habit)
 	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)

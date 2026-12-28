@@ -12,9 +12,10 @@ use std::sync::Arc;
 
 use godot::prelude::*;
 use rts_sim::ground::{Footing, Ground};
-use rts_sim::map::{CELL_SIZE, Facing};
+use rts_sim::map::{CELL_SIZE, Facing, Terrain};
 use rts_sim::rules::{
-    Annex, Care, DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles,
+    Annex, Care, DamageKind, DataError, Faction, Flight, Form, Mobility, Role, RuleFiles,
+    StructureType,
 };
 use rts_sim::world::{
     Barrier, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal, Structure, Task,
@@ -201,7 +202,7 @@ impl RtsSimulation {
             let events = game.world.events().iter();
             let noticed: Vec<VarDictionary> = events
                 .filter(|e| view.is_none_or(|v| notices(&game.world, v, &known, e)))
-                .map(event_to_dict)
+                .map(|e| event_to_dict(&game.world, e))
                 .collect();
             game.events.extend(noticed);
         }
@@ -248,6 +249,8 @@ impl RtsSimulation {
                     "infantry" => unit.mobility == Mobility::Foot,
                     "builds" => unit.role == Role::Engineer,
                     "hauls" => unit.role == Role::SupplyTruck,
+                    // So viele Trupps fahren mit.
+                    "seats" => unit.seats,
                     "armed" => unit.weapon.is_some(),
                     "heavy" => unit.role == Role::MainBattleTank,
                     "radius" => unit.radius.to_num::<f32>(),
@@ -355,6 +358,7 @@ impl RtsSimulation {
                     "guided" => weapon.flight == Flight::Guided,
                     "ballistic" => weapon.flight == Flight::Ballistic,
                     "heavy" => heavy,
+                    "is_mine" => is_mine(rules, &weapon.id),
                     // Meter je Sekunde
                     "speed" => weapon.projectile_speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
                     "splash" => weapon.splash.to_num::<f32>(),
@@ -417,8 +421,15 @@ impl RtsSimulation {
                     "is_research_centre" => structure.is_research_centre,
                     // Leer oder `name`, `cost`, `seconds`, `power`, `care_…` wie oben
                     "annex" => &structure.annex.as_ref().map_or(VarDictionary::new(), annex_to_dict),
-                    // Pipelines verlegt der Förderturm, nicht der Pionier.
-                    "is_pipeline" => structure.is_pipeline,
+                    // `building`, `pipeline`, `trench`, `barrier` oder `minefield`. Pipelines verlegt
+                    // der Förderturm, Gräben und Sperren zieht ein Pionier als Linie.
+                    "form" => identifier(&structure.form),
+                    "is_line" => structure.form.is_line(),
+                    // So viele Trupps können es besetzen.
+                    "garrison" => structure.garrison,
+                    // Name der Mine je Fraktion, sonst leer
+                    "mines" => &mine_names(rules, structure),
+                    "mine_count" => structure.mines.map_or(0, |m| m.count),
                     "armed" => structure.armament.is_some(),
                     "armament" => structure.armament.map_or("", Role::name),
                     "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
@@ -444,7 +455,7 @@ impl RtsSimulation {
         let view = game.view(self.viewer);
         let structures = game.structures(self.viewer).into_iter();
         structures
-            .filter(|structure| structure.pipe.is_none())
+            .filter(|structure| structure.form.is_building())
             .map(|structure| {
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 let is_visible = is_own || view.is_none_or(|v| v.sees_part_of(structure.area));
@@ -464,7 +475,7 @@ impl RtsSimulation {
         let structures = game.structures(self.viewer).into_iter();
         structures
             .filter_map(|structure| {
-                let leg = structure.pipe?.leg;
+                let leg = structure.leg.filter(|_| structure.form == Form::Pipeline)?;
                 let kind = &game.world.rules().structures[structure.kind];
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 Some(vdict! {
@@ -479,6 +490,81 @@ impl RtsSimulation {
                 })
             })
             .collect()
+    }
+
+    /// Bekannte Gräben, Sperren und Minenfelder, sonst wie [`Self::pipes`]. `mines` ist die Zahl der
+    /// Minen, die noch liegen. Minenfelder haben als `from` und `to` dieselbe Mitte.
+    #[func]
+    fn works(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let view = game.view(self.viewer);
+        let structures = game.structures(self.viewer).into_iter();
+        let is_work = |s: &&Structure| !s.form.is_building() && s.form != Form::Pipeline;
+        structures
+            .filter(is_work)
+            .map(|structure| {
+                let kind = &game.world.rules().structures[structure.kind];
+                let is_own = i32::from(structure.owner.0) == self.viewer;
+                let middle = structure.area.centre();
+                let (from, to) = structure.leg.map_or((middle, middle), |l| (l.from, l.to));
+                vdict! {
+                    "id" => structure.id.0,
+                    "player" => i32::from(structure.owner.0),
+                    "kind" => structure.kind as i64,
+                    "visible" => is_own || view.is_none_or(|v| v.sees_part_of(structure.area)),
+                    "from" => point(from),
+                    "to" => point(to),
+                    "health" => structure.hit_points as f32 / kind.hit_points as f32,
+                    "built" => structure.built as f32 / kind.build_ticks as f32,
+                    "mines" => structure.mines.left,
+                }
+            })
+            .collect()
+    }
+
+    /// Je Trupp des Spielers, der irgendwo mitfährt oder etwas besetzt hält, zwei Zahlen: Kennung des
+    /// Fahrzeugs oder Gebäudes und die des Trupps.
+    #[func]
+    fn crews(&self) -> PackedInt32Array {
+        let Some(game) = &self.game else {
+            return PackedInt32Array::new();
+        };
+        let units = game.units(self.viewer).into_iter();
+        let aboard = units.filter_map(|u| Some((u.aboard?.carrier, u.id)));
+        aboard
+            .flat_map(|(carrier, unit)| [carrier.0 as i32, unit.0 as i32])
+            .collect()
+    }
+
+    /// Was entsteht, wenn ein Spieler von `from` nach `to` einen Graben oder Sperren zieht. `pieces`
+    /// enthält je Stück fünf Zahlen: x und z beider Enden und 1, wenn es sich bauen lässt, sonst 0.
+    /// `cost` ist der Preis aller möglichen Stücke, `problem` nennt den Grund, wenn keines geht.
+    #[func]
+    fn line_plan(&self, player: u8, kind: u32, from: Vector2, to: Vector2) -> VarDictionary {
+        let (Some(game), Some(from), Some(to)) = (&self.game, to_vec2(from), to_vec2(to)) else {
+            return vdict! { "pieces" => &PackedFloat32Array::new(), "cost" => 0, "problem" => "Hier nicht" };
+        };
+        let types = &game.world.rules().structures;
+        let kind = kind as usize;
+        let plan = game.world.plan_line(PlayerId(player), kind, from, to);
+        let problem = match &plan {
+            Ok(plan) => plan.problem(),
+            Err(refusal) => Some(*refusal),
+        };
+        let plan = plan.unwrap_or_default();
+        let pieces = plan.pieces.iter().flat_map(|piece| {
+            let (a, b) = (point(piece.leg.from), point(piece.leg.to));
+            let is_possible = f32::from(u8::from(piece.problem.is_none()));
+            [a.x, a.y, b.x, b.y, is_possible]
+        });
+        let problem = problem.map_or(String::new(), |refusal| explain(refusal, types, kind));
+        vdict! {
+            "pieces" => &pieces.collect::<PackedFloat32Array>(),
+            "cost" => plan.cost,
+            "problem" => problem.as_str(),
+        }
     }
 
     /// Mittelpunkte der erkundeten Ölfelder.
@@ -649,32 +735,9 @@ impl RtsSimulation {
             .get(kind)
             .map(|t| Area::around(at, facing.turn(t.size)));
         let shown = site.ok().or(exact).map_or(at, Area::centre);
-        let problem = site.err().map_or(String::new(), |refusal| match refusal {
-            Refusal::Unknown => "Hier nicht".into(),
-            Refusal::Requires(other) => format!("Zuerst nötig: {}", types[other].name),
-            Refusal::Unaffordable => "Zu wenig Nachschub".into(),
-            Refusal::OffMap => "Zu nah am Kartenrand".into(),
-            Refusal::Unexplored => "Noch nicht erkundet".into(),
-            Refusal::NearDepot => "Zu nah am Nachschublager".into(),
-            Refusal::Terrain => "Fels oder Wasser im Weg".into(),
-            Refusal::Forest => "Wald im Weg".into(),
-            Refusal::Town => "Häuser im Weg".into(),
-            Refusal::NearBuilding => "Zu nah an einem Gebäude".into(),
-            Refusal::BlocksGate => "Versperrt eine Zufahrt".into(),
-            Refusal::NoExit if types[kind].takes_supplies => {
-                "Transporter brauchen rundherum Platz".into()
-            }
-            Refusal::NoExit => "Vor dem Tor ist kein Platz".into(),
-            Refusal::Occupied => "Gegnerische Einheiten im Weg".into(),
-            Refusal::CutsOff => "Hier käme niemand mehr durch".into(),
-            Refusal::Limit => {
-                let limit = types[kind].limit.unwrap_or(0);
-                format!("Mehr als {limit} davon sind nicht möglich")
-            }
-            Refusal::NoOil => "Nur auf einem Ölfeld".into(),
-            Refusal::OnOilField => "Hier ist Platz für einen Förderturm".into(),
-            Refusal::OnPipeline => "Hier liegt eine Pipeline".into(),
-        });
+        let problem = site
+            .err()
+            .map_or(String::new(), |refusal| explain(refusal, types, kind));
         vdict! {
             "position" => point(shown),
             "rotation" => model_rotation(facing),
@@ -730,6 +793,10 @@ impl RtsSimulation {
     #[constant]
     const HOLDS_FIRE: i32 = 8;
 
+    /// Sie sitzt in einem Fahrzeug oder Gebäude und ist draußen nicht zu sehen.
+    #[constant]
+    const ABOARD: i32 = 16;
+
     #[constant]
     const ON_THE_WAY: i32 = 0;
     #[constant]
@@ -780,14 +847,22 @@ impl RtsSimulation {
             return VarDictionary::new();
         };
         let map = game.world.map();
-        let terrain = map.terrain_at(at);
+        let is_trench = match game.view(self.viewer) {
+            Some(view) => view.has_trench(at),
+            None => map.has_trench(at),
+        };
+        let terrain = if is_trench {
+            Terrain::Trench
+        } else {
+            map.terrain_at(at)
+        };
         let unit = usize::try_from(kind).ok().and_then(|k| rules.units.get(k));
         let ground = rules.grounds.iter().find(|g| g.terrain == terrain);
         let Some(ground) = ground.filter(|_| !unit.is_some_and(|u| u.flies())) else {
             return VarDictionary::new();
         };
         let footing = unit.map(|u| u.footing(map, at));
-        ground_to_dict(ground, footing)
+        ground_to_dict(ground, footing.as_ref())
     }
 
     /// Alle Geländearten mit Besonderheiten.
@@ -893,6 +968,45 @@ impl RtsSimulation {
     }
 
     /// Baustelle fortsetzen oder Gebäude reparieren.
+    /// Zieht einen Graben oder Sperren.
+    #[func]
+    fn order_fortify(
+        &mut self,
+        player: u8,
+        units: PackedInt32Array,
+        kind: u32,
+        from: Vector2,
+        to: Vector2,
+    ) {
+        let (Some(from), Some(to)) = (to_vec2(from), to_vec2(to)) else {
+            return;
+        };
+        let (units, kind) = (id_list(&units), kind as usize);
+        self.order(
+            player,
+            Command::Fortify {
+                units,
+                kind,
+                from,
+                to,
+            },
+        );
+    }
+
+    /// Schickt Trupps in ein eigenes Fahrzeug oder Gebäude.
+    #[func]
+    fn order_board(&mut self, player: u8, units: PackedInt32Array, carrier: u32) {
+        let (units, carrier) = (id_list(&units), EntityId(carrier));
+        self.order(player, Command::Board { units, carrier });
+    }
+
+    /// Alle Trupps verlassen das Fahrzeug oder Gebäude.
+    #[func]
+    fn order_unload(&mut self, player: u8, carrier: u32) {
+        let carrier = EntityId(carrier);
+        self.order(player, Command::Unload { carrier });
+    }
+
     #[func]
     fn order_work(&mut self, player: u8, units: PackedInt32Array, structure: u32) {
         let units = id_list(&units);
@@ -1228,7 +1342,12 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         owner.or(world.structure(id).map(|s| s.owner)) == Some(view.id())
     };
     match event {
-        Event::Fired { shooter, .. } => shows_unit(*shooter) || view.structure(*shooter).is_some(),
+        // Wer aus einem Bunker schießt, ist selbst nicht zu sehen.
+        Event::Fired { shooter, .. } => {
+            let place = berth_of(world, *shooter).unwrap_or(*shooter);
+            let is_seen = |s: &Structure| view.sees_part_of(s.area);
+            shows_unit(*shooter) || view.structure(place).is_some_and(is_seen)
+        }
         Event::Delivered { by, .. } => shows_unit(*by) || is_own(*by),
         Event::Pipeline { structure, .. } => is_own(*structure),
         Event::Dropped { unit, structure } => shows_unit(*unit) || is_own(*structure),
@@ -1247,6 +1366,11 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Strike { .. } => true,
         Event::Intercepted { owner, pos, .. } => *owner == view.id() || view.sees(*pos),
     }
+}
+
+/// Fahrzeug oder Gebäude, in dem diese Einheit sitzt
+fn berth_of(world: &World, unit: EntityId) -> Option<EntityId> {
+    Some(world.unit(unit)?.aboard?.carrier)
 }
 
 fn structure_to_dict(
@@ -1293,8 +1417,57 @@ fn flags(unit: &Unit) -> i32 {
         (unit.habits.tends, RtsSimulation::TENDS),
         (unit.habits.holds, RtsSimulation::HOLDS),
         (unit.habits.holds_fire, RtsSimulation::HOLDS_FIRE),
+        (!unit.is_outside(), RtsSimulation::ABOARD),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
+}
+
+/// Warum hier nicht gebaut werden kann. `kind` ist der Index des Bauwerks in `types`.
+fn explain(refusal: Refusal, types: &[StructureType], kind: usize) -> String {
+    match refusal {
+        Refusal::Unknown => "Hier nicht".into(),
+        Refusal::Requires(other) => format!("Zuerst nötig: {}", types[other].name),
+        Refusal::Unaffordable => "Zu wenig Nachschub".into(),
+        Refusal::OffMap => "Zu nah am Kartenrand".into(),
+        Refusal::Unexplored => "Noch nicht erkundet".into(),
+        Refusal::NearDepot => "Zu nah am Nachschublager".into(),
+        Refusal::Terrain => "Fels oder Wasser im Weg".into(),
+        Refusal::Forest => "Wald im Weg".into(),
+        Refusal::Town => "Häuser im Weg".into(),
+        Refusal::NearBuilding => "Zu nah an einem Gebäude".into(),
+        Refusal::BlocksGate => "Versperrt eine Zufahrt".into(),
+        Refusal::NoExit if types[kind].takes_supplies => {
+            "Transporter brauchen rundherum Platz".into()
+        }
+        Refusal::NoExit => "Vor dem Tor ist kein Platz".into(),
+        Refusal::Occupied => "Gegnerische Einheiten im Weg".into(),
+        Refusal::CutsOff => "Hier käme niemand mehr durch".into(),
+        Refusal::Limit => {
+            let limit = types[kind].limit.unwrap_or(0);
+            format!("Mehr als {limit} davon sind nicht möglich")
+        }
+        Refusal::NoOil => "Nur auf einem Ölfeld".into(),
+        Refusal::OnOilField => "Hier ist Platz für einen Förderturm".into(),
+        Refusal::OnPipeline => "Hier liegt eine Pipeline".into(),
+        Refusal::Duplicate => "Hier verläuft schon ein Graben".into(),
+    }
+}
+
+fn mine_names(rules: &Rules, structure: &StructureType) -> PackedStringArray {
+    let names = structure.mines.iter().flat_map(|mines| {
+        let weapons = Faction::ALL.map(|f| &rules.weapons[mines.weapon_of(f)]);
+        weapons.map(|w| GString::from(&w.name))
+    });
+    names.collect()
+}
+
+fn is_mine(rules: &Rules, weapon: &str) -> bool {
+    let mut fields = rules.structures.iter().filter_map(|s| s.mines.as_ref());
+    fields.any(|m| {
+        Faction::ALL
+            .iter()
+            .any(|f| rules.weapons[m.weapon_of(*f)].id == weapon)
+    })
 }
 
 fn care_patients(care: Option<Care>) -> String {
@@ -1414,7 +1587,7 @@ fn blend_rotation(from: Angle, to: Angle, progress: f64) -> f32 {
     rotation(Angle(from.0.wrapping_add(step as i64 as u32)))
 }
 
-fn event_to_dict(event: &Event) -> VarDictionary {
+fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
     match event {
         Event::Fired {
             shooter,
@@ -1423,6 +1596,8 @@ fn event_to_dict(event: &Event) -> VarDictionary {
         } => vdict! {
             "type" => "fired",
             "shooter" => shooter.0,
+            // Bunker, aus dem geschossen wird, sonst 0
+            "carrier" => berth_of(world, *shooter).map_or(0, |id| id.0),
             "weapon" => *weapon as i64,
             "rotation" => rotation(*direction),
         },

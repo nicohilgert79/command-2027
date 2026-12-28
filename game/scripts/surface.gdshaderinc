@@ -12,6 +12,8 @@ uniform float size = 3.0;
 uniform float bump = 1.0;
 uniform float metal = 0.0;
 uniform float grime = 0.5;
+// Mindestens so rau, damit Gras und Erde in der Sonne nicht glänzen
+uniform float dull = 0.0;
 // Moos, Sand oder Schnee auf allem, was nach oben zeigt
 uniform vec4 cover : source_color = vec4(0.0);
 // Dasselbe aus der Landschaft, für alles ohne eigenen Belag
@@ -122,7 +124,7 @@ void fragment() {
 #endif
 	NORMAL = normalize((VIEW_MATRIX * vec4(MODEL_NORMAL_MATRIX * normal, 0.0)).xyz);
 	ALBEDO = albedo;
-	ROUGHNESS = mix(detail.z, 0.95, lying);
+	ROUGHNESS = max(mix(detail.z, 0.95, lying), dull);
 	METALLIC = metal * (1.0 - lying);
 #ifdef DAMAGE
 	ROUGHNESS = mix(ROUGHNESS, 0.97, burnt);

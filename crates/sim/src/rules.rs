@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::ground::{self, Footing, Ground};
-use crate::map::{CELL_SIZE, Costs, Terrain};
+use crate::map::{CELL_SIZE, Costs, Gait, Terrain};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Rank, Upgrade};
 use crate::world::{FIELD_SIZE, TICKS_PER_SECOND};
@@ -232,6 +232,8 @@ struct UnitFile {
     /// Kisten, die ein Transporter fasst.
     #[serde(default)]
     cargo: u32,
+    #[serde(default)]
+    seats: u32,
     reality: Reality,
 }
 
@@ -264,7 +266,11 @@ struct StructureFile {
     #[serde(default)]
     well: Option<WellType>,
     #[serde(default)]
-    is_pipeline: bool,
+    form: Form,
+    #[serde(default)]
+    garrison: u32,
+    #[serde(default)]
+    mines: Option<MinesFile>,
     #[serde(default)]
     airdrop: Option<AirdropFile>,
     #[serde(default)]
@@ -294,6 +300,42 @@ struct AnnexFile {
     #[serde(default)]
     power: i32,
     care: CareFile,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MinesFile {
+    count: u32,
+    types: BTreeMap<Faction, MineFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct MineFile {
+    weapon: String,
+    /// Beleg, dass es die Mine so gibt
+    source: String,
+}
+
+impl MinesFile {
+    fn check(self, owner: &str, weapons: &[WeaponType]) -> Result<MineType, DataError> {
+        let mut mines = MineType {
+            weapons: [0; Faction::ALL.len()],
+            count: self.count,
+        };
+        for (slot, faction) in mines.weapons.iter_mut().zip(Faction::ALL) {
+            let mine = self.types.get(&faction);
+            let mine = mine.filter(|m| m.source.starts_with("https://"));
+            let weapon = mine.and_then(|m| weapons.iter().position(|w| w.id == m.weapon));
+            *slot = weapon.filter(|_| self.count > 0).ok_or_else(|| {
+                DataError(format!(
+                    "{owner}: keine belegte Mine für {}",
+                    faction.name()
+                ))
+            })?;
+        }
+        Ok(mines)
+    }
 }
 
 #[derive(Deserialize)]
@@ -357,6 +399,8 @@ pub struct UnitType {
     pub weapon: Option<usize>,
     /// Kisten, die das Fahrzeug fasst. Nur bei Transportern größer als 0.
     pub cargo: u32,
+    /// So viele Trupps fahren mit.
+    pub seats: u32,
     /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
     pub unlocked_by: Option<usize>,
     /// Vor- und Nachteile je Gelände, siehe [`UnitType::footing`].
@@ -369,6 +413,14 @@ pub struct UnitType {
 impl UnitType {
     pub fn flies(&self) -> bool {
         self.mobility == Mobility::Air
+    }
+
+    pub fn gait(&self) -> Gait {
+        if self.mobility == Mobility::Foot {
+            Gait::Walking
+        } else {
+            Gait::Driving
+        }
     }
 }
 
@@ -399,10 +451,10 @@ pub struct StructureType {
     pub armament: Option<Role>,
     /// Steht nur auf einem Ölfeld und fördert.
     pub well: Option<WellType>,
-    /// Stück einer Pipeline. Es liegt flach am Boden, und nur [`Command::Pipeline`] legt es an.
-    ///
-    /// [`Command::Pipeline`]: crate::Command::Pipeline
-    pub is_pipeline: bool,
+    pub form: Form,
+    /// So viele Trupps können es besetzen und daraus schießen.
+    pub garrison: u32,
+    pub mines: Option<MineType>,
     /// Hier werfen Transportflugzeuge Nachschub ab.
     pub airdrop: Option<Airdrop>,
     /// Wen es in seiner Nähe instand setzt oder behandelt.
@@ -420,6 +472,46 @@ pub struct StructureType {
 pub enum StructureGroup {
     Economy,
     Military,
+    Fortification,
+}
+
+/// Wie ein Bauwerk in der Landschaft steht.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+pub enum Form {
+    /// Richtiges Gebäude. Wer keines mehr hat, verliert.
+    #[default]
+    Building,
+    /// Stück einer Pipeline. Nur [`Command::Pipeline`] legt es an.
+    ///
+    /// [`Command::Pipeline`]: crate::Command::Pipeline
+    Pipeline,
+    /// Stück eines Schützengrabens. Er deckt und tarnt jeden Trupp darin, auch einen fremden.
+    Trench,
+    /// Hält Fahrzeuge auf, Trupps gehen hindurch.
+    Barrier,
+    /// Vergräbt sich im Boden. Fremde Fahrzeuge lösen Minen aus.
+    Minefield,
+}
+
+impl Form {
+    pub fn is_building(self) -> bool {
+        self == Self::Building
+    }
+
+    /// Kommen Fahrzeuge darüber hinweg?
+    pub fn lies_flat(self) -> bool {
+        matches!(self, Self::Pipeline | Self::Trench | Self::Minefield)
+    }
+
+    /// Kann man es angreifen? Minen trifft nur, was in der Nähe hochgeht.
+    pub fn is_target(self) -> bool {
+        !matches!(self, Self::Trench | Self::Minefield)
+    }
+
+    /// Zieht man es als Linie über die Karte?
+    pub fn is_line(self) -> bool {
+        matches!(self, Self::Trench | Self::Barrier)
+    }
 }
 
 /// Wem Werkstatt und Lazarett helfen.
@@ -464,6 +556,20 @@ pub struct WellType {
     pub income_per_min: u32,
     /// Mit Pipeline.
     pub piped_per_min: u32,
+}
+
+/// Inhalt eines Minenfelds.
+#[derive(Clone, Copy, Debug)]
+pub struct MineType {
+    /// Je Fraktion ein Index in [`Rules::weapons`]
+    weapons: [usize; Faction::ALL.len()],
+    pub count: u32,
+}
+
+impl MineType {
+    pub fn weapon_of(&self, faction: Faction) -> usize {
+        self.weapons[faction as usize]
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -573,7 +679,7 @@ impl Rules {
         require_unique("structures.ron", ids.iter().map(String::as_str))?;
         let structures: Vec<StructureType> = structures
             .into_iter()
-            .map(|s| s.check(&ids))
+            .map(|s| s.check(&ids, &weapons))
             .collect::<Result<_, _>>()?;
 
         let rules = Self {
@@ -835,6 +941,7 @@ impl UnitFile {
             build_ticks: self.build_s * TICKS_PER_SECOND,
             weapon,
             cargo: self.cargo,
+            seats: self.seats,
             unlocked_by: None,
             footings: [Footing::PLAIN; Terrain::COUNT],
             costs: Costs::PLAIN,
@@ -875,7 +982,7 @@ impl AnnexFile {
 
 impl StructureFile {
     /// `ids` sind die Kennungen aller Gebäude in der Reihenfolge der Datei.
-    fn check(self, ids: &[String]) -> Result<StructureType, DataError> {
+    fn check(self, ids: &[String], weapons: &[WeaponType]) -> Result<StructureType, DataError> {
         let owner = format!("structures.ron, {}", self.id);
         require_positive(
             &owner,
@@ -907,6 +1014,11 @@ impl StructureFile {
             ];
             require_positive(&owner, &fields)?;
         }
+        let mines = self.mines.map(|mines| mines.check(&owner, weapons));
+        let mines = mines.transpose()?;
+        if mines.is_some() != (self.form == Form::Minefield) {
+            return Err(DataError(format!("{owner}: mines gehört zu Minenfeldern")));
+        }
         let care = self.care.map(|care| care.check(&owner)).transpose()?;
         let annex = self.annex.map(|annex| annex.check(&owner)).transpose()?;
         Ok(StructureType {
@@ -925,7 +1037,9 @@ impl StructureFile {
             takes_supplies: self.takes_supplies,
             armament: self.armament,
             well: self.well,
-            is_pipeline: self.is_pipeline,
+            form: self.form,
+            garrison: self.garrison,
+            mines,
             airdrop: self.airdrop.map(|airdrop| Airdrop {
                 supplies: airdrop.supplies,
                 interval: airdrop.every_s * TICKS_PER_SECOND,

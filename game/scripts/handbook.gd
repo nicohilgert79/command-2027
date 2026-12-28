@@ -43,10 +43,13 @@ const ORDERS: Array[Dictionary] = [
 		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
 		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
+		["Rechtsklick auf Bunker oder Schützenpanzer", "Gewählte Trupps besetzen ihn oder steigen ein"],
+		[KEY_P, "Aussteigen, wenn der Bunker oder das Fahrzeug gewählt ist"],
 	]},
 	{title = "Bauen und bestellen", lines = [
 		["Pionier wählen", "Unten ein Gebäude anklicken, dann den Platz. Umschalt: mehrere nacheinander"],
 		[KEY_R, "Gebäude vor dem Absetzen drehen, oder mit gedrückter Maustaste ziehen"],
+		["Graben, Panzersperre", "Mit gedrückter Maustaste ziehen. Grün entsteht, rot geht nicht"],
 		["Umschalt + Klick", "Fünf Einheiten auf einmal bestellen"],
 		["Rechtsklick auf das Bild", "Einen Auftrag streichen"],
 		["Rechtsklick ins Gelände", "Sammelpunkt des gewählten Werks"],
@@ -221,7 +224,7 @@ func _turn_to(tab: Tab) -> void:
 			entries = range(structure_types.size())
 			for kind: int in entries:
 				var type := structure_types[kind]
-				_add_entry(kind, type.name, CommandPanel.TABS[type.group] if not type.is_pipeline else "Wirtschaft", portraits.structure(kind))
+				_add_entry(kind, type.name, CommandPanel.TABS[type.group] if type.form != "pipeline" else "Wirtschaft", portraits.structure(kind))
 		Tab.GROUNDS:
 			var grounds := simulation.grounds()
 			entries = range(grounds.size())
@@ -267,6 +270,8 @@ func _show_unit(kind: int) -> void:
 	if type.armed:
 		facts.append(["Waffe", type.weapon])
 		facts.append(["Reichweite", "%d m" % roundi(type.range) if type.min_range <= 0.0 else "%d bis %d m" % [roundi(type.min_range), roundi(type.range)]])
+	if type.seats:
+		facts.append(["Nimmt mit", "einen Trupp" if type.seats == 1 else "%d Trupps" % type.seats])
 	if type.unlocked_by >= 0:
 		facts.append(["Verfügbar nach", simulation.upgrade_types()[type.unlocked_by].name])
 	_introduce(portraits.unit(kind), type.name, type.role, facts)
@@ -297,7 +302,12 @@ static func _duration(seconds: float) -> String:
 
 func _show_structure(kind: int) -> void:
 	var type := structure_types[kind]
-	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost)], ["Bauzeit", "%d s" % type.seconds]]
+	var per := " je Stück" if type.is_line else ""
+	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost) + per], ["Bauzeit", "%d s%s" % [type.seconds, per]]]
+	if type.garrison:
+		facts.append(["Platz für", "einen Trupp" if type.garrison == 1 else "%d Trupps" % type.garrison])
+	if type.mine_count:
+		facts.append(["Minen", "%d (%s)" % [type.mine_count, " / ".join(type.mines)]])
 	if type.power:
 		facts.append(["Strom", "erzeugt %d" % type.power if type.power > 0 else "braucht %d" % -type.power])
 	if type.requires >= 0:
@@ -308,7 +318,7 @@ func _show_structure(kind: int) -> void:
 		facts.append(["Ertrag", "%s je min, mit Pipeline %s" % [Hud.format_number(type.income), Hud.format_number(type.piped_income)]])
 	if type.airdrop:
 		facts.append(["Ertrag", "%s alle %s min" % [Hud.format_number(type.airdrop), Briefing.clock(type.airdrop_seconds)]])
-	_introduce(portraits.structure(kind), type.name, CommandPanel.TABS.get(type.group, "") if not type.is_pipeline else "Wirtschaft", facts)
+	_introduce(portraits.structure(kind), type.name, CommandPanel.TABS.get(type.group, "") if type.form != "pipeline" else "Wirtschaft", facts)
 	_write(Briefing.STRUCTURES[type.id])
 	if type.annex:
 		_write(Briefing.of_annex(type.annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(type.annex.cost)))

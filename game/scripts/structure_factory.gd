@@ -33,7 +33,8 @@ static var _coats: Dictionary[int, Dictionary] = {}
 ## `smoke`, `sparks` und `movers` aus `BuildingSite`. Auf bewaffneten Gebäuden steht der Turm der
 ## Einheit `carrier`, mit denselben Angaben wie in `VehicleFactory.build`.
 static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dictionary:
-	var paints := coats(faction)
+	var is_field_work := id in ["trench", "barrier", "minefield"]
+	var paints := FieldWorks.materials(Landscapes.LOOKS.temperate, faction) if is_field_work else coats(faction)
 	var site := BuildingSite.new(size, faction, paints)
 	match id:
 		"headquarters", "power_plant", "vehicle_factory", "barracks", "airfield":
@@ -50,11 +51,19 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 			_oil_derrick(site)
 		"drop_zone":
 			_drop_zone(site)
+		"bunker":
+			FieldWorks.bunker(site)
+		"trench":
+			site.kit = _trench_sample(faction)
+		"barrier":
+			site.kit = FieldWorks.barrier(faction, 3)
+		"minefield":
+			site.kit = FieldWorks.minefield(size, 6, func(at: Vector2) -> Vector3: return Vector3(at.x, 0.05, at.y))
 		"pipeline":
 			site.kit = pipe_run([Vector3(-6.0, 0.15, 1.6), Vector3(0.0, 0.15, 0.0), Vector3(6.0, 0.15, -1.6)], 0.34, 0.62)
 	var height := site.height()
 	var model := {
-		pad = _pad(size).finish(paints),
+		pad = ArrayMesh.new() if is_field_work else _pad(size).finish(paints),
 		body = site.kit.finish(paints),
 		scaffold = _scaffold(size, height).finish(paints),
 		rubble = _debris(size).finish(paints),
@@ -73,6 +82,16 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		model.merge(AirDefenceFactory.turret(carrier, lacquer) if is_turret else SquadFactory.emplacement(lacquer))
 		model.mount = Vector3(0.0, 1.45, 0.0)
 	return model
+
+
+## Zwei Stücke Graben über Eck, auf einem Sockel aus Erde. Nur für Bilder.
+static func _trench_sample(faction: int) -> MeshKit:
+	var level := func(_x: float, _z: float) -> float: return 0.0
+	var corner := Vector2(0.5, 0.0)
+	var ends: Array[Vector2] = [Vector2(-6.0, 1.5), Vector2(5.5, -4.0)]
+	var kit := FieldWorks.trench(Vector3(0.0, -1.3, 0.0), ends[0], corner, [PackedVector2Array([corner, ends[1]])], level, faction, 1.3)
+	kit.merge(FieldWorks.trench(Vector3(0.0, -1.3, 0.0), corner, ends[1], [PackedVector2Array([ends[0], corner])], level, faction, 1.3))
+	return kit
 
 
 static func depot_yard(size: Vector2) -> ArrayMesh:

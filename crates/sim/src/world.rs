@@ -3,8 +3,10 @@
 
 mod airdrop;
 mod base;
+mod berth;
 mod care;
 mod combat;
+mod mines;
 mod movement;
 mod oil;
 mod plans;
@@ -13,6 +15,7 @@ mod sight;
 mod site;
 mod supply;
 mod traffic;
+mod works;
 
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
@@ -20,17 +23,20 @@ use std::sync::Arc;
 
 pub use airdrop::{FALL_TICKS, Zone};
 pub use base::{Power, Structure};
+pub use berth::Berth;
 pub use combat::{Gun, Projectile};
+pub use mines::Mines;
 pub use movement::{Order, Route};
-pub use oil::{FIELD_SIZE, Leg, Pipe, Pipeline, PipelinePlan, PipelineProblem, Well};
+pub use oil::{FIELD_SIZE, Leg, Pipeline, PipelinePlan, PipelineProblem, Well};
 pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
 pub use supply::{BOX_VALUE, Depot};
+pub use works::{LinePiece, LinePlan};
 
 use crate::hash::StateHasher;
-use crate::map::{Area, Facing, Map};
+use crate::map::{Area, Facing, Gait, Map};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
 use crate::rules::{Armor, DataError, Faction, Role, Rules};
@@ -110,6 +116,23 @@ pub enum Command {
     Retreat {
         units: Vec<EntityId>,
     },
+    /// Trupps besetzen ein eigenes Gebäude oder steigen in ein eigenes Fahrzeug.
+    Board {
+        units: Vec<EntityId>,
+        carrier: EntityId,
+    },
+    /// Alle verlassen das Gebäude oder Fahrzeug.
+    Unload {
+        carrier: EntityId,
+    },
+    /// Graben oder Panzersperre von einem Punkt zum anderen ziehen.
+    Fortify {
+        units: Vec<EntityId>,
+        /// Index in [`Rules::structures`]
+        kind: usize,
+        from: Vec2,
+        to: Vec2,
+    },
     /// Zwischen Nachschublager und Nachschubzentrum pendeln. `at` ist eines von beiden.
     Supply {
         units: Vec<EntityId>,
@@ -163,6 +186,8 @@ impl Command {
             | Self::Attack { units, .. }
             | Self::Stop { units }
             | Self::Build { units, .. }
+            | Self::Fortify { units, .. }
+            | Self::Board { units, .. }
             | Self::Work { units, .. }
             | Self::Supply { units, .. }
             | Self::Escort { units, .. }
@@ -285,6 +310,8 @@ pub struct Unit {
     pub rank: usize,
     /// Steht getarnt und ist nur aus der Nähe zu entdecken.
     pub hidden: bool,
+    /// Sitzt in einem Fahrzeug oder Gebäude.
+    pub aboard: Option<Berth>,
     /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
     exposed: u32,
     speed: Fx,
@@ -329,8 +356,10 @@ struct Contact {
     velocity: Vec2,
     armor: Armor,
     hidden: bool,
-    /// Pipeline, die niemand von sich aus angreift, solange er etwas anderes vorhat.
-    is_pipe: bool,
+    /// Pipeline oder Sperre, die niemand von sich aus angreift, solange er etwas anderes vorhat.
+    is_minor: bool,
+    /// Wehrt es sich? Solche Gebäude sind so dringend wie Einheiten.
+    shoots: bool,
 }
 
 impl Contact {
@@ -414,7 +443,7 @@ impl World {
 
             let total: u32 = scenario.army.iter().map(|s| s.count).sum();
             let front = world.structures[structure].in_front();
-            let slots = world.map.formation(front, total as usize);
+            let slots = world.map.formation(front, total as usize, Gait::Driving);
             if slots.len() < total as usize {
                 return Err(error(format!("zu wenig Platz an Startpunkt {}", index + 1)));
             }
@@ -457,6 +486,7 @@ impl World {
             experience: 0,
             rank: 0,
             hidden: false,
+            aboard: None,
             exposed: 0,
             speed: Fx::ZERO,
             pace: 100,
@@ -530,7 +560,8 @@ impl World {
                 !matches!(role, Role::ReconDrone | Role::CargoPlane)
             })
             .map(|u| u.owner);
-        let mut owners = units.chain(self.structures.iter().map(|s| s.owner));
+        let buildings = self.structures.iter().filter(|s| s.form.is_building());
+        let mut owners = units.chain(buildings.map(|s| s.owner));
         let first = owners.next()?;
         (self.players.len() > 1 && owners.all(|o| o == first)).then_some(first)
     }
@@ -570,8 +601,11 @@ impl World {
         let contacts = self.contacts();
         self.choose_targets(&contacts);
         self.drive(&contacts);
+        self.embark();
+        self.trigger_mines();
         self.drop_supplies();
         self.work();
+        self.clear_mines();
         self.haul();
         let running = self.running();
         self.produce(&running);
@@ -583,29 +617,39 @@ impl World {
         self.intercept();
         self.fly();
         self.remove_destroyed();
+        self.abandon_wrecks();
         self.maintain();
         self.look_around();
         self.tick += 1;
     }
 
     fn contacts(&self) -> Vec<Contact> {
-        let units = self.units.iter().map(|u| Contact {
+        let units = self.units.iter().filter(|u| u.is_outside());
+        let units = units.map(|u| Contact {
             id: u.id,
             owner: u.owner,
             place: Place::Point(u.pos),
             velocity: u.velocity,
             armor: self.rules.units[u.kind].armor,
             hidden: u.hidden,
-            is_pipe: false,
+            is_minor: false,
+            shoots: true,
         });
-        let structures = self.structures.iter().map(|s| Contact {
+        let berths = self.units.iter().filter_map(|u| u.aboard);
+        let mut manned: Vec<EntityId> = berths.map(|b| b.carrier).collect();
+        manned.sort_unstable();
+        let structures = self.structures.iter();
+        let targets = structures.filter(|s| s.form.is_target());
+        let structures = targets.map(|s| Contact {
             id: s.id,
             owner: s.owner,
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
             hidden: false,
-            is_pipe: s.pipe.is_some(),
+            is_minor: !s.form.is_building(),
+            shoots: self.rules.structures[s.kind].armament.is_some()
+                || manned.binary_search(&s.id).is_ok(),
         });
         let mut contacts: Vec<Contact> = units.chain(structures).collect();
         contacts.sort_unstable_by_key(|c| c.id);
@@ -633,7 +677,9 @@ impl World {
                 facing,
             } => self.build(player, units, *kind, *at, *facing),
             Command::Work { units, structure } => {
-                if self.owned_structure(player, *structure).is_some() {
+                let is_own = self.owned_structure(player, *structure).is_some();
+                let is_mined = |s: &Structure| self.is_clearable(player, s);
+                if is_own || self.structure(*structure).is_some_and(is_mined) {
                     for index in self.owned_with(player, units, Role::Engineer) {
                         self.units[index].work_on(*structure);
                     }
@@ -644,6 +690,14 @@ impl World {
             Command::Patrol { units, to, more } => self.patrol(player, units, *to, *more),
             Command::Escort { units, target } => self.escort(player, units, *target),
             Command::Retreat { units } => self.retreat(player, units),
+            Command::Board { units, carrier } => self.board(player, units, *carrier),
+            Command::Unload { carrier } => self.unload(player, *carrier),
+            Command::Fortify {
+                units,
+                kind,
+                from,
+                to,
+            } => self.draw_line(player, units, *kind, *from, *to),
             Command::Supply { units, at } => self.start_hauling(player, units, *at),
             Command::Produce { structure, kind } => self.enqueue(player, *structure, *kind),
             Command::Cancel { structure, index } => self.cancel(player, *structure, *index),
@@ -671,6 +725,7 @@ impl World {
             .filter_map(|id| self.unit_index(*id))
             .filter(|i| self.units[*i].owner == player)
             .filter(|i| !matches!(self.units[*i].order, Order::Airdrop { .. }))
+            .filter(|i| self.units[*i].is_outside())
             .collect();
         indices.sort_unstable();
         indices.dedup();

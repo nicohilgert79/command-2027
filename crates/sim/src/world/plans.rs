@@ -161,7 +161,7 @@ impl World {
             let own = self
                 .structures
                 .iter()
-                .filter(|s| s.owner == player && s.pipe.is_none());
+                .filter(|s| s.owner == player && s.form.is_building());
             let refuge = own.min_by_key(|s| {
                 let helps = s
                     .care(&self.rules)
@@ -209,6 +209,7 @@ impl Unit {
     pub(super) fn is_ready_to_help(&self) -> bool {
         matches!(self.order, Order::Idle | Order::Escort { .. })
             && self.gun.target.is_none()
+            && self.is_outside()
             && !self.habits.holds
             && !self.habits.holds_fire
             && !self.plan.repeats

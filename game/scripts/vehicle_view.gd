@@ -28,6 +28,13 @@ var tends := false
 var holds := false
 ## Schießt nur auf ausdrücklichen Befehl.
 var holds_fire := false
+## Sitzt in einem Fahrzeug oder Bunker und ist draußen nicht zu sehen.
+var aboard := false:
+	set(value):
+		aboard = value
+		visible = not value
+		if value:
+			selected = false
 ## Rang, 0 ohne Rang.
 var rank := 0
 
@@ -135,13 +142,14 @@ func apply_pose(
 		var before := speed
 		speed = lerpf(speed, way.length() / delta, 1.0 - exp(-8.0 * delta))
 		pull = lerpf(pull, maxf(speed - before, 0.0) / delta, 1.0 - exp(-5.0 * delta))
-	# Die Lage auf dem Boden ergibt sich aus vier Punkten unter den Ecken der Wanne.
+	# Die Lage auf dem Boden ergibt sich aus vier Punkten unter den Ecken der Wanne. Über einen Graben
+	# fährt sie einfach hinweg.
 	var ahead: Vector3 = Vector3(cos(hull_rotation), 0.0, -sin(hull_rotation)) * type.radius * 0.8
 	var aside: Vector3 = Vector3(-ahead.z, 0.0, ahead.x) * 0.45
-	var front := terrain.at(x + ahead.x, z + ahead.z)
-	var back := terrain.at(x - ahead.x, z - ahead.z)
-	var right := terrain.at(x + aside.x, z + aside.z)
-	var left := terrain.at(x - aside.x, z - aside.z)
+	var front := terrain.natural(x + ahead.x, z + ahead.z)
+	var back := terrain.natural(x - ahead.x, z - ahead.z)
+	var right := terrain.natural(x + aside.x, z + aside.z)
+	var left := terrain.natural(x - aside.x, z - aside.z)
 	var forward: Vector3 = (ahead * 2.0 + Vector3.UP * (front - back)).normalized()
 	var side: Vector3 = (aside * 2.0 + Vector3.UP * (right - left)).normalized()
 	var up := side.cross(forward).normalized()

@@ -19,6 +19,9 @@ const GOLD := Color(1.0, 0.82, 0.36)
 const DOUBLE_PRESS_MSEC := 400
 ## Ab dieser Entfernung der Kamera tragen Einheiten Punkte in der Farbe ihres Spielers.
 const MARK_DISTANCE := Vector2(135.0, 190.0)
+## So nah in Pixeln muss man an ein Fahrzeug klicken, damit Trupps einsteigen, statt daneben zu gehen.
+const BOARD_RADIUS := 24.0
+const CREW := preload("res://assets/icons/crew.svg")
 const HIDDEN := preload("res://assets/icons/hidden.svg")
 const HOLD := preload("res://assets/icons/hold.svg")
 const HOLD_FIRE := preload("res://assets/icons/hold_fire.svg")
@@ -74,6 +77,8 @@ var aiming := -1:
 
 ## Bauplatz unter der Maus aus `RtsSimulation.placement`: `position`, `rotation` und `problem`.
 var _spot := {}
+## Geplante Linie aus `RtsSimulation.line_plan`, wenn gerade ein Graben oder Sperren gezogen werden
+var _line := {}
 ## Seite des Tors für das nächste Gebäude, zählt wie `facing` in `RtsSimulation.structures`.
 var _facing := 0
 ## Hier wurde die Maustaste gedrückt. Solange sie unten ist, dreht Ziehen das Gebäude.
@@ -123,7 +128,10 @@ func selected_structure() -> StructureView:
 func place(kind: int) -> void:
 	placing = kind
 	var type := world.structure_types[kind]
-	ghost.show_model(world.structure_model(kind, player), type.size.y, type.has_gate)
+	if type.is_line:
+		ghost.hide()
+	else:
+		ghost.show_model(world.structure_model(kind, player), type.size.y, type.has_gate)
 	_update_ghost()
 
 
@@ -183,6 +191,18 @@ func retreat() -> void:
 	acted.emit("order")
 
 
+## Trupps verlassen die ausgewählten Fahrzeuge oder den ausgewählten Bunker.
+func unload() -> void:
+	var carriers: Array[EntityView] = []
+	carriers.assign(selection())
+	if selected_structure():
+		carriers.append(selected_structure())
+	for carrier in carriers:
+		if world.crews.has(carrier.id):
+			simulation.order_unload(player, carrier.id)
+			acted.emit("order")
+
+
 ## Gibt den wartenden Befehl mit dem Ziel `to`, beim Begleiten zählt die Einheit `ward`. Mit `more`
 ## wird es ein weiterer Wegpunkt, und der nächste Klick setzt noch einen.
 func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
@@ -235,7 +255,7 @@ func _process(delta: float) -> void:
 
 
 func _gui_input(event: InputEvent) -> void:
-	if event is InputEventMouseMotion and _anchor != Vector2.INF:
+	if event is InputEventMouseMotion and _anchor != Vector2.INF and not _draws_line():
 		_turn((event as InputEventMouseMotion).position)
 	var button := event as InputEventMouseButton
 	if button and enabled:
@@ -290,7 +310,8 @@ func _left_button(button: InputEventMouseButton) -> void:
 				_select(_filter(_mine(), func(v: VehicleView) -> bool:
 					return v.kind == clicked.kind and _is_on_screen(v)), button.shift_pressed)
 	elif _anchor != Vector2.INF:
-		_turn(button.position)
+		if not _draws_line():
+			_turn(button.position)
 		_update_ghost()
 		_build(button.shift_pressed)
 	elif _dragging:
@@ -327,10 +348,21 @@ func _order_at(at: Vector2, later: bool) -> void:
 	if units.is_empty():
 		return
 	acted.emit("order")
+	var carrier := _carrier_at(at)
+	if carrier and not later:
+		var squads := _squads(units)
+		simulation.order_board(player, squads, carrier.id)
+		var rest := _without(_without(_ids(units), squads), [carrier.id])
+		if rest:
+			simulation.order_move(player, rest, _ground(at), false)
+		return
 	var target: EntityView = _vehicle_at(at)
-	var pipe := _hit(world.pipes.values(), at)
+	var pipe := _hit(world.pipes.values() + world.works.values(), at)
 	if not target:
 		target = structure if structure else pipe
+	if target is WorkView and (target.type.form != "barrier" or target.player == player):
+		# Auf Gräben und Minen schießt niemand.
+		target = null
 	if target and target.player != player:
 		if later:
 			simulation.append_attack(player, _ids(units), target.id)
@@ -356,11 +388,16 @@ func _order_at(at: Vector2, later: bool) -> void:
 
 
 func _build(again: bool) -> void:
+	var from := _anchor
 	_anchor = Vector2.INF
-	if _spot.problem:
+	if _spot.problem or _draws_line() and _line.pieces.is_empty():
 		acted.emit("deny")
 		return
-	simulation.order_build(player, _ids(selection(), "builds"), placing, _spot.position, _facing)
+	var engineers := _ids(selection(), "builds")
+	if _draws_line():
+		simulation.order_fortify(player, engineers, placing, from, _spot.position)
+	else:
+		simulation.order_build(player, engineers, placing, _spot.position, _facing)
 	acted.emit("place")
 	if not again:
 		placing = -1
@@ -384,7 +421,17 @@ func _update_cursor() -> void:
 	mouse_default_cursor_shape = CURSOR_CROSS if mission != Mission.NONE or aiming >= 0 else CURSOR_ARROW
 
 
+## Wird gerade ein Graben oder eine Reihe Sperren gezogen?
+func _draws_line() -> bool:
+	return placing >= 0 and world.structure_types[placing].is_line
+
+
 func _update_ghost() -> void:
+	if _draws_line():
+		var end := _ground(get_local_mouse_position())
+		_line = simulation.line_plan(player, placing, _anchor if _anchor != Vector2.INF else end, end)
+		_spot = {position = end, rotation = 0.0, problem = _line.problem}
+		return
 	var at := _anchor if _anchor != Vector2.INF else _ground(get_local_mouse_position())
 	_spot = simulation.placement(player, placing, at, _facing)
 	ghost.place(world.battlefield.ground(_spot.position.x, _spot.position.y), _spot.rotation, _spot.problem.is_empty())
@@ -454,7 +501,7 @@ func _look_at(members: Array[VehicleView]) -> void:
 
 func _select(picked: Array[VehicleView], add: bool) -> void:
 	for vehicle in _mine():
-		vehicle.selected = vehicle in picked or (add and vehicle.selected)
+		vehicle.selected = not vehicle.aboard and (vehicle in picked or (add and vehicle.selected))
 	for structure: StructureView in world.structures.values():
 		structure.selected = false
 	if not picked.is_empty():
@@ -492,13 +539,32 @@ func _ids(from: Array[VehicleView], trait_name := "") -> PackedInt32Array:
 	return ids
 
 
+func _squads(from: Array[VehicleView]) -> PackedInt32Array:
+	return _ids(_filter(from, func(v: VehicleView) -> bool: return v.type.infantry))
+
+
+## Eigener Schützenpanzer oder Bunker mit freiem Platz an dieser Stelle, wenn Trupps ausgewählt sind.
+func _carrier_at(at: Vector2) -> EntityView:
+	if _squads(selection()).is_empty():
+		return null
+	var vehicle := _vehicle_at(at, BOARD_RADIUS)
+	if vehicle:
+		return vehicle if _has_room(vehicle, vehicle.type.seats) else null
+	var structure := _structure_at(at)
+	return structure if structure and structure.is_complete() and _has_room(structure, structure.type.garrison) else null
+
+
+func _has_room(carrier: EntityView, seats: int) -> bool:
+	return carrier.player == player and world.crews.get(carrier.id, []).size() < seats
+
+
 func _without(ids: PackedInt32Array, removed: PackedInt32Array) -> PackedInt32Array:
 	return PackedInt32Array(Array(ids).filter(func(id: int) -> bool: return id not in removed))
 
 
-func _vehicle_at(at: Vector2) -> VehicleView:
+func _vehicle_at(at: Vector2, radius := PICK_RADIUS) -> VehicleView:
 	var best: VehicleView = null
-	var best_distance := PICK_RADIUS
+	var best_distance := radius
 	for vehicle: VehicleView in world.vehicles.values():
 		if vehicle is TransportView and vehicle.player == player:
 			continue
@@ -549,7 +615,7 @@ func pointed_at() -> Vector2:
 
 
 func _is_on_screen(view: EntityView) -> bool:
-	return camera.camera.is_position_in_frustum(view.global_position)
+	return view.visible and camera.camera.is_position_in_frustum(view.global_position)
 
 
 func _screen_position(view: EntityView) -> Vector2:
@@ -576,15 +642,24 @@ func _draw() -> void:
 	for pipe: PipeView in world.pipes.values():
 		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
 			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
+	for work: WorkView in world.works.values():
+		if work.health < 1.0 and work.is_complete() and work.state.visible and _is_on_screen(work):
+			_draw_bar(work.global_position + Vector3.UP * 2.0, 34.0, work.health, health_color(work.health))
 	_draw_care_radius()
 	if placing >= 0 and world.structure_types[placing].income > 0:
 		for field: Vector2 in world.oil_fields:
 			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
 	if placing >= 0:
 		var beside := get_local_mouse_position() + Vector2(18, -10)
+		var hint := "Ziehen oder %s: drehen" % ActionButton.key_name(KEY_R)
+		if _draws_line():
+			hint = "Ziehen: Länge und Richtung"
+			_draw_line_plan()
+			if _anchor != Vector2.INF and _line.cost:
+				hint = "%s Nachschub" % Hud.format_number(_line.cost)
 		if _spot.problem:
 			_draw_text(beside, _spot.problem, Color(1.0, 0.55, 0.45))
-		_draw_text(beside + Vector2(0, 20), "Ziehen oder %s: drehen" % ActionButton.key_name(KEY_R), Color(0.85, 0.9, 0.82, 0.75))
+		_draw_text(beside + Vector2(0, 20), hint, Color(0.85, 0.9, 0.82, 0.75))
 	for warning in _warnings:
 		var pulse := 0.6 + 0.4 * sin(warning.left * 9.0)
 		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
@@ -594,6 +669,10 @@ func _draw() -> void:
 			_draw_circle_on_ground(Vector2(ward.position.x, ward.position.z), ward.type.radius + 3.0, PLAN_COLORS[RtsSimulation.ON_ESCORT], false)
 		else:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Wen begleiten?", PLAN_COLORS[RtsSimulation.ON_ESCORT])
+	if placing < 0 and aiming < 0 and mission == Mission.NONE and not _dragging:
+		var carrier := _carrier_at(get_local_mouse_position())
+		if carrier:
+			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Einsteigen" if carrier is VehicleView else "Besetzen", LINE_COLOR)
 	if aiming >= 0:
 		var at := _ground(get_local_mouse_position())
 		var problem := simulation.strike_problem(player, aiming, at)
@@ -689,6 +768,38 @@ func _runs_along(route: Dictionary, points: PackedVector2Array, mode: int) -> bo
 	return true
 
 
+## Stücke der Linie, die gerade gezogen wird: grün, was entsteht, und rot, wo es nicht geht.
+func _draw_line_plan() -> void:
+	var is_trench: bool = world.structure_types[placing].form == "trench"
+	for i in range(0, _line.pieces.size(), 5):
+		var from := Vector2(_line.pieces[i], _line.pieces[i + 1])
+		var to := Vector2(_line.pieces[i + 2], _line.pieces[i + 3])
+		_draw_band(from, to, 2.2 if is_trench else 3.4, Color(0.45, 1.0, 0.5) if _line.pieces[i + 4] > 0.0 else Color(1.0, 0.35, 0.28))
+	if is_trench and _anchor == Vector2.INF:
+		_draw_circle_on_ground(_spot.position, 1.6, Color(1.0, 0.35, 0.28) if _spot.problem else Color(0.45, 1.0, 0.5), false)
+
+
+## Gefüllter Streifen auf dem Boden
+func _draw_band(from: Vector2, to: Vector2, width: float, color: Color) -> void:
+	var steps := maxi(ceili(from.distance_to(to) / 2.0), 1)
+	var side := from.direction_to(to).orthogonal() * width / 2.0
+	var left := PackedVector2Array()
+	var right := PackedVector2Array()
+	for i in steps + 1:
+		var at := from.lerp(to, lerpf(0.02, 0.98, float(i) / steps))
+		for flank: Vector2 in [side, -side]:
+			var spot := Vector3(at.x + flank.x, world.battlefield.terrain.natural(at.x + flank.x, at.y + flank.y) + 0.3, at.y + flank.y)
+			if not _in_front(spot):
+				return
+			(left if flank == side else right).append(camera.camera.unproject_position(spot))
+	for i in steps:
+		draw_colored_polygon(PackedVector2Array([left[i], left[i + 1], right[i + 1], right[i]]), Color(color, 0.4))
+	right.reverse()
+	var outline := left + right
+	outline.append(left[0])
+	draw_polyline(outline, Color(color, 0.9), 1.5, true)
+
+
 ## Gestrichelte Linie, die dem Gelände folgt.
 func _draw_line_on_ground(from: Vector2, to: Vector2, color: Color) -> void:
 	const DASH := 3.0
@@ -718,6 +829,8 @@ func _draw_signs(vehicle: VehicleView) -> void:
 	const STEP := 29.0
 	var states: Array[Texture2D] = []
 	if vehicle.player == player:
+		if world.crews.has(vehicle.id):
+			states.append(CREW)
 		if vehicle.concealed:
 			states.append(HIDDEN)
 		if vehicle.holds_fire:
@@ -765,6 +878,10 @@ func _draw_structure(structure: StructureView) -> void:
 		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
+	if world.crews.has(structure.id):
+		var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
+		draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
+		draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR)
 	if structure.mending > 0.0:
 		_draw_sign(camera.camera.unproject_position(top) + Vector2(0.0, -24.0), false, 27.0)
 	if structure.selected and structure.state.has_rally:

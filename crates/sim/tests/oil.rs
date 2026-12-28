@@ -50,7 +50,7 @@ fn connect(world: &mut World, well: EntityId) {
 }
 
 fn pipes(world: &World) -> Vec<EntityId> {
-    let pipes = world.structures().iter().filter(|s| s.pipe.is_some());
+    let pipes = world.structures().iter().filter(|s| s.feeds.is_some());
     pipes.map(|s| s.id).collect()
 }
 

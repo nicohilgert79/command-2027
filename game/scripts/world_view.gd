@@ -16,6 +16,11 @@ var vehicles: Dictionary[int, VehicleView] = {}
 var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
 var pipes: Dictionary[int, PipeView] = {}
+## Gräben, Panzersperren und Minenfelder
+var works: Dictionary[int, WorkView] = {}
+var trenches := TrenchNet.new()
+## Eigene Trupps in Fahrzeugen und Bunkern, je Träger
+var crews: Dictionary[int, Array] = {}
 ## Zerstörte Gebäude, das älteste zuerst.
 var ruins: Array[StructureView] = []
 ## Bekannte Ölfelder nach ihrem Ort.
@@ -29,6 +34,8 @@ var _vehicle_models: Dictionary[int, Dictionary] = {}
 var _missile_models: Dictionary[int, Dictionary] = {}
 ## Nach Gebäudetyp und Fraktion.
 var _structure_models: Dictionary[Vector2i, Dictionary] = {}
+## Diese Befestigungen brauchen ein neues Modell, je Bild kommt eine dran.
+var _unbuilt: Array[WorkView] = []
 
 
 ## `factions` ist die Fraktion jedes Spielers.
@@ -40,6 +47,10 @@ func reset(factions: Array[int]) -> void:
 	structures.clear()
 	depots.clear()
 	pipes.clear()
+	works.clear()
+	_unbuilt.clear()
+	trenches.legs = []
+	crews.clear()
 	ruins.clear()
 	oil_fields.clear()
 
@@ -62,6 +73,8 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
 	_sync_pipes(simulation.pipes())
+	_sync_works(simulation.works(), delta)
+	_sync_crews(simulation.crews())
 	_sync_oil_fields(simulation.oil_fields())
 	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, _air_height, delta)
 	var grounded: Array[Vector3] = []
@@ -84,7 +97,10 @@ func show_event(event: Dictionary) -> void:
 	match event.type:
 		"fired":
 			# Schütze und Geschoss können im selben Bild schon wieder verschwunden sein.
-			if vehicles.has(event.shooter):
+			if structures.has(event.carrier):
+				var way := Vector3(cos(event.rotation), 0.0, -sin(event.rotation))
+				effects.muzzle_flash(structures[event.carrier].embrasure(way), way, weapon_types[event.weapon])
+			elif vehicles.has(event.shooter):
 				var shooter := vehicles[event.shooter]
 				shooter.recoil()
 				effects.muzzle_flash(shooter.muzzle_position(), shooter.muzzle_direction(), weapon_types[event.weapon])
@@ -105,6 +121,8 @@ func show_event(event: Dictionary) -> void:
 				effects.explosion(pipes[event.id].position, "fuel")
 				pipes[event.id].queue_free()
 				pipes.erase(event.id)
+			elif works.has(event.id):
+				effects.crumble(works[event.id].position)
 		"delivered":
 			var source := deliverer(event.by)
 			if source:
@@ -170,13 +188,13 @@ func _show_impact(event: Dictionary) -> void:
 		var target: VehicleView = vehicles.get(event.hit)
 		at.y += _air_height(event.position)
 		effects.air_burst(target.position if target else at, weapon, target != null)
-	elif weapon.splash > 0.0:
-		effects.detonate(at, weapon.splash)
+	elif weapon.splash > 0.0 or weapon.is_mine:
+		effects.detonate(at, maxf(weapon.splash, 4.0))
 		if structures.has(event.hit):
 			structures[event.hit].strike(at, true)
 	else:
 		var target := ""
-		if structures.has(event.hit) or pipes.has(event.hit):
+		if structures.has(event.hit) or pipes.has(event.hit) or works.has(event.hit):
 			target = "structure"
 			if structures.has(event.hit) and weapon.kind != "small_arms":
 				structures[event.hit].strike(at, weapon.ballistic)
@@ -214,23 +232,27 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 			vehicles[id].id = id
 			if vehicles[id] is SquadView:
 				(vehicles[id] as SquadView).town = battlefield.town
+				(vehicles[id] as SquadView).trenches = trenches
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
 		var at := i * 7
+		var flags := int(poses[at + 6])
+		var is_aboard := flags & RtsSimulation.ABOARD != 0
+		if vehicle.aboard != is_aboard:
+			vehicle.aboard = is_aboard
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.mending = maxf(vehicle.mending - delta, 0.0)
 		if poses[at + 4] > vehicle.health and delta > 0.0:
 			_mend(vehicle)
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
-		var flags := int(poses[at + 6])
 		vehicle.concealed = flags & RtsSimulation.HIDDEN != 0
 		vehicle.tends = flags & RtsSimulation.TENDS != 0
 		vehicle.holds = flags & RtsSimulation.HOLDS != 0
 		vehicle.holds_fire = flags & RtsSimulation.HOLDS_FIRE != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
-		if delta > 0.0:
+		if delta > 0.0 and not is_aboard:
 			vehicle.leave_traces(effects, delta)
 		gone.erase(id)
 	# Zerstörte hat das Ereignis schon entfernt, die übrigen sind im Nebel verschwunden.
@@ -301,9 +323,11 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.id = state.id
 			view.position = battlefield.level(state.position, state.size)
 			view.rotation.y = state.rotation
+			view.dress(battlefield.look)
 			add_child(view)
 			structures[state.id] = view
 			_clear_ruins(view.position, state.size)
+			_dig_again(state.position, state.size)
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
 				effects.chimney(view.body(), pipe)
 		structures[state.id].apply(state)
@@ -391,6 +415,97 @@ func _sync_pipes(states: Array[Dictionary]) -> void:
 	for id: int in gone:
 		pipes[id].queue_free()
 		pipes.erase(id)
+
+
+func _sync_works(states: Array[Dictionary], delta: float) -> void:
+	var gone := works.duplicate()
+	var has_dug := false
+	for state in states:
+		if not works.has(state.id):
+			var view := WorkView.new()
+			view.id = state.id
+			view.player = state.player
+			view.kind = state.kind
+			view.type = structure_types[state.kind]
+			view.setup(state, battlefield, _factions[state.player])
+			add_child(view)
+			works[state.id] = view
+		var work := works[state.id]
+		if work.apply(state):
+			if work.is_trench():
+				has_dug = true
+				_rebuild_trenches(work.from, work.to)
+			else:
+				_rebuild(work)
+		gone.erase(state.id)
+	for work: WorkView in gone.values():
+		works.erase(work.id)
+		_unbuilt.erase(work)
+		if work.is_trench() and work.is_complete():
+			has_dug = true
+			battlefield.terrain.fill(work.from, work.to)
+			_rebuild_trenches(work.from, work.to)
+		work.queue_free()
+	if has_dug:
+		_dig()
+	# Beim Aufstellen alle auf einmal, später eine je Bild, damit nichts ruckelt
+	while not _unbuilt.is_empty():
+		var work: WorkView = _unbuilt.pop_front()
+		work.rebuild(_legs_near(work))
+		if delta > 0.0:
+			break
+
+
+func _rebuild(work: WorkView) -> void:
+	if work not in _unbuilt:
+		_unbuilt.append(work)
+
+
+## Alle fertigen Gräben in der Nähe einer Linie bekommen ein neues Modell, weil sich ändert, wo ihre
+## Wände offen sind.
+func _rebuild_trenches(from: Vector2, to: Vector2) -> void:
+	var area := Rect2(from, Vector2.ZERO).expand(to).grow(6.0)
+	for work: WorkView in works.values():
+		if work.is_trench() and work.is_complete() and area.intersects(Rect2(work.from, Vector2.ZERO).expand(work.to).grow(0.5)):
+			_rebuild(work)
+
+
+func _legs_near(work: WorkView) -> Array[PackedVector2Array]:
+	var legs: Array[PackedVector2Array] = []
+	if not work.is_trench():
+		return legs
+	var area := Rect2(work.from, Vector2.ZERO).expand(work.to).grow(6.0)
+	for other: WorkView in works.values():
+		if other != work and other.is_trench() and other.is_complete() and area.intersects(Rect2(other.from, Vector2.ZERO).expand(other.to).grow(0.5)):
+			legs.append(PackedVector2Array([other.from, other.to]))
+	return legs
+
+
+## Hebt alle fertigen Gräben aus. Wo keiner mehr ist, muss der Boden schon wieder eben sein.
+func _dig() -> void:
+	var legs: Array[PackedVector2Array] = []
+	for work: WorkView in works.values():
+		if work.is_trench() and work.is_complete():
+			legs.append(PackedVector2Array([work.from, work.to]))
+			battlefield.terrain.dig(work.from, work.to)
+	trenches.legs = legs
+	battlefield.terrain.publish()
+
+
+## Ein neues Gebäude ebnet den Boden ein, auch über Gräben in seiner Nähe.
+func _dig_again(at: Vector2, size: Vector2) -> void:
+	if trenches.legs:
+		_rebuild_trenches(at - size / 2.0 - Vector2.ONE * 4.0, at + size / 2.0 + Vector2.ONE * 4.0)
+		_dig()
+
+
+## Je Trupp stehen die Kennungen seines Fahrzeugs oder Bunkers und seine eigene in der Liste.
+func _sync_crews(pairs: PackedInt32Array) -> void:
+	crews.clear()
+	@warning_ignore("integer_division")
+	for i in pairs.size() / 2:
+		if vehicles.has(pairs[i * 2 + 1]):
+			crews.get_or_add(pairs[i * 2], []).append(vehicles[pairs[i * 2 + 1]])
 
 
 func _sync_oil_fields(known: PackedVector2Array) -> void:

@@ -1,7 +1,7 @@
 // Einheiten. Jede braucht unter `reality` einen Beleg, dass sie heute bei der Truppe ist.
 // Bewaffnung dort ist die echte, `weapon` ist die im Spiel bisher umgesetzte Hauptwaffe. Ohne
-// `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt. Eine Schützengruppe
-// und ein Panzerabwehrtrupp sind je eine Einheit.
+// `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt, `seats` die Trupps,
+// die mitfahren. Eine Schützengruppe und ein Panzerabwehrtrupp sind je eine Einheit.
 // `sight_m` ist die Sichtweite im Nebel des Krieges, sie muss größer sein als die Waffenreichweite.
 // Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
 // docs/architektur.md.
@@ -23,7 +23,7 @@
         id: "m2a4", name: "M2A4 Bradley",
         faction: Usa, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 300, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
-        sight_m: 92, cost: 800, build_s: 11,
+        sight_m: 92, cost: 800, build_s: 11, seats: 1,
         weapon: "m242",
         reality: (
             status: InService,
@@ -141,7 +141,7 @@
         id: "puma", name: "Puma",
         faction: Europe, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 330, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
-        sight_m: 92, cost: 850, build_s: 12,
+        sight_m: 92, cost: 850, build_s: 12, seats: 1,
         weapon: "mk30_2",
         reality: (
             status: InService,
@@ -259,7 +259,7 @@
         id: "zbd_04a", name: "ZBD-04A",
         faction: China, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 300, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 800, build_s: 11,
+        sight_m: 92, cost: 800, build_s: 11, seats: 1,
         weapon: "zbd04a_30mm",
         reality: (
             status: InService,
@@ -377,7 +377,7 @@
         id: "bmp_3", name: "BMP-3",
         faction: Russia, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 290, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 750, build_s: 11,
+        sight_m: 92, cost: 750, build_s: 11, seats: 1,
         weapon: "2a72",
         reality: (
             status: InService,
@@ -495,7 +495,7 @@
         id: "bmp_2", name: "BMP-2",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 280, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 670, build_s: 10,
+        sight_m: 92, cost: 670, build_s: 10, seats: 1,
         weapon: "2a42",
         reality: (
             status: InService,
@@ -601,7 +601,7 @@
         id: "ua_bradley", name: "M2A2 Bradley ODS-SA",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 310, speed_cm_s: 1050, acceleration_cm_s2: 480, turn_deg_s: 90, radius_cm: 310,
-        sight_m: 92, cost: 800, build_s: 11,
+        sight_m: 92, cost: 800, build_s: 11, seats: 1,
         weapon: "m242",
         reality: (
             status: InService,
@@ -649,7 +649,7 @@
         id: "cv9040c", name: "CV9040C",
         faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 330, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 320,
-        sight_m: 92, cost: 850, build_s: 12,
+        sight_m: 92, cost: 850, build_s: 12, seats: 1,
         weapon: "bofors_40",
         reality: (
             status: InService,

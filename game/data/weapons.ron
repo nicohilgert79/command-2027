@@ -406,4 +406,30 @@
         range_m: 400, scatter_cm: 300, projectile_speed_m_s: 130,
         turret_turn_deg_s: 360, reload_ms: 240000, burst: 1, burst_interval_ms: 0,
     ),
+    // Panzerabwehrminen. Von diesen Werten zählt nur der Schaden, die Belege stehen in
+    // structures.ron beim Minenfeld.
+    (
+        id: "m87a1", name: "Volcano-Mine M87A1",
+        damage: 580, damage_kind: HighExplosive,
+        range_m: 1, scatter_cm: 0, projectile_speed_m_s: 1,
+        turret_turn_deg_s: 1, reload_ms: 1000, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "dm31", name: "Panzerabwehrmine DM31",
+        damage: 640, damage_kind: HighExplosive,
+        range_m: 1, scatter_cm: 0, projectile_speed_m_s: 1,
+        turret_turn_deg_s: 1, reload_ms: 1000, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "type_72_mine", name: "Panzerabwehrmine Typ 72",
+        damage: 590, damage_kind: HighExplosive,
+        range_m: 1, scatter_cm: 0, projectile_speed_m_s: 1,
+        turret_turn_deg_s: 1, reload_ms: 1000, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "tm_62m", name: "Panzerabwehrmine TM-62M",
+        damage: 620, damage_kind: HighExplosive,
+        range_m: 1, scatter_cm: 0, projectile_speed_m_s: 1,
+        turret_turn_deg_s: 1, reload_ms: 1000, burst: 1, burst_interval_ms: 0,
+    ),
 ]

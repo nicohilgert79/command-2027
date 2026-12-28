@@ -242,7 +242,7 @@ fn footings_follow_the_data() {
     for unit in &rules.units {
         let footing = unit.footing(&map, wood);
         if unit.mobility == Mobility::Air {
-            assert_eq!(*footing, Footing::PLAIN, "{}", unit.id);
+            assert_eq!(footing, Footing::PLAIN, "{}", unit.id);
             continue;
         }
         assert!(footing.pace < 100 && footing.shelter.air > 0 && footing.conceals);

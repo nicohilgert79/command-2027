@@ -1,0 +1,234 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Feldbefestigungen: Gräben und Panzersperren, die ein Pionier als Linie über die Karte zieht.
+//!
+//! Jede Linie zerfällt in kurze Stücke, die einzeln entstehen. Sie folgen den Zellen der Karte, damit
+//! Trupps im Graben genau darin gehen. Wo ein Stück nicht hinpasst, bleibt eine Lücke.
+
+use super::site::Layout;
+use super::{EntityId, Leg, PlayerId, Refusal, Structure, World};
+use crate::map::{Area, Cell, Facing, cell_at, cell_centre};
+use crate::num::{Fx, Vec2};
+use crate::rules::{Form, Role};
+
+/// Längste Linie, die sich auf einmal ziehen lässt, in Zellen.
+const LONGEST_LINE: usize = 32;
+/// So viele Schritte in dieselbe Richtung fasst ein Stück Graben zusammen.
+const PIECE_STEPS: usize = 3;
+
+/// Eine geplante Linie.
+#[derive(Clone, Debug, Default)]
+pub struct LinePlan {
+    pub pieces: Vec<LinePiece>,
+    /// Preis aller Stücke, die sich bauen lassen.
+    pub cost: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct LinePiece {
+    pub leg: Leg,
+    /// Warum es hier nicht geht.
+    pub problem: Option<Refusal>,
+    area: Area,
+}
+
+impl LinePlan {
+    /// Warum kein einziges Stück passt.
+    pub fn problem(&self) -> Option<Refusal> {
+        let is_possible = self.pieces.iter().any(|p| p.problem.is_none());
+        let first = self.pieces.iter().find_map(|p| p.problem);
+        first.filter(|_| !is_possible)
+    }
+}
+
+impl World {
+    /// Was entsteht, wenn dieser Spieler von `from` nach `to` eine Linie zieht.
+    pub fn plan_line(
+        &self,
+        player: PlayerId,
+        kind: usize,
+        from: Vec2,
+        to: Vec2,
+    ) -> Result<LinePlan, Refusal> {
+        self.may_place(player, kind)?;
+        let structure = &self.rules.structures[kind];
+        if !structure.form.is_line() {
+            return Err(Refusal::Unknown);
+        }
+        let mut layout = Layout::known(self, player);
+        let is_trench = structure.form == Form::Trench;
+        let snap = |at: Vec2| {
+            let cell = cell_at(at);
+            let around = Area::cell(cell).grown(1).cells();
+            let ends = around.filter(|c| is_trench && self.map.has_trench_in(*c));
+            let nearest = ends.min_by_key(|c| ((cell_centre(*c) - at).length_sq_raw(), *c));
+            nearest.unwrap_or(cell)
+        };
+        let cells = track(snap(from), snap(to));
+        let pieces = if is_trench {
+            runs(&cells)
+        } else {
+            posts(&cells)
+        };
+        let mut supplies = self.players[usize::from(player.0)].supplies;
+        let mut plan = LinePlan::default();
+        for leg in pieces {
+            let area = leg.area();
+            let mut check = layout.check_line(structure.form, leg);
+            if check.is_ok() && supplies < structure.cost {
+                check = Err(Refusal::Unaffordable);
+            }
+            if check.is_ok() {
+                supplies -= structure.cost;
+                plan.cost += structure.cost;
+                if !structure.form.lies_flat() {
+                    layout.add_barrier(area);
+                }
+            }
+            plan.pieces.push(LinePiece {
+                leg,
+                problem: check.err(),
+                area,
+            });
+        }
+        Ok(plan)
+    }
+
+    /// Legt die Baustellen einer Linie an und schickt die Pioniere hin.
+    pub(super) fn draw_line(
+        &mut self,
+        player: PlayerId,
+        units: &[EntityId],
+        kind: usize,
+        from: Vec2,
+        to: Vec2,
+    ) {
+        let engineers = self.owned_with(player, units, Role::Engineer);
+        let Ok(plan) = self.plan_line(player, kind, from, to) else {
+            return;
+        };
+        if engineers.is_empty() {
+            return;
+        }
+        let form = self.rules.structures[kind].form;
+        let mut sites = Vec::new();
+        for piece in plan.pieces.iter().filter(|p| p.problem.is_none()) {
+            // Etwas Ungesehenes im Weg lässt nur eine Lücke.
+            if Layout::actual(self, player)
+                .check_line(form, piece.leg)
+                .is_err()
+            {
+                continue;
+            }
+            *self.supplies_of(player) -= self.rules.structures[kind].cost;
+            let index = self.found(player, kind, piece.area, Facing::default());
+            self.structures[index].leg = Some(piece.leg);
+            if form == Form::Barrier {
+                self.map.set_barred(piece.area, true);
+            }
+            sites.push((self.structures[index].id, piece.area.centre()));
+        }
+        for engineer in engineers {
+            let unit = &mut self.units[engineer];
+            let nearest = sites
+                .iter()
+                .min_by_key(|(id, at)| ((*at - unit.pos).length_sq_raw(), *id));
+            if let Some((site, _)) = nearest {
+                unit.work_on(*site);
+            }
+        }
+        self.reroute();
+    }
+
+    /// Überträgt alle fertigen Gräben auf die Karte.
+    pub(super) fn mark_trenches(&mut self) {
+        let rules = &self.rules;
+        let trenches = self.structures.iter();
+        let trenches = trenches.filter(|s| s.form == Form::Trench && s.is_complete(rules));
+        let cells = trenches.filter_map(|s| s.leg).flat_map(Leg::cells);
+        self.map.set_trenches(cells);
+    }
+
+    /// Schüttet Gräben zu, wo ein Gebäude hinkommt.
+    pub(super) fn fill_trenches(&mut self, area: Area) {
+        let before = self.structures.len();
+        self.structures
+            .retain(|s| s.form != Form::Trench || !s.runs_through(area));
+        if self.structures.len() < before {
+            self.mark_trenches();
+        }
+    }
+}
+
+impl Structure {
+    /// Berührt das Stück Graben oder Pipeline diese Fläche?
+    pub(super) fn runs_through(&self, area: Area) -> bool {
+        self.leg
+            .is_some_and(|leg| leg.cells().any(|c| area.contains_cell(c)))
+    }
+}
+
+impl Leg {
+    /// Zellen, durch die es verläuft.
+    pub(super) fn cells(self) -> impl Iterator<Item = Cell> {
+        track(cell_at(self.from), cell_at(self.to)).into_iter()
+    }
+}
+
+/// Zellen auf dem geraden Weg zwischen zwei Zellen. Jede grenzt an die nächste, auch über Eck.
+fn track(from: Cell, to: Cell) -> Vec<Cell> {
+    let (dx, dy) = (to.0 - from.0, to.1 - from.1);
+    let steps = dx.abs().max(dy.abs());
+    let at = |distance: i32, i: i32| {
+        // Kaufmännisch gerundet, in beide Richtungen gleich
+        let twice = 2 * distance * i;
+        (twice.abs() + steps) / (2 * steps) * twice.signum()
+    };
+    let cells = (0..=steps).map(|i| {
+        if steps == 0 {
+            from
+        } else {
+            (from.0 + at(dx, i), from.1 + at(dy, i))
+        }
+    });
+    cells.take(LONGEST_LINE).collect()
+}
+
+/// Fasst Zellen zu geraden Stücken zusammen, von Mitte zu Mitte.
+fn runs(cells: &[Cell]) -> Vec<Leg> {
+    let step = |i: usize| (cells[i].0 - cells[i - 1].0, cells[i].1 - cells[i - 1].1);
+    let mut legs = Vec::new();
+    let mut start = 0;
+    for i in 1..cells.len() {
+        let ends = i + 1 == cells.len() || i - start == PIECE_STEPS || step(i + 1) != step(i);
+        if ends {
+            legs.push(Leg {
+                from: cell_centre(cells[start]),
+                to: cell_centre(cells[i]),
+            });
+            start = i;
+        }
+    }
+    legs
+}
+
+/// Ein Stück je Zelle, quer zur Linie gedacht. Es reicht zur Hälfte in jede Nachbarzelle.
+fn posts(cells: &[Cell]) -> Vec<Leg> {
+    let last = cells.len() - 1;
+    let along = |i: usize| {
+        let (a, b) = (cells[i.saturating_sub(1)], cells[(i + 1).min(last)]);
+        let way = cell_centre(b) - cell_centre(a);
+        let length = way.length();
+        if length == 0 {
+            Vec2::from_metres(2, 0)
+        } else {
+            way * Fx::from_num(2) / length
+        }
+    };
+    let posts = cells.iter().enumerate();
+    posts
+        .map(|(i, cell)| Leg {
+            from: cell_centre(*cell) - along(i),
+            to: cell_centre(*cell) + along(i),
+        })
+        .collect()
+}

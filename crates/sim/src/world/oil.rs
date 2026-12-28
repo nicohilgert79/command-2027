@@ -8,7 +8,7 @@ use super::base::next_site;
 use super::{EntityId, Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, World};
 use crate::map::{Area, Costs, cell_at, cell_centre};
 use crate::num::{Fx, Vec2};
-use crate::rules::Role;
+use crate::rules::{Form, Role};
 
 /// Breite und Tiefe eines Ölfelds in Zellen, so groß ist auch der Förderturm.
 pub const FIELD_SIZE: (i32, i32) = (5, 5);
@@ -42,16 +42,9 @@ pub struct Leg {
 }
 
 impl Leg {
-    fn area(self) -> Area {
+    pub(super) fn area(self) -> Area {
         Area::cell(cell_at((self.from + self.to) / Fx::from_num(2)))
     }
-}
-
-/// Zu welchem Turm ein Stück Pipeline gehört.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub struct Pipe {
-    pub well: EntityId,
-    pub leg: Leg,
 }
 
 /// Was für eine vollständige Pipeline noch fehlt.
@@ -107,7 +100,7 @@ impl World {
             Some(pipeline) => pipeline.clone(),
             None => self.survey(player, tower.area)?,
         };
-        let is_laid = |leg: &Leg| own.iter().any(|s| s.pipe.is_some_and(|p| p.leg == *leg));
+        let is_laid = |leg: &Leg| own.iter().any(|s| s.leg == Some(*leg));
         let legs = pipeline.legs.iter().copied();
         let missing: Vec<Leg> = legs.filter(|leg| !is_laid(leg)).collect();
 
@@ -150,7 +143,8 @@ impl World {
         for leg in plan.missing {
             self.found(player, kind, leg.area(), Default::default());
             let site = self.structures.last_mut().expect("gerade angefügt");
-            site.pipe = Some(Pipe { well, leg });
+            site.feeds = Some(well);
+            site.leg = Some(leg);
         }
         let engineer = plan.engineer.and_then(|id| self.unit_index(id));
         if let Some(engineer) = engineer {
@@ -167,12 +161,15 @@ impl World {
     }
 
     fn pipe_kind(&self) -> Option<usize> {
-        self.rules.structures.iter().position(|t| t.is_pipeline)
+        self.rules
+            .structures
+            .iter()
+            .position(|t| t.form == Form::Pipeline)
     }
 
     fn pipes_of(&self, well: EntityId) -> impl Iterator<Item = &Structure> {
         let structures = self.structures.iter();
-        structures.filter(move |s| s.pipe.is_some_and(|p| p.well == well))
+        structures.filter(move |s| s.feeds == Some(well))
     }
 
     fn is_open_centre(&self, player: PlayerId, id: EntityId) -> bool {
@@ -217,15 +214,15 @@ impl World {
 
     /// Entfernt Stücke, die zu keinem Turm mehr gehören.
     pub(super) fn remove_loose_pipes(&mut self) {
-        let belongs = |pipe: Pipe| {
-            let well = self.structure(pipe.well);
+        let belongs = |well: EntityId, leg: Option<Leg>| {
+            let well = self.structure(well);
             let pipeline = well.and_then(|w| w.well.pipeline.as_ref());
-            pipeline.is_some_and(|p| p.legs.contains(&pipe.leg))
+            pipeline.is_some_and(|p| leg.is_some_and(|leg| p.legs.contains(&leg)))
         };
         let loose = self
             .structures
             .iter()
-            .filter(|s| !s.pipe.is_none_or(belongs));
+            .filter(|s| s.feeds.is_some_and(|well| !belongs(well, s.leg)));
         let loose: Vec<EntityId> = loose.map(|s| s.id).collect();
         if !loose.is_empty() {
             self.structures.retain(|s| !loose.contains(&s.id));

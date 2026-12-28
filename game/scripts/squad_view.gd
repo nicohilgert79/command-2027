@@ -29,6 +29,8 @@ var _alert := 0.0
 var _shooter := 0
 ## Ortschaften, deren Häusern die Soldaten ausweichen. Für die Regeln stehen sie einfach darin.
 var town: Town
+## Gräben, in denen sie hintereinander gehen
+var trenches: TrenchNet
 ## Von hier laufen genesene Soldaten herbei. Ohne Lazarett stehen sie auf, wo sie liegen.
 var refuge := Vector2.INF
 ## Wer noch auf dem Weg vom Lazarett zu seinem Trupp ist (1) und wer nicht (0).
@@ -80,13 +82,21 @@ func apply_pose(
 ) -> void:
 	_terrain = terrain
 	position = Vector3(x, terrain.at(x, z), z)
+	if aboard:
+		# Beim Aussteigen kommen alle aus derselben Tür.
+		for i in _places.size():
+			_places[i] = Vector2(x, z) + _jitter[i]
+		return
 	_alert = maxf(_alert - delta, 0.0)
 	var gun_facing := turret_rotation if _alert > 0.0 else hull_rotation
 	var standing := maxi(ceili(health * _places.size()), 1)
+	var trench := trenches.leg_at(Vector2(x, z)) if trenches else PackedVector2Array()
 	for i in _places.size():
 		var slot: Vector2 = _model.slots[i] + _jitter[i]
 		var goal := Vector2(x, z) + slot.rotated(-hull_rotation)
-		if town:
+		if trench:
+			goal = trenches.place(Vector2(x, z), trench, i, _places.size())
+		elif town:
 			goal = town.outside(goal)
 		if _places[i] == Vector2.INF:
 			_places[i] = goal

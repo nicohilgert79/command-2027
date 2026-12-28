@@ -33,6 +33,10 @@ const STRUCTURES: Dictionary[String, String] = {
 	"air_defence_post": "Schützt vor Hubschraubern, Drohnen und Transportflugzeugen. Schweigt bei Strommangel.",
 	"oil_derrick": "Fördert auf einem Ölfeld Nachschub, ganz ohne Transporter. Eine Pipeline zum Nachschubzentrum steigert die Menge.",
 	"drop_zone": "Hier werfen Transportflugzeuge Nachschub ab. Schießt der Gegner sie vorher ab, kommt nichts an.",
+	"trench": "Mit gedrückter Maustaste ziehen. Trupps darin sind schwer zu treffen und bleiben unentdeckt, auch wenn sie gehen. Gegen Drohnen schützt er weniger.",
+	"barrier": "Mit gedrückter Maustaste ziehen. Fahrzeuge müssen außen herum, Trupps gehen hindurch. Wege lassen sich nie ganz verschließen.",
+	"bunker": "Ein Trupp besetzt ihn mit einem Rechtsklick, schießt heraus und dabei weiter als sonst. Fällt der Bunker, kommt der Trupp angeschlagen heraus.",
+	"minefield": "Der Gegner sieht die Minen nicht, bis ein Fahrzeug darauffährt, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Trupps lösen sie nicht aus. Pioniere räumen fremde Felder.",
 	"pipeline": "Verbindet einen Förderturm mit dem Nachschubzentrum.",
 }
 
@@ -54,6 +58,8 @@ static func of_unit(type: Dictionary) -> String:
 	text += "\n[color=#e59a7f]%s[/color] %s" % ["Vorsicht vor:" if type.armed else "Schwäche:", notes.bad]
 	if type.armed:
 		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
+	if type.seats:
+		text += "\nNimmt einen Trupp mit."
 	return text + "\n[color=#a9b5a6]Vorbild: %s[/color]" % type.armament
 
 
@@ -66,9 +72,11 @@ static func of_strike(weapon: Dictionary) -> String:
 
 ## Hinweis zu einem Gebäude in BBCode.
 static func of_structure(type: Dictionary) -> String:
-	var facts := "%d s" % type.seconds
+	var facts := "%d s%s" % [type.seconds, " je Stück" if type.is_line else ""]
 	if type.power:
 		facts += " · %s %d Strom" % ["erzeugt" if type.power > 0 else "braucht", absi(type.power)]
+	if type.mine_count:
+		facts += " · %d Minen" % type.mine_count
 	if type.limit:
 		facts += " · höchstens %d" % type.limit
 	var text := "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]

@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -72,6 +72,8 @@ func _run() -> void:
 				await _test_town()
 			"nations":
 				await _test_nations()
+			"works":
+				await _test_works()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -348,7 +350,7 @@ func _test_nations() -> void:
 			var model := StructureFactory.build(id, sizes[id], faction)
 			var box: AABB = model.body.get_aabb()
 			var half := sizes[id] / 2.0 + Vector2.ONE * 0.15
-			if id != "pipeline" and (maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y):
+			if id not in ["pipeline", "trench"] and (maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y):
 				beyond.append(id)
 			solids[id] = model.body.generate_triangle_mesh()
 			if id in ["headquarters", "barracks", "vehicle_factory", "airfield", "power_plant"]:
@@ -683,8 +685,7 @@ func _test_base_building() -> void:
 	_check(_panel.visible and _panel._actions.size() == 6 and _panel._tabs.visible, "der Pionier bietet sechs Gebäude für die Wirtschaft an")
 	await _press(KEY_M)
 	await process_frame
-	_check(_panel._actions.size() == 6 and _simulation.structure_types().filter(func(t: Dictionary) -> bool: return not t.is_pipeline).size() == 12,
-		"M blättert zu sechs weiteren für das Militär")
+	_check(_panel._actions.size() == 4 and _panel._tab == "military", "M blättert zu vier weiteren für das Militär")
 	_check(_panel._actions[0].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 	await _click(_panel._tabs.get_child(0).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	await process_frame
@@ -870,7 +871,7 @@ func _test_oil() -> void:
 	_advance(3)
 	await process_frame
 	_check(_world.pipes.size() >= 2, "C verlegt sie in Stücken (%d)" % _world.pipes.size())
-	_check(_world.structures.values().all(func(v: StructureView) -> bool: return not v.type.is_pipeline), "sie zählen nicht als Gebäude")
+	_check(_world.structures.values().all(func(v: StructureView) -> bool: return v.type.form != "pipeline"), "sie zählen nicht als Gebäude")
 	_check(_panel._actions.size() == 1 and _panel._actions[0].cost == 0, "bis sie fertig ist, lässt sich ein Pionier schicken")
 	_advance(300)
 	await process_frame
@@ -948,6 +949,94 @@ func _build(id: String, at: Vector3) -> void:
 		_advance(5)
 		if _structure(id) and _structure(id).is_complete():
 			break
+
+
+## Gräben, Sperren, Minen, ein Bunker und Trupps, die ihn besetzen oder im Schützenpanzer mitfahren.
+func _test_works() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")).replace("supplies: 8000", "supplies: 30000") \
+		+ "army: [(role: Engineer, count: 1), (role: InfantryFightingVehicle, count: 1), (role: Infantry, count: 2)])"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var home := _structure("headquarters").position
+	var terrain: Terrain = _main.get_node("Battlefield").terrain
+	await _build("barracks", home + Vector3(9.0, 0.0, 0.0) * CELL)
+	await _click(_commander._screen_position(_own("builds")[0]), MOUSE_BUTTON_LEFT)
+	await process_frame
+	await _press(KEY_M)
+	await process_frame
+	await _press(KEY_M)
+	await process_frame
+	_check(_panel._tab == "fortification" and _panel._actions.size() == 6, "der dritte Reiter bietet sechs Stellungen an")
+	await _press(KEY_M)
+	await process_frame
+	_check(_panel._tab == "economy", "danach geht es von vorne los")
+
+	var before := _simulation.supplies(0)
+	var start := home + Vector3(-2.0, 0.0, -8.0) * CELL
+	var way := Vector3(7.0, 0.0, 0.0) * CELL
+	var trench := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == "trench")
+	_commander.place(trench)
+	_commander._update_ghost()
+	_check(not _commander.ghost.visible and _commander._draws_line(), "einen Graben zieht man als Linie")
+	await _drag_at(start, way)
+	_advance(1)
+	_check(_world.works.size() >= 2 and _commander.placing == -1, "Ziehen legt ihn in Stücken an (%d)" % _world.works.size())
+	_check(before - _simulation.supplies(0) == _world.works.size() * 60, "jedes Stück kostet 60 Nachschub")
+	_check(is_equal_approx(terrain.at(start.x + 10.0, start.z), terrain.natural(start.x + 10.0, start.z)), "noch ist nichts ausgehoben")
+	_advance(150)
+	_check(_world.works.values().all(func(w: WorkView) -> bool: return w.is_complete()), "der Pionier hebt alle aus")
+	var middle: Vector2 = _world.works.values()[0].to
+	_check(terrain.at(middle.x, middle.y) < terrain.natural(middle.x, middle.y) - 1.0, "der Boden ist vertieft")
+	_check(_simulation.ground_at(middle, -1).name == "Schützengraben", "der Bodenhinweis nennt den Graben")
+
+	var squads := _own("infantry")
+	_simulation.order_move(0, PackedInt32Array([squads[0].id]), middle, false)
+	_advance(150)
+	var dug_in := squads[0] as SquadView
+	_check(dug_in.concealed and dug_in.position.distance_to(Vector3(middle.x, dug_in.position.y, middle.y)) < 6.0, "ein Trupp geht hinein und ist dort getarnt")
+	var strays := Array(dug_in._places).filter(func(at: Vector2) -> bool: return _world.trenches.leg_at(at).is_empty() or terrain.at(at.x, at.y) > terrain.natural(at.x, at.y) - 0.5)
+	_check(strays.is_empty(), "kein Soldat steht neben dem Graben (%d)" % strays.size())
+
+	var carrier := _own("seats")[0]
+	_commander._select([squads[1]], false)
+	_commander.camera.look_at_point(carrier.position, 0.0)
+	await _click_at(carrier.position + Vector3.UP, MOUSE_BUTTON_RIGHT)
+	_advance(120)
+	_check(squads[1].aboard and not squads[1].visible and _world.crews.has(carrier.id), "ein Rechtsklick lässt einen Trupp in den Schützenpanzer steigen")
+	_check(not squads[1].selected and _commander.unit_count() == 4, "er ist nicht mehr auszuwählen, zählt aber noch")
+	_commander._select([carrier], false)
+	await process_frame
+	_check("Fährt mit" in _panel._details.text, "die Leiste nennt ihn")
+	await _press(KEY_P)
+	_advance(10)
+	_check(not squads[1].aboard and squads[1].visible, "P lässt ihn aussteigen")
+
+	await _build("bunker", home + Vector3(-8.0, 0.0, 0.0) * CELL)
+	var bunker := _structure("bunker")
+	_check(bunker and bunker.is_complete(), "der Bunker steht")
+	if not bunker:
+		return
+	_commander._select([squads[1]], false)
+	await _click_at(bunker.position + Vector3.UP * 2.0, MOUSE_BUTTON_RIGHT)
+	_advance(200)
+	_choose(bunker)
+	await process_frame
+	_check(_world.crews.has(bunker.id) and "Besetzt" in _panel._details.text, "ein Rechtsklick besetzt ihn")
+	for turn in 8:
+		var aim := Vector3.RIGHT.rotated(Vector3.UP, turn * TAU / 8.0)
+		var slit := bunker.embrasure(aim) - bunker.position
+		_check(absf(maxf(absf(slit.x), absf(slit.z)) - 3.7) < 0.01, "geschossen wird aus der Scharte")
+	await _press(KEY_P)
+	_advance(20)
+	_check(not _world.crews.has(bunker.id), "P räumt ihn wieder")
+
+	var count := _world.works.size()
+	await _build("minefield", home + Vector3(-7.0, 0.0, -7.0) * CELL)
+	_advance(120)
+	var fields := _world.works.values().filter(func(w: WorkView) -> bool: return w.is_minefield())
+	_check(_world.works.size() == count + 1 and fields[0].is_complete() and fields[0].state.mines == 6, "ein Minenfeld mit sechs Minen liegt bereit")
 
 
 func _test_victory() -> void:

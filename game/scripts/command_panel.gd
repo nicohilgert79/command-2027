@@ -15,6 +15,8 @@ signal development_requested
 signal mission_requested(mission: Commander.Mission)
 signal stop_requested
 signal retreat_requested
+## Trupps sollen aus dem ausgewählten Fahrzeug oder Bunker aussteigen.
+signal unload_requested
 ## Dauerbefehl an die Auswahl: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`
 signal habit_requested(habit: int, on: bool)
 ## Nur noch Einheiten dieses Typs auswählen.
@@ -33,8 +35,8 @@ const MEMBER_SIZE := Vector2(83, 62)
 const QUEUE_SLOTS := 9
 const QUEUE_SIZE := Vector2(55, 41)
 ## Reiter im Baumenü: `group` in `RtsSimulation.structure_types` und Aufschrift.
-const TABS: Dictionary[String, String] = {"economy": "Wirtschaft", "military": "Militär"}
-## Wechselt zum anderen Reiter.
+const TABS: Dictionary[String, String] = {"economy": "Wirtschaft", "military": "Militär", "fortification": "Stellungen"}
+## Wechselt zum nächsten Reiter.
 const TAB_KEY := KEY_M
 
 var unit_types: Array[Dictionary] = []
@@ -42,6 +44,8 @@ var structure_types: Array[Dictionary] = []
 ## Aus `RtsSimulation.ranks`
 var ranks: Array[Dictionary] = []
 var portraits: Portraits
+## Trupps an Bord, aus `WorldView.crews`
+var crews: Dictionary[int, Array] = {}
 ## Dieser Befehl wartet gerade auf ein Ziel.
 var mission := Commander.Mission.NONE
 ## Bei zu wenig Strom arbeiten die Gebäude langsamer.
@@ -130,13 +134,16 @@ func _show_units(units: Array[VehicleView]) -> void:
 	var engineers := units.filter(func(v: VehicleView) -> bool: return v.type.builds)
 	var fighters := units.filter(func(v: VehicleView) -> bool: return v.type.armed)
 	var rank := units[0].rank if units.size() == 1 else 0
-	if _begin("%s %d %s" % [counts, rank, _tab]):
+	var carriers := units.filter(func(v: VehicleView) -> bool: return crews.has(v.id))
+	if _begin("%s %d %s %s" % [counts, rank, _tab, carriers]):
 		_single.visible = counts.size() == 1
 		_group.visible = counts.size() > 1
 		if counts.size() == 1:
 			var type := units[0].type
 			var weapon := "%s, %d m" % [type.weapon, type.range] if type.armed else "unbewaffnet"
 			var details := "%s\n%s" % [type.role, weapon]
+			if type.seats and units.size() == 1:
+				details += "\n" + _describe_crew(units[0].id, "Fährt mit: %s", "Platz für einen Trupp")
 			if rank > 0:
 				details += "\n%s: %s" % [ranks[rank - 1].name, ", ".join(ranks[rank - 1].effects)]
 			_introduce(portraits.unit(units[0].kind), type.name, details, units.size())
@@ -144,10 +151,12 @@ func _show_units(units: Array[VehicleView]) -> void:
 			for kind in counts:
 				_add_member(kind, counts[kind])
 		_add_orders(not fighters.is_empty(), not engineers.is_empty())
+		if carriers:
+			_add_unload()
 		if engineers:
 			_add_tabs()
 			var offered := range(structure_types.size()).filter(func(kind: int) -> bool:
-				return structure_types[kind].group == _tab and not structure_types[kind].is_pipeline)
+				return structure_types[kind].group == _tab and structure_types[kind].form != "pipeline")
 			_set_columns(offered.size())
 			for kind: int in offered:
 				var type := structure_types[kind]
@@ -168,7 +177,7 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 	var annex: Dictionary = structure.type.annex
 	var extending: bool = structure.state.annex >= 0.0 and structure.state.annex < 1.0
 	var products: PackedInt32Array = structure.state.products
-	if _begin("%d %s %s %s %s %s" % [structure.id, complete, products, plan, extending, structure.has_annex()]):
+	if _begin("%d %s %s %s %s %s %s" % [structure.id, complete, products, plan, extending, structure.has_annex(), crews.has(structure.id)]):
 		_single.show()
 		_group.hide()
 		_introduce(portraits.structure(structure.kind), structure.type.name, "", 1)
@@ -191,6 +200,8 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 			_annex = button if extending else null
 		if complete and structure.type.is_research_centre:
 			_add_order(UpgradeCard.STAR, KEY_C, "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
+		if crews.has(structure.id):
+			_add_unload()
 		_queue.visible = not products.is_empty()
 	_show_queue(structure)
 	_sell.update(structure.state.refund, structure.state.alarm, complete)
@@ -238,6 +249,8 @@ func _status(structure: StructureView) -> String:
 		lines.append("Nächster Flug in %s" % Briefing.clock(ceili((1.0 - structure.state.waited) * type.airdrop_seconds)))
 	if type.is_research_centre:
 		lines.append("Gibt die Stufen 2 und 3 der Entwicklung frei")
+	if type.garrison:
+		lines.append(_describe_crew(structure.id, "Besetzt: %s", "Unbesetzt. Rechtsklick mit einem Trupp besetzt ihn."))
 	var care := structure.care()
 	if care:
 		lines.append(Briefing.of_care(care))
@@ -254,7 +267,7 @@ func _status(structure: StructureView) -> String:
 
 ## Knopf, der einen Förderturm anschließt oder seine Pipeline flickt.
 func _add_pipeline(plan: Dictionary) -> void:
-	var kind := structure_types.find_custom(func(type: Dictionary) -> bool: return type.is_pipeline)
+	var kind := structure_types.find_custom(func(type: Dictionary) -> bool: return type.form == "pipeline")
 	var title := "Pipeline verlegen"
 	var about := "Führt zum nächsten Nachschubzentrum. Ein Pionier verlegt sie Stück für Stück. Der Gegner kann sie unterbrechen."
 	if plan.is_repair and plan.cost:
@@ -266,6 +279,18 @@ func _add_pipeline(plan: Dictionary) -> void:
 	var hint := "[b]%s[/b]\n%s" % [title, about]
 	_add_action({name = title, cost = plan.cost}, portraits.structure(kind), hint, -1, pipeline_requested.emit)
 	_actions[-1].problem = plan.problem
+
+
+## Wer in diesem Fahrzeug oder Bunker sitzt
+func _describe_crew(carrier: int, manned: String, empty: String) -> String:
+	if not crews.has(carrier):
+		return empty
+	return manned % ", ".join(crews[carrier].map(func(squad: VehicleView) -> String:
+		return "%s (%d %%)" % [squad.type.name, roundi(squad.health * 100.0)]))
+
+
+func _add_unload() -> void:
+	_add_order(preload("res://assets/icons/unload.svg"), KEY_P, "[b]Aussteigen[/b]\nDer Trupp steigt aus und bleibt in der Nähe.", unload_requested.emit)
 
 
 func _produce(kind: int) -> void:
@@ -311,7 +336,7 @@ func _add_tabs() -> void:
 		tab.add_theme_font_override("font", ActionButton.BOLD)
 		tab.add_theme_font_size_override("font_size", 15)
 		tab.pressed.connect(show_tab.bind(group))
-		if group != _tab:
+		if group == TABS.keys()[(TABS.keys().find(_tab) + 1) % TABS.size()]:
 			var event := InputEventKey.new()
 			event.physical_keycode = TAB_KEY
 			tab.shortcut = Shortcut.new()

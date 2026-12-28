@@ -5,7 +5,8 @@
 // deren Waffe auf dem Gebäude steht. `power` ist der erzeugte Strom, negativ beim Verbrauch.
 // `care` setzt eigene Einheiten im Umkreis instand, sobald sie zehn Sekunden nicht getroffen wurden.
 // `annex` ist ein Anbau, den man am fertigen Gebäude dazukauft. `group` bestimmt den Reiter im
-// Baumenü.
+// Baumenü. `form` unterscheidet, was kein Gebäude ist: Pipelines, Gräben, Panzersperren und
+// Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können.
 [
     (
         id: "headquarters", name: "Kommandozentrale",
@@ -61,14 +62,14 @@
     ),
     (
         id: "anti_tank_post", name: "Panzerabwehrstellung",
-        group: Military,
+        group: Fortification,
         size: (3, 3), hit_points: 1000, sight_m: 88, cost: 1000, build_s: 12,
         requires: "barracks",
         armament: AntiTankTeam,
     ),
     (
         id: "air_defence_post", name: "Flugabwehrstellung",
-        group: Military,
+        group: Fortification,
         size: (3, 3), hit_points: 1000, sight_m: 104, cost: 1000, build_s: 12, power: -2,
         requires: "vehicle_factory",
         armament: AirDefence,
@@ -102,6 +103,53 @@
         group: Economy,
         size: (1, 1), hit_points: 220, sight_m: 8, cost: 50, build_s: 2,
         requires: "oil_derrick",
-        is_pipeline: true,
+        form: Pipeline,
+    ),
+    // Ein Stück von höchstens drei Zellen. Pioniere ziehen ganze Linien davon.
+    (
+        id: "trench", name: "Schützengraben",
+        group: Fortification,
+        size: (1, 1), hit_points: 400, sight_m: 8, cost: 60, build_s: 3,
+        requires: "headquarters",
+        form: Trench,
+    ),
+    (
+        id: "barrier", name: "Panzersperre",
+        group: Fortification,
+        size: (1, 1), hit_points: 600, sight_m: 8, cost: 50, build_s: 2,
+        requires: "headquarters",
+        form: Barrier,
+    ),
+    (
+        id: "bunker", name: "Bunker",
+        group: Fortification,
+        size: (3, 3), hit_points: 1700, sight_m: 88, cost: 800, build_s: 12,
+        requires: "barracks",
+        garrison: 1,
+    ),
+    (
+        id: "minefield", name: "Minenfeld",
+        group: Fortification,
+        size: (3, 3), hit_points: 200, sight_m: 8, cost: 450, build_s: 8,
+        requires: "barracks",
+        form: Minefield,
+        // Jede Nation legt ihre eigenen Minen. Bei der Typ 72 ist nur belegt, dass sie aus China stammt.
+        // Eine frei zugängliche Quelle zum heutigen Bestand der Volksbefreiungsarmee fehlt noch.
+        mines: (
+            count: 6,
+            types: {
+                Usa: (weapon: "m87a1", source: "https://www.army.mil/article/169261/area_denial"),
+                Europe: (
+                    weapon: "dm31",
+                    source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/minenverlegesystem-85",
+                ),
+                China: (
+                    weapon: "type_72_mine",
+                    source: "https://en.wikipedia.org/wiki/Type_72_metallic_anti-tank_mine",
+                ),
+                Russia: (weapon: "tm_62m", source: "https://www.hrw.org/news/2023/06/13/landmine-use-ukraine"),
+                Ukraine: (weapon: "tm_62m", source: "https://www.hrw.org/news/2023/06/13/landmine-use-ukraine"),
+            },
+        ),
     ),
 ]

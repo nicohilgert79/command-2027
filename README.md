@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
-Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
 und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
@@ -36,7 +36,8 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
    Trupps zu Fuß, vom **Heeresflugplatz** Hubschrauber und Drohnen.
 4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer,
    und Flugabwehrstellungen schießen nicht.
-5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern.
+5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern, Trupps in Gräben und Bunkern
+   unterbringen.
 6. Neue Einnahmen erschließen, denn die Lager gehen zur Neige.
 
 | Einnahmequelle | Ertrag | Schwachstelle |
@@ -76,6 +77,18 @@ bedeutet. Fluggeräte spüren vom Gelände nichts.
 
 Autos, Heuballen, Strommasten und was sonst noch herumsteht, halten niemanden auf und geben keine Deckung. Drüberfahren
 lohnt sich trotzdem.
+
+**Stellungen** stehen im dritten Reiter des Baumenüs:
+
+| Stellung | Wirkung |
+|---|---|
+| **Schützengraben** (60 je Stück) | Mit gedrückter Maustaste ziehen. Trupps darin nehmen viel weniger Schaden, am wenigsten schützt er vor Drohnen. Sie bleiben auch beim Gehen getarnt, bis sie schießen oder jemand auf 28 m herankommt |
+| **Panzersperre** (50 je Stück) | Fahrzeuge müssen außen herum, Trupps gehen hindurch. Ganz verschließen lässt sich ein Weg nicht |
+| **Bunker** (800) | Platz für einen Trupp, der herausschießt und dabei ein Viertel weiter reicht. Fällt der Bunker, kommt er mit halber Kraft heraus |
+| **Minenfeld** (450) | Sechs Minen, die nur gegnerische Fahrzeuge auslösen. Sie bleiben verborgen, bis eine hochgeht, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Pioniere räumen fremde Felder |
+
+Schützenpanzer nehmen einen Trupp mit: Trupp wählen, Rechtsklick auf das Fahrzeug. Wer darin sitzt, sieht und
+schießt nicht. P lässt ihn aussteigen, ebenso aus dem Bunker.
 
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
@@ -129,9 +142,12 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Linksklick, Rahmen | auswählen, mit Umschalt hinzufügen |
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
+| Rechtsklick auf Bunker oder Schützenpanzer | gewählte Trupps besetzen ihn oder steigen ein |
+| P | Trupps steigen aus |
+| Linksklick und ziehen bei Graben und Panzersperre | Länge und Richtung festlegen; Umschalt behält das Werkzeug |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
 | C, V, B, N, M, G, H, J, K, L | Gebäude oder Einheit aus der Leiste unten bauen |
-| M bei gewähltem Pionier | im Baumenü zwischen Wirtschaft und Militär wechseln |
+| M bei gewähltem Pionier | im Baumenü zwischen Wirtschaft, Militär und Stellungen wechseln |
 | Linksklick bei der Platzsuche | bauen; zieht man vor dem Loslassen, zeigt das Tor dorthin. Der Platz rückt von selbst bis zu 16 m zurecht |
 | R | bei der Platzsuche das Gebäude drehen, sonst Entwicklung öffnen und schließen |
 | Z, U, I, O (die Reihe über dem Bauen) | Schlag auslösen, dann Linksklick auf das Ziel |

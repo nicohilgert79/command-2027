@@ -236,6 +236,11 @@ func sheet(material: StringName, rows: Array[PackedVector3Array]) -> void:
 			_corners(material, Transform3D.IDENTITY, points, facing, 0.0)
 
 
+## Viereck mit einer Normalen je Ecke. Zu sehen ist die Seite, auf die sie zeigen.
+func face(material: StringName, points: Array[Vector3], normals: Array[Vector3]) -> void:
+	_corners(material, Transform3D.IDENTITY, points, normals, 0.0)
+
+
 ## Umlaufende Kette. `outline` ist die Außenseite in der Seitenansicht. Die Texturkoordinate x
 ## läuft in Metern um die Kette, damit der Shader die Glieder zeichnen und bewegen kann.
 func belt(material: StringName, outline: PackedVector2Array, width: float, z: float, thickness := 0.09) -> void:
@@ -276,6 +281,16 @@ func belt(material: StringName, outline: PackedVector2Array, width: float, z: fl
 				[normal, normal, normal, normal], 0.0,
 				[Vector2(run, 2), Vector2(run + length, 2), Vector2(run + length, 2.2), Vector2(run, 2.2)])
 		run += length
+
+
+## Übernimmt alles aus einem anderen Modell.
+func merge(other: MeshKit) -> void:
+	for material: StringName in other._surfaces:
+		if not _surfaces.has(material):
+			_surfaces[material] = other._surfaces[material]
+			continue
+		for part: String in _surfaces[material]:
+			_surfaces[material][part].append_array(other._surfaces[material][part])
 
 
 ## Höchster Punkt aller Körper.

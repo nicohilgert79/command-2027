@@ -10,12 +10,13 @@
 
 mod care;
 mod progress;
+mod works;
 
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 use crate::world::{
-    Command, Depot, EntityId, Event, FIELD_SIZE, Order, Pipe, PlayerCommand, PlayerId, Refusal,
+    Command, Depot, EntityId, Event, FIELD_SIZE, Order, PlayerCommand, PlayerId, Refusal,
     Structure, TICKS_PER_SECOND, Unit, View, World,
 };
 
@@ -107,6 +108,9 @@ impl Difficulty {
                 peace: seconds(6 * 60),
                 upgrades: 1,
                 has_workshop: false,
+                bunkers: 0,
+                minefields: 0,
+                carries: false,
                 retreat: 0,
             },
             Self::Medium => Style {
@@ -125,6 +129,9 @@ impl Difficulty {
                 peace: seconds(4 * 60),
                 upgrades: 5,
                 has_workshop: true,
+                bunkers: 1,
+                minefields: 1,
+                carries: true,
                 retreat: 20,
             },
             Self::Hard => Style {
@@ -144,6 +151,9 @@ impl Difficulty {
                 peace: seconds(2 * 60),
                 upgrades: usize::MAX,
                 has_workshop: true,
+                bunkers: 2,
+                minefields: 2,
+                carries: true,
                 retreat: 35,
             },
         }
@@ -228,6 +238,12 @@ struct Style {
     /// So viele Stufen von Entwicklungswegen erwirbt er höchstens.
     upgrades: usize,
     has_workshop: bool,
+    /// Bunker. Wer welche baut, zieht davor auch einen Graben und Sperren.
+    bunkers: usize,
+    /// Minenfelder auf dem Weg zum Gegner
+    minefields: usize,
+    /// Nehmen seine Schützenpanzer Trupps mit?
+    carries: bool,
     /// Angreifer mit weniger Trefferpunkten (in Prozent) fahren zur Instandsetzung zurück.
     retreat: i32,
 }
@@ -373,9 +389,11 @@ impl Computer {
         if let Some(intruder) = intruder {
             turn.attack_towards(reserve.into_iter(), intruder);
         } else if self.is_time_to_attack(turn, &reserve) {
+            turn.mount(&reserve);
             self.attackers.extend(reserve.iter().map(|u| u.id));
             self.waves += 1;
         } else {
+            turn.man_works(&mut reserve);
             let strays = reserve
                 .iter()
                 .filter(|u| is_idle(u) && !u.pos.is_within(gathering_place, GATHER_RADIUS));
@@ -385,7 +403,11 @@ impl Computer {
 
         let attackers = army.iter().filter(|u| self.attackers.contains(&u.id));
         let attackers: Vec<&Unit> = attackers.copied().collect();
-        let waiting: Vec<&Unit> = attackers.iter().copied().filter(|u| is_idle(u)).collect();
+        turn.dismount(&self.attackers);
+        let waiting = attackers.iter().copied();
+        let waiting: Vec<&Unit> = waiting
+            .filter(|u| is_idle(u) && !turn.waits_for_squad(u))
+            .collect();
         if let Some(target) = waiting.first().and_then(|u| turn.target(u.pos)) {
             turn.attack_towards(waiting.into_iter(), target);
         }
@@ -522,8 +544,9 @@ impl<'a> Turn<'a> {
         units.filter(move |u| self.role(u) == role)
     }
 
+    /// Alle Kampfeinheiten, die gerade Befehle annehmen, also ohne Besatzungen
     fn army(&self) -> Vec<&'a Unit> {
-        let units = self.units.iter().copied();
+        let units = self.units.iter().copied().filter(|u| u.is_outside());
         units
             .filter(|u| self.rules.units[u.kind].weapon.is_some())
             .collect()
@@ -537,22 +560,22 @@ impl<'a> Turn<'a> {
 
     /// Eigene Gebäude, auch unfertige. Pipelines zählen hier nicht.
     fn structures(&self, wanted: impl Fn(&StructureType) -> bool) -> Vec<&'a Structure> {
-        let structures = self.view.structures().filter(|s| s.pipe.is_none());
+        let structures = self.view.structures().filter(|s| s.form.is_building());
         structures
             .filter(|s| s.owner == self.player && wanted(&self.rules.structures[s.kind]))
             .collect()
     }
 
     /// Eigene Stücke von Pipelines.
-    fn pipes(&self) -> impl Iterator<Item = (&'a Structure, Pipe)> {
+    fn pipes(&self) -> impl Iterator<Item = (&'a Structure, EntityId)> {
         let own = self.view.structures().filter(|s| s.owner == self.player);
-        own.filter_map(|s| Some((s, s.pipe?)))
+        own.filter_map(|s| Some((s, s.feeds?)))
     }
 
     /// Entdeckte Gebäude der Gegner ohne Pipelines.
     fn enemy_structures(&self) -> impl Iterator<Item = &'a Structure> {
         let structures = self.view.structures();
-        structures.filter(|s| s.owner != self.player && s.pipe.is_none())
+        structures.filter(|s| s.owner != self.player && s.form.is_building())
     }
 
     /// Sichtbare Einheiten der Gegner, die etwas ausrichten können. Drohnen und Transportflugzeuge
@@ -591,7 +614,7 @@ impl<'a> Turn<'a> {
         let mut served: Vec<EntityId> = self
             .pipes()
             .filter(|(s, _)| worked_on.contains(&s.id))
-            .map(|(_, pipe)| pipe.well)
+            .map(|(_, well)| well)
             .collect();
         let mut structures = self.structures(|_| true);
         structures.extend(self.pipes().map(|(s, _)| s));
@@ -600,11 +623,11 @@ impl<'a> Turn<'a> {
             if !structure.needs_work(self.rules) || worked_on.contains(&structure.id) {
                 continue;
             }
-            if let Some(pipe) = structure.pipe {
-                if served.contains(&pipe.well) || self.is_dangerous(structure.area.centre()) {
+            if let Some(well) = structure.feeds {
+                if served.contains(&well) || self.is_dangerous(structure.area.centre()) {
                     continue;
                 }
-                served.push(pipe.well);
+                served.push(well);
             }
             let from = structure.area.centre();
             let nearest = (0..free.len())
@@ -623,6 +646,7 @@ impl<'a> Turn<'a> {
                 });
             }
         }
+        self.work_in_the_field(&worked_on, &mut free);
         self.engineers = free.iter().map(|u| u.id).collect();
     }
 
@@ -799,6 +823,7 @@ impl<'a> Turn<'a> {
         self.expand()?;
         self.provide_care()?;
         self.fortify()?;
+        self.dig_in()?;
         self.call_flights()?;
         let is_drone = |r: Role| r == Role::ReconDrone;
         if self.with_role(Role::ReconDrone).next().is_none() && self.queued(is_drone) == 0 {
@@ -849,7 +874,7 @@ impl<'a> Turn<'a> {
     fn free_fields(&self) -> Vec<Vec2> {
         let is_free = |at: &Vec2| {
             let mut structures = self.view.structures();
-            !structures.any(|s| s.pipe.is_none() && s.area.contains(*at))
+            !structures.any(|s| !s.form.lies_flat() && s.area.contains(*at))
                 && !self.is_near_enemy(*at)
         };
         let mut fields: Vec<Vec2> = self.view.oil_fields().filter(is_free).collect();

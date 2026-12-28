@@ -138,15 +138,24 @@ impl Player {
     }
 }
 
+/// Zuschlag auf die Reichweite in Prozent für Trupps in einem Bunker
+const BUNKER_RANGE: i32 = 25;
+
 /// Zuschläge, die gerade für eine Einheit gelten: aus der Entwicklung, durch ihren Rang und ihren
 /// Standort.
 pub(super) fn bonus_of(rules: &Rules, players: &[Player], map: &Map, unit: &Unit) -> Bonus {
     let player = &players[usize::from(unit.owner.0)];
     let kind = &rules.units[unit.kind];
     let footing = kind.footing(map, unit.pos);
+    // Aus einem Bunker schießt man aufgelegt und weiter, sonst käme jeder Angreifer an dessen Wand
+    // heran, ohne selbst in Reichweite zu geraten.
+    let rest = match unit.aboard {
+        Some(berth) if berth.fights => BUNKER_RANGE,
+        _ => 0,
+    };
     let ground = Bonus {
         sight: footing.sight,
-        range: footing.range,
+        range: footing.range + rest,
         ..Bonus::default()
     };
     let rank = unit.rank.checked_sub(1).map(|r| rules.ranks[r].bonus);

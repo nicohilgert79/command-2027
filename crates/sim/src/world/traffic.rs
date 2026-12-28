@@ -8,7 +8,7 @@
 use std::cell::RefCell;
 
 use super::{EntityId, Order, PlayerId, TICKS_PER_SECOND, Unit};
-use crate::map::Map;
+use crate::map::{Gait, Map};
 use crate::num::{Fx, Vec2, percent};
 use crate::rules::{Mobility, Role, Rules, UnitType};
 
@@ -222,9 +222,10 @@ fn extent(shape: Shape, heading: Vec2, direction: Vec2) -> (Fx, Fx) {
 impl<'a> Road<'a> {
     pub fn new(map: &'a Map, rules: &Rules, units: &[Unit]) -> Self {
         let on_ground = units.iter().filter(|u| !rules.units[u.kind].flies());
-        let cars = on_ground.map(|unit| {
+        let cars = on_ground.filter(|u| u.is_outside()).map(|unit| {
             let is_idle = matches!(unit.order, Order::Idle);
             let is_free = unit.gun.target.is_none() && !unit.habits.holds;
+            let gait = rules.units[unit.kind].gait();
             Car {
                 id: unit.id,
                 owner: unit.owner,
@@ -233,7 +234,7 @@ impl<'a> Road<'a> {
                 heading: unit.heading.unit(),
                 shape: Shape::of(&rules.units[unit.kind]),
                 is_going: unit.helm.waits || unit.speed > 0,
-                can_yield: is_idle && is_free && map.is_open(unit.pos),
+                can_yield: is_idle && is_free && map.is_open_for(unit.pos, gait),
             }
         });
         Self {
@@ -264,7 +265,7 @@ impl<'a> Road<'a> {
         } else {
             0
         };
-        if kind.flies() {
+        if kind.flies() || Road::is_in_trench(self.map, kind, me.pos) {
             return straight;
         }
         let shape = Shape::of(kind);
@@ -278,7 +279,8 @@ impl<'a> Road<'a> {
             return straight;
         }
         // Im Tor eines Gebäudes geht es nur geradeaus. Wer davor steht, soll weg.
-        if !self.map.is_open(me.pos) {
+        let gait = kind.gait();
+        if !self.map.is_open_for(me.pos, gait) {
             self.ask(me, shape, aim, &near);
             return straight;
         }
@@ -303,7 +305,7 @@ impl<'a> Road<'a> {
         for (index, (cos, sin, detour)) in SWERVES.into_iter().take(choices).enumerate() {
             let direction = aim * cos + aim.perp() * sin;
             let side = sin.signum().to_num::<i32>();
-            let mut base = detour + self.blocked(me.pos, direction, distance);
+            let mut base = detour + self.blocked(me.pos, direction, distance, gait);
             if side != 0 && side == me.helm.swerve {
                 base -= RESOLVE;
             }
@@ -339,14 +341,19 @@ impl<'a> Road<'a> {
         course
     }
 
+    /// Im Graben drücken sich Trupps aneinander vorbei, statt über die Brustwehr auszuweichen.
+    pub fn is_in_trench(map: &Map, kind: &UnitType, pos: Vec2) -> bool {
+        kind.gait() == Gait::Walking && map.has_trench(pos)
+    }
+
     /// Kosten für Hindernisse auf den nächsten Metern in dieser Richtung
-    fn blocked(&self, from: Vec2, direction: Vec2, distance: Fx) -> i32 {
+    fn blocked(&self, from: Vec2, direction: Vec2, distance: Fx, gait: Gait) -> i32 {
         let probes = PROBES
             .into_iter()
             .take_while(|(reach, _)| distance >= *reach);
         let mut hits = probes.filter(|(reach, _)| {
             let at = from + direction * Fx::from_num(*reach);
-            !self.map.is_open(at)
+            !self.map.is_open_for(at, gait)
         });
         hits.next().map_or(0, |(_, cost)| cost)
     }
@@ -438,15 +445,17 @@ impl<'a> Road<'a> {
                 })
             });
             let own = Shape::of(&rules.units[kind]);
+            let gait = rules.units[kind].gait();
             let mut spots = spots;
             let spot = spots.find(|spot| {
                 let is_taken = |u: &Unit| {
                     let other = Shape::of(&rules.units[u.kind]);
                     u.id != request.who
+                        && u.is_outside()
                         && !rules.units[u.kind].flies()
                         && u.pos.is_within(*spot, own.width + other.length)
                 };
-                self.map.is_path_clear(pos, &[*spot]) && !units.iter().any(is_taken)
+                self.map.is_path_clear(pos, &[*spot], gait) && !units.iter().any(is_taken)
             });
             if let Some(spot) = spot {
                 units[index].helm.aside = Some(Aside {

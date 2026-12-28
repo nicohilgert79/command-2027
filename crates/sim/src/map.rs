@@ -8,11 +8,14 @@ use serde::Deserialize;
 
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::DataError;
+use crate::world::PlayerId;
 
 /// Kantenlänge einer Zelle in Metern.
 pub const CELL_SIZE: i32 = 4;
 /// So weit müssen Parkplätze auseinanderliegen.
 pub const PARKING_DISTANCE: Fx = Fx::const_from_int(7);
+/// Abstand zweier Trupps im selben Graben, knapp unter zwei Zellen.
+const TRENCH_SPACING: Fx = Fx::lit("7.9");
 /// So viele freie Zellen braucht eine Fahrspur: eine zum Fahren und auf jeder Seite eine Zelle
 /// Abstand.
 pub const CLEARANCE: i32 = 3;
@@ -30,10 +33,13 @@ pub enum Terrain {
     Soft,
     /// Häuser und Gärten. Befahrbar, aber nicht bebaubar.
     Town,
+    /// Schützengraben. Er kommt auf der Karte nicht vor, sondern liegt über dem übrigen Boden, siehe
+    /// [`Map::has_trench`].
+    Trench,
 }
 
 impl Terrain {
-    pub const COUNT: usize = 8;
+    pub const COUNT: usize = 9;
 
     /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten. Große Buchstaben
     /// sind Bauwerke, die nur die Anzeige unterscheidet: Rathaus, Bahnhof und Tankstelle. `g` sind
@@ -57,29 +63,67 @@ impl Terrain {
     }
 }
 
+/// Wer unterwegs ist. Panzersperren halten nur Fahrzeuge auf.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum Gait {
+    #[default]
+    Driving,
+    Walking,
+}
+
 /// Was es kostet, eine Zelle weit über jede Art von Boden zu fahren. Je langsamer, desto teurer.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub struct Costs([u32; Terrain::COUNT]);
+pub struct Costs {
+    by_terrain: [u32; Terrain::COUNT],
+    pub gait: Gait,
+    /// Ein Bit für den Spieler, dessen Wissen über Minen zählt
+    party: u8,
+}
 
 impl Costs {
     const NORMAL: u32 = 10;
+    /// Zuschlag für eine Zelle voller Minen: Dafür lohnt ein Umweg von 120 Metern.
+    const DANGER: u32 = 300;
+    /// Trupps gehen lieber durch einen Graben als daneben her.
+    const COVERED: u32 = 6;
     /// Überall gleich schnell
-    pub const PLAIN: Self = Self([Self::NORMAL; Terrain::COUNT]);
+    pub const PLAIN: Self = Self {
+        by_terrain: [Self::NORMAL; Terrain::COUNT],
+        gait: Gait::Driving,
+        party: 0,
+    };
+
+    /// Macht einen Bogen um alle Minen, die dieser Spieler kennt.
+    pub(crate) fn avoiding(self, player: PlayerId) -> Self {
+        let party = match self.gait {
+            Gait::Driving => 1 << player.0.min(7),
+            Gait::Walking => 0,
+        };
+        Self { party, ..self }
+    }
 
     /// `paces` ist das Tempo in Prozent in der Reihenfolge von [`Terrain`].
-    pub fn from_paces(paces: [i32; Terrain::COUNT]) -> Self {
-        Self(paces.map(|pace| {
+    pub fn from_paces(paces: [i32; Terrain::COUNT], gait: Gait) -> Self {
+        let mut by_terrain = paces.map(|pace| {
             let pace = pace.max(1).unsigned_abs();
             ((Self::NORMAL * 100 + pace / 2) / pace).max(1)
-        }))
+        });
+        if gait == Gait::Walking {
+            by_terrain[Terrain::Trench as usize] = Self::COVERED;
+        }
+        Self {
+            by_terrain,
+            gait,
+            party: 0,
+        }
     }
 
     fn of(&self, terrain: Terrain) -> u32 {
-        self.0[terrain as usize]
+        self.by_terrain[terrain as usize]
     }
 
     fn lowest(&self) -> u32 {
-        self.0.into_iter().min().unwrap_or(Self::NORMAL)
+        self.by_terrain.into_iter().min().unwrap_or(Self::NORMAL)
     }
 }
 
@@ -260,9 +304,16 @@ pub struct Map {
     terrain: Vec<Terrain>,
     /// Zellen, auf denen ein Gebäude oder Nachschublager steht, und wohin dessen Tor zeigt.
     occupied: Vec<Option<Facing>>,
-    /// Zellen, deren Mitte ein Fahrzeug nicht erreichen darf. Um jedes Hindernis und um den
-    /// Kartenrand bleibt eine Zelle frei, damit niemand mit der Kette im Felsen steht.
-    blocked: Vec<bool>,
+    /// Zellen mit einer Panzersperre
+    barred: Vec<bool>,
+    /// Zellen mit einem Graben
+    trenches: Vec<bool>,
+    /// Zellen mit Minen: ein Bit je Spieler, der sie fürchten muss und davon weiß
+    dangers: Vec<u8>,
+    /// Zellen, deren Mitte ein Fahrzeug nicht erreichen darf, und dahinter dasselbe für Trupps. Um
+    /// jedes Hindernis und um den Kartenrand bleibt eine Zelle frei, damit niemand mit der Kette im
+    /// Felsen steht.
+    blocked: [Vec<bool>; 2],
     starts: Vec<Vec2>,
     depots: Vec<Vec2>,
     oil_fields: Vec<Vec2>,
@@ -336,7 +387,10 @@ impl Map {
             width: width as i32,
             height: height as i32,
             occupied: vec![None; terrain.len()],
-            blocked: vec![false; terrain.len()],
+            barred: vec![false; terrain.len()],
+            trenches: vec![false; terrain.len()],
+            dangers: vec![0; terrain.len()],
+            blocked: [vec![false; terrain.len()], vec![false; terrain.len()]],
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
             depots,
@@ -378,9 +432,89 @@ impl Map {
         for cell in area.cells() {
             if self.contains(cell) {
                 let index = self.index(cell);
-                self.blocked[index] = !Area::cell(cell).grown(1).cells().all(|c| self.is_free(c));
+                let around = || Area::cell(cell).grown(1).cells();
+                let is_barred = |c: Cell| self.contains(c) && self.barred[self.index(c)];
+                let blocked = !around().all(|c| self.is_free(c));
+                self.blocked[Gait::Driving as usize][index] = blocked || around().any(is_barred);
+                self.blocked[Gait::Walking as usize][index] = blocked;
             }
         }
+    }
+
+    /// Stellt eine Panzersperre auf die Fläche oder räumt sie weg.
+    pub(crate) fn set_barred(&mut self, area: Area, barred: bool) {
+        for cell in area
+            .cells()
+            .filter(|c| self.contains(*c))
+            .collect::<Vec<_>>()
+        {
+            let index = self.index(cell);
+            self.barred[index] = barred;
+        }
+        self.update_blocked(area.grown(1));
+    }
+
+    /// Ersetzt alle Gräben durch die auf diesen Zellen.
+    pub(crate) fn set_trenches(&mut self, cells: impl Iterator<Item = Cell>) {
+        self.trenches.fill(false);
+        for cell in cells {
+            if self.contains(cell) {
+                let index = self.index(cell);
+                self.trenches[index] = true;
+            }
+        }
+    }
+
+    /// Ersetzt alle bekannten Minenfelder.
+    pub(crate) fn set_dangers(&mut self, fields: impl Iterator<Item = (Area, u8)>) {
+        self.dangers.fill(0);
+        for (area, parties) in fields {
+            for cell in area
+                .cells()
+                .filter(|c| self.contains(*c))
+                .collect::<Vec<_>>()
+            {
+                let index = self.index(cell);
+                self.dangers[index] |= parties;
+            }
+        }
+    }
+
+    /// Verläuft hier ein fertiger Schützengraben?
+    pub fn has_trench(&self, pos: Vec2) -> bool {
+        self.has_trench_in(cell_at(pos))
+    }
+
+    pub(crate) fn has_trench_in(&self, cell: Cell) -> bool {
+        self.contains(cell) && self.trenches[self.index(cell)]
+    }
+
+    /// Plätze für `count` Trupps in dem Graben, der durch diesen Ort verläuft, von dort aus nach außen.
+    pub(crate) fn trench_formation(&self, around: Vec2, count: usize) -> Vec<Vec2> {
+        let start = cell_at(around);
+        let mut found = if self.has_trench_in(start) {
+            vec![start]
+        } else {
+            Vec::new()
+        };
+        let mut next = 0;
+        while let Some((x, y)) = found.get(next).copied() {
+            next += 1;
+            for (dx, dy, _) in NEIGHBOURS {
+                let cell = (x + dx, y + dy);
+                let is_new = self.has_trench_in(cell) && !found.contains(&cell);
+                if is_new && self.is_open_cell(cell, Gait::Walking) {
+                    found.push(cell);
+                }
+            }
+        }
+        let mut slots: Vec<Vec2> = Vec::new();
+        for cell in found.into_iter().map(cell_centre) {
+            if slots.len() < count && !slots.iter().any(|s| s.is_within(cell, TRENCH_SPACING)) {
+                slots.push(cell);
+            }
+        }
+        slots
     }
 
     /// Art des Bodens. Neben der Karte ist alles Fels.
@@ -449,7 +583,12 @@ impl Map {
 
     /// Darf der Mittelpunkt eines Fahrzeugs hier stehen?
     pub fn is_open(&self, pos: Vec2) -> bool {
-        self.is_open_cell(cell_at(pos))
+        self.is_open_for(pos, Gait::Driving)
+    }
+
+    /// Wie [`Self::is_open`], auch für Trupps
+    pub fn is_open_for(&self, pos: Vec2, gait: Gait) -> bool {
+        self.is_open_cell(cell_at(pos), gait)
     }
 
     pub(crate) fn contains(&self, (x, y): Cell) -> bool {
@@ -460,31 +599,47 @@ impl Map {
         (y * self.width + x) as usize
     }
 
-    fn is_open_cell(&self, cell: Cell) -> bool {
-        self.contains(cell) && !self.blocked[self.index(cell)]
+    fn is_open_cell(&self, cell: Cell, gait: Gait) -> bool {
+        self.contains(cell) && !self.blocked[gait as usize][self.index(cell)]
+    }
+
+    /// Was es kostet, diese Zelle zu durchqueren
+    fn cost_of(&self, index: usize, costs: &Costs) -> u32 {
+        let terrain = if self.trenches[index] {
+            Terrain::Trench
+        } else {
+            self.terrain[index]
+        };
+        let danger = if self.dangers[index] & costs.party == 0 {
+            0
+        } else {
+            Costs::DANGER
+        };
+        costs.of(terrain) + danger
     }
 
     /// Nächste befahrbare Zelle, auch wenn der Punkt im Hindernis oder neben der Karte liegt.
-    fn nearest_open(&self, pos: Vec2) -> Option<Cell> {
+    fn nearest_open(&self, pos: Vec2, gait: Gait) -> Option<Cell> {
         let (x, y) = cell_at(pos);
         let cell = (x.clamp(0, self.width - 1), y.clamp(0, self.height - 1));
-        if self.is_open_cell(cell) {
+        if self.is_open_cell(cell, gait) {
             return Some(cell);
         }
         let centre = cell_centre(cell);
         (0..self.height)
             .flat_map(|y| (0..self.width).map(move |x| (x, y)))
-            .filter(|c| self.is_open_cell(*c))
+            .filter(|c| self.is_open_cell(*c, gait))
             .min_by_key(|c| ((cell_centre(*c) - centre).length_sq_raw(), c.1, c.0))
     }
 
     /// Wo ein Weg beginnt. Aus einem Gebäude geht es immer durch das Tor.
-    fn way_out(&self, from: Vec2) -> Option<Cell> {
-        self.gate(cell_at(from)).or_else(|| self.nearest_open(from))
+    fn way_out(&self, from: Vec2, gait: Gait) -> Option<Cell> {
+        let gate = self.gate(cell_at(from), gait);
+        gate.or_else(|| self.nearest_open(from, gait))
     }
 
     /// Erste befahrbare Zelle vor dem Tor des Gebäudes, das auf dieser Zelle steht.
-    fn gate(&self, inside: Cell) -> Option<Cell> {
+    fn gate(&self, inside: Cell, gait: Gait) -> Option<Cell> {
         if !self.contains(inside) {
             return None;
         }
@@ -493,12 +648,12 @@ impl Map {
         let (x, y) = line.find(|c| !self.is_occupied(*c))?;
         // Direkt am Gebäude ist die Zelle noch gesperrt, die nächste ist die Fahrspur.
         let lane = (x + dx, y + dy);
-        self.is_open_cell(lane).then_some(lane)
+        self.is_open_cell(lane, gait).then_some(lane)
     }
 
     /// Nächster befahrbarer Punkt für jemanden, der in einem Gebäude steht.
-    pub fn exit(&self, from: Vec2) -> Option<Vec2> {
-        self.way_out(from).map(cell_centre)
+    pub fn exit(&self, from: Vec2, gait: Gait) -> Option<Vec2> {
+        self.way_out(from, gait).map(cell_centre)
     }
 
     fn is_occupied(&self, cell: Cell) -> bool {
@@ -509,11 +664,13 @@ impl Map {
     /// am Ende. Ist das Ziel nicht erreichbar, endet der Weg so nah wie möglich davor. Umwege lohnen
     /// sich, wenn der Boden dort laut `costs` besser ist.
     pub fn find_path(&self, from: Vec2, to: Vec2, costs: &Costs) -> Vec<Vec2> {
-        let (Some(start), Some(goal)) = (self.way_out(from), self.nearest_open(to)) else {
+        let gait = costs.gait;
+        let ends = (self.way_out(from, gait), self.nearest_open(to, gait));
+        let (Some(start), Some(goal)) = ends else {
             return Vec::new();
         };
         let cells = self.search(start, Area::cell(goal), costs, |_| true);
-        let exact = (cells[0] == goal && self.is_open(to)).then_some(to);
+        let exact = (cells[0] == goal && self.is_open_for(to, gait)).then_some(to);
         self.smooth(from, &cells, exact, costs)
     }
 
@@ -526,7 +683,7 @@ impl Map {
         taken: impl Iterator<Item = Vec2>,
         costs: &Costs,
     ) -> Vec<Vec2> {
-        let Some(start) = self.way_out(from) else {
+        let Some(start) = self.way_out(from, costs.gait) else {
             return Vec::new();
         };
         let area = area.grown(2);
@@ -537,7 +694,7 @@ impl Map {
         // Ist alles besetzt, stellt man sich dahinter an, statt die ganze Karte abzusuchen.
         let full = !area
             .cells()
-            .any(|c| self.is_open_cell(c) && is_free(cell_centre(c)));
+            .any(|c| self.is_open_cell(c, costs.gait) && is_free(cell_centre(c)));
         let cells = self.search(start, area, costs, |pos| full || is_free(pos));
         self.smooth(from, &cells, None, costs)
     }
@@ -546,7 +703,7 @@ impl Map {
     fn smooth(&self, from: Vec2, cells: &[Cell], end: Option<Vec2>, costs: &Costs) -> Vec<Vec2> {
         let mut points: Vec<Vec2> = cells.iter().map(|c| cell_centre(*c)).collect();
         points[0] = end.unwrap_or(points[0]);
-        if points.len() > 1 && self.is_open(from) {
+        if points.len() > 1 && self.is_open_for(from, costs.gait) {
             points.pop();
         }
         points.push(from);
@@ -595,14 +752,12 @@ impl Map {
             for (dx, dy, step) in NEIGHBOURS {
                 let next = (cell.0 + dx, cell.1 + dy);
                 // Schräg nur, wenn beide angrenzenden Zellen frei sind.
-                if !self.is_open_cell(next)
-                    || !self.is_open_cell((cell.0 + dx, cell.1))
-                    || !self.is_open_cell((cell.0, cell.1 + dy))
-                {
+                let corners = [next, (cell.0 + dx, cell.1), (cell.0, cell.1 + dy)];
+                if !corners.iter().all(|c| self.is_open_cell(*c, costs.gait)) {
                     continue;
                 }
                 let next_index = self.index(next);
-                let next_cost = cost[index] + step * costs.of(self.terrain[next_index]);
+                let next_cost = cost[index] + step * self.cost_of(next_index, costs);
                 if next_cost < cost[next_index] {
                     cost[next_index] = next_cost;
                     parent[next_index] = cell;
@@ -631,7 +786,7 @@ impl Map {
         }
         let is_shortcut = |from: usize, to: usize| {
             let allowed = (left[from] - left[to]) * DETOUR + Fx::from_num(CELL_SIZE);
-            self.is_clear(points[from], points[to])
+            self.is_clear(points[from], points[to], costs.gait)
                 && self.price(points[from], points[to], costs) <= allowed
         };
         let mut result = Vec::new();
@@ -657,25 +812,33 @@ impl Map {
         let length = delta.length();
         let steps = length.to_num::<i32>() + 1;
         let step = delta / Fx::from_num(steps);
-        let cost = |i: i32| costs.of(self.terrain_at(from + step * Fx::from_num(i)));
+        let cost = |i: i32| {
+            let cell = cell_at(from + step * Fx::from_num(i));
+            let is_inside = self.contains(cell);
+            if is_inside {
+                self.cost_of(self.index(cell), costs)
+            } else {
+                Costs::NORMAL
+            }
+        };
         let sum: u32 = (1..=steps).map(cost).sum();
         length * Fx::from_num(sum) / Fx::from_num(steps * Costs::NORMAL as i32)
     }
 
     /// Ist ein Weg in der Form von [`Self::find_path`] noch frei?
-    pub fn is_path_clear(&self, from: Vec2, path: &[Vec2]) -> bool {
+    pub fn is_path_clear(&self, from: Vec2, path: &[Vec2], gait: Gait) -> bool {
         let starts = path.iter().skip(1).chain([&from]);
         path.iter()
             .zip(starts)
-            .all(|(to, from)| self.is_clear(*from, *to))
+            .all(|(to, from)| self.is_clear(*from, *to, gait))
     }
 
     /// Ist die gerade Strecke befahrbar? Geprüft wird alle halbe Meter.
-    fn is_clear(&self, from: Vec2, to: Vec2) -> bool {
+    fn is_clear(&self, from: Vec2, to: Vec2, gait: Gait) -> bool {
         let delta = to - from;
         let steps = (delta.length() * 2).to_num::<i32>() + 1;
         let step = delta / Fx::from_num(steps);
-        (1..=steps).all(|i| self.is_open(from + step * Fx::from_num(i)))
+        (1..=steps).all(|i| self.is_open_for(from + step * Fx::from_num(i), gait))
     }
 
     /// Plätze für `count` Fluggeräte rund um einen Punkt, in Ringen von innen nach außen.
@@ -696,8 +859,8 @@ impl Map {
     }
 
     /// Standplätze für `count` Fahrzeuge rund um einen Punkt, alle von dort aus erreichbar.
-    pub fn formation(&self, around: Vec2, count: usize) -> Vec<Vec2> {
-        let Some(centre) = self.nearest_open(around) else {
+    pub fn formation(&self, around: Vec2, count: usize, gait: Gait) -> Vec<Vec2> {
+        let Some(centre) = self.nearest_open(around, gait) else {
             return Vec::new();
         };
         let mut slots = Vec::with_capacity(count);
@@ -714,7 +877,7 @@ impl Map {
             }
             for (dx, dy, _) in NEIGHBOURS {
                 let next = (cell.0 + dx, cell.1 + dy);
-                if self.is_open_cell(next) && !seen[self.index(next)] {
+                if self.is_open_cell(next, gait) && !seen[self.index(next)] {
                     seen[self.index(next)] = true;
                     queue.push_back(next);
                 }
@@ -769,7 +932,7 @@ mod tests {
         assert!(path.len() > 1, "die Mauer erzwingt einen Umweg");
         path.push(from);
         for leg in path.windows(2) {
-            assert!(map.is_clear(leg[1], leg[0]));
+            assert!(map.is_clear(leg[1], leg[0], Gait::Driving));
         }
     }
 
@@ -803,7 +966,7 @@ mod tests {
     #[test]
     fn formation_slots_are_distinct_and_open() {
         let map = Map::from_text(WALL).unwrap();
-        let slots = map.formation(map.starts()[0], 6);
+        let slots = map.formation(map.starts()[0], 6, Gait::Driving);
         assert_eq!(slots.len(), 6);
         for (i, slot) in slots.iter().enumerate() {
             assert!(map.is_open(*slot));
@@ -822,8 +985,8 @@ mod tests {
         map.occupy(area, Facing::South);
         assert!(!map.is_buildable(area));
         let path = map.find_path(from, to, &Costs::PLAIN);
-        assert!(path.len() > 1 && map.is_path_clear(from, &path));
-        assert!(!map.is_path_clear(from, &[to]));
+        assert!(path.len() > 1 && map.is_path_clear(from, &path, Gait::Driving));
+        assert!(!map.is_path_clear(from, &[to], Gait::Driving));
 
         let beside = map.find_path_beside(from, area, [].into_iter(), &Costs::PLAIN)[0];
         assert!(map.is_open(beside) && area.is_within(beside, Fx::from_num(9)));

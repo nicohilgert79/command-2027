@@ -86,9 +86,17 @@ func _draw_marks() -> void:
 	for pipe: PipeView in world.pipes.values():
 		var color := EntityView.TEAM_COLORS[pipe.player]
 		_marks.draw_line(_point(pipe.state.from), _point(pipe.state.to), color if pipe.is_complete() else Color(color, 0.4), 1.5, true)
+	for work: WorkView in world.works.values():
+		var color := EntityView.TEAM_COLORS[work.player]
+		if work.is_minefield():
+			_marks.draw_arc(_point(work.from), 3.0, 0.0, TAU, 10, color, 1.0, true)
+		else:
+			_marks.draw_line(_point(work.from), _point(work.to), color if work.is_complete() else Color(color, 0.4), 1.5 if work.is_trench() else 3.0, true)
 	for structure: StructureView in world.structures.values():
 		_square(structure.position, 9.0, EntityView.TEAM_COLORS[structure.player])
 	for vehicle: VehicleView in world.vehicles.values():
+		if vehicle.aboard:
+			continue
 		var color := EntityView.TEAM_COLORS[vehicle.player]
 		_square(vehicle.position, 5.0 if vehicle.selected else 4.0,
 			Color.WHITE if vehicle.selected else color)

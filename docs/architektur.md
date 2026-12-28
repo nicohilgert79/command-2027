@@ -42,7 +42,7 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 10. Sicht aller Spieler neu berechnen
 
 Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `traffic`, `plans`, `combat`, `base`,
-`supply`, `oil`, `airdrop`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+`supply`, `oil`, `airdrop`, `works`, `berth`, `mines`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Fahren und Befehle
@@ -99,7 +99,27 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   der Trefferpunkte. Trupps verlieren und gewinnen damit Soldaten, `SquadView` lässt sie vom Lazarett herbeilaufen.
 - **Anbau:** `annex` erweitert ein fertiges Gebäude am selben Platz (`Command::Extend`). Er wächst ohne Pionier und
   kostet eigenen Strom.
+- **Bauform** (`Form`): Alles, was entsteht, ist ein `Structure`. Nur `Building` zählt als Gebäude, etwa für Sieg und
+  Bilanz. Pipelines, Gräben und Minenfelder liegen flach und belegen keine Zellen.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
+
+## Stellungskampf
+
+- **Linien** (`world/works.rs`): `World::plan_line` zerlegt eine gezogene Linie in Stücke, die den Zellen folgen, und
+  nennt für jedes, ob es passt. Der Befehl trägt nur Anfang und Ende, die Brücke zeigt denselben Plan als Vorschau.
+- **Gräben** sind auf der Karte eine Eigenschaft der Zelle und beim Boden eine eigene Art (`Terrain::Trench`), damit
+  gelten Schutz und Tarnung wie überall aus `terrain.ron`. Die Wegsuche hält Trupps darin, wenn der Umweg klein ist.
+  Fahrzeuge fahren darüber hinweg, Gebäude schütten sie zu.
+- **Panzersperren** sperren Zellen nur für Fahrzeuge (`Gait`). Dieselbe Prüfung wie bei Gebäuden verhindert, dass
+  sie Teile der Karte voneinander trennen.
+- **Besatzungen** (`world/berth.rs`): Ein Trupp an Bord bleibt eine Einheit mit einem `Berth`, nimmt aber an nichts
+  teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht.
+- **Minen** (`world/mines.rs`) lösen nur fremde, fahrende Bodenfahrzeuge aus. Wer ein Feld kennt, umfährt es, wenn
+  der Umweg nicht zu groß ist (`Costs::avoiding`). Welche Mine eine Nation legt, steht bei `minefield` in
+  `structures.ron`, mit Beleg.
+- **Im Bild:** `TrenchNet` kennt alle Gräben und stellt die Soldaten darin hintereinander auf. `Terrain` führt zwei
+  Höhenkarten, mit und ohne Gräben. `FieldWorks` baut die Modelle: Wo ein Graben in den nächsten mündet, bleibt die
+  Wand offen, deshalb bekommen auch seine Nachbarn ein neues.
 
 ## Waffen
 
@@ -266,6 +286,9 @@ Auf „Mittel“ und „Schwer“ baut er Werkstatt und Lazarett an seinem Samme
 Gefecht dorthin zurück (`computer/care.rs`). Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
+Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
+(`computer/works.rs`), besetzt sie mit Trupps und lässt andere in Schützenpanzern mitfahren.
+
 Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle fährt deshalb zum
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand
 nachgesehen hat.
@@ -285,8 +308,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
-  60 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 41 bis
+  56 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
   eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
