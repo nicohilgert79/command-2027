@@ -41,6 +41,12 @@ var active := false:
 		if value != active:
 			active = value
 			queue_redraw()
+## Dieser Dauerbefehl ist eingeschaltet.
+var lit := false:
+	set(value):
+		if value != lit:
+			lit = value
+			queue_redraw()
 ## Zustand von 0 bis 1 als Balken am unteren Rand, -1: keiner.
 var health := -1.0:
 	set(value):
@@ -116,6 +122,8 @@ func _draw() -> void:
 		var tone := Color(0.42, 0.44, 0.44) if disabled else (Color.WHITE if is_active else Color(0.88, 0.88, 0.88))
 		draw_texture_rect(picture, area, false, tone)
 	elif symbol:
+		if lit:
+			draw_rect(area, Color(0.27, 0.47, 0.22))
 		var side := minf(area.size.x, area.size.y) * 0.56
 		draw_texture_rect(symbol, Rect2(area.get_center() - Vector2.ONE * side / 2.0, Vector2.ONE * side), false,
 			Color(0.5, 0.53, 0.5) if disabled else Color(0.9, 0.95, 0.88))

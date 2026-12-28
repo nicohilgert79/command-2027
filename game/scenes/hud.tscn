@@ -1,4 +1,4 @@
-[gd_scene load_steps=17 format=3]
+[gd_scene load_steps=18 format=3]
 
 [ext_resource type="Script" path="res://scripts/hud.gd" id="1"]
 [ext_resource type="Script" path="res://scripts/command_panel.gd" id="2"]
@@ -13,6 +13,7 @@
 [ext_resource type="Texture2D" path="res://assets/icons/work.svg" id="11"]
 [ext_resource type="Script" path="res://scripts/development.gd" id="12"]
 [ext_resource type="Texture2D" path="res://assets/icons/star.svg" id="13"]
+[ext_resource type="Script" path="res://scripts/sell_button.gd" id="14"]
 
 [sub_resource type="StyleBoxFlat" id="map_frame"]
 content_margin_left = 5.0
@@ -51,6 +52,7 @@ script = ExtResource("1")
 
 [node name="Selection" type="PanelContainer" parent="."]
 visible = false
+custom_minimum_size = Vector2(560, 0)
 layout_mode = 1
 anchors_preset = 2
 anchor_top = 1.0
@@ -61,45 +63,45 @@ offset_bottom = -16.0
 grow_vertical = 0
 script = ExtResource("2")
 
-[node name="Line" type="HBoxContainer" parent="Selection"]
+[node name="Rows" type="VBoxContainer" parent="Selection"]
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 12
+theme_override_constants/separation = 8
 
-[node name="Single" type="HBoxContainer" parent="Selection/Line"]
+[node name="Single" type="HBoxContainer" parent="Selection/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 12
 
-[node name="Frame" type="VBoxContainer" parent="Selection/Line/Single"]
+[node name="Frame" type="VBoxContainer" parent="Selection/Rows/Single"]
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Portrait" type="TextureRect" parent="Selection/Line/Single/Frame"]
+[node name="Portrait" type="TextureRect" parent="Selection/Rows/Single/Frame"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(212, 159)
+custom_minimum_size = Vector2(132, 99)
 layout_mode = 2
 size_flags_vertical = 0
 expand_mode = 1
 
-[node name="Count" type="Label" parent="Selection/Line/Single/Frame/Portrait"]
+[node name="Count" type="Label" parent="Selection/Rows/Single/Frame/Portrait"]
 unique_name_in_owner = true
 layout_mode = 1
 anchors_preset = 1
 anchor_left = 1.0
 anchor_right = 1.0
 offset_left = -70.0
-offset_right = -8.0
-offset_bottom = 34.0
+offset_right = -6.0
+offset_bottom = 30.0
 grow_horizontal = 0
 theme_override_colors/font_outline_color = Color(0, 0, 0, 0.8)
 theme_override_constants/outline_size = 6
 theme_override_fonts/font = ExtResource("5")
-theme_override_font_sizes/font_size = 26
+theme_override_font_sizes/font_size = 24
 horizontal_alignment = 2
 
-[node name="Health" type="ProgressBar" parent="Selection/Line/Single/Frame"]
+[node name="Health" type="ProgressBar" parent="Selection/Rows/Single/Frame"]
 unique_name_in_owner = true
 custom_minimum_size = Vector2(0, 7)
 layout_mode = 2
@@ -107,62 +109,66 @@ max_value = 1.0
 step = 0.001
 show_percentage = false
 
-[node name="Lines" type="VBoxContainer" parent="Selection/Line/Single"]
-custom_minimum_size = Vector2(196, 0)
+[node name="Lines" type="VBoxContainer" parent="Selection/Rows/Single"]
+layout_mode = 2
+size_flags_horizontal = 3
+mouse_filter = 2
+theme_override_constants/separation = 2
+
+[node name="Title" type="HBoxContainer" parent="Selection/Rows/Single/Lines"]
+custom_minimum_size = Vector2(0, 32)
 layout_mode = 2
 mouse_filter = 2
 
-[node name="Summary" type="Label" parent="Selection/Line/Single/Lines"]
+[node name="Summary" type="Label" parent="Selection/Rows/Single/Lines/Title"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(196, 0)
 layout_mode = 2
+size_flags_horizontal = 3
 theme_override_fonts/font = ExtResource("5")
 theme_override_font_sizes/font_size = 21
-autowrap_mode = 3
+text_overrun_behavior = 3
 
-[node name="Details" type="Label" parent="Selection/Line/Single/Lines"]
+[node name="Sell" type="Button" parent="Selection/Rows/Single/Lines/Title"]
 unique_name_in_owner = true
-custom_minimum_size = Vector2(196, 0)
+layout_mode = 2
+script = ExtResource("14")
+
+[node name="Details" type="Label" parent="Selection/Rows/Single/Lines"]
+unique_name_in_owner = true
 layout_mode = 2
 theme_override_colors/font_color = Color(0.7, 0.75, 0.69, 1)
 theme_override_font_sizes/font_size = 15
 autowrap_mode = 3
 
-[node name="Queue" type="HBoxContainer" parent="Selection/Line/Single/Lines"]
-unique_name_in_owner = true
-layout_mode = 2
-size_flags_vertical = 10
-mouse_filter = 2
-theme_override_constants/separation = 3
-
-[node name="Group" type="GridContainer" parent="Selection/Line"]
+[node name="Group" type="GridContainer" parent="Selection/Rows"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/h_separation = 6
 theme_override_constants/v_separation = 6
-columns = 4
+columns = 6
 
-[node name="Orders" type="VBoxContainer" parent="Selection/Line"]
+[node name="Orders" type="HBoxContainer" parent="Selection/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Choice" type="VBoxContainer" parent="Selection/Line"]
+[node name="Queue" type="HBoxContainer" parent="Selection/Rows"]
+unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
-theme_override_constants/separation = 6
+theme_override_constants/separation = 4
 
-[node name="Tabs" type="HBoxContainer" parent="Selection/Line/Choice"]
+[node name="Tabs" type="HBoxContainer" parent="Selection/Rows"]
 unique_name_in_owner = true
 visible = false
 layout_mode = 2
 mouse_filter = 2
 theme_override_constants/separation = 6
 
-[node name="Actions" type="GridContainer" parent="Selection/Line/Choice"]
+[node name="Actions" type="GridContainer" parent="Selection/Rows"]
 unique_name_in_owner = true
 layout_mode = 2
 mouse_filter = 2
@@ -497,8 +503,7 @@ text = "Einstellungen"
 [node name="ShowHelp" type="Button" parent="Menu/Centre/Panel/Lines/Buttons"]
 unique_name_in_owner = true
 layout_mode = 2
-toggle_mode = true
-text = "Steuerung"
+text = "Feldhandbuch  [F1]"
 
 [node name="Quit" type="Button" parent="Menu/Centre/Panel/Lines/Buttons"]
 unique_name_in_owner = true
@@ -561,20 +566,3 @@ text = "Vollbild"
 unique_name_in_owner = true
 layout_mode = 2
 text = "Am Bildschirmrand scrollen"
-
-[node name="Help" type="Label" parent="Menu/Centre/Panel/Lines"]
-unique_name_in_owner = true
-visible = false
-layout_mode = 2
-theme_override_colors/font_color = Color(0.72, 0.77, 0.71, 1)
-theme_override_font_sizes/font_size = 15
-text = "Linksklick / Rahmen: auswählen · Doppelklick: alle dieses Typs · T: alle Kampfeinheiten · Tab: untätige Arbeiter
-Rechtsklick: bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren
-Bauen: Pionierfahrzeug wählen, unten Gebäude anklicken, Platz anklicken (Umschalt: mehrere) · dabei ziehen oder R: drehen
-Einnahmen: Transporter an Lagern · Ölförderturm auf Ölfeldern, dort die Pipeline bestellen · Abwurfzone für Versorgungsflüge
-Bestellen: Umschalt bestellt fünf, Rechtsklick auf das Bild streicht eine · Rechtsklick ins Gelände: Sammelpunkt
-F, dann Klick: Angriffsmarsch · X: Halt · Strg+1–9: Gruppe merken · 1–9: Gruppe wählen, zweimal: hinspringen
-R: Entwicklung mit den Punkten für zerstörte Gegner · Knöpfe rechts: Schlag auslösen, dann Ziel anklicken
-WASD, Pfeile, Bildschirmrand oder mittlere Maustaste ziehen: Kamera · Q/E: drehen · Mausrad: Zoom
-Gelände: Wald tarnt und schützt vor Luftangriffen · Anhöhen: Sicht und Reichweite · Straßen: schneller · Sand, Schnee, Schlamm: langsamer
-Übersichtskarte: Linksklick springt hin, Rechtsklick befiehlt · Leertaste: letzter Angriff · Esc: Pause · Alt+Enter: Vollbild"

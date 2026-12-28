@@ -74,6 +74,9 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 			if structure.state.visible:
 				effects.smoulder(structure, delta)
 				effects.fabricate(structure, delta)
+				structure.mending = maxf(structure.mending - delta, 0.0)
+				if structure.mending > 0.0:
+					effects.patch(structure, delta)
 		_cross_ruins()
 
 
@@ -220,7 +223,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 			_mend(vehicle)
 		vehicle.health = poses[at + 4]
 		vehicle.cargo = poses[at + 5]
-		vehicle.concealed = poses[at + 6] > 0.0
+		var flags := int(poses[at + 6])
+		vehicle.concealed = flags & RtsSimulation.HIDDEN != 0
+		vehicle.tends = flags & RtsSimulation.TENDS != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0:

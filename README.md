@@ -105,7 +105,12 @@ setzt sich schneller instand. Winkel über der Einheit zeigen den Rang.
 werden gewarnt, und Flugabwehr in der Nähe der Flugbahn kann die Geschosse abfangen.
 
 Gebäude und Fahrzeuge kosten sofort ihren vollen Preis. Wer einen Bau abbricht oder ein Fahrzeug
-aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte.
+aus der Warteschlange streicht, bekommt alles zurück, ein Verkauf bringt die Hälfte. Schäden mindern
+beides, und wer in den letzten zehn Sekunden getroffen wurde, lässt sich gar nicht verkaufen.
+
+Pioniere mit eingeschalteter Auto-Reparatur bessern von selbst alles im Umkreis von 90 m aus, sobald dort
+zehn Sekunden Ruhe herrscht, und kehren danach auf ihren Platz zurück. Ein Schraubenschlüssel zeigt, woran
+gerade gearbeitet wird.
 
 Unerkundetes Gelände ist fast schwarz, erkundetes halb dunkel. Gegnerische Fahrzeuge siehst du nur in
 Sichtweite deiner Einheiten und Gebäude, entdeckte Gebäude bleiben stehen, wie sie zuletzt aussahen.
@@ -126,12 +131,14 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
 | C, V, B, N, M, G, H, J, K, L | Gebäude oder Einheit aus der Leiste unten bauen |
-| N bei gewähltem Pionier | im Baumenü zwischen Wirtschaft und Militär wechseln |
+| M bei gewähltem Pionier | im Baumenü zwischen Wirtschaft und Militär wechseln |
 | Linksklick bei der Platzsuche | bauen; zieht man vor dem Loslassen, zeigt das Tor dorthin. Der Platz rückt von selbst bis zu 16 m zurecht |
 | R | bei der Platzsuche das Gebäude drehen, sonst Entwicklung öffnen und schließen |
 | Z, U, I, O (die Reihe über dem Bauen) | Schlag auslösen, dann Linksklick auf das Ziel |
 | Umschalt + Klick auf das Bild, Rechtsklick darauf | fünf bestellen, eine Bestellung streichen |
-| Entf | gewähltes Gebäude verkaufen oder Bau abbrechen |
+| Entf, zweimal | gewähltes Gebäude verkaufen oder Bau abbrechen, der erste Druck fragt nach |
+| Y bei gewähltem Pionier | Auto-Reparatur ein- und ausschalten |
+| F1 | Feldhandbuch: Einheiten, Gebäude, Gelände, Befehle und wer wen schlägt. Hält das Gefecht an und zeigt, was gerade ausgewählt ist |
 | F, dann Linksklick | Angriffsmarsch |
 | X, T | Halt, alle Kampffahrzeuge auswählen |
 | Tab | nächsten untätigen Pionier oder Transporter auswählen |

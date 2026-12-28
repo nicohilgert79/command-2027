@@ -19,8 +19,10 @@ const SITE_RADIUS: Fx = Fx::const_from_int(120);
 pub const MAX_QUEUE: usize = 9;
 /// Ein Pionier braucht so lange, um ein fast zerstörtes Gebäude instand zu setzen.
 const REPAIR_TICKS: i32 = 60 * TICKS_PER_SECOND as i32;
-/// Erlös beim Verkauf in Prozent des Preises. Ein Baustopp bringt alles zurück.
+/// Erlös beim Verkauf in Prozent des Preises. Ein Baustopp bringt alles zurück. Schäden mindern beides.
 const SELL_PERCENT: u32 = 50;
+/// So weit um seinen Posten sucht ein Pionier mit Auto-Reparatur nach Schäden.
+pub const TEND_RADIUS: Fx = Fx::const_from_int(90);
 /// Eine neue Baustelle hat diesen Bruchteil der vollen Trefferpunkte.
 const SITE_FRACTION: i32 = 10;
 
@@ -98,6 +100,37 @@ impl Structure {
         self.built >= self.kind(rules).build_ticks
     }
 
+    /// So viele Ticks lang gilt es noch als beschossen, solange lässt es sich nicht verkaufen.
+    pub fn alarm(&self, tick: u32) -> u32 {
+        self.wound.map_or(0, |wound| wound.alarm(tick))
+    }
+
+    /// Trefferpunkte eines Gebäudes nach so vielen Ticks Bauzeit, wenn nie etwas getroffen hat.
+    fn sound(&self, built: u32, rules: &Rules) -> i32 {
+        let kind = self.kind(rules);
+        let start = kind.hit_points / SITE_FRACTION;
+        let grown = i64::from(kind.hit_points - start);
+        start + (grown * i64::from(built) / i64::from(kind.build_ticks)) as i32
+    }
+
+    /// Nachschub für Verkauf oder Bauabbruch. Bestellte Fahrzeuge zählen voll, das Gebäude nach seinem
+    /// Zustand.
+    pub fn refund(&self, rules: &Rules) -> u32 {
+        let kind = self.kind(rules);
+        let annex = kind.annex.as_ref().filter(|_| self.annex.is_some());
+        let price = kind.cost + annex.map_or(0, |a| a.cost);
+        let percent = if self.is_complete(rules) {
+            SELL_PERCENT
+        } else {
+            100
+        };
+        let whole = self.sound(self.built, rules).max(1);
+        let left = self.hit_points.clamp(0, whole);
+        let value = i64::from(price * percent / 100) * i64::from(left) / i64::from(whole);
+        let ordered: u32 = self.queue.iter().map(|k| rules.units[*k].cost).sum();
+        value as u32 + ordered
+    }
+
     /// Unfertig oder beschädigt?
     pub fn needs_work(&self, rules: &Rules) -> bool {
         !self.is_complete(rules) || self.hit_points < self.kind(rules).hit_points
@@ -127,9 +160,7 @@ impl Structure {
             return false;
         }
         // Die Trefferpunkte wachsen gleichmäßig mit, Schaden während des Baus bleibt bestehen.
-        let grown = i64::from(full - full / SITE_FRACTION);
-        let share = |ticks: u32| (grown * i64::from(ticks) / i64::from(kind.build_ticks)) as i32;
-        self.hit_points += share(self.built + 1) - share(self.built);
+        self.hit_points += self.sound(self.built + 1, rules) - self.sound(self.built, rules);
         self.built += 1;
         self.is_complete(rules)
     }
@@ -291,8 +322,10 @@ impl World {
         }
     }
 
+    /// Verkauft ein Gebäude oder bricht seinen Bau ab. Unter Beschuss geht das nicht.
     pub(super) fn sell(&mut self, player: PlayerId, structure: EntityId) {
-        let Some(index) = self.owned_structure(player, structure) else {
+        let index = self.owned_structure(player, structure);
+        let Some(index) = index.filter(|i| self.structures[*i].alarm(self.tick) == 0) else {
             return;
         };
         let structure = self.structures.remove(index);
@@ -300,20 +333,7 @@ impl World {
             self.map.vacate(structure.area);
         }
         self.remove_loose_pipes();
-        let kind = &self.rules.structures[structure.kind];
-        let annex = kind.annex.as_ref().filter(|_| structure.annex.is_some());
-        let price = kind.cost + annex.map_or(0, |a| a.cost);
-        let mut refund = if structure.is_complete(&self.rules) {
-            price * SELL_PERCENT / 100
-        } else {
-            price
-        };
-        refund += structure
-            .queue
-            .iter()
-            .map(|kind| self.rules.units[*kind].cost)
-            .sum::<u32>();
-        *self.supplies_of(player) += refund;
+        *self.supplies_of(player) += structure.refund(&self.rules);
     }
 
     pub fn power(&self, player: PlayerId) -> Power {
@@ -398,6 +418,36 @@ pub(super) fn next_site(
         .filter(|s| s.area.is_within(from, SITE_RADIUS))
         .min_by_key(|s| ((s.area.nearest_point(from) - from).length_sq_raw(), s.id))
         .map(|s| s.id)
+}
+
+/// Was ein Pionier mit Auto-Reparatur im Umkreis seines Postens als Nächstes ausbessert. Beschossene
+/// Gebäude meidet er. `busy` sind Gebäude, an denen schon jemand arbeitet.
+pub(super) fn next_repair(
+    structures: &[Structure],
+    rules: &Rules,
+    tick: u32,
+    engineer: &Unit,
+    busy: &[EntityId],
+) -> Option<EntityId> {
+    let post = engineer.post.unwrap_or(engineer.pos);
+    structures
+        .iter()
+        .filter(|s| s.owner == engineer.owner && s.is_complete(rules) && s.needs_work(rules))
+        .filter(|s| s.alarm(tick) == 0 && s.area.is_within(post, TEND_RADIUS))
+        .min_by_key(|s| {
+            let distance = (s.area.nearest_point(engineer.pos) - engineer.pos).length_sq_raw();
+            (busy.contains(&s.id), distance, s.id)
+        })
+        .map(|s| s.id)
+}
+
+impl World {
+    /// Schaltet die Auto-Reparatur von Pionieren an oder aus.
+    pub(super) fn set_tending(&mut self, player: PlayerId, units: &[EntityId], on: bool) {
+        for index in self.owned_with(player, units, Role::Engineer) {
+            self.units[index].tends = on;
+        }
+    }
 }
 
 impl Unit {

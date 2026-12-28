@@ -13,16 +13,27 @@ signal extend_requested
 signal development_requested
 signal attack_move_requested
 signal stop_requested
+## Auto-Reparatur der gewählten Pioniere
+signal tend_requested(on: bool)
 ## Nur noch Einheiten dieses Typs auswählen.
 signal narrow_requested(kind: int)
 
 ## Zwei Reihen wie auf der Tastatur, je nach Zahl der Knöpfe mit vier oder fünf Spalten
 const ACTION_KEYS: Array = [[KEY_C, KEY_V, KEY_B, KEY_N, KEY_M], [KEY_G, KEY_H, KEY_J, KEY_K, KEY_L]]
-const QUEUE_SIZE := Vector2(58, 44)
+## Breite für Knöpfe. Das Feld ist immer gleich breit, damit nichts verrutscht, während man klickt.
+const WIDTH := 532.0
+const ACTION_HEIGHT := 74.0
+## Abstand zum unteren Bildschirmrand
+const MARGIN := 16.0
+const ORDER_SIZE := Vector2(56, 44)
+const MEMBER_SIZE := Vector2(83, 62)
+## So viele Aufträge fasst eine Warteschlange, `MAX_QUEUE` im Kern.
+const QUEUE_SLOTS := 9
+const QUEUE_SIZE := Vector2(55, 41)
 ## Reiter im Baumenü: `group` in `RtsSimulation.structure_types` und Aufschrift.
 const TABS: Dictionary[String, String] = {"economy": "Wirtschaft", "military": "Militär"}
 ## Wechselt zum anderen Reiter.
-const TAB_KEY := KEY_N
+const TAB_KEY := KEY_M
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
@@ -34,31 +45,49 @@ var power_short := false
 
 ## Beschreibt, was gerade angezeigt wird. Ändert es sich nicht, bleiben die Knöpfe stehen.
 var _shown := ""
+## Ebenso für die Warteschlange
+var _shown_queue := PackedInt32Array()
+var _structure: StructureView
 ## Je Knopf: `button`, `cost`, `requires` (Gebäudetyp oder -1), `hint` und `problem`, falls ihn sonst
 ## etwas sperrt.
 var _actions: Array[Dictionary] = []
 var _tab: String = TABS.keys()[0]
 ## Knopf eines Anbaus, der gerade entsteht.
 var _annex: ActionButton
+## Knopf der Auto-Reparatur
+var _tend: ActionButton
 ## Knöpfe der ausgewählten Typen, wenn es mehrere sind.
 var _members: Dictionary[int, ActionButton] = {}
 
 @onready var _portrait: TextureRect = %Portrait
 @onready var _count: Label = %Count
 @onready var _summary: Label = %Summary
+@onready var _sell: SellButton = %Sell
 @onready var _details: Label = %Details
 @onready var _health: ProgressBar = %Health
 @onready var _single: Control = %Single
 @onready var _group: GridContainer = %Group
 @onready var _buttons: GridContainer = %Actions
 @onready var _tabs: HBoxContainer = %Tabs
-@onready var _orders: VBoxContainer = %Orders
+@onready var _orders: HBoxContainer = %Orders
 @onready var _queue: HBoxContainer = %Queue
+
+
+func _ready() -> void:
+	_sell.confirmed.connect(sell_requested.emit)
+	minimum_size_changed.connect(_settle, CONNECT_DEFERRED)
+
+
+## Schrumpft das Feld auf seinen Inhalt. Die Unterkante bleibt, wo sie ist.
+func _settle() -> void:
+	reset_size()
+	position.y = get_parent_area_size().y - MARGIN - size.y
 
 
 ## `plan` stammt bei einem Förderturm aus `RtsSimulation.pipeline_plan`, sonst ist er leer.
 func show_selection(units: Array[VehicleView], structure: StructureView, plan := {}) -> void:
 	visible = structure != null or not units.is_empty()
+	_structure = structure
 	if structure:
 		_show_structure(structure, plan)
 	elif units:
@@ -92,6 +121,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 	for vehicle in units:
 		counts[vehicle.kind] = counts.get(vehicle.kind, 0) + 1
 		healths[vehicle.kind] = healths.get(vehicle.kind, 0.0) + vehicle.health
+	var engineers := units.filter(func(v: VehicleView) -> bool: return v.type.builds)
 	var rank := units[0].rank if units.size() == 1 else 0
 	if _begin("%s %d %s" % [counts, rank, _tab]):
 		_single.visible = counts.size() == 1
@@ -109,14 +139,19 @@ func _show_units(units: Array[VehicleView]) -> void:
 		if units.any(func(v: VehicleView) -> bool: return v.type.armed):
 			_add_order(preload("res://assets/icons/attack.svg"), KEY_F, "[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.", attack_move_requested.emit)
 		_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab.", stop_requested.emit)
-		if units.any(func(v: VehicleView) -> bool: return v.type.builds):
+		if engineers:
+			_tend = _add_order(preload("res://assets/icons/work.svg"), KEY_Z,
+				"[b]Auto-Reparatur[/b]\nWer nichts zu tun hat, bessert beschädigte Gebäude im Umkreis von 90 m aus und kehrt dann zurück. Beschossene Gebäude warten, bis es zehn Sekunden ruhig ist.",
+				func() -> void: tend_requested.emit(not _tend.lit))
 			_add_tabs()
 			var offered := range(structure_types.size()).filter(func(kind: int) -> bool:
 				return structure_types[kind].group == _tab and not structure_types[kind].is_pipeline)
-			_buttons.columns = 3
+			_set_columns(offered.size())
 			for kind: int in offered:
 				var type := structure_types[kind]
 				_add_action(type, portraits.structure(kind), Briefing.of_structure(type), type.requires, build_requested.emit.bind(kind))
+	if _tend:
+		_tend.lit = engineers.all(func(v: VehicleView) -> bool: return v.tends)
 	if counts.size() == 1:
 		_health.value = healths.values()[0] / units.size()
 	for kind in _members:
@@ -124,24 +159,26 @@ func _show_units(units: Array[VehicleView]) -> void:
 
 
 func _show_structure(structure: StructureView, plan: Dictionary) -> void:
-	var queue: PackedInt32Array = structure.state.queue
 	var complete := structure.is_complete()
 	var annex: Dictionary = structure.type.annex
 	var extending: bool = structure.state.annex >= 0.0 and structure.state.annex < 1.0
-	if _begin("%d %s %s %s %s %s" % [structure.id, complete, queue, plan, extending, structure.has_annex()]):
+	var products: PackedInt32Array = structure.state.products
+	if _begin("%d %s %s %s %s %s" % [structure.id, complete, products, plan, extending, structure.has_annex()]):
 		_single.show()
 		_group.hide()
 		_introduce(portraits.structure(structure.kind), structure.type.name, "", 1)
+		_sell.show()
+		_sell.reset()
 		var offers_annex := complete and not annex.is_empty() and not structure.has_annex()
-		_set_columns(structure.state.products.size() + int(offers_annex))
-		for kind: int in structure.state.products:
+		_set_columns(products.size() + int(offers_annex))
+		for kind in products:
 			var type := unit_types[kind]
 			var hint := Briefing.of_unit(type) + "\n\n[color=#a9b5a6]Umschalt: fünf bestellen · Rechtsklick: einen streichen[/color]"
 			var button := _add_action(type, portraits.unit(kind), hint, -1, _produce.bind(kind))
-			button.count = Array(queue).count(kind)
 			button.right_pressed.connect(func() -> void:
-				if queue.has(kind):
-					cancel_requested.emit(queue.rfind(kind)))
+				var last := (_structure.state.queue as PackedInt32Array).rfind(kind)
+				if last >= 0:
+					cancel_requested.emit(last))
 		if plan and not plan.is_complete:
 			_add_pipeline(plan)
 		if offers_annex:
@@ -149,16 +186,35 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 			_annex = button if extending else null
 		if complete and structure.type.is_research_centre:
 			_add_order(UpgradeCard.STAR, KEY_C, "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
-		_add_order(preload("res://assets/icons/sell.svg"), KEY_DELETE,
-			"[b]%s[/b]\n%s" % (["Verkaufen", "Bringt die Hälfte des Preises."] if complete else ["Bau abbrechen", "Bringt den vollen Preis zurück."]),
-			sell_requested.emit)
-		for i in queue.size():
-			_add_queued(unit_types[queue[i]], queue[i], i)
+		_queue.visible = not products.is_empty()
+	_show_queue(structure)
+	_sell.update(structure.state.refund, structure.state.alarm, complete)
 	_details.text = _status(structure)
 	_health.value = structure.health
 	if _annex:
 		_annex.progress = maxf(structure.state.annex, 0.001)
-	if _queue.get_child_count() > 0:
+
+
+## Die Warteschlange hat immer gleich viele Plätze, auch leere.
+func _show_queue(structure: StructureView) -> void:
+	if not _queue.visible:
+		return
+	var queue: PackedInt32Array = structure.state.queue
+	if queue != _shown_queue or _queue.get_child_count() == 0:
+		_shown_queue = queue
+		_clear(_queue)
+		for i in QUEUE_SLOTS:
+			if i < queue.size():
+				_add_queued(unit_types[queue[i]], queue[i], i)
+			else:
+				var slot := Panel.new()
+				slot.custom_minimum_size = QUEUE_SIZE
+				slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				slot.modulate.a = 0.35
+				_queue.add_child(slot)
+		for i in (structure.state.products as PackedInt32Array).size():
+			_actions[i].button.count = Array(queue).count(structure.state.products[i])
+	if queue:
 		(_queue.get_child(0) as ActionButton).progress = maxf(structure.state.progress, 0.001)
 
 
@@ -218,15 +274,22 @@ func _begin(description: String) -> bool:
 		return false
 	_shown = description
 	_annex = null
+	_tend = null
+	_sell.hide()
 	_tabs.hide()
+	_queue.hide()
 	_actions.clear()
 	_members.clear()
-	for child in _tabs.get_children() + _buttons.get_children() + _queue.get_children() + _orders.get_children() + _group.get_children():
-		child.get_parent().remove_child(child)
-		child.queue_free()
-	# Damit das Feld wieder auf seinen Inhalt schrumpft
-	reset_size.call_deferred()
+	for row: Control in [_tabs, _buttons, _queue, _orders, _group]:
+		_clear(row)
+	_settle.call_deferred()
 	return true
+
+
+func _clear(row: Control) -> void:
+	for child in row.get_children():
+		row.remove_child(child)
+		child.queue_free()
 
 
 ## Reiter über dem Baumenü.
@@ -260,6 +323,7 @@ func show_tab(group: String) -> void:
 
 func _set_columns(count: int) -> void:
 	_buttons.columns = 4 if count <= 8 else 5
+	_buttons.visible = count > 0
 
 
 func _introduce(picture: Texture2D, title: String, details: String, count: int) -> void:
@@ -271,7 +335,9 @@ func _introduce(picture: Texture2D, title: String, details: String, count: int) 
 
 
 func _add_action(type: Dictionary, picture: Texture2D, hint: String, requires: int, pressed: Callable) -> ActionButton:
-	var button := ActionButton.new()
+	_buttons.show()
+	var gaps := _buttons.get_theme_constant("h_separation") * (_buttons.columns - 1)
+	var button := ActionButton.new(Vector2(floorf((WIDTH - gaps) / _buttons.columns), ACTION_HEIGHT))
 	button.picture = picture
 	button.title = type.name
 	button.cost = type.cost
@@ -285,17 +351,18 @@ func _add_action(type: Dictionary, picture: Texture2D, hint: String, requires: i
 	return button
 
 
-func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) -> void:
-	var button := ActionButton.new(Vector2(54, 54))
+func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) -> ActionButton:
+	var button := ActionButton.new(ORDER_SIZE)
 	button.symbol = symbol
 	button.tooltip_text = hint
 	button.pressed.connect(pressed)
 	button.set_key(key)
 	_orders.add_child(button)
+	return button
 
 
 func _add_member(kind: int, count: int) -> void:
-	var button := ActionButton.new(Vector2(96, 72))
+	var button := ActionButton.new(MEMBER_SIZE)
 	button.picture = portraits.unit(kind)
 	button.count = count
 	button.tooltip_text = "[b]%s[/b]\nKlick: nur diese auswählen" % unit_types[kind].name

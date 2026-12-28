@@ -731,7 +731,7 @@ impl<'a> Turn<'a> {
         let spare = self
             .structures(|_| true)
             .into_iter()
-            .filter(|s| s.id != needed.id)
+            .filter(|s| s.id != needed.id && s.alarm(self.view.tick()) == 0)
             .min_by_key(|s| {
                 let kind = &self.rules.structures[s.kind];
                 (!kind.takes_supplies, kind.cost, s.id)

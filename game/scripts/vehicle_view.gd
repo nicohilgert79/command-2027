@@ -22,6 +22,8 @@ var cargo := 0.0:
 var concealed := false
 ## So viele Sekunden lang gilt sie noch als in Instandsetzung oder Behandlung.
 var mending := 0.0
+## Bessert als Pionier von selbst Gebäude aus.
+var tends := false
 ## Rang, 0 ohne Rang.
 var rank := 0
 

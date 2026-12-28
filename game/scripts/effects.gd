@@ -495,6 +495,24 @@ func weld(vehicle: VehicleView) -> void:
 	_weld_at(at, 14)
 
 
+## Jemand bessert ein Gebäude aus: Funken an den Außenwänden.
+func patch(view: StructureView, delta: float) -> void:
+	view.spark -= delta
+	if view.spark > 0.0:
+		return
+	view.spark = randf_range(0.1, 0.35) if randf() < 0.75 else randf_range(0.7, 1.6)
+	# Eine Zeit lang an derselben Stelle, dann an einer anderen Wand
+	var turn := hash(Vector2i(view.id, int(_now / 2.5)))
+	var half: Vector3 = Vector3(view.type.size.x, 0.0, view.type.size.y) * 0.42
+	var along := (turn % 100) / 50.0 - 1.0
+	var side := 1.0 if turn % 2 else -1.0
+	var spot := Vector3(half.x * along, 0.0, half.z * side) if turn % 3 else Vector3(half.x * side, 0.0, half.z * along)
+	var at := view.global_transform * (spot + Vector3.UP * (1.2 + (turn % 7) * 0.45)) + _any(0.2)
+	if randf() < 0.25:
+		sounds.play("weld", at, 0.7)
+	_weld_at(at, 9)
+
+
 ## In einem Werk wird geschweißt, solange es etwas fertigt.
 func fabricate(view: StructureView, delta: float) -> void:
 	if not view.is_busy() or view.blackout:

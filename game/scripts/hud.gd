@@ -12,6 +12,8 @@ signal settings_changed
 signal strike_requested(weapon: int)
 ## Die Auswertung wurde geschlossen.
 signal results_closed
+## Das Feldhandbuch soll aufgehen.
+signal handbook_requested
 
 ## Tasten für Schläge, eine Reihe über den Tasten zum Bauen
 const STRIKE_KEYS: Array[Key] = [KEY_Y, KEY_U, KEY_I, KEY_O]
@@ -31,6 +33,7 @@ var _strike_buttons: Dictionary[int, ActionButton] = {}
 var _can_develop := false
 var _ground_info := GroundInfo.new()
 var results := Results.new()
+var handbook := Handbook.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
@@ -59,6 +62,7 @@ var results := Results.new()
 func _ready() -> void:
 	add_child(results)
 	results.closed.connect(results_closed.emit)
+	add_child(handbook)
 	add_child(_ground_info)
 	move_child(_ground_info, minimap.get_index())
 	# Die Höhe des Textes steht erst nach dem Umbruch fest.
@@ -67,7 +71,7 @@ func _ready() -> void:
 	_resume.pressed.connect(pause_requested.emit)
 	(%Pause as Button).pressed.connect(pause_requested.emit)
 	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit())
-	(%ShowHelp as Button).toggled.connect(func(on: bool) -> void: (%Help as Label).visible = on)
+	(%ShowHelp as Button).pressed.connect(handbook_requested.emit)
 	(%ShowSettings as Button).toggled.connect(func(on: bool) -> void: (%Settings as Control).visible = on)
 	_idle.pressed.connect(idle_requested.emit)
 	_points.pressed.connect(toggle_development)

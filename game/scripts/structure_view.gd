@@ -35,6 +35,8 @@ var _struck: Array[Vector4] = []
 ## Merkposten für `Effects.smoulder` und `Effects.fabricate`.
 var fume := 0.0
 var spark := 0.0
+## Restzeit des Schraubenschlüssels über dem Gebäude, solange es jemand ausbessert.
+var mending := 0.0
 ## Ohne Strom gehen die Lichter aus, und die Radare bleiben stehen.
 var blackout := false:
 	set(value):
@@ -82,6 +84,8 @@ func setup(model: Dictionary) -> void:
 
 
 func apply(value: Dictionary) -> void:
+	if state.get("built", 0.0) >= 1.0 and value.health > health and value.visible:
+		mending = 0.6
 	state = value
 	health = state.health
 	_show_damage()

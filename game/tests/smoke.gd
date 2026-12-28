@@ -44,6 +44,7 @@ func _run() -> void:
 				await _test_minimap(camera)
 				await _test_base_building()
 				await _test_production()
+				await _test_handbook()
 				await _test_victory()
 			"oil":
 				await _test_oil()
@@ -634,10 +635,10 @@ func _test_base_building() -> void:
 	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
 	await process_frame
 	_check(_panel.visible and _panel._actions.size() == 6 and _panel._tabs.visible, "der Pionier bietet sechs Gebäude für die Wirtschaft an")
-	await _press(KEY_N)
+	await _press(KEY_M)
 	await process_frame
 	_check(_panel._actions.size() == 6 and _simulation.structure_types().filter(func(t: Dictionary) -> bool: return not t.is_pipeline).size() == 12,
-		"N blättert zu sechs weiteren für das Militär")
+		"M blättert zu sechs weiteren für das Militär")
 	_check(_panel._actions[0].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 	await _click(_panel._tabs.get_child(0).get_global_rect().get_center(), MOUSE_BUTTON_LEFT)
 	await process_frame
@@ -668,6 +669,67 @@ func _test_base_building() -> void:
 	_check(_simulation.supplies(0) > before, "er bringt Nachschub")
 
 
+## Das Auswahlfenster bleibt, wo es ist, und verkauft nur nach einer Nachfrage.
+func _test_selling(centre: StructureView) -> void:
+	_commander._select([], false)
+	centre.selected = true
+	await process_frame
+	await process_frame
+	var place := _panel.get_global_rect()
+	var spot := _panel._sell.get_global_rect()
+	_check(_panel._queue.get_child_count() == CommandPanel.QUEUE_SLOTS, "die Warteschlange zeigt alle Plätze")
+	for i in 9:
+		_simulation.order_produce(0, centre.id, centre.state.products[0])
+	_advance(1)
+	await process_frame
+	await process_frame
+	_check(_panel.get_global_rect() == place and _panel._sell.get_global_rect() == spot, "auch voll verschiebt sie weder Fenster noch Knöpfe")
+	_check(place.end.x < 600.0, "das Fenster bleibt im linken Drittel")
+	for i in 9:
+		_simulation.order_cancel(0, centre.id, 0)
+	_advance(1)
+	await _press(KEY_DELETE)
+	await process_frame
+	_check(_world.structures.has(centre.id) and "Wirklich" in _panel._sell.text, "Entf fragt erst nach")
+	_panel._sell._process(SellButton.PATIENCE)
+	await process_frame
+	_check(not "Wirklich" in _panel._sell.text, "ohne Antwort verfällt die Nachfrage")
+	_panel._sell.update(900, 7.2, true)
+	_check(_panel._sell.disabled and "8 s" in _panel._sell.text, "unter Beschuss ist der Knopf gesperrt")
+	_commander._select(_own("builds"), false)
+	for i in 3:
+		await process_frame
+	_check(_panel.get_global_rect().end.y <= 885.0, "das Fenster des Pioniers ragt nicht aus dem Bild")
+	await _press(KEY_Z)
+	_advance(1)
+	await process_frame
+	_check(_own("builds")[0].tends and _panel._tend.lit, "die Auto-Reparatur lässt sich einschalten")
+	_panel._tend.pressed.emit()
+	_advance(1)
+	await process_frame
+	_check(not _own("builds")[0].tends and not _panel._tend.lit, "und wieder aus")
+
+
+## F1 hält das Gefecht an und schlägt nach, was ausgewählt ist.
+func _test_handbook() -> void:
+	var book: Handbook = _main._hud.handbook
+	var base := _structure("headquarters")
+	_commander._select([], false)
+	base.selected = true
+	await _press(KEY_F1)
+	_check(book.visible and not _main._running, "F1 öffnet das Feldhandbuch und hält das Gefecht an")
+	_check(book._tab == Handbook.Tab.STRUCTURES and book._chosen[Handbook.Tab.STRUCTURES] == base.kind, "es zeigt das gewählte Gebäude")
+	for tab in Handbook.TABS.size():
+		book._turn_to(tab)
+		_check(book._page.get_child_count() > 0, "Seite „%s“ hat Inhalt" % Handbook.TABS[tab])
+	for kind in _world.unit_types.size():
+		_check(Briefing.ROLES.has(_world.unit_types[kind].category), "%s hat einen Text" % _world.unit_types[kind].name)
+	for type in _world.structure_types:
+		_check(Briefing.STRUCTURES.has(type.id), "%s hat einen Text" % type.name)
+	await _press(KEY_ESCAPE)
+	_check(not book.visible and _main._running, "Esc schließt es, und es geht weiter")
+
+
 func _test_production() -> void:
 	var centre := _structure("supply_centre")
 	await _click_at(centre.position + Vector3(5.0, 3.0, 0.0), MOUSE_BUTTON_LEFT)
@@ -692,6 +754,7 @@ func _test_production() -> void:
 	_advance(1)
 	_check(centre.state.has_rally, "ein Rechtsklick setzt den Sammelpunkt")
 
+	await _test_selling(centre)
 	_commander._select(_own("builds"), false)
 	await process_frame
 	_panel.show_tab("military")

@@ -100,7 +100,7 @@ func annex(kind: int, player := 0) -> Texture2D:
 func _structure(key: Vector3i, annex_built: float) -> Texture2D:
 	return _picture(key, func() -> Node3D:
 		var view := world.new_structure_view(key.y, key.z)
-		view.apply({health = 1.0, built = 1.0, annex = annex_built, gun = 0.5, visible = true})
+		view.apply({health = 1.0, built = 1.0, annex = annex_built, gun = 0.5, visible = true, queue = PackedInt32Array()})
 		view.position = Vector3(4.0, 0.0, 4.0)
 		view.rotation.y = 0.5
 		return view)

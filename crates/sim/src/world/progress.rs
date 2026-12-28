@@ -11,6 +11,9 @@ use crate::upgrades::Bonus;
 
 /// So viel Nachschub muss ein zerstörter Gegner gekostet haben, damit es einen Punkt gibt.
 const WORTH_OF_POINT: u32 = 100;
+/// Wer so lange nicht getroffen wurde, gilt nicht mehr als beschossen: Er kommt zur Instandsetzung
+/// und lässt sich verkaufen.
+const CALM: u32 = 10 * TICKS_PER_SECOND;
 /// Schläge kommen von so weit hinter dem eigenen Startplatz.
 const LAUNCH_DISTANCE: Fx = Fx::const_from_int(70);
 /// Ein Sprengkopf mit Suchkopf nimmt das nächste Ziel in diesem Umkreis um den gewählten Punkt.
@@ -63,6 +66,13 @@ pub struct Wound {
     pub owner: PlayerId,
     pub shooter: EntityId,
     pub tick: u32,
+}
+
+impl Wound {
+    /// So viele Ticks lang gilt der Getroffene noch als beschossen.
+    pub fn alarm(self, tick: u32) -> u32 {
+        (self.tick + CALM).saturating_sub(tick)
+    }
 }
 
 /// Bilanz eines Spielers für die Auswertung am Ende.

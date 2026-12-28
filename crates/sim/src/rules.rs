@@ -637,6 +637,23 @@ impl Rules {
         (weapon.damage * self.effect(weapon, armor) * power / 100 + luck) / 100
     }
 
+    /// So viele Ticks braucht eine Einheit, um eine unversehrte andere zu zerstören, wenn jeder
+    /// Schuss trifft. Nichts, wenn ihre Waffe sie nicht erreicht. Beides sind Indizes in
+    /// [`Rules::units`].
+    pub fn time_to_destroy(&self, attacker: usize, target: usize) -> Option<u32> {
+        let weapon = &self.weapons[self.units[attacker].weapon?];
+        let target = &self.units[target];
+        let effect = self.effect(weapon, target.armor);
+        if effect <= 0 || !weapon.can_hit(target.flies()) {
+            return None;
+        }
+        let shot = u32::try_from(weapon.damage * effect).ok()?;
+        let shots = (u32::try_from(target.hit_points).ok()? * 100).div_ceil(shot.max(1));
+        // Der erste Schuss fällt sofort, zwischen den Salven wird nachgeladen.
+        let salvos = (shots - 1) / weapon.burst;
+        Some(salvos * weapon.reload + (shots - 1 - salvos) * weapon.burst_interval)
+    }
+
     /// Waffe auf einem Gebäude dieser Fraktion.
     pub fn weapon_on(&self, structure: &StructureType, faction: Faction) -> Option<usize> {
         let unit = self.find(faction, structure.armament?)?;

@@ -211,7 +211,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Soldaten weichen den Mauern aus (`Town.outside`),
   Fahrzeuge brechen hindurch.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
-  `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
+  `Minimap`. Das Auswahlfenster ist immer gleich breit und wächst nur nach oben, die Warteschlange hat feste Plätze.
+  So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
+  Feldhandbuch: Zahlen und die Übersicht, wer wen schlägt, kommen aus den Regeln (`Rules::time_to_destroy`), die
+  Texte aus `Briefing`, die Tasten aus `Handbook.ORDERS`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
   Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.

@@ -50,6 +50,8 @@ pub enum Order {
     Work {
         structure: EntityId,
         route: Route,
+        /// Aus eigenem Antrieb, also durch die Auto-Reparatur
+        by_itself: bool,
     },
     /// Zwischen Lager und Nachschubzentrum pendeln.
     Supply {
@@ -75,6 +77,15 @@ impl Order {
         Self::Work {
             structure,
             route: Route::default(),
+            by_itself: false,
+        }
+    }
+
+    fn tend(structure: EntityId) -> Self {
+        Self::Work {
+            structure,
+            route: Route::default(),
+            by_itself: true,
         }
     }
 }
@@ -155,10 +166,13 @@ impl World {
             rules,
             sights,
             players,
+            tick,
             ..
         } = self;
+        let tick = *tick;
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
         let mut taken: Vec<Option<Vec2>> = units.iter().map(|u| Some(u.destination())).collect();
+        let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
         for (index, unit) in units.iter_mut().enumerate() {
             taken[index] = None;
             let others = || taken.iter().flatten().copied();
@@ -166,6 +180,7 @@ impl World {
             let sight = &sights[usize::from(unit.owner.0)];
             let bonus = progress::bonus_of(rules, players, map, unit);
             unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;
+            unit.keep_post();
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
                 // Zum Beispiel nach einem Haltbefehl im Tor
                 Order::Idle if !kind.fits(map, unit.pos) => {
@@ -175,7 +190,12 @@ impl World {
                 }
                 Order::Idle => {
                     unit.brake(kind);
-                    Order::Idle
+                    if unit.tends && (tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
+                        let next = base::next_repair(structures, rules, tick, unit, &worked_on);
+                        next.map_or(Order::Idle, Order::tend)
+                    } else {
+                        Order::Idle
+                    }
                 }
                 // Zum Schießen anhalten, aber nicht in einem Gebäude
                 Order::Move { path, attack }
@@ -206,13 +226,22 @@ impl World {
                 Order::Work {
                     structure,
                     mut route,
+                    by_itself,
                 } => {
                     let site = structures.iter().find(|s| s.id == structure);
                     let site = site.filter(|s| s.needs_work(rules));
+                    let site = site.filter(|s| !by_itself || s.alarm(tick) == 0);
                     let goal = site.map(|s| Place::Area(s.area));
                     unit.approach(kind, map, &mut route, goal, REACH, others());
                     if goal.is_some() {
-                        Order::Work { structure, route }
+                        Order::Work {
+                            structure,
+                            route,
+                            by_itself,
+                        }
+                    } else if by_itself {
+                        let next = base::next_repair(structures, rules, tick, unit, &worked_on);
+                        next.map_or_else(|| unit.way_back(kind, map), Order::tend)
                     } else {
                         // Fertig. Wer mehrere Baustellen angelegt hat, bekommt sie alle gebaut.
                         base::next_site(structures, rules, unit.owner, unit.pos)
@@ -300,6 +329,37 @@ impl World {
 }
 
 impl Unit {
+    /// Gebäude, an dem die Einheit arbeiten soll
+    fn workplace(&self) -> Option<EntityId> {
+        match self.order {
+            Order::Work { structure, .. } => Some(structure),
+            _ => None,
+        }
+    }
+
+    /// Merkt sich, wo die Einheit steht, solange sie keinen Befehl hat. Dorthin kehrt sie zurück, wenn
+    /// sie sich aus eigenem Antrieb entfernt.
+    fn keep_post(&mut self) {
+        match self.order {
+            Order::Idle => _ = self.post.get_or_insert(self.pos),
+            Order::Work {
+                by_itself: true, ..
+            } => {}
+            _ => self.post = None,
+        }
+    }
+
+    /// Auftrag, zum Posten zurückzukehren
+    fn way_back(&self, kind: &UnitType, map: &Map) -> Order {
+        match self.post {
+            Some(post) if !self.pos.is_within(post, CROWDED_RADIUS) => Order::Move {
+                path: kind.find_path(map, self.pos, post),
+                attack: false,
+            },
+            _ => Order::Idle,
+        }
+    }
+
     /// `kind` ist der eigene Typ der Einheit.
     pub(super) fn drive_to(&mut self, kind: &UnitType, map: &Map, to: Vec2, attack: bool) {
         self.order = Order::Move {

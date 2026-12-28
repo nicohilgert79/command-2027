@@ -11,6 +11,7 @@ use std::f64::consts::TAU;
 use std::sync::Arc;
 
 use godot::prelude::*;
+use rts_sim::ground::{Footing, Ground};
 use rts_sim::map::{CELL_SIZE, Facing};
 use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles,
@@ -253,6 +254,11 @@ impl RtsSimulation {
                     "seconds" => unit.build_ticks / TICKS_PER_SECOND,
                     "weapon" => weapon.map_or("unbewaffnet", |w| w.name.as_str()),
                     "range" => weapon.map_or(0.0, |w| w.range.to_num::<f32>()),
+                    "min_range" => weapon.map_or(0.0, |w| w.min_range.to_num::<f32>()),
+                    "hit_points" => unit.hit_points,
+                    // Meter je Sekunde und Sichtweite in Metern
+                    "speed" => unit.speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
+                    "sight" => unit.sight * CELL_SIZE,
                     "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
@@ -359,6 +365,19 @@ impl RtsSimulation {
             .collect()
     }
 
+    /// So viele Sekunden braucht eine Einheit, um eine unversehrte andere zu zerstören, oder -1, wenn
+    /// sie es nicht kann. Beides sind Indizes in [`Self::unit_types`].
+    #[func]
+    fn seconds_to_destroy(&self, attacker: i32, target: i32) -> f32 {
+        let count = self.rules.as_ref().map_or(0, |r| r.units.len());
+        let known = |i: i32| usize::try_from(i).ok().filter(|i| *i < count);
+        let ticks = match (&self.rules, known(attacker), known(target)) {
+            (Some(rules), Some(attacker), Some(target)) => rules.time_to_destroy(attacker, target),
+            _ => None,
+        };
+        ticks.map_or(-1.0, |t| t as f32 / TICKS_PER_SECOND as f32)
+    }
+
     /// Eigenschaften aller Gebäudetypen. `size` ist in Metern, `requires` ist ein Index in dieselbe Liste oder -1.
     #[func]
     fn structure_types(&self) -> Array<VarDictionary> {
@@ -413,7 +432,8 @@ impl RtsSimulation {
     /// 2 Norden, 3 Osten) und `rotation` die Drehung des Modells. `health`, `built` und `progress`
     /// gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`]. `connected`
     /// sagt, ob ein Förderturm eine heile Pipeline hat, `waited` gibt an, wie viel der Wartezeit bis
-    /// zum nächsten Versorgungsflug vorbei ist. Beides ist nur bei eigenen Gebäuden bekannt. `annex` ist
+    /// zum nächsten Versorgungsflug vorbei ist, `refund` und `alarm` betreffen den Verkauf. All das ist nur bei
+    /// eigenen Gebäuden bekannt. `annex` ist
     /// der Baufortschritt des Anbaus von 0 bis 1 oder -1, solange ihn niemand bestellt hat.
     #[func]
     fn structures(&self) -> Array<VarDictionary> {
@@ -427,7 +447,7 @@ impl RtsSimulation {
             .map(|structure| {
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 let is_visible = is_own || view.is_none_or(|v| v.sees_part_of(structure.area));
-                structure_to_dict(&game.world, structure, is_visible)
+                structure_to_dict(&game.world, structure, is_visible, is_own)
             })
             .collect()
     }
@@ -661,7 +681,8 @@ impl RtsSimulation {
         }
     }
 
-    /// Kennungen der Pioniere und Transporter eines Spielers, die nichts zu tun haben.
+    /// Kennungen der Pioniere und Transporter eines Spielers, die nichts zu tun haben. Pioniere mit
+    /// Auto-Reparatur zählen nicht dazu.
     #[func]
     fn idle_workers(&self, player: u8) -> PackedInt32Array {
         let Some(game) = &self.game else {
@@ -669,7 +690,7 @@ impl RtsSimulation {
         };
         let units = game.world.units().iter();
         units
-            .filter(|u| u.owner == PlayerId(player) && matches!(u.order, Order::Idle))
+            .filter(|u| u.owner == PlayerId(player) && matches!(u.order, Order::Idle) && !u.tends)
             .filter(|u| {
                 let role = game.world.rules().units[u.kind].role;
                 matches!(role, Role::Engineer | Role::SupplyTruck)
@@ -693,9 +714,16 @@ impl RtsSimulation {
             .collect()
     }
 
+    /// Die Einheit ist getarnt.
+    #[constant]
+    const HIDDEN: i32 = 1;
+    /// Der Pionier bessert von selbst Gebäude aus.
+    #[constant]
+    const TENDS: i32 = 2;
+
     /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
-    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und ob sie
-    /// getarnt ist (0 oder 1).
+    /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und die Summe
+    /// aus [`Self::HIDDEN`] und [`Self::TENDS`], soweit sie zutreffen.
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
@@ -720,7 +748,7 @@ impl RtsSimulation {
                 blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
                 unit.cargo as f32 / kind.cargo.max(1) as f32,
-                f32::from(u8::from(unit.hidden)),
+                flags(unit) as f32,
             ]);
         }
         values.into()
@@ -742,16 +770,29 @@ impl RtsSimulation {
             return VarDictionary::new();
         };
         let footing = unit.map(|u| u.footing(map, at));
-        let mut effects = VarDictionary::new();
-        for (name, value) in footing.into_iter().flat_map(|f| f.entries()) {
-            effects.set(name, value);
-        }
-        vdict! {
-            "name" => ground.name.as_str(),
-            "text" => ground.text.as_str(),
-            "conceals" => footing.is_some_and(|f| f.conceals),
-            "effects" => &effects,
-        }
+        ground_to_dict(ground, footing)
+    }
+
+    /// Alle Geländearten mit Besonderheiten.
+    #[func]
+    fn grounds(&self) -> Array<VarDictionary> {
+        let grounds = self.rules.iter().flat_map(|r| &r.grounds);
+        grounds.map(|g| ground_to_dict(g, None)).collect()
+    }
+
+    /// Wie [`Self::ground_at`] für eine Geländeart aus [`Self::grounds`].
+    #[func]
+    fn ground_for(&self, ground: i32, kind: i32) -> VarDictionary {
+        let Some(rules) = &self.rules else {
+            return VarDictionary::new();
+        };
+        let unit = usize::try_from(kind).ok().and_then(|k| rules.units.get(k));
+        let ground = usize::try_from(ground)
+            .ok()
+            .and_then(|g| rules.grounds.get(g));
+        ground.map_or(VarDictionary::new(), |g| {
+            ground_to_dict(g, unit.map(|u| u.footing_on(g.terrain)))
+        })
     }
 
     /// Je sichtbarem Geschoss acht Zahlen: x, z, Drehung um die Hochachse, Index in
@@ -840,6 +881,13 @@ impl RtsSimulation {
         let units = id_list(&units);
         let structure = EntityId(structure);
         self.order(player, Command::Work { units, structure });
+    }
+
+    /// Auto-Reparatur von Pionieren an- oder abschalten.
+    #[func]
+    fn order_tend(&mut self, player: u8, units: PackedInt32Array, on: bool) {
+        let units = id_list(&units);
+        self.order(player, Command::Tend { units, on });
     }
 
     /// `at` ist ein Nachschublager oder ein eigenes Nachschubzentrum.
@@ -1093,7 +1141,12 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
     }
 }
 
-fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> VarDictionary {
+fn structure_to_dict(
+    world: &World,
+    structure: &Structure,
+    is_visible: bool,
+    is_own: bool,
+) -> VarDictionary {
     let rules = world.rules();
     let kind = &rules.structures[structure.kind];
     let share = |part: u32, whole: u32| part as f32 / whole as f32;
@@ -1117,13 +1170,38 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "connected" => structure.well.connected,
         "annex" => annex.map_or(-1.0, |(built, a)| share(built, a.build_ticks)),
         "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
+        // Was der Verkauf bringt, und wie viele Sekunden er nach einem Treffer noch gesperrt ist
+        "refund" => if is_own { structure.refund(rules) } else { 0 },
+        "alarm" => if is_own { structure.alarm(world.tick()) as f32 / TICKS_PER_SECOND as f32 } else { 0.0 },
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
     }
 }
 
+/// Besonderheiten einer Einheit für [`RtsSimulation::unit_poses`]
+fn flags(unit: &Unit) -> i32 {
+    let marks = [
+        (unit.hidden, RtsSimulation::HIDDEN),
+        (unit.tends, RtsSimulation::TENDS),
+    ];
+    marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
+}
+
 fn care_patients(care: Option<Care>) -> String {
     care.map_or(String::new(), |c| identifier(&c.patients))
+}
+
+fn ground_to_dict(ground: &Ground, footing: Option<&Footing>) -> VarDictionary {
+    let mut effects = VarDictionary::new();
+    for (name, value) in footing.into_iter().flat_map(|f| f.entries()) {
+        effects.set(name, value);
+    }
+    vdict! {
+        "name" => ground.name.as_str(),
+        "text" => ground.text.as_str(),
+        "conceals" => footing.is_some_and(|f| f.conceals),
+        "effects" => &effects,
+    }
 }
 
 fn annex_to_dict(annex: &Annex) -> VarDictionary {

@@ -6,9 +6,6 @@ use super::{EntityId, Event, PlayerId, Structure, TICKS_PER_SECOND, World, Wound
 use crate::map::Area;
 use crate::rules::{Care, Rules};
 
-/// Erst wer so lange nicht getroffen wurde, kommt zur Instandsetzung.
-const REPAIR_PAUSE: u32 = 10 * TICKS_PER_SECOND;
-
 /// Gebäude, das gerade eigene Einheiten in seiner Nähe versorgt.
 struct Station {
     owner: PlayerId,
@@ -111,7 +108,7 @@ impl World {
             }
             let kind = &rules.units[unit.kind];
             let full = kind.hit_points;
-            let resting = |w: Wound| *tick >= w.tick + REPAIR_PAUSE;
+            let resting = |w: Wound| w.alarm(*tick) == 0;
             if unit.hit_points >= full || !unit.wound.is_none_or(resting) {
                 continue;
             }

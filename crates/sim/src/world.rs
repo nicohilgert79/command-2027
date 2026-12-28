@@ -79,6 +79,11 @@ pub enum Command {
         units: Vec<EntityId>,
         structure: EntityId,
     },
+    /// Auto-Reparatur von Pionieren: Wer nichts zu tun hat, bessert Gebäude in der Nähe aus.
+    Tend {
+        units: Vec<EntityId>,
+        on: bool,
+    },
     /// Zwischen Nachschublager und Nachschubzentrum pendeln. `at` ist eines von beiden.
     Supply {
         units: Vec<EntityId>,
@@ -222,6 +227,10 @@ pub struct Unit {
     pub gun: Gun,
     pub hit_points: i32,
     pub order: Order,
+    /// Bessert als Pionier von selbst Gebäude in der Nähe aus.
+    pub tends: bool,
+    /// Hier steht sie ohne Befehl.
+    post: Option<Vec2>,
     /// Geladene Kisten.
     pub cargo: u32,
     /// Letzter Treffer.
@@ -395,6 +404,8 @@ impl World {
             gun: Gun::pointing(heading),
             hit_points: self.rules.units[kind].hit_points,
             order: Order::Idle,
+            tends: false,
+            post: None,
             cargo: 0,
             wound: None,
             experience: 0,
@@ -578,6 +589,7 @@ impl World {
                     }
                 }
             }
+            Command::Tend { units, on } => self.set_tending(player, units, *on),
             Command::Supply { units, at } => self.start_hauling(player, units, *at),
             Command::Produce { structure, kind } => self.enqueue(player, *structure, *kind),
             Command::Cancel { structure, index } => self.cancel(player, *structure, *index),

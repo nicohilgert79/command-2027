@@ -5,7 +5,7 @@ mod common;
 
 use common::{
     build, by, find_and_attack, is_complete, near_base, place, place_facing, run_until, set_count,
-    structure_kind, units_of, with_role, world_with,
+    structure_kind, units_of, with_role, world_of, world_with,
 };
 use rts_sim::map::Facing;
 use rts_sim::rules::Role;
@@ -535,4 +535,105 @@ fn new_vehicles_never_leave_through_a_wall() {
     );
     last = out;
     assert!(last.y >= area.centre().y);
+}
+
+/// Gegnerische Panzer beschießen die eigene Zentrale, bis sie ein Fünftel verloren hat, und ziehen
+/// dann ab. Liefert ihre Kennung.
+fn shell_the_base(world: &mut World) -> EntityId {
+    let base = world.structures()[0].clone();
+    let own = with_role(world, 0, Role::MainBattleTank);
+    let (far, attack) = (Vec2::from_metres(30, 40), false);
+    world.step(&[by(
+        0,
+        Command::Move {
+            units: own,
+            to: far,
+            attack,
+        },
+    )]);
+    let raiders = with_role(world, 1, Role::MainBattleTank);
+    find_and_attack(world, 1, raiders.clone(), base.id);
+    let limit = base.hit_points * 4 / 5;
+    run_until(world, 6000, |w| {
+        w.structure(base.id).unwrap().hit_points < limit
+    });
+    let away = world.map().starts()[1];
+    world.step(&[by(
+        1,
+        Command::Move {
+            units: raiders,
+            to: away,
+            attack,
+        },
+    )]);
+    base.id
+}
+
+#[test]
+fn buildings_under_fire_cannot_be_sold_and_damage_lowers_the_price() {
+    let mut world = world_of(&[(Role::MainBattleTank, 4)]);
+    let structure = shell_the_base(&mut world);
+    let sell = || by(0, Command::Sell { structure });
+    let before = supplies(&world);
+    world.step(&[sell()]);
+    assert!(world.structure(structure).is_some(), "noch unter Beschuss");
+    assert!(world.structure(structure).unwrap().alarm(world.tick()) > 0);
+
+    run_until(&mut world, 2000, |w| {
+        w.structure(structure).unwrap().alarm(w.tick()) == 0
+    });
+    let sold = world.structure(structure).unwrap().clone();
+    let kind = world.rules().structures[sold.kind].clone();
+    world.step(&[sell()]);
+    assert!(world.structure(structure).is_none());
+    let share = |full: i32| i64::from(full) * i64::from(sold.hit_points);
+    let expected = share(kind.cost as i32 / 2) / i64::from(kind.hit_points);
+    assert_eq!(i64::from(supplies(&world) - before), expected);
+    assert!(expected < i64::from(kind.cost / 2));
+}
+
+#[test]
+fn engineers_with_auto_repair_wait_for_the_fire_to_end_and_return_to_their_post() {
+    let mut world = world_of(&[(Role::MainBattleTank, 4), (Role::Engineer, 1)]);
+    let units = with_role(&world, 0, Role::Engineer);
+    let engineer = units[0];
+    let to = near_base(&world, -7, 5);
+    let attack = false;
+    world.step(&[by(
+        0,
+        Command::Move {
+            units: units.clone(),
+            to,
+            attack,
+        },
+    )]);
+    world.step(&[by(0, Command::Tend { units, on: true })]);
+    run_until(&mut world, 1500, |w| {
+        matches!(w.unit(engineer).unwrap().order, Order::Idle)
+    });
+    let post = world.unit(engineer).unwrap().pos;
+
+    let base = shell_the_base(&mut world);
+    let is_whole = |w: &World| {
+        let structure = w.structure(base).unwrap();
+        !structure.needs_work(w.rules())
+    };
+    while !is_whole(&world) {
+        world.step(&[]);
+        let structure = world.structure(base).unwrap();
+        let works = matches!(
+            world.unit(engineer).unwrap().order,
+            Order::Work {
+                by_itself: true,
+                ..
+            }
+        );
+        assert!(!works || structure.alarm(world.tick()) == 0);
+        assert!(world.tick() < 20_000, "niemand repariert");
+    }
+    run_until(&mut world, 1500, |w| {
+        matches!(w.unit(engineer).unwrap().order, Order::Idle)
+    });
+    let pos = world.unit(engineer).unwrap().pos;
+    assert!(pos.is_within(post, Fx::from_num(13)), "zurück am Posten");
 }

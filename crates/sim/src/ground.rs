@@ -179,6 +179,10 @@ impl GroundFile {
 impl UnitType {
     /// Was der Boden an dieser Stelle für die Einheit bedeutet.
     pub fn footing(&self, map: &Map, pos: Vec2) -> &Footing {
-        &self.footings[map.terrain_at(pos) as usize]
+        self.footing_on(map.terrain_at(pos))
+    }
+
+    pub fn footing_on(&self, terrain: Terrain) -> &Footing {
+        &self.footings[terrain as usize]
     }
 }

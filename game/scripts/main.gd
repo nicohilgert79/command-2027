@@ -30,6 +30,8 @@ var _last_idle := -1
 var _plan := {}
 var _plan_for := -1
 var _plan_tick := 0
+## Das Feldhandbuch hat die Partie angehalten und setzt sie beim Schließen fort.
+var _reading := false
 
 @onready var _sounds: Sounds = $Sounds
 @onready var _battlefield: Battlefield = $Battlefield
@@ -78,6 +80,8 @@ func _ready() -> void:
 	_hud.results_closed.connect(_hud.show_menu.bind("Bereit für das nächste Gefecht?"))
 	_hud.jump_requested.connect(_jump)
 	_hud.strike_requested.connect(_commander.aim)
+	_hud.handbook_requested.connect(_open_handbook)
+	_hud.handbook.closed.connect(_close_handbook)
 	_hud.set_settings(_settings)
 	_hud.settings_changed.connect(_apply_settings)
 	_apply_settings()
@@ -93,6 +97,10 @@ func _connect_panel() -> void:
 	panel.unit_types = _world.unit_types
 	panel.structure_types = _world.structure_types
 	panel.ranks = _simulation.ranks()
+	_hud.handbook.simulation = _simulation
+	_hud.handbook.unit_types = _world.unit_types
+	_hud.handbook.structure_types = _world.structure_types
+	_hud.handbook.portraits = _portraits
 	panel.portraits = _portraits
 	_portraits.world = _world
 	_hud.development.paths = _simulation.paths()
@@ -102,6 +110,7 @@ func _connect_panel() -> void:
 	_hud.development.research_requested.connect(func(upgrade: int) -> void: _simulation.order_research(PLAYER, upgrade))
 	panel.attack_move_requested.connect(_commander.prepare_attack_move)
 	panel.stop_requested.connect(_commander.stop)
+	panel.tend_requested.connect(_commander.tend)
 	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)
 	panel.produce_requested.connect(func(kind: int) -> void:
@@ -264,6 +273,15 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	if event.is_action_pressed("handbook"):
+		if _hud.handbook.visible:
+			_hud.handbook.close()
+		else:
+			_open_handbook()
+	if _hud.handbook.visible:
+		if event.is_action_pressed("menu"):
+			_hud.handbook.close()
+		return
 	if event.is_action_pressed("show_alarm") and _running and _hud.minimap.last_alarm() != null:
 		_jump(_hud.minimap.last_alarm())
 	if event.is_action_pressed("next_idle") and _running:
@@ -283,6 +301,29 @@ func _toggle_pause() -> void:
 		_set_running(not _running)
 		if not _running:
 			_hud.show_menu("Pause. Esc setzt das Gefecht fort.", true)
+
+
+## Schlägt nach, was ausgewählt ist, und hält so lange das Gefecht an.
+func _open_handbook() -> void:
+	if _world.structure_types.is_empty():
+		return
+	var units := _commander.selection()
+	var structure := _commander.selected_structure()
+	_reading = _running
+	if _running:
+		_set_running(false)
+	if structure:
+		_hud.handbook.open_structure(structure.kind, _factions[PLAYER], _factions[1])
+	elif units:
+		_hud.handbook.open_unit(units[0].kind, _factions[1])
+	else:
+		_hud.handbook.open(_factions[PLAYER], _factions[1])
+
+
+func _close_handbook() -> void:
+	if _reading:
+		_reading = false
+		_set_running(true)
 
 
 func _jump(at: Vector2) -> void:

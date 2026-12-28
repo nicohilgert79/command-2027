@@ -148,6 +148,12 @@ func prepare_attack_move() -> void:
 	attack_move = not _ids(selection(), "armed").is_empty()
 
 
+## Schaltet die Auto-Reparatur der gewählten Pioniere.
+func tend(on: bool) -> void:
+	simulation.order_tend(player, _ids(selection(), "builds"), on)
+	acted.emit("order")
+
+
 func stop() -> void:
 	simulation.order_stop(player, _ids(selection()))
 
@@ -566,10 +572,14 @@ func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
 ## Zeichen über einer Einheit, die gerade instand gesetzt oder behandelt wird.
 func _draw_care(vehicle: VehicleView) -> void:
 	var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(29.0 if vehicle.concealed else 0.0, -16.0)
-	var is_squad: bool = vehicle.type.infantry
-	draw_circle(at, 12.0, Color(0.04, 0.3, 0.16, 0.85) if is_squad else Color(0, 0, 0, 0.6), true, -1.0, true)
-	var side := 19.0 + 2.0 * sin(vehicle.mending * 6.0)
-	draw_texture_rect(TREATMENT if is_squad else REPAIR, Rect2(at - Vector2.ONE * side / 2.0, Vector2.ONE * side), false, Color.WHITE if is_squad else GOLD)
+	_draw_sign(at, vehicle.type.infantry)
+
+
+## Schraubenschlüssel oder Äskulapstab, der leicht pulsiert
+func _draw_sign(at: Vector2, is_treatment: bool, side := 19.0) -> void:
+	draw_circle(at, side * 0.63, Color(0.04, 0.3, 0.16, 0.85) if is_treatment else Color(0, 0, 0, 0.6), true, -1.0, true)
+	side += 2.0 * sin(Time.get_ticks_msec() * 0.006)
+	draw_texture_rect(TREATMENT if is_treatment else REPAIR, Rect2(at - Vector2.ONE * side / 2.0, Vector2.ONE * side), false, Color.WHITE if is_treatment else GOLD)
 
 
 ## So weit helfen die Werkstatt oder das Lazarett, das ausgewählt ist oder gerade geplant wird.
@@ -593,6 +603,8 @@ func _draw_structure(structure: StructureView) -> void:
 		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
+	if structure.mending > 0.0:
+		_draw_sign(camera.camera.unproject_position(top) + Vector2(0.0, -24.0), false, 27.0)
 	if structure.selected and structure.state.has_rally:
 		var rally := world.battlefield.ground(structure.state.rally.x, structure.state.rally.y)
 		var gate: Vector3 = structure.global_position + structure.global_basis.z * structure.type.size.y / 2.0
