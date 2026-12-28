@@ -16,11 +16,19 @@ uniform float grime = 0.5;
 uniform vec4 cover : source_color = vec4(0.0);
 // Dasselbe aus der Landschaft, für alles ohne eigenen Belag
 global uniform vec4 weather_cover;
+#ifdef DAMAGE
+// Abstand der Rippen von Trapezblech, 0 ist glatt.
+uniform float ribs = 0.0;
+// Tarnnetz mit so vielen Lücken von 0 bis 1 und Flecken in dieser zweiten Farbe
+uniform float gaps = 0.0;
+uniform vec3 second : source_color = vec3(0.0);
+#endif
 
 varying vec3 place;
 varying vec3 facing;
 varying vec3 world;
 #ifdef DAMAGE
+varying float solid;
 #include "res://scripts/damage.gdshaderinc"
 #endif
 
@@ -30,13 +38,23 @@ void vertex() {
 	place = VERTEX * stretch;
 	facing = NORMAL;
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xyz;
+#ifdef DAMAGE
+	solid = COLOR.b;
+#endif
 }
 
 void fragment() {
 #ifdef DAMAGE
-	float rim = rim_of(place, texture(noise_map, vec2(place.x + place.z * 0.7, place.y) / 5.0).g);
+	float rim = rim_of(place, texture(noise_map, vec2(place.x + place.z * 0.7, place.y) / 5.0).g, solid);
 	if (rim < 0.0) {
 		discard;
+	}
+	float weave = 0.0;
+	if (gaps > 0.0) {
+		weave = texture(noise_map, (place.xz + place.y) / 2.1).g;
+		if (texture(noise_map, (place.xz - place.y) / 1.15).r > 1.0 - gaps) {
+			discard;
+		}
 	}
 #endif
 	vec3 side = pow(abs(normalize(facing)), vec3(6.0));
@@ -52,16 +70,35 @@ void fragment() {
 		+ vec3(ny.x * 2.0 - 1.0, 0.0, 1.0 - ny.y * 2.0) * side.y
 		+ vec3(nz.xy * 2.0 - 1.0, 0.0) * side.z;
 	vec3 normal = normalize(facing + lean * bump);
+#ifdef DAMAGE
+	float groove = 0.0;
+	if (ribs > 0.0) {
+		// Die Rippen laufen die Wand hinunter und das Dach hinab. Aus der Ferne verschwimmen sie.
+		bool along_z = abs(facing.x) > abs(facing.z);
+		float run = (along_z ? place.z : place.x) / ribs;
+		float sharp = 1.0 - smoothstep(0.2, 0.55, fwidth(run));
+		normal = normalize(normal + (along_z ? vec3(0.0, 0.0, 1.0) : vec3(1.0, 0.0, 0.0)) * cos(run * TAU) * 0.45 * sharp);
+		groove = (0.5 - 0.5 * sin(run * TAU)) * sharp;
+	}
+#endif
 
 	float light = dot(color.rgb, vec3(0.3, 0.55, 0.15));
 	vec3 albedo = mix(color.rgb * tint, tint * (0.45 + light * 1.4), repaint);
+#ifdef DAMAGE
+	albedo *= 1.0 - 0.2 * groove;
+	if (gaps > 0.0) {
+		albedo = mix(albedo, second, smoothstep(0.48, 0.52, weave));
+	}
+#endif
 	// Schmutz läuft in Bahnen herunter und sammelt sich am Boden.
 	vec4 noise = texture(noise_map, vec2(world.x + world.z, world.y * 0.12) / 9.0);
-	float dirt = smoothstep(0.42, 0.75, noise.r) * 0.45 + smoothstep(1.6, 0.0, place.y) * 0.4;
+	float dirt = smoothstep(0.42, 0.75, noise.r) * 0.45 * (1.0 - 0.75 * side.y) + smoothstep(1.6, 0.0, place.y) * 0.4;
 	albedo *= 1.0 - grime * dirt;
 	vec3 up = normalize(MODEL_NORMAL_MATRIX * normal);
 	vec4 top = cover.a > 0.0 ? cover : weather_cover;
 	float lying = top.a * smoothstep(0.45, 0.8, up.y + (texture(noise_map, world.xz / 6.0).g - 0.5) * 0.9);
+	// Unter Staub verblasst die Farbe, sonst würde Sand auf Blau lila.
+	albedo = mix(albedo, vec3(dot(albedo, vec3(0.3, 0.55, 0.15))), min(lying * 1.8, 1.0));
 	albedo = mix(albedo, top.rgb * (0.7 + light * 0.6), lying);
 
 #ifdef DAMAGE

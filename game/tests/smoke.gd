@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -69,6 +69,8 @@ func _run() -> void:
 				await _test_props()
 			"town":
 				await _test_town()
+			"nations":
+				await _test_nations()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -164,7 +166,6 @@ func _test_damage() -> void:
 	_check(own._breakage.holes.is_empty() and own._breakage._soot == 0.0, "die Reparatur schließt alle Löcher")
 
 
-## Der Gegner überrennt einen untätigen Spieler.
 ## Ein Panzer rollt über ein Auto, dann bekommt alles andere sein Fett weg.
 func _test_props() -> void:
 	for map in Landscapes.MAPS:
@@ -326,6 +327,79 @@ func _test_town() -> void:
 	_main.map = Landscapes.MAPS[0]
 
 
+## Jede Nation baut anders, aber überall passen Fahrzeuge, Hubschrauber und das Lazarett hinein.
+func _test_nations() -> void:
+	const NAMES: Array[String] = ["USA", "Europa", "China", "Russland", "Ukraine"]
+	var sizes: Dictionary[String, Vector2] = {}
+	for type in _world.structure_types:
+		sizes[type.id] = type.size
+	var shapes := {}
+	for faction in NAMES.size():
+		var solids: Dictionary[String, TriangleMesh] = {}
+		var beyond: Array[String] = []
+		for id in sizes:
+			var model := StructureFactory.build(id, sizes[id], faction)
+			var box: AABB = model.body.get_aabb()
+			var half := sizes[id] / 2.0 + Vector2.ONE * 0.15
+			if id != "pipeline" and (maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y):
+				beyond.append(id)
+			solids[id] = model.body.generate_triangle_mesh()
+			if id in ["headquarters", "barracks", "vehicle_factory", "airfield", "power_plant"]:
+				shapes[box] = true
+			if id in ["headquarters", "vehicle_factory", "barracks"]:
+				# Ausfahrt von der Mitte bis zum vorderen Rand
+				var blocked := 0
+				for x: float in [-1.7, 0.0, 1.7]:
+					for y: float in [0.8, 1.8, 2.8]:
+						blocked += int(not solids[id].intersect_segment(Vector3(x, y, 1.0), Vector3(x, y, sizes[id].y / 2.0 + 0.5)).is_empty())
+				_check(blocked == 0, "%s: Ausfahrt frei (%s)" % [NAMES[faction], id])
+		_check(beyond.is_empty(), "%s: kein Gebäude steht über seine Fläche hinaus %s" % [NAMES[faction], beyond])
+		var floor_at: Dictionary = solids.barracks.intersect_ray(Vector3(0.0, 20.0, -6.3), Vector3.DOWN)
+		_check(absf(floor_at.position.y - ServiceBuildings.ANNEX_FLOOR) < 0.2, "%s: das Lazarett passt aufs Dach" % NAMES[faction])
+		var covered := 0
+		for pad in BuildingParts.HELIPADS:
+			for i in 9:
+				var out := Vector2.from_angle(i * TAU / 8.0) * (0.0 if i == 8 else 4.0)
+				var at := Vector3(pad.x * sizes.airfield.x + out.x, 0.4, pad.y * sizes.airfield.y + out.y)
+				covered += int(not solids.airfield.intersect_ray(at, Vector3.UP).is_empty())
+		_check(covered == 0, "%s: beide Landeplätze sind frei" % NAMES[faction])
+	_check(shapes.size() == NAMES.size() * 5, "die fünf großen Gebäude sehen überall anders aus")
+
+	# Bewegung nur mit Strom, manches nur während der Fertigung
+	_main.start(0, 1, -1)
+	var base := _structure("headquarters")
+	var state := base.state.duplicate()
+	var moved := func(view: StructureView, when: StringName) -> bool:
+		var before := view._travel.duplicate()
+		view._process(0.1)
+		var result := false
+		for i in view._movers.size():
+			if view._model.movers[i].when == when:
+				result = result or view._travel[i] != before[i]
+		return result
+	_check(moved.call(base, &"powered") and base._body.get_instance_shader_parameter(&"powered") == 1.0, "das Radar dreht sich, und es brennt Licht")
+	_world.show_blackout(0, true)
+	_check(not moved.call(base, &"powered") and base._body.get_instance_shader_parameter(&"powered") == 0.0, "bei Strommangel steht es im Dunkeln")
+	_check(moved.call(base, &"built"), "die Fahne weht trotzdem")
+	_world.show_blackout(0, false)
+	state.built = 0.5
+	base.apply(state)
+	_check(not moved.call(base, &"built") and not base.is_powered(), "auf der Baustelle bewegt sich nichts")
+	var kind := _world.structure_types.find_custom(func(type: Dictionary) -> bool: return type.id == "vehicle_factory")
+	var plant := _world.new_structure_view(kind, 0)
+	_world.add_child(plant)
+	state = {built = 1.0, health = 1.0, annex = -1.0, gun = 0.0, size = sizes.vehicle_factory, queue = PackedInt32Array(), visible = true}
+	plant.apply(state)
+	_check(not moved.call(plant, &"busy") and not plant.is_busy(), "ohne Auftrag ruht der Kran im Werk")
+	_world.effects.fabricate(plant, 1.0)
+	_check(plant.spark == 0.0, "und niemand schweißt")
+	state.queue = PackedInt32Array([0])
+	plant.apply(state)
+	_world.effects.fabricate(plant, 1.0)
+	_check(moved.call(plant, &"busy") and plant.spark > 0.0 and not plant.sparks().is_empty(), "während der Fertigung schwenkt er, und es wird geschweißt")
+	plant.free()
+
+
 func _props() -> Array[Prop]:
 	var found: Array[Prop] = []
 	for child in _main.get_node("Battlefield").props.get_children():
@@ -334,6 +408,7 @@ func _props() -> Array[Prop]:
 	return found
 
 
+## Der Gegner überrennt einen untätigen Spieler.
 func _test_results() -> void:
 	_main.match_seed = 5
 	_main.start(0, 3, 2)

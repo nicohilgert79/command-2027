@@ -331,6 +331,7 @@ func _update_interface() -> void:
 		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
 	_hud.panel.power_short = _power_short
+	_world.show_blackout(PLAYER, _power_short)
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()

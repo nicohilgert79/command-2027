@@ -24,17 +24,19 @@ float chance(vec3 stone) {
 	return fract(sin(dot(stone, vec3(12.9898, 78.233, 37.719))) * 43758.5453);
 }
 
-// Abstand zum nächsten Bruch in Metern, negativ im Loch. `noise` macht den Rand unruhig.
-float rim_of(vec3 at, float noise) {
+// Abstand zum nächsten Bruch in Metern, negativ im Loch. `noise` macht den Rand unruhig. Was `firm`
+// ist, etwa ein Mast, wird nur schwarz, sonst schwebte sein oberer Teil in der Luft.
+float rim_of(vec3 at, float noise, float firm) {
 	float away = min(min(min(beyond(at, hole_0), beyond(at, hole_1)), min(beyond(at, hole_2), beyond(at, hole_3))),
 		min(min(beyond(at, hole_4), beyond(at, hole_5)), min(beyond(at, hole_6), beyond(at, hole_7))));
 	// Reste der Mauern stehen verschieden hoch.
 	float jagged = cut + 1.9 * sin(at.x * 0.83 + 1.3) * sin(at.z * 0.71) + 1.1 * sin(at.x * 2.1 - at.z * 1.7);
-	away = min(away, jagged - at.y);
-	if (away > 3.0) {
-		return away;
+	float under = jagged - at.y;
+	if (min(away, under) > 3.0) {
+		return min(away, under);
 	}
 	// Mauern brechen entlang der Steine.
 	vec3 stone = floor(at / vec3(0.55, 0.3, 0.55) + 0.001);
-	return away + (chance(stone) - 0.5) * 0.45 + (noise - 0.5) * 1.1;
+	float rough = (chance(stone) - 0.5) * 0.45 + (noise - 0.5) * 1.1;
+	return min(firm > 0.5 ? max(away + rough, 0.3) : away + rough, under + rough);
 }

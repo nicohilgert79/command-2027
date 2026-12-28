@@ -373,7 +373,7 @@ static func _adobe(kit: MeshKit, model: Dictionary) -> void:
 	_water_tank(kit, Vector3(3.4, size.y, -2.8))
 	_laundry(kit, Vector3(0.6, size.y, 1.0), Vector3(4.0, size.y, 1.0))
 	_dish(kit, Vector3(-4.0, size.y + 0.7, 3.5))
-	StructureFactory.air_unit(kit, Vector3(1.4, size.y + 0.1, -2.6), Vector3(1.0, 0.7, 0.8))
+	BuildingParts.air_unit(kit, Vector3(1.4, size.y + 0.1, -2.6), Vector3(1.0, 0.7, 0.8))
 	model.size = Vector2(9.8, 9.6)
 	model.height = size.y + 4.0
 
@@ -564,13 +564,13 @@ static func _petrol_station(kit: MeshKit, model: Dictionary, area: Vector2) -> v
 	var shop := Vector3(area.x * 0.62, 3.7, 6.0)
 	var back := -area.y / 2.0 + 3.8
 	kit.box(&"panel", shop, Vector3(-area.x * 0.12, shop.y / 2.0, back), Vector3.ZERO, 0.04)
-	StructureFactory.flat_roof(kit, Vector3(-area.x * 0.12, shop.y, back), Vector2(shop.x, shop.z))
+	BuildingParts.flat_roof(kit, Vector3(-area.x * 0.12, shop.y, back), Vector2(shop.x, shop.z))
 	kit.box(&"glass", Vector3(shop.x * 0.86, 2.2, 0.08), Vector3(-area.x * 0.12, 1.5, back + 3.02), Vector3.ZERO, 0.01)
 	for i in 7:
 		kit.box(&"trim", Vector3(0.1, 2.3, 0.12), Vector3(-area.x * 0.12 + (i / 6.0 - 0.5) * shop.x * 0.86, 1.5, back + 3.05), Vector3.ZERO, 0.01)
 	kit.box(&"stripe", Vector3(shop.x + 0.06, 0.5, shop.z + 0.08), Vector3(-area.x * 0.12, 3.15, back), Vector3.ZERO, 0.01)
 	kit.box(&"dark", Vector3(1.0, 2.1, 0.06), Vector3(-area.x * 0.3, 1.1, back - 3.02), Vector3.ZERO, 0.01)
-	StructureFactory.air_unit(kit, Vector3(-area.x * 0.28, shop.y + 0.15, back))
+	BuildingParts.air_unit(kit, Vector3(-area.x * 0.28, shop.y + 0.15, back))
 	# Dach über den Zapfsäulen
 	var middle := Vector3(-area.x * 0.06, 0.0, area.y * 0.17)
 	var cover := Vector3(area.x * 0.66, 0.8, 8.4)

@@ -73,6 +73,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 		for structure: StructureView in structures.values():
 			if structure.state.visible:
 				effects.smoulder(structure, delta)
+				effects.fabricate(structure, delta)
 		_cross_ruins()
 
 
@@ -308,6 +309,13 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 		else:
 			structures.erase(view.id)
 			view.queue_free()
+
+
+## Bei Strommangel gehen in den Gebäuden des Spielers die Lichter aus.
+func show_blackout(player: int, is_dark: bool) -> void:
+	for view: StructureView in structures.values():
+		if view.player == player and view.blackout != is_dark:
+			view.blackout = is_dark
 
 
 func _remove_structure(view: StructureView, destroyed: bool) -> void:

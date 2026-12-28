@@ -16,6 +16,8 @@ static var _solids: Dictionary[Mesh, TriangleMesh] = {}
 var holes: Array[Vector4] = []
 
 var _parts: Array[MeshInstance3D] = []
+## Bewegliche Teile zeigen nur Ruß, denn ihre Orte zählen von ihrem Drehpunkt aus.
+var _loose: Array[MeshInstance3D] = []
 var _size: Vector2
 var _height: float
 var _soot := 0.0
@@ -32,6 +34,11 @@ func _init(body: MeshInstance3D, size: Vector2, height: float) -> void:
 ## Auch dieses Teil zeigt die Schäden.
 func include(part: MeshInstance3D) -> void:
 	_parts.append(part)
+
+
+## Dieses Teil wird schwarz, bekommt aber keine Löcher.
+func smudge(part: MeshInstance3D) -> void:
+	_loose.append(part)
 
 
 ## Loch, das ein Einschlag bei `spot` reißt, mit Radius 0, wenn er vorbeigeht. `from_above`: Das
@@ -93,6 +100,9 @@ func blacken(soot: float) -> void:
 func _apply(property: StringName, value: Variant) -> void:
 	for part in _parts:
 		part.set_instance_shader_parameter(property, value)
+	if property == &"soot":
+		for part in _loose:
+			part.set_instance_shader_parameter(property, value)
 
 
 ## Offene Löcher in der Welt

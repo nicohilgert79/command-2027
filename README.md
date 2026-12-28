@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
-Es gibt zwölf Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
 und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
@@ -166,7 +166,8 @@ Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legen die Dateien `game/s
 Entwicklungswege stehen in `game/data/upgrades.ron`, auch jede Stufe braucht einen Beleg. Schläge sind gewöhnliche
 Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
 
-Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`.
+Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`,
+die fünf großen Gebäude je Fraktion in `american_buildings.gd` und den anderen Dateien mit dieser Endung.
 
 Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 

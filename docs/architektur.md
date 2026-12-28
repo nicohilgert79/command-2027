@@ -167,9 +167,17 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
+- **Gebäude der Nationen:** Kommandozentrale, Kaserne, Fahrzeugwerk, Flugplatz und Kraftwerk baut jede Fraktion auf
+  ihre Art (`american_buildings.gd` und so weiter). Die übrigen teilen sich ein Modell (`StructureFactory`,
+  `ServiceBuildings`) und bekommen Farben, Mauern und Dächer der Nation. Gemeinsame Bauteile stehen in `BuildingParts`.
+  Grundfläche, Tor, Landeplätze und der Platz für das Lazarett sind überall gleich, das prüft der Testteil `nations`.
+- **Bewegung an Gebäuden:** `BuildingSite` sammelt beim Bauen das Modell, die Schornsteine, die Schweißplätze und alles,
+  was sich dreht, schwenkt oder fährt. Jedes dieser Teile nennt seine Bedingung: `built` läuft immer, `powered` nur mit
+  Strom, `busy` nur während einer Fertigung. `StructureView` bewegt sie. Bei Strommangel gehen beim Spieler die Lichter
+  aus, beim Gegner nicht, denn das verriete seine Lage.
 - **Schäden an Gebäuden:** `StructureView` merkt sich, wo es einschlägt, und lässt `Breakage` dort je zehn Prozent Schaden ein Loch reißen.
   `damage.gdshaderinc` schneidet es aus den Mauern, dahinter sieht man ins Innere, weil `building.gdshader` auch die
-  Rückseiten zeichnet. Ab 62 % raucht es, ab 36 % brennt es, Reparaturen schließen alles wieder. Zerstörte Gebäude
+  Rückseiten zeichnet. Masten und Kamine (`MeshKit.firm`) werden nur schwarz, sonst schwebte ihr oberer Teil. Ab 62 % raucht es, ab 36 % brennt es, Reparaturen schließen alles wieder. Zerstörte Gebäude
   stürzen von oben her ein und bleiben als Ruine liegen, bis dort neu gebaut wird. Für die Regeln ist der Platz frei,
   Fahrzeuge brechen durch die Reste.
 - **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
@@ -301,7 +309,8 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
   Partien, im Flusstal sogar gut 70 %. Die Ursache ist offen. Im Spiel sitzt der Computer immer oben rechts.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
-- Alle Fraktionen bauen dieselben Gebäude.
+- Werkstatt, Forschungszentrum, Nachschubzentrum und Stellungen unterscheiden sich je Fraktion nur in Material,
+  Dach und Zubehör, nicht im Grundriss.
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen.
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
 - Musik und Sprachausgabe fehlen. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.

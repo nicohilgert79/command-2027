@@ -2,11 +2,13 @@
 class_name StructureView
 extends EntityView
 ## Darstellung eines Gebäudes. Während des Baus wächst es hinter einem Gerüst aus dem Boden. Treffer
-## reißen Löcher, aus denen es raucht und brennt, und nach der Zerstörung bleibt eine Ruine.
+## reißen Löcher, aus denen es raucht und brennt, und nach der Zerstörung bleibt eine Ruine. Radare,
+## Lüfter und Kräne bewegen sich, solange das Gebäude steht, Strom hat oder etwas fertigt.
 
 ## Ab hier gibt es das erste Loch, danach je zehn Prozent Schaden ein weiteres.
 const SOUND_HEALTH := 0.9
 const SMOKING_HEALTH := 0.62
+const CLICK_HEIGHT := 9.0
 const BURNING_HEALTH := 0.36
 
 ## Letzter Stand aus `RtsSimulation.structures`.
@@ -22,16 +24,22 @@ var _aim: Vector3
 var _fixed := false
 ## Anbau, wächst aus dem Dach, sobald er bestellt ist.
 var _annex: MeshInstance3D
-## Schwengel der Ölpumpe, wippt, solange sie fördert.
-var _beam: Node3D
-var _swing := randf() * TAU
+## Bewegliche Teile zu den Angaben in `movers` des Modells und wie weit jedes schon gelaufen ist.
+var _movers: Array[MeshInstance3D] = []
+var _travel: Array[float] = []
 var _pad: MeshInstance3D
 var _model := {}
 var _breakage: Breakage
 ## Wo es zuletzt eingeschlagen hat, dort entsteht das nächste Loch.
 var _struck: Array[Vector4] = []
-## Merkposten für `Effects.smoulder`.
+## Merkposten für `Effects.smoulder` und `Effects.fabricate`.
 var fume := 0.0
+var spark := 0.0
+## Ohne Strom gehen die Lichter aus, und die Radare bleiben stehen.
+var blackout := false:
+	set(value):
+		blackout = value
+		_show_lights()
 
 
 ## `model` stammt aus `StructureFactory.build`, `player` und `type` müssen gesetzt sein.
@@ -49,18 +57,25 @@ func setup(model: Dictionary) -> void:
 		_aim = model.aim
 		_fixed = model.get("fixed", false)
 		_body.add_child(_gun)
-	if model.has("beam"):
-		_beam = _part(model.beam)
-		_beam.position = model.pivot
-		_body.add_child(_beam)
+	for mover: Dictionary in model.movers:
+		var piece := _part(mover.mesh)
+		piece.position = mover.at
+		_body.add_child(piece)
+		_movers.append(piece)
+		# Nicht alle gleichen Gebäude drehen im selben Takt.
+		_travel.append(randf())
 	if model.has("annex"):
 		_annex = _part(model.annex)
 		_annex.hide()
 		_body.add_child(_annex)
 	_breakage = Breakage.new(_body, model.size, _height)
-	for part: Node3D in [_gun, _beam, _annex]:
-		if part:
-			_breakage.include(part)
+	if _annex:
+		_breakage.include(_annex)
+	if _gun:
+		_breakage.smudge(_gun)
+	for piece in _movers:
+		_breakage.smudge(piece)
+	set_process(not _movers.is_empty())
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -73,6 +88,7 @@ func apply(value: Dictionary) -> void:
 	_body.position.y = (state.built - 1.0) * _height
 	# Kamine rauchen erst, wenn das Gebäude steht.
 	_body.set_meta("working", is_complete())
+	_show_lights()
 	_scaffold.visible = state.built < 1.0
 	if _annex:
 		_annex.visible = state.annex >= 0.0
@@ -82,16 +98,58 @@ func apply(value: Dictionary) -> void:
 		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
 
 
-## Ein Hub der Pumpe dauert so lange wie ihr Klang.
 func _process(delta: float) -> void:
-	if _beam and is_pumping():
-		_swing = fposmod(_swing + delta * TAU / 4.0, TAU)
-		_beam.rotation.z = sin(_swing) * 0.24
+	if not state.has("built") or not is_visible_in_tree():
+		return
+	for i in _movers.size():
+		var mover: Dictionary = _model.movers[i]
+		if not _runs(mover.when):
+			continue
+		_travel[i] = fposmod(_travel[i] + delta / mover.period, 1.0)
+		var turn := _travel[i] * TAU
+		if mover.way != Vector3.ZERO:
+			_movers[i].position = mover.at + mover.way * sin(turn)
+		else:
+			_movers[i].basis = Basis(mover.axis, sin(turn) * mover.reach if mover.reach > 0.0 else turn)
+
+
+func _runs(when: StringName) -> bool:
+	match when:
+		&"busy":
+			return is_busy()
+		&"powered":
+			return is_powered()
+	return is_complete()
+
+
+func is_powered() -> bool:
+	return is_complete() and not blackout
+
+
+## Fertigt es gerade etwas?
+func is_busy() -> bool:
+	return is_complete() and not (state.queue as PackedInt32Array).is_empty()
 
 
 ## Ist es ein fertiger Förderturm?
 func is_pumping() -> bool:
-	return _beam != null and state.has("built") and is_complete()
+	return type.income > 0 and state.has("built") and is_complete()
+
+
+## Stellen in der Welt, an denen geschweißt wird.
+func sparks() -> Array[Vector3]:
+	var result: Array[Vector3] = []
+	for spot: Vector3 in _model.sparks:
+		result.append(_body.to_global(spot))
+	return result
+
+
+func _show_lights() -> void:
+	var power := 1.0 if state.has("built") and is_powered() else 0.0
+	if _body.get_instance_shader_parameter(&"powered") != power:
+		_body.set_instance_shader_parameter(&"powered", power)
+		for piece in _movers:
+			piece.set_instance_shader_parameter(&"powered", power)
 
 
 func muzzle_direction() -> Vector3:
@@ -125,7 +183,8 @@ func care() -> Dictionary:
 
 
 func is_hit_by(origin: Vector3, direction: Vector3) -> bool:
-	var size := Vector3(state.size.x, _height, state.size.y)
+	# Masten und Kamine zählen nicht, sonst verdeckten sie beim Klicken, was dahinter steht.
+	var size := Vector3(state.size.x, minf(_height, CLICK_HEIGHT), state.size.y)
 	var box := AABB(position - Vector3(size.x, 0.0, size.z) / 2.0, size)
 	return box.intersects_ray(origin, direction) != null
 
@@ -175,6 +234,7 @@ func collapse() -> void:
 	if _annex:
 		_annex.hide()
 	set_process(false)
+	blackout = true
 	_body.set_meta("working", false)
 	var rubble := _part(_model.rubble)
 	add_child(rubble)
@@ -184,9 +244,11 @@ func collapse() -> void:
 	if _gun:
 		tween.tween_property(_gun, "position:y", _gun.position.y - 0.7, Breakage.COLLAPSE_SECONDS * 0.5)
 		tween.tween_property(_gun, "rotation:x", randf_range(0.25, 0.5), Breakage.COLLAPSE_SECONDS * 0.5)
-	if _beam:
-		tween.tween_property(_beam, "position:y", 1.0, Breakage.COLLAPSE_SECONDS * 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		tween.tween_property(_beam, "rotation:z", 0.35, Breakage.COLLAPSE_SECONDS * 0.7)
+	for piece in _movers:
+		# Was sich eben noch drehte, liegt danach schief im Schutt.
+		var tilt := Vector3(randf_range(-0.7, 0.7), piece.rotation.y, randf_range(0.3, 0.8) * (1.0 if randf() < 0.5 else -1.0))
+		tween.tween_property(piece, "position:y", minf(piece.position.y, randf_range(0.8, 1.4)), Breakage.COLLAPSE_SECONDS * 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.tween_property(piece, "rotation", tilt, Breakage.COLLAPSE_SECONDS * 0.7).set_ease(Tween.EASE_IN)
 
 
 ## Ein Fahrzeug bricht durch die Ruine. Liefert, ob dort noch etwas stand.

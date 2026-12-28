@@ -492,8 +492,31 @@ func weld(vehicle: VehicleView) -> void:
 	var side := Vector3(randf_range(-2.2, 2.2), randf_range(0.7, 1.7), (1.7 if randf() < 0.5 else -1.7))
 	var at := vehicle.global_transform * side
 	sounds.play("weld", at)
+	_weld_at(at, 14)
+
+
+## In einem Werk wird geschweißt, solange es etwas fertigt.
+func fabricate(view: StructureView, delta: float) -> void:
+	if not view.is_busy() or view.blackout:
+		return
+	view.spark -= delta
+	if view.spark > 0.0:
+		return
+	var spots := view.sparks()
+	if spots.is_empty():
+		return
+	# Kurze Stöße hintereinander, danach eine Pause
+	view.spark = randf_range(0.08, 0.3) if randf() < 0.78 else randf_range(0.9, 2.4)
+	if randf() < 0.12:
+		sounds.play("weld", spots[0], 0.5)
+	# Meistens arbeitet derselbe Schweißer weiter.
+	var at := spots[int(_now / 3.0) % spots.size()] + _any(0.2)
+	_weld_at(at, 7)
+
+
+func _weld_at(at: Vector3, count: int) -> void:
 	_light(at, 2.6, 9.0, 0.5)
-	for i in 14:
+	for i in count:
 		_sparks.add(_any(1.0).normalized() * randf_range(1.5, 4.5) + Vector3.UP * 1.2, Vector3(0.035, randf_range(0.25, 0.7), _now),
 			Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(1.0, 0.82, 0.5) if i % 3 else Color(0.65, 0.82, 1.0))
 

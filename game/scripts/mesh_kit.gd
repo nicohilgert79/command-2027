@@ -5,13 +5,15 @@ extends RefCounted
 ## Vorne ist +x, oben +y, rechts +z.
 ##
 ## Eckenfarbe für die Shader: Rot sind Kanten, an denen der Lack abreibt, Grün die Nähe zum
-## Boden, also Schmutz.
+## Boden, also Schmutz, Blau heißt `firm`.
 
 ## Breite der Fasen an Kanten in Metern.
 const BEVEL := 0.025
 
 ## Bis zu dieser Höhe reicht der Schmutz. 0 bei Teilen, die nicht am Boden sind.
 var mud_height := 1.3
+## Was danach gebaut wird, bekommt in Gebäuden keine Löcher: Masten, Kamine und schlanke Türme.
+var firm := false
 
 var _surfaces: Dictionary[StringName, Dictionary] = {}
 ## Verschiebt und dreht alles, was danach gebaut wird.
@@ -211,6 +213,29 @@ func wing(material: StringName, corners: PackedVector3Array, thickness: float) -
 	_stack(material, [lower, upper], normal, [0.4])
 
 
+## Fläche über einem Gitter aus Punkten, etwa Planen, Netze und Erdwälle. Alle Reihen sind gleich
+## lang, die Oberseite ist oben.
+func sheet(material: StringName, rows: Array[PackedVector3Array]) -> void:
+	var last := Vector2i(rows[0].size() - 1, rows.size() - 1)
+	var normals: Array[PackedVector3Array] = []
+	var up := 0.0
+	for r in rows.size():
+		var line := PackedVector3Array()
+		for c in rows[r].size():
+			var along := rows[r][mini(c + 1, last.x)] - rows[r][maxi(c - 1, 0)]
+			var across := rows[mini(r + 1, last.y)][c] - rows[maxi(r - 1, 0)][c]
+			var normal := along.cross(across).normalized()
+			up += normal.y
+			line.append(normal)
+		normals.append(line)
+	var turn := signf(up)
+	for r in last.y:
+		for c in last.x:
+			var points: Array[Vector3] = [rows[r][c], rows[r][c + 1], rows[r + 1][c + 1], rows[r + 1][c]]
+			var facing: Array[Vector3] = [normals[r][c] * turn, normals[r][c + 1] * turn, normals[r + 1][c + 1] * turn, normals[r + 1][c] * turn]
+			_corners(material, Transform3D.IDENTITY, points, facing, 0.0)
+
+
 ## Umlaufende Kette. `outline` ist die Außenseite in der Seitenansicht. Die Texturkoordinate x
 ## läuft in Metern um die Kette, damit der Shader die Glieder zeichnen und bewegen kann.
 func belt(material: StringName, outline: PackedVector2Array, width: float, z: float, thickness := 0.09) -> void:
@@ -251,6 +276,15 @@ func belt(material: StringName, outline: PackedVector2Array, width: float, z: fl
 				[normal, normal, normal, normal], 0.0,
 				[Vector2(run, 2), Vector2(run + length, 2), Vector2(run + length, 2.2), Vector2(run, 2.2)])
 		run += length
+
+
+## Höchster Punkt aller Körper.
+func top() -> float:
+	var highest := 0.0
+	for key: StringName in _surfaces:
+		for point: Vector3 in _surfaces[key].vertices:
+			highest = maxf(highest, point.y)
+	return highest
 
 
 ## Fertiges Modell. Der Name jeder Fläche ist der Name ihres Materials.
@@ -390,5 +424,5 @@ func _triangle(
 		var at := whole * points[i]
 		surface.vertices.append(at)
 		surface.normals.append((whole.basis * normals[i]).normalized())
-		surface.colors.append(Color(wear, clampf(1.0 - at.y / mud_height, 0.0, 1.0) if mud_height > 0.0 else 0.0, 0.0))
+		surface.colors.append(Color(wear, clampf(1.0 - at.y / mud_height, 0.0, 1.0) if mud_height > 0.0 else 0.0, 1.0 if firm else 0.0))
 		surface.uvs.append(uvs[i])
