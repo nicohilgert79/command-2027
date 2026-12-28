@@ -224,6 +224,29 @@ func _test_menu_and_selection(camera: RtsCamera) -> void:
 	_check(_commander.selection().size() == 2, "ein Klick darauf behält nur diesen Typ")
 	await _press(KEY_TAB)
 	_check(_commander.selection() == _own("builds"), "Tab wählt den untätigen Pionier")
+	await _test_groups(camera, tank)
+
+
+func _test_groups(camera: RtsCamera, tank: VehicleView) -> void:
+	var before := camera.position
+	await _press(KEY_T)
+	await _press(KEY_1, true)
+	_check(_commander._mine().filter(func(v: VehicleView) -> bool: return _commander.group_of(v) == 1).size() == 4, "Strg+1 merkt sich die Auswahl")
+	_commander._select([tank], false)
+	await _press(KEY_2, true)
+	_check(_commander.group_of(tank) == 2, "eine neue Nummer ersetzt die alte")
+	await _press(KEY_1)
+	_check(_commander.selection().size() == 3 and not tank.selected, "die Ziffer wählt nur, wer noch zur Gruppe gehört")
+	_commander._select([], false)
+	await _press(KEY_1, true)
+	await _press(KEY_1)
+	_check(_commander.selection().size() == 3, "ohne Auswahl bleibt die Gruppe bestehen")
+	camera.jump_to(Vector2(300, 60))
+	await _press(KEY_2)
+	_check(camera.position.x > 250.0, "einmal gedrückt bleibt die Kamera stehen")
+	await _press(KEY_2)
+	_check(Vector2(camera.position.x, camera.position.z).distance_to(Vector2(tank.position.x, tank.position.z)) < 2.0, "zweimal gedrückt springt sie zur Gruppe")
+	camera.position = before
 
 
 func _test_minimap(camera: RtsCamera) -> void:
@@ -544,9 +567,10 @@ func _drag(from: Vector2, to: Vector2) -> void:
 	await _mouse(to, MOUSE_BUTTON_LEFT, false)
 
 
-func _press(key: Key) -> void:
+func _press(key: Key, ctrl := false) -> void:
 	for pressed: bool in [true, false]:
 		var event := InputEventKey.new()
+		event.ctrl_pressed = ctrl
 		event.physical_keycode = key
 		event.pressed = pressed
 		root.push_input(event)

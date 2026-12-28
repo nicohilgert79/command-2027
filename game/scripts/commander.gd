@@ -10,7 +10,10 @@ const DRAG_THRESHOLD := 8.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.36)
+## So schnell hintereinander gedrückt springt die Ziffer einer Gruppe auch zu ihr.
+const DOUBLE_PRESS_MSEC := 400
 const HIDDEN := preload("res://assets/icons/hidden.svg")
+const BOLD := preload("res://assets/fonts/BarlowSemiCondensed-Bold.ttf")
 
 var player := 0
 var camera: RtsCamera
@@ -52,7 +55,10 @@ var aiming := -1:
 var _spot := {}
 var _drag_start := Vector2.ZERO
 var _dragging := false
-var _groups: Dictionary[int, PackedInt32Array] = {}
+## Nummer der Gruppe je Einheit. Jede gehört höchstens zu einer.
+var _groups: Dictionary[int, int] = {}
+var _last_group := 0
+var _last_group_press := 0
 ## Angekündigte Schläge: `at`, `radius`, `color` und die Restzeit `left` in Sekunden.
 var _warnings: Array[Dictionary] = []
 
@@ -290,16 +296,55 @@ func _update_ghost() -> void:
 	ghost.place(world.battlefield.ground(_spot.position.x, _spot.position.y), _spot.problem.is_empty())
 
 
-## Strg+1 bis 9 merkt sich die Auswahl, die Ziffer allein ruft sie ab.
+## Strg+1 bis 9 merkt sich die Auswahl, die Ziffer allein ruft sie ab, zweimal kurz hintereinander
+## springt sie zur Gruppe.
 func _group_key(key: InputEventKey) -> void:
 	var number := key.physical_keycode - KEY_0
 	if number < 1 or number > 9:
 		return
 	if key.ctrl_pressed:
-		_groups[number] = _ids(selection())
-	elif _groups.has(number):
-		var members := _groups[number]
-		_select(_filter(_mine(), func(v: VehicleView) -> bool: return v.id in members), false)
+		_remember_group(number)
+		return
+	var members := _filter(_mine(), func(v: VehicleView) -> bool: return group_of(v) == number)
+	if members.is_empty():
+		return
+	_select(members, false)
+	var now := Time.get_ticks_msec()
+	if number == _last_group and now - _last_group_press < DOUBLE_PRESS_MSEC:
+		_look_at(members)
+	_last_group = number
+	_last_group_press = now
+
+
+## Die Auswahl wird die Gruppe `number`. Ohne Auswahl bleibt die alte bestehen.
+func _remember_group(number: int) -> void:
+	var members := selection()
+	if members.is_empty():
+		return
+	for id: int in _groups.keys():
+		if _groups[id] == number or not world.vehicles.has(id):
+			_groups.erase(id)
+	for vehicle in members:
+		_groups[vehicle.id] = number
+	acted.emit("select")
+
+
+## Nummer der Gruppe einer Einheit, 0 ohne Gruppe.
+func group_of(vehicle: VehicleView) -> int:
+	return _groups.get(vehicle.id, 0)
+
+
+## Springt zu der Einheit, die der Mitte der Gruppe am nächsten ist. Die Mitte selbst könnte zwischen
+## zwei weit entfernten Teilen liegen.
+func _look_at(members: Array[VehicleView]) -> void:
+	var middle := Vector3.ZERO
+	for vehicle in members:
+		middle += vehicle.position / members.size()
+	var nearest := members[0]
+	for vehicle in members:
+		if vehicle.position.distance_squared_to(middle) < nearest.position.distance_squared_to(middle):
+			nearest = vehicle
+	camera.jump_to(Vector2(nearest.position.x, nearest.position.z))
 
 
 func _select(picked: Array[VehicleView], add: bool) -> void:
@@ -407,6 +452,8 @@ func _draw() -> void:
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
 		if vehicle.rank > 0 and _is_on_screen(vehicle):
 			_draw_rank(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(30.0, 7.0), vehicle.rank)
+		if group_of(vehicle) > 0 and _is_on_screen(vehicle):
+			_draw_group(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-32.0, 2.5), group_of(vehicle))
 		if vehicle.concealed and vehicle.player == player and _is_on_screen(vehicle):
 			var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0)
 			draw_circle(top + Vector2(0.0, -16.0), 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
@@ -480,6 +527,13 @@ func _draw_rank(at: Vector2, rank: int) -> void:
 		var angle := PackedVector2Array([tip + Vector2(-6.0, 0.0), tip + Vector2(0.0, -5.0), tip + Vector2(6.0, 0.0)])
 		draw_polyline(angle, Color(0, 0, 0, 0.8), 5.0, true)
 		draw_polyline(angle, GOLD, 2.5, true)
+
+
+## Nummer der Gruppe als kleines Schild, `at` ist seine Mitte.
+func _draw_group(at: Vector2, number: int) -> void:
+	const SIZE := Vector2(13.0, 16.0)
+	draw_rect(Rect2(at - SIZE / 2.0, SIZE), Color(0, 0, 0, 0.6))
+	draw_string(BOLD, at + Vector2(-SIZE.x / 2.0, 4.5), str(number), HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 13, LINE_COLOR)
 
 
 static func health_color(health: float) -> Color:

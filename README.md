@@ -110,7 +110,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | F, dann Linksklick | Angriffsmarsch |
 | X, T | Halt, alle Kampffahrzeuge auswählen |
 | Tab | nächsten untätigen Pionier oder Transporter auswählen |
-| Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen |
+| Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen; zweimal kurz hintereinander springt zu ihr. Die Nummer steht über jeder Einheit |
 | WASD, Pfeile, Bildschirmrand | Kamera verschieben |
 | Q/E, mittlere Maustaste, Mausrad | Kamera drehen, zoomen |
 | Linksklick auf die Übersichtskarte | dorthin springen |
