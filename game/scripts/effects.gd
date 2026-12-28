@@ -372,8 +372,10 @@ func detonate(at: Vector3, radius: float) -> void:
 	_ground_burst(at, size * 1.6)
 
 
-## Mehrere Explosionen über die Fläche eines Gebäudes, dazu Staub vom Einsturz.
-func collapse(at: Vector3, size: Vector2) -> void:
+## Mehrere Explosionen über die Fläche eines Gebäudes, dazu Staub vom Einsturz. Danach brennt es noch.
+func collapse(view: StructureView) -> void:
+	var at := view.position
+	var size: Vector2 = view.state.size
 	for i in 8:
 		var offset := Vector3(randf_range(-0.4, 0.4) * size.x, randf_range(0.0, 3.0), randf_range(-0.4, 0.4) * size.y)
 		get_tree().create_timer(i * 0.2 + randf() * 0.1).timeout.connect(_blast.bind(at + offset, randf_range(0.8, 1.5)))
@@ -383,9 +385,44 @@ func collapse(at: Vector3, size: Vector2) -> void:
 		_puff(_smoke, at + Vector3(side.x, randf_range(0.5, 3.0), side.y), out * randf_range(2.0, 9.0), Vector2(3.0, randf_range(7.0, 11.0)),
 			randf_range(3.5, 7.5), 0.9, 0.5, Color(0.6, 0.57, 0.52, 0.5))
 	_scatter_shards(at + Vector3.UP * 3.0, 70, 13.0, Color(0.2, 0.19, 0.175), 0.5, 0.0)
+	# Wo Öl oder Treibstoff lagert, lodert es länger.
+	var fuel := 2.0 if view.type.income > 0 else 1.0
+	for i in 3 if size.x > 12.0 else 1:
+		var spot := Vector3(randf_range(-0.3, 0.3) * size.x, 0.6, randf_range(-0.3, 0.3) * size.y)
+		burn(view, spot, randf_range(1.8, 2.8) * sqrt(fuel), randf_range(16.0, 30.0) * fuel, randf_range(25.0, 45.0))
 	sounds.play("collapse", at)
 	if camera:
 		camera.shake(at, 1.6)
+
+
+## Rauch und Flammen aus den Löchern eines beschädigten Gebäudes.
+func smoulder(view: StructureView, delta: float) -> void:
+	if view.health > StructureView.SMOKING_HEALTH or not view.is_complete():
+		return
+	view.fume -= delta
+	if view.fume > 0.0:
+		return
+	var wounds := view.wounds()
+	if wounds.is_empty():
+		return
+	var burning := view.health < StructureView.BURNING_HEALTH
+	view.fume = 0.085 if burning else 0.16
+	# Der Rauch steigt vor allem aus den ersten beiden Löchern, sonst verteilte er sich zu sehr.
+	var spot: Vector3 = wounds[randi() % mini(wounds.size(), 2)]
+	_puff(_smoke, spot + Vector3.UP * 0.8, Vector3(0, randf_range(1.8, 3.0), 0) + _any(0.4), Vector2(1.2, 5.6 if burning else 4.2), randf_range(3.5, 6.0), 0.3, 0.9,
+		Color(0.09, 0.085, 0.08, 0.5) if burning else Color(0.2, 0.195, 0.19, 0.42))
+	if burning:
+		sounds.burn(view, 0.6)
+		if randf() < 0.75:
+			_puff(_flame, wounds.pick_random() + _any(0.6) - Vector3.UP * 0.7, Vector3.ZERO, Vector2(1.7, 2.7), randf_range(0.6, 1.1), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.6))
+
+
+## Mauerreste geben unter einem Fahrzeug nach.
+func crumble(at: Vector3) -> void:
+	for i in 4:
+		_puff(_smoke, at + _any(1.6) * Vector3(1, 0, 1) + Vector3.UP * 0.6, _any(1.2) + Vector3.UP * 0.6, Vector2(1.2, 4.0), randf_range(1.2, 2.4), 1.4, 0.2, Color(0.55, 0.52, 0.48, 0.34))
+	_scatter_shards(at + Vector3.UP * 0.8, 8, 5.0, Color(0.24, 0.23, 0.21), 0.3, 0.0)
+	sounds.play("dirt", at, 1.4)
 
 
 ## Text, der kurz aufsteigt und verblasst, etwa der Wert einer Lieferung.

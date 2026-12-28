@@ -57,7 +57,7 @@ func _part(mesh: ArrayMesh) -> MeshInstance3D:
 	return instance
 
 
-func _team_material() -> StandardMaterial3D:
+func _team_material() -> Material:
 	var color := TEAM_COLORS[player] if player >= 0 else Color(0.8, 0.75, 0.6)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color

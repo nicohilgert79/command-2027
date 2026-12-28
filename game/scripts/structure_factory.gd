@@ -8,12 +8,17 @@ const CELL := Battlefield.CELL
 const GATE := Vector2(5.2, 4.2)
 ## Drehpunkt des Schwengels der Ölpumpe.
 const BEAM_PIVOT := Vector3(3.6, 5.0, 4.6)
+const SURFACE := preload("res://scripts/building.gdshader")
+const FITTING := preload("res://scripts/fitting.gdshader")
 
 static var _crate: ArrayMesh
+## Trümmerhaufen nach Fläche des Gebäudes. Nur die Materialien unterscheiden sich je Fraktion.
+static var _rubble: Dictionary[Vector2, MeshKit] = {}
 
 
 ## Modell eines Gebäudes: `pad` bleibt stehen, `body` wächst beim Bau heraus, `scaffold` ist nur
-## währenddessen zu sehen. `size` ist die Fläche in Metern. `smoke` sind die Kamine. Auf
+## währenddessen zu sehen, `rubble` erst nach der Zerstörung. `size` ist die Fläche in Metern. `smoke`
+## sind die Kamine. Auf
 ## bewaffneten Gebäuden steht der Turm der Einheit `carrier`, mit denselben Angaben wie in
 ## `VehicleFactory.build`.
 static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dictionary:
@@ -47,6 +52,7 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		pad = _pad(size).finish(materials),
 		body = kit.finish(materials),
 		scaffold = _scaffold(size, height).finish(materials),
+		rubble = _debris(size).finish(materials),
 		height = height,
 		size = size,
 		smoke = smoke,
@@ -170,19 +176,26 @@ static func _materials(paint: Color) -> Dictionary[StringName, Material]:
 		&"roof": _surface("cladding", paint.lerp(Color(0.33, 0.34, 0.33), 0.55), 3.0, 0.9, 0.5),
 		&"tar": _surface("asphalt", Color(0.85, 0.85, 0.83), 3.0, 0.0, 0.6),
 		&"paint": _surface("cladding", paint, 1.8, 0.95, 0.9),
-		&"dark": _plain(Color(0.03, 0.03, 0.03)),
+		&"dark": _fitting(Color(0.03, 0.03, 0.03)),
 		&"metal": _surface("worn_metal", Color(0.36, 0.37, 0.38), 1.6, 0.9, 0.6, 0.5),
 		&"steel": _surface("worn_metal", Color(0.55, 0.56, 0.57), 2.0, 0.9, 0.7, 0.4),
-		&"glass": _plain(Color(0.05, 0.085, 0.11), 0.07, 0.5),
-		&"lamp": _plain(Color(0.85, 0.85, 0.8), 0.2),
-		&"mark": _plain(Color(0.72, 0.72, 0.68), 0.8),
+		&"glass": _fitting(Color(0.05, 0.085, 0.11), 0.07, 0.5, true),
+		&"lamp": _fitting(Color(0.85, 0.85, 0.8), 0.2),
+		&"mark": _fitting(Color(0.72, 0.72, 0.68), 0.8),
 		&"cloth": _surface("bark", Color(0.62, 0.58, 0.44), 1.1, 0.95, 0.5),
 		&"stripe": _surface("scratched", Color(0.72, 0.5, 0.07), 1.5, 0.95, 0.7),
 		&"red": _surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
-		&"wood": Landscapes.surface("bark", Color(0.8, 0.66, 0.46), 1.7),
+		&"wood": _surface("bark", Color(0.8, 0.66, 0.46), 1.7, 0.0, 0.5),
 		&"sand": _surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
-		&"team": _plain(Color.WHITE, 0.6),
+		&"team": team_material(Color.WHITE),
 	}
+
+
+## Farbe des Spielers an Gebäuden
+static func team_material(color: Color) -> ShaderMaterial:
+	var material := _fitting(color, 0.6)
+	material.set_shader_parameter("glow", 0.25)
+	return material
 
 
 ## `repaint` 1 streicht die Vorlage in der Farbe an, 0 tönt sie nur.
@@ -190,9 +203,21 @@ static func _surface(
 	picture: String, tint: Color, size: float, repaint: float, grime: float, metal := 0.0
 ) -> ShaderMaterial:
 	var material := Landscapes.surface(picture, tint, size)
+	material.shader = SURFACE
 	material.set_shader_parameter("repaint", repaint)
 	material.set_shader_parameter("grime", grime)
 	material.set_shader_parameter("metal", metal)
+	return material
+
+
+## Einfarbiges Teil eines Gebäudes. Scheiben (`glass`) zerbrechen bei Schäden.
+static func _fitting(color: Color, roughness := 0.9, metallic := 0.0, glass := false) -> ShaderMaterial:
+	var material := ShaderMaterial.new()
+	material.shader = FITTING
+	material.set_shader_parameter("color", color)
+	material.set_shader_parameter("roughness", roughness)
+	material.set_shader_parameter("metallic", metallic)
+	material.set_shader_parameter("glass", glass)
 	return material
 
 
@@ -754,4 +779,37 @@ static func _scaffold(size: Vector2, height: float) -> MeshKit:
 			kit.box(&"stripe", Vector3(0.6, 0.08, half.y * 2.0), Vector3(side * half.x, top * level, 0.0))
 			kit.pipe(&"steel", 0.03, [Vector3(-half.x, top * level + 0.9, side * half.y), Vector3(half.x, top * level + 0.9, side * half.y)], 5)
 			kit.pipe(&"steel", 0.03, [Vector3(side * half.x, top * level + 0.9, -half.y), Vector3(side * half.x, top * level + 0.9, half.y)], 5)
+	return kit
+
+
+## Schutt für die Ruine: Brocken, Platten und verbogene Träger, in der Mitte am höchsten.
+static func _debris(size: Vector2) -> MeshKit:
+	if _rubble.has(size):
+		return _rubble[size]
+	var kit := MeshKit.new()
+	var random := RandomNumberGenerator.new()
+	random.seed = hash(size)
+	var spin := func(most: float) -> Vector3:
+		return Vector3(random.randf_range(-most, most), random.randf() * TAU, random.randf_range(-most, most))
+	for i in int(size.x * size.y * 0.3):
+		var share := Vector2(random.randf_range(-1.0, 1.0), random.randf_range(-1.0, 1.0))
+		var pile := (1.0 - share.length_squared() * 0.45) * 1.15
+		var at := Vector3(share.x * size.x * 0.44, 0.15 + maxf(pile, 0.0) * random.randf(), share.y * size.y * 0.42)
+		match i % 12:
+			0, 1:
+				# Bruchstücke von Decken
+				kit.box(&"concrete", Vector3(random.randf_range(1.4, 3.4), 0.24, random.randf_range(1.0, 2.6)), at, spin.call(0.5), 0.05)
+			2, 3:
+				kit.box(&"wall", Vector3(random.randf_range(0.9, 2.8), 0.12, random.randf_range(0.7, 1.8)), at + Vector3.UP * 0.2, spin.call(0.7), 0.02)
+			4:
+				kit.box(&"roof", Vector3(random.randf_range(1.2, 3.0), 0.08, random.randf_range(0.9, 2.0)), at + Vector3.UP * 0.3, spin.call(0.5), 0.02)
+			5:
+				kit.box(&"metal", Vector3(random.randf_range(2.6, 5.5), 0.2, 0.22), at + Vector3.UP * 0.4, spin.call(0.45), 0.02)
+			6:
+				var end := Vector3(random.randf_range(-1.6, 1.6), random.randf_range(0.5, 1.9), random.randf_range(-1.6, 1.6))
+				kit.pipe(&"metal", 0.05, [at, at + end * 0.6, at + end + Vector3(0.5, -0.2, 0.3)], 5)
+			_:
+				var chunk := random.randf_range(0.3, 1.0)
+				kit.box([&"concrete", &"slab", &"concrete", &"wall"][i % 4], Vector3(chunk, chunk * 0.7, chunk * 0.85), at, spin.call(0.8), 0.09)
+	_rubble[size] = kit
 	return kit

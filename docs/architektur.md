@@ -161,6 +161,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
+- **Schäden an Gebäuden:** `StructureView` merkt sich, wo es einschlägt, und reißt dort je zehn Prozent Schaden ein Loch.
+  `damage.gdshaderinc` schneidet es aus den Mauern, dahinter sieht man ins Innere, weil `building.gdshader` auch die
+  Rückseiten zeichnet. Ab 62 % raucht es, ab 36 % brennt es, Reparaturen schließen alles wieder. Zerstörte Gebäude
+  stürzen von oben her ein und bleiben als Ruine liegen, bis dort neu gebaut wird. Für die Regeln ist der Platz frei,
+  Fahrzeuge brechen durch die Reste.
 - **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
   laufen und zeigt so viele, wie der Trupp noch Kraft hat. Alle Soldaten eines Typs sind Kopien eines Modells,
   die Beine bewegt `soldier.gdshader`.

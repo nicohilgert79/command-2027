@@ -16,8 +16,13 @@ var vehicles: Dictionary[int, VehicleView] = {}
 var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
 var pipes: Dictionary[int, PipeView] = {}
+## Zerstörte Gebäude, das älteste zuerst.
+var ruins: Array[StructureView] = []
 ## Bekannte Ölfelder nach ihrem Ort.
 var oil_fields: Dictionary[Vector2, OilFieldView] = {}
+
+## Mehr Ruinen bleiben nicht liegen.
+const MOST_RUINS := 24
 
 var _factions: Array[int] = []
 var _vehicle_models: Dictionary[int, Dictionary] = {}
@@ -35,6 +40,7 @@ func reset(factions: Array[int]) -> void:
 	structures.clear()
 	depots.clear()
 	pipes.clear()
+	ruins.clear()
 	oil_fields.clear()
 
 
@@ -63,6 +69,11 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 		if not vehicle.type.flies:
 			grounded.append(vehicle.position)
 	battlefield.forest.reveal(grounded, delta)
+	if delta > 0.0:
+		for structure: StructureView in structures.values():
+			if structure.state.visible:
+				effects.smoulder(structure, delta)
+		_cross_ruins()
 
 
 func show_event(event: Dictionary) -> void:
@@ -157,10 +168,14 @@ func _show_impact(event: Dictionary) -> void:
 		effects.air_burst(target.position if target else at, weapon, target != null)
 	elif weapon.splash > 0.0:
 		effects.detonate(at, weapon.splash)
+		if structures.has(event.hit):
+			structures[event.hit].strike(at, true)
 	else:
 		var target := ""
 		if structures.has(event.hit) or pipes.has(event.hit):
 			target = "structure"
+			if structures.has(event.hit) and weapon.kind != "small_arms":
+				structures[event.hit].strike(at, weapon.ballistic)
 		elif event.hit > 0:
 			target = "squad" if vehicles.has(event.hit) and vehicles[event.hit] is SquadView else "unit"
 		effects.impact(at, target, weapon)
@@ -253,6 +268,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.rotation.y = state.rotation
 			add_child(view)
 			structures[state.id] = view
+			_clear_ruins(view.position, state.size)
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
 				effects.chimney(view.body(), pipe)
 		structures[state.id].apply(state)
@@ -269,9 +285,33 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 
 func _remove_structure(view: StructureView, destroyed: bool) -> void:
 	structures.erase(view.id)
-	if destroyed:
-		effects.collapse(view.position, view.state.size)
-	view.collapse(destroyed)
+	if not destroyed:
+		view.dismantle()
+		return
+	effects.collapse(view)
+	view.collapse()
+	ruins.append(view)
+	if ruins.size() > MOST_RUINS:
+		ruins.pop_front().sink()
+
+
+## Wo neu gebaut wird, verschwindet der Schutt.
+func _clear_ruins(at: Vector3, size: Vector2) -> void:
+	for ruin: StructureView in ruins.duplicate():
+		var gap: Vector2 = (ruin.state.size + size) / 2.0
+		if absf(ruin.position.x - at.x) < gap.x and absf(ruin.position.z - at.z) < gap.y:
+			ruins.erase(ruin)
+			ruin.sink()
+
+
+## Fahrzeuge brechen durch Mauerreste und Schutt.
+func _cross_ruins() -> void:
+	for ruin in ruins:
+		var reach: float = ruin.state.size.length() / 2.0
+		for vehicle: VehicleView in vehicles.values():
+			if not vehicle.type.flies and not vehicle.type.infantry and vehicle.position.distance_squared_to(ruin.position) < reach * reach:
+				if ruin.break_through(vehicle.position):
+					effects.crumble(vehicle.position)
 
 
 func _sync_depots(states: Array[Dictionary]) -> void:

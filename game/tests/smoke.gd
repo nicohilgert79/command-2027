@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds", "damage"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -61,6 +61,8 @@ func _run() -> void:
 				await _test_results()
 			"sounds":
 				await _test_sounds()
+			"damage":
+				await _test_damage()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -119,6 +121,41 @@ func _test_sounds() -> void:
 	settings.volume = before
 	_main._apply_settings()
 	_check(not AudioServer.is_bus_mute(0), "und wieder einschalten")
+
+
+## Vier Panzer schießen die gegnerische Zentrale in Trümmer.
+func _test_damage() -> void:
+	_main.start(1, 3, -1)
+	_simulation.viewer = -1
+	_world.sync(_simulation)
+	var base := _enemy_base()
+	_check(base._holes.is_empty() and base.wounds().is_empty(), "ein unversehrtes Gebäude hat keine Löcher")
+	_simulation.order_move(0, _commander._ids(_own("armed")), ENEMY_BASE, true)
+	var most := 0
+	var smoke := false
+	for i in 1500:
+		_advance(1)
+		if _world.ruins.has(base):
+			break
+		most = maxi(most, base._holes.size())
+		smoke = smoke or base.health < StructureView.BURNING_HEALTH and base.fume > 0.0
+	_check(most == StructureView.HOLES, "Treffer reißen Löcher (%d)" % most)
+	_check(smoke, "schwer beschädigt brennt es")
+	_check(_world.ruins == [base] and not _world.structures.has(base.id), "danach bleibt eine Ruine")
+	_check(base._rubble != null and is_instance_valid(base), "mit Schutt")
+	_check(base.break_through(base.position) and not base.break_through(base.position), "Fahrzeuge brechen hindurch, aber nur einmal je Stelle")
+	_check(not base.break_through(base.position + Vector3(40.0, 0.0, 0.0)), "daneben steht nichts im Weg")
+	_world._clear_ruins(base.position + Vector3(8.0, 0.0, 0.0), base.state.size)
+	_check(_world.ruins.is_empty(), "ein Neubau räumt sie weg")
+	# Schäden aus dem Nebel und ihre Reparatur
+	var own := _structure("headquarters")
+	var state := own.state.duplicate()
+	state.health = 0.45
+	own.apply(state)
+	_check(own._holes.size() == 5 and own._soot > 0.2, "auch ungesehene Treffer hinterlassen Spuren")
+	state.health = 1.0
+	own.apply(state)
+	_check(own._holes.is_empty() and own._soot == 0.0, "die Reparatur schließt alle Löcher")
 
 
 ## Der Gegner überrennt einen untätigen Spieler.
