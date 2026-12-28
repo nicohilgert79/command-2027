@@ -30,7 +30,9 @@ Aufruf: rts-headless <determinism|bench|duel> [Optionen]
   --map NAME      Nur diese Karte benutzen (Vorgabe: reihum alle)
   --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
   --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)
-  --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50)";
+  --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50)
+  --level NAME    Bei duel nur diesen Schwierigkeitsgrad spielen (Vorgabe: alle)
+  --seed ZAHL     Erste Zufallszahl bei duel, für eine unabhängige Stichprobe (Vorgabe: 0)";
 
 struct Options {
     mode: String,
@@ -39,6 +41,8 @@ struct Options {
     ticks: u32,
     units: u32,
     matches: u64,
+    level: Option<Difficulty>,
+    seed: u64,
 }
 
 fn main() -> ExitCode {
@@ -66,6 +70,8 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
         ticks: 6000,
         units: 3,
         matches: 50,
+        level: None,
+        seed: 0,
     };
     while let Some(name) = args.next() {
         let value = args.next().ok_or(format!("{name}: Wert fehlt"))?;
@@ -75,6 +81,11 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
             "--ticks" => options.ticks = value.parse()?,
             "--units" => options.units = value.parse()?,
             "--matches" => options.matches = value.parse::<u64>()?.max(1),
+            "--level" => {
+                let level = Difficulty::ALL.into_iter().find(|d| d.name() == value);
+                options.level = Some(level.ok_or(format!("Schwierigkeitsgrad {value} fehlt"))?);
+            }
+            "--seed" => options.seed = value.parse()?,
             _ => return Err(format!("unbekannte Option {name}\n\n{USAGE}").into()),
         }
     }
@@ -232,9 +243,22 @@ impl RandomPlayer {
             let structure = structures[index];
             return Command::Work { units, structure };
         }
+        let is_well = |id: &EntityId| {
+            let structure = world.structure(*id);
+            structure.is_some_and(|s| world.rules().structures[s.kind].well.is_some())
+        };
+        let wells: Vec<EntityId> = structures.into_iter().filter(is_well).collect();
+        if let Some(index) = self.pick(&wells).filter(|_| self.rng.below(3) == 0) {
+            let structure = wells[index];
+            return Command::Pipeline { structure };
+        }
         let kind = self.rng.below(world.rules().structures.len() as u32) as usize;
         // Ein paar Versuche, damit oft genug ein zulässiger Bauplatz dabei ist
         let mut at = self.position(world);
+        if world.rules().structures[kind].well.is_some() {
+            let fields = world.map().oil_fields();
+            at = self.pick(fields).map_or(at, |i| fields[i]);
+        }
         let facing = Facing::ALL[self.rng.below(4) as usize];
         for _ in 0..20 {
             if world.placement(self.id, kind, at, facing).is_ok() {
@@ -347,21 +371,29 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
         .flat_map(|a| factions.clone().map(move |b| [a, b]))
         .filter(|[a, b]| a != b)
         .collect();
-    for difficulty in Difficulty::ALL {
+    let levels = Difficulty::ALL.into_iter();
+    for difficulty in levels.filter(|d| options.level.is_none_or(|level| level == *d)) {
         let next = AtomicUsize::new(0);
         // wins[a][b]: Siege von a gegen b
         let wins = Mutex::new([[0; Faction::ALL.len()]; Faction::ALL.len()]);
+        let minutes = Mutex::new(Vec::new());
         let work = || {
             loop {
                 let job = next.fetch_add(1, Ordering::Relaxed);
-                let seed = (job / pairs.len()) as u64;
-                if seed >= options.matches {
+                let round = (job / pairs.len()) as u64;
+                if round >= options.matches {
                     return;
                 }
+                let seed = options.seed + round;
                 let [a, b] = pairs[job % pairs.len()];
                 let world = setup.world([a, b].map(|f| Faction::ALL[f]), seed);
                 let world = world.expect("Szenario ist schon geprüft");
-                match play_out(world, difficulty, seed) {
+                let (winner, ticks) = play_out(world, difficulty, seed);
+                minutes
+                    .lock()
+                    .unwrap()
+                    .push(ticks / (60 * TICKS_PER_SECOND));
+                match winner {
                     Some(PlayerId(0)) => wins.lock().unwrap()[a][b] += 1,
                     Some(_) => wins.lock().unwrap()[b][a] += 1,
                     None => {}
@@ -393,15 +425,22 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
             let total: u64 = wins[a].iter().sum();
             println!("{:>8} %", 100 * total / (2 * options.matches * opponents));
         }
-        println!();
+        let mut minutes = minutes.into_inner().unwrap();
+        minutes.sort_unstable();
+        let share = |percent: usize| minutes[(minutes.len() - 1) * percent / 100];
+        println!(
+            "Dauer: die Hälfte der Partien endet nach {} min, 90 % nach {} min\n",
+            share(50),
+            share(90)
+        );
     }
     Ok(())
 }
 
 /// Spielt eine Partie zwischen zwei Computern zu Ende. Beide setzen zufällig, aber wiederholbar
 /// bis zu sechs Sekunden aus. Sonst liefe jede Partie fast gleich ab, und ein paar Ticks beim
-/// Aufbau entschieden darüber, wer immer gewinnt.
-fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> Option<PlayerId> {
+/// Aufbau entschieden darüber, wer immer gewinnt. Liefert den Sieger und die Dauer in Ticks.
+fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> (Option<PlayerId>, u32) {
     const LIMIT: u32 = 40 * 60 * TICKS_PER_SECOND;
     let mut rng = Rng::new(seed);
     let mut computers = [0, 1].map(PlayerId).map(|player| {
@@ -425,7 +464,7 @@ fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> Option<Playe
         }
         world.step(&commands);
     }
-    world.winner()
+    (world.winner(), world.tick())
 }
 
 fn bench(options: &Options) -> Result<(), Box<dyn Error>> {

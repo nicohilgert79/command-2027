@@ -129,7 +129,7 @@
         id: "leopard_2a7v", name: "Leopard 2A7V",
         faction: Europe, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
-        sight_m: 80, cost: 1150, build_s: 15,
+        sight_m: 80, cost: 1150, build_s: 14,
         weapon: "l55a1",
         reality: (
             status: InService,
@@ -365,7 +365,7 @@
         id: "t_90m", name: "T-90M Proryw",
         faction: Russia, role: MainBattleTank, armor: Heavy, mobility: Tracked,
         hit_points: 510, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
-        sight_m: 80, cost: 1120, build_s: 12,
+        sight_m: 80, cost: 1120, build_s: 13,
         weapon: "2a46m5",
         reality: (
             status: InService,
@@ -377,7 +377,7 @@
         id: "bmp_3", name: "BMP-3",
         faction: Russia, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
         hit_points: 290, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
-        sight_m: 92, cost: 750, build_s: 10,
+        sight_m: 92, cost: 750, build_s: 11,
         weapon: "2a72",
         reality: (
             status: InService,
@@ -764,6 +764,62 @@
             status: InService,
             armament: "zwei 30-mm-Maschinenkanonen 2A42, vier Lenkflugkörper Ataka",
             source: "https://en.wikipedia.org/wiki/BMPT_Terminator",
+        ),
+    ),
+    // --- Transportflugzeuge für Versorgungsflüge, alle gleich stark ---
+    (
+        id: "c_17", name: "C-17 Globemaster III",
+        faction: Usa, role: CargoPlane, armor: Aircraft, mobility: Air,
+        hit_points: 420, speed_cm_s: 3600, acceleration_cm_s2: 900, turn_deg_s: 30, radius_cm: 400,
+        sight_m: 40, cost: 1500, build_s: 1,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, bis zu 77,5 t Fracht, Lastenabwurf über die Heckrampe",
+            source: "https://www.af.mil/About-Us/Fact-Sheets/Display/Article/1529726/c-17-globemaster-iii",
+        ),
+    ),
+    (
+        id: "a400m", name: "A400M",
+        faction: Europe, role: CargoPlane, armor: Aircraft, mobility: Air,
+        hit_points: 420, speed_cm_s: 3600, acceleration_cm_s2: 900, turn_deg_s: 30, radius_cm: 400,
+        sight_m: 40, cost: 1500, build_s: 1,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, bis zu 37 t Fracht, Lastenabwurf über die Heckrampe",
+            source: "https://www.bundeswehr.de/de/organisation/luftwaffe/aktuelles/a400m-absetzen-von-schwerlasten-5458698",
+        ),
+    ),
+    (
+        id: "y_20", name: "Y-20",
+        faction: China, role: CargoPlane, armor: Aircraft, mobility: Air,
+        hit_points: 420, speed_cm_s: 3600, acceleration_cm_s2: 900, turn_deg_s: 30, radius_cm: 400,
+        sight_m: 40, cost: 1500, build_s: 1,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Lastenabwurf über die Heckrampe",
+            source: "https://www.globalsecurity.org/wmd/library/news/china/2020/china-200826-pladaily02.htm",
+        ),
+    ),
+    (
+        id: "il_76md_90a", name: "Il-76MD-90A",
+        faction: Russia, role: CargoPlane, armor: Aircraft, mobility: Air,
+        hit_points: 420, speed_cm_s: 3600, acceleration_cm_s2: 900, turn_deg_s: 30, radius_cm: 400,
+        sight_m: 40, cost: 1500, build_s: 1,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Lastenabwurf über die Heckrampe",
+            source: "https://www.airforce-technology.com/projects/ilyushin-il-76md-90a-il-476-aircraft-russia/",
+        ),
+    ),
+    (
+        id: "an_26", name: "An-26",
+        faction: Ukraine, role: CargoPlane, armor: Aircraft, mobility: Air,
+        hit_points: 420, speed_cm_s: 3600, acceleration_cm_s2: 900, turn_deg_s: 30, radius_cm: 400,
+        sight_m: 40, cost: 1500, build_s: 1,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, bis zu 5,5 t Fracht, Lastenabwurf über die Heckrampe",
+            source: "https://en.wikipedia.org/wiki/456th_Transport_Aviation_Brigade",
         ),
     ),
 ]

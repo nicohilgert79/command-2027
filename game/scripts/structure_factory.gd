@@ -6,6 +6,8 @@ extends RefCounted
 
 const CELL := Battlefield.CELL
 const GATE := Vector2(5.2, 4.2)
+## Drehpunkt des Schwengels der Ölpumpe.
+const BEAM_PIVOT := Vector3(3.6, 5.0, 4.6)
 
 static var _crate: ArrayMesh
 
@@ -34,6 +36,13 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 			height = _airfield(kit, size)
 		"anti_tank_post", "air_defence_post":
 			height = _post(kit, size)
+		"oil_derrick":
+			height = _oil_derrick(kit, size)
+		"drop_zone":
+			height = _drop_zone(kit, size)
+		"pipeline":
+			height = 1.0
+			kit = pipe_run([Vector3(-6.0, 0.15, 1.6), Vector3(0.0, 0.15, 0.0), Vector3(6.0, 0.15, -1.6)], 0.34, 0.62)
 	var model := {
 		pad = _pad(size).finish(materials),
 		body = kit.finish(materials),
@@ -42,6 +51,9 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		size = size,
 		smoke = smoke,
 	}
+	if id == "oil_derrick":
+		model.beam = _walking_beam().finish(materials)
+		model.pivot = BEAM_PIVOT
 	if carrier:
 		var paints := VehicleFactory.paints(faction)
 		var is_turret := carrier in AirDefenceFactory.TURRETS
@@ -81,6 +93,66 @@ static func crate() -> ArrayMesh:
 	return _crate
 
 
+static func pipe_materials() -> Dictionary[StringName, Material]:
+	return _materials(Color(0.45, 0.43, 0.36))
+
+
+## Zwei Rohre nebeneinander entlang einer Linie am Boden, mit Flanschen, Schwellen und einer
+## Farbmarke in der Mitte.
+static func pipe_run(line: PackedVector3Array, radius: float, gap: float) -> MeshKit:
+	var kit := MeshKit.new()
+	var side := (line[-1] - line[0]).cross(Vector3.UP).normalized() * gap
+	var lift := Vector3.UP * (radius + 0.1)
+	for flank: float in [-1.0, 1.0]:
+		var run := PackedVector3Array()
+		for point in line:
+			run.append(point + side * flank + lift)
+		kit.pipe(&"steel", radius, run, 10)
+		for i in [0, run.size() - 1]:
+			var way := run[-1] - run[0]
+			kit.tube(&"metal", radius * 1.35, 0.16, run[i], way, -1.0, 12)
+	for i in line.size() - 1:
+		var way := line[i + 1] - line[i]
+		var turn := Vector3(0.0, -atan2(way.z, way.x), 0.0)
+		kit.box(&"wood", Vector3(0.28, 0.22, gap * 2.0 + radius * 3.4), (line[i] + line[i + 1]) / 2.0 + Vector3.UP * 0.06, turn, 0.03)
+		if i == (line.size() - 1) / 2:
+			for flank: float in [-1.0, 1.0]:
+				kit.tube(&"team", radius * 1.08, 0.55, (line[i] + line[i + 1]) / 2.0 + side * flank + lift, way, -1.0, 12)
+	return kit
+
+
+## Pflöcke und Absperrband, solange die Rohre noch fehlen.
+static func pipe_stakes(line: PackedVector3Array) -> MeshKit:
+	var kit := MeshKit.new()
+	var side := (line[-1] - line[0]).cross(Vector3.UP).normalized() * 0.9
+	for flank: float in [-1.0, 1.0]:
+		var tape := PackedVector3Array()
+		for point in line:
+			tape.append(point + side * flank + Vector3.UP * 0.8)
+			kit.tube(&"stripe", 0.05, 1.0, point + side * flank + Vector3.UP * 0.4, Vector3.UP, -1.0, 6)
+		kit.pipe(&"red", 0.03, tape, 4)
+	return kit
+
+
+## Verschlossene Bohrung auf einem freien Ölfeld, dazu vier Pflöcke mit Fähnchen.
+static func wellhead() -> ArrayMesh:
+	var kit := MeshKit.new()
+	kit.tube(&"concrete", 1.3, 0.5, Vector3(0.0, 0.1, 0.0), Vector3.UP, 1.2, 16)
+	kit.tube(&"metal", 0.32, 2.0, Vector3(0.0, 1.2, 0.0), Vector3.UP, 0.26, 12)
+	for y: float in [0.6, 1.3, 2.1]:
+		kit.tube(&"steel", 0.5, 0.14, Vector3(0.0, y, 0.0), Vector3.UP, -1.0, 14)
+	kit.tube(&"metal", 0.18, 1.7, Vector3(0.0, 1.65, 0.0), Vector3.RIGHT, -1.0, 10)
+	for x: float in [-0.95, 0.95]:
+		kit.tube(&"red", 0.42, 0.07, Vector3(x, 1.65, 0.0), Vector3.RIGHT, -1.0, 14)
+	kit.tube(&"red", 0.42, 0.07, Vector3(0.0, 2.45, 0.0), Vector3.UP, -1.0, 14)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			var at := Vector3(x, 0.0, z) * 7.5
+			kit.tube(&"stripe", 0.06, 2.4, at + Vector3.UP * 0.9, Vector3.UP, -1.0, 6)
+			kit.box(&"red", Vector3(0.8, 0.45, 0.03), at + Vector3(0.42, 1.85, 0.0), Vector3(0.0, 0.3 * x * z, 0.0), 0.004)
+	return kit.finish(pipe_materials())
+
+
 ## Rechteckiger Rahmen am Boden, zeigt die Auswahl an.
 static func frame(size: Vector2) -> ArrayMesh:
 	var kit := MeshKit.new()
@@ -107,6 +179,7 @@ static func _materials(paint: Color) -> Dictionary[StringName, Material]:
 		&"cloth": _surface("bark", Color(0.62, 0.58, 0.44), 1.1, 0.95, 0.5),
 		&"stripe": _surface("scratched", Color(0.72, 0.5, 0.07), 1.5, 0.95, 0.7),
 		&"red": _surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
+		&"wood": Landscapes.surface("bark", Color(0.8, 0.66, 0.46), 1.7),
 		&"sand": _surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
 		&"team": _plain(Color.WHITE, 0.6),
 	}
@@ -547,6 +620,121 @@ static func _post(kit: MeshKit, size: Vector2) -> float:
 		kit.box(&"paint", Vector3(1.2, 0.42, 0.5), Vector3(-3.2, 0.42 + floorf(i / 2.0) * 0.44, 3.0 - (i % 2) * 0.6), Vector3(0.0, 0.1 * i, 0.0), 0.02)
 	kit.box(&"team", Vector3(1.6, 0.5, 0.05), Vector3(reach - 1.6, 1.2, reach + 0.58), Vector3.ZERO, 0.01)
 	return 3.6
+
+
+## Bohrturm aus Stahlgitter, davor eine Tiefpumpe, daneben zwei Tanks. Den Schwengel der Pumpe
+## bewegt `StructureView`.
+static func _oil_derrick(kit: MeshKit, size: Vector2) -> float:
+	var foot := Vector3(-3.6, 0.15, -2.6)
+	const TOP := 14.0
+	const FLOORS := 6
+	var corner := func(i: int, y: float) -> Vector3:
+		var turn := i * PI / 2.0 + PI / 4.0
+		return foot + Vector3(cos(turn), 0.0, sin(turn)) * lerpf(3.9, 0.9, y / TOP) + Vector3.UP * y
+	for i in 4:
+		kit.pipe(&"metal", 0.14, [corner.call(i, 0.0), corner.call(i, TOP)], 6)
+		kit.box(&"concrete", Vector3(1.2, 0.5, 1.2), corner.call(i, 0.0) + Vector3.UP * 0.2)
+		for level in FLOORS:
+			var low := TOP * level / FLOORS
+			var high := TOP * (level + 1) / FLOORS
+			kit.pipe(&"metal", 0.075, [corner.call(i, high), corner.call(i + 1, high)], 5)
+			kit.pipe(&"steel", 0.05, [corner.call(i, low), corner.call(i + 1, high)], 4)
+			kit.pipe(&"steel", 0.05, [corner.call(i + 1, low), corner.call(i, high)], 4)
+	# Arbeitsbühne mit Geländer, Kronenblock, Bohrgestänge
+	kit.box(&"metal", Vector3(5.4, 0.18, 5.4), foot + Vector3.UP * 2.5)
+	for side: float in [-1.0, 1.0]:
+		for y: float in [3.1, 3.6]:
+			kit.pipe(&"stripe", 0.035, [foot + Vector3(-2.7, y, 2.7 * side), foot + Vector3(2.7, y, 2.7 * side)], 5)
+			kit.pipe(&"stripe", 0.035, [foot + Vector3(2.7 * side, y, -2.7), foot + Vector3(2.7 * side, y, 2.7)], 5)
+	kit.box(&"stripe", Vector3(2.0, 0.5, 2.0), foot + Vector3.UP * (TOP + 0.15))
+	kit.box(&"team", Vector3(1.9, 1.1, 0.06), foot + Vector3(0.95, TOP + 1.5, 0.0), Vector3.ZERO, 0.004)
+	kit.tube(&"metal", 0.05, 2.0, foot + Vector3.UP * (TOP + 1.2), Vector3.UP, -1.0, 6)
+	kit.tube(&"steel", 0.12, TOP - 0.5, foot + Vector3.UP * TOP / 2.0, Vector3.UP, -1.0, 8)
+	kit.box(&"red", Vector3(0.7, 1.3, 0.7), foot + Vector3.UP * 8.2, Vector3.ZERO, 0.06)
+	for i in 9:
+		kit.box(&"metal", Vector3(1.2, 0.07, 0.3), foot + Vector3(0.0, 0.25 + i * 0.27, 5.2 - i * 0.28))
+	# Bock der Pumpe, Getriebe mit Gegengewichten, Motor
+	var base := Vector3(BEAM_PIVOT.x, 0.15, BEAM_PIVOT.z)
+	kit.box(&"concrete", Vector3(8.6, 0.4, 2.6), base + Vector3(-0.4, 0.15, 0.0), Vector3.ZERO, 0.04)
+	for side: float in [-1.0, 1.0]:
+		for x: float in [-1.3, 1.3]:
+			kit.pipe(&"stripe", 0.13, [base + Vector3(x, 0.3, 0.9 * side), base + Vector3(0.0, BEAM_PIVOT.y - 0.15, 0.28 * side)], 8)
+		kit.box(&"stripe", Vector3(0.55, 2.2, 0.28), base + Vector3(-3.1, 1.6, 0.95 * side), Vector3(0.0, 0.0, 0.5), 0.06)
+	kit.box(&"paint", Vector3(1.5, 1.5, 1.2), base + Vector3(-3.1, 1.1, 0.0), Vector3.ZERO, 0.08)
+	kit.box(&"metal", Vector3(1.0, 0.8, 0.9), base + Vector3(-4.4, 0.8, 0.0), Vector3.ZERO, 0.06)
+	kit.tube(&"metal", 0.2, 1.5, base + Vector3(3.35, 0.9, 0.0), Vector3.UP, 0.16, 10)
+	kit.tube(&"red", 0.34, 0.07, base + Vector3(3.35, 1.1, 0.4), Vector3.BACK, -1.0, 12)
+	# Tanks mit Laufring und Leiter, Sammelleitung zum Rand
+	for i in 2:
+		var tank := Vector3(6.6, 0.15, -6.4 + i * 5.2)
+		kit.tube(&"steel", 2.2, 4.4, tank + Vector3.UP * 2.2, Vector3.UP, -1.0, 26)
+		kit.tube(&"steel", 2.25, 0.5, tank + Vector3.UP * 4.6, Vector3.UP, 0.5, 26)
+		kit.tube(&"team", 2.23, 0.35, tank + Vector3.UP * 3.7, Vector3.UP, -1.0, 26)
+		for y: float in [0.3, 2.0]:
+			kit.tube(&"metal", 2.25, 0.09, tank + Vector3.UP * y, Vector3.UP, -1.0, 26)
+		for step in 11:
+			kit.box(&"metal", Vector3(0.05, 0.04, 0.5), tank + Vector3(-2.3, 0.4 + step * 0.38, 0.0), Vector3.ZERO, 0.005)
+		kit.pipe(&"metal", 0.13, [tank + Vector3(-2.1, 0.6, 1.2), tank + Vector3(-3.3, 0.6, 1.2), Vector3(3.3, 0.75, 1.4), base + Vector3(3.35, 0.6, 0.0)], 8)
+	kit.pipe(&"steel", 0.22, [Vector3(-size.x * 0.48, 0.5, 7.6), Vector3(-1.0, 0.5, 7.6), Vector3(base.x + 3.35, 0.5, 7.6), Vector3(base.x + 3.35, 0.5, base.z)], 10)
+	_barrels(kit, Vector3(-8.6, 0.0, 4.2))
+	_floodlight(kit, Vector3(-size.x * 0.46, 0.0, -size.y * 0.45), 1.0)
+	return TOP + 2.0
+
+
+## Schwengel der Pumpe mit Pferdekopf, der Nullpunkt ist sein Lager.
+static func _walking_beam() -> MeshKit:
+	var kit := MeshKit.new()
+	kit.mud_height = 0.0
+	kit.box(&"stripe", Vector3(6.4, 0.5, 0.36), Vector3(-0.1, 0.25, 0.0), Vector3.ZERO, 0.04)
+	kit.tube(&"metal", 0.24, 0.9, Vector3.ZERO, Vector3.BACK, -1.0, 12)
+	kit.side_profile(&"stripe", [
+		Vector2(2.9, 0.75), Vector2(3.35, 0.55), Vector2(3.6, 0.0), Vector2(3.55, -0.7), Vector2(3.2, -1.25), Vector2(2.95, -1.2), Vector2(2.8, 0.0),
+	], 0.42)
+	kit.box(&"metal", Vector3(0.3, 0.3, 1.5), Vector3(-3.1, 0.1, 0.0))
+	kit.pipe(&"steel", 0.04, [Vector3(3.5, -0.9, 0.0), Vector3(3.35, -3.4, 0.0)], 5)
+	for side: float in [-1.0, 1.0]:
+		kit.pipe(&"metal", 0.07, [Vector3(-3.1, 0.1, 0.7 * side), Vector3(-3.0, -2.9, 0.8 * side)], 6)
+	return kit
+
+
+## Freie Fläche mit einem weithin sichtbaren Zielkreuz, am Rand Funkbude, Lampen und Lastenpaletten.
+static func _drop_zone(kit: MeshKit, size: Vector2) -> float:
+	kit.box(&"tar", Vector3(size.x - 0.6, 0.08, size.y - 0.6), Vector3(0.0, 0.17, 0.0), Vector3.ZERO, 0.02)
+	for i in 36:
+		var turn := i * TAU / 36.0
+		kit.box(&"mark", Vector3(0.5, 0.03, 1.32), Vector3(cos(turn) * 7.6, 0.23, sin(turn) * 7.6 + 0.6), Vector3(0.0, -turn, 0.0), 0.002)
+	for turn: float in [PI / 4.0, -PI / 4.0]:
+		kit.box(&"stripe", Vector3(9.6, 0.03, 1.5), Vector3(0.0, 0.225 + turn * 0.004, 0.6), Vector3(0.0, turn, 0.0), 0.002)
+	kit.tube(&"team", 1.5, 0.05, Vector3(0.0, 0.24, 0.6), Vector3.UP, -1.0, 24)
+	for x: float in [-1.0, 1.0]:
+		for z: float in [-1.0, 1.0]:
+			var at := Vector3(x * size.x * 0.45, 0.0, z * size.y * 0.45)
+			kit.tube(&"stripe", 0.16, 0.9, at + Vector3.UP * 0.5, Vector3.UP, 0.1, 10)
+			kit.ball(&"red", Vector3.ONE * 0.2, at + Vector3.UP * 1.05, 10)
+	# Funkbude mit Mast
+	var hut := Vector3(-size.x * 0.33, 0.0, -size.y * 0.39)
+	kit.box(&"paint", Vector3(4.6, 2.7, 2.6), hut + Vector3.UP * 1.5, Vector3.ZERO, 0.05)
+	_flat_roof(kit, hut + Vector3.UP * 2.85, Vector2(4.6, 2.6))
+	_windows(kit, hut + Vector3(-1.2, 1.7, 1.34), hut + Vector3(0.4, 1.7, 1.34), 2)
+	kit.box(&"metal", Vector3(0.9, 2.0, 0.06), hut + Vector3(1.6, 1.2, 1.33), Vector3.ZERO, 0.02)
+	kit.tube(&"metal", 0.07, 6.5, hut + Vector3(-1.9, 5.9, -0.8), Vector3.UP, 0.03, 8)
+	for i in 3:
+		kit.box(&"metal", Vector3(1.5 - i * 0.35, 0.05, 0.05), hut + Vector3(-1.9, 6.4 + i * 0.9, -0.8))
+	kit.ball(&"red", Vector3.ONE * 0.12, hut + Vector3(-1.9, 9.2, -0.8), 8)
+	_air_unit(kit, hut + Vector3(1.0, 2.9, 0.0), Vector3(1.3, 0.7, 1.0))
+	# Leere Paletten, verzurrte Lasten und zusammengelegte Schirme
+	for i in 4:
+		kit.box(&"wood", Vector3(2.4, 0.2, 2.0), Vector3(size.x * 0.36, 0.28 + i * 0.22, -size.y * 0.4), Vector3(0.0, i * 0.05, 0.0), 0.02)
+	for i in 3:
+		var load := Vector3(size.x * 0.12 + i * 2.1, 0.9, -size.y * 0.41)
+		kit.box(&"cloth", Vector3(1.6, 1.4, 1.6), load, Vector3(0.0, i * 0.12, 0.0), 0.14)
+		for x: float in [-0.4, 0.4]:
+			kit.box(&"dark", Vector3(0.08, 1.44, 1.64), load + Vector3(x, 0.0, 0.0), Vector3(0.0, i * 0.12, 0.0), 0.01)
+	# Windsack
+	var sock := Vector3(size.x * 0.45, 0.0, -size.y * 0.24)
+	kit.tube(&"metal", 0.05, 4.4, sock + Vector3.UP * 2.2, Vector3.UP, -1.0, 6)
+	kit.tube(&"red", 0.28, 1.8, sock + Vector3(-0.9, 4.2, 0.0), Vector3(-1.0, -0.15, 0.0), 0.14, 10)
+	return 6.0
 
 
 ## Stangen und Laufstege rund um die Baustelle.

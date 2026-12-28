@@ -2,8 +2,8 @@
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
 use super::{
-    Contact, Depot, EntityId, Hold, Place, Player, PlayerId, Power, Refusal, Structure, Unit,
-    World, find, progress,
+    Contact, Depot, EntityId, Hold, PipelinePlan, PipelineProblem, Place, Player, PlayerId, Power,
+    Refusal, Structure, Unit, World, find, progress,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, Costs, Facing, Map, Terrain};
@@ -278,6 +278,16 @@ impl<'a> View<'a> {
     /// Entdeckte Lager mit dem zuletzt gesehenen Bestand.
     pub fn depots(self) -> &'a [Depot] {
         &self.sight.depots
+    }
+
+    /// Bekannte Ölfelder.
+    pub fn oil_fields(self) -> impl Iterator<Item = Vec2> {
+        let fields = self.world.map.oil_fields().iter().copied();
+        fields.filter(move |field| self.has_explored(*field))
+    }
+
+    pub fn plan_pipeline(self, well: EntityId) -> Result<PipelinePlan, PipelineProblem> {
+        self.world.plan_pipeline(self.player, well)
     }
 
     pub fn placement(self, kind: usize, at: Vec2, facing: Facing) -> Result<Area, Refusal> {

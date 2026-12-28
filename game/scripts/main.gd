@@ -5,6 +5,8 @@ extends Node3D
 const PLAYER := 0
 ## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
 const ALARM_PAUSE := 20 * 30
+## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
+const PLAN_INTERVAL := 15
 
 const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks"]
 
@@ -24,6 +26,10 @@ var map := Landscapes.MAPS[0]
 
 ## Zuletzt mit Tab gewählter Arbeiter.
 var _last_idle := -1
+## Plan für die Pipeline des Förderturms `_plan_for` und wann er entstand.
+var _plan := {}
+var _plan_for := -1
+var _plan_tick := 0
 
 @onready var _sounds: Sounds = $Sounds
 @onready var _battlefield: Battlefield = $Battlefield
@@ -102,6 +108,9 @@ func _connect_panel() -> void:
 		_simulation.order_produce(PLAYER, _commander.selected_structure().id, kind))
 	panel.cancel_requested.connect(func(index: int) -> void:
 		_simulation.order_cancel(PLAYER, _commander.selected_structure().id, index))
+	panel.pipeline_requested.connect(func() -> void:
+		_simulation.order_pipeline(PLAYER, _commander.selected_structure().id)
+		_plan_tick = -PLAN_INTERVAL)
 	panel.sell_requested.connect(func() -> void:
 		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
 
@@ -188,8 +197,11 @@ func _process(delta: float) -> void:
 			"strike":
 				_announce_strike(event)
 			"delivered":
-				if _world.vehicles.has(event.unit) and _world.vehicles[event.unit].player == PLAYER:
+				var source := _world.deliverer(event.by)
+				if source and source.player == PLAYER:
 					_hud.add_income(event.supplies, _seconds())
+			"pipeline":
+				_report_pipeline(event)
 		_world.show_event(event)
 	_world.sync(_simulation, delta)
 	for id in produced:
@@ -306,19 +318,46 @@ func _update_interface() -> void:
 	var supplies := _simulation.supplies(PLAYER)
 	_hud.show_supplies(supplies)
 	_hud.show_time(_seconds())
-	var own := _world.vehicles.values().filter(func(v: VehicleView) -> bool: return v.player == PLAYER)
-	_hud.show_units(own.size(), _simulation.idle_workers(PLAYER).size())
+	_hud.show_units(_commander.unit_count(), _simulation.idle_workers(PLAYER).size())
 	var power := _simulation.power(PLAYER)
 	_hud.show_power(power)
 	if power.x < power.y and not _power_short:
 		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, Flugabwehrstellungen schweigen.")
 		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
+	_hud.panel.power_short = _power_short
 	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
-	_hud.panel.show_selection(_commander.selection(), _commander.selected_structure())
+	var structure := _commander.selected_structure()
+	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure))
 	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
+
+
+## Was es kostet, den gewählten Förderturm anzuschließen. Die Suche nach dem Weg lohnt nicht in jedem
+## Bild.
+func _pipeline_plan(structure: StructureView) -> Dictionary:
+	if not structure or not structure.type.income or not structure.is_complete():
+		_plan = {}
+		return _plan
+	if _plan.is_empty() or _plan_for != structure.id or _simulation.tick() - _plan_tick >= PLAN_INTERVAL:
+		_plan = _simulation.pipeline_plan(PLAYER, structure.id)
+		_plan_for = structure.id
+		_plan_tick = _simulation.tick()
+	return _plan
+
+
+func _report_pipeline(event: Dictionary) -> void:
+	var well: StructureView = _world.structures.get(event.structure)
+	if not well:
+		return
+	var at := Vector2(well.position.x, well.position.z)
+	if event.connected:
+		_hud.report(preload("res://assets/icons/done.svg"), "Pipeline in Betrieb", at)
+		_sounds.signal_with("done")
+	else:
+		_hud.report(preload("res://assets/icons/alert.svg"), "Pipeline unterbrochen", at, Hud.BAD)
+		_sounds.signal_with("lost")
 
 
 func _show_ground() -> void:
@@ -388,6 +427,12 @@ func _warn(hit: int) -> void:
 	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit].type.hauls:
 		target = _world.vehicles[hit]
 		text = "Deine Transporter werden angegriffen!"
+	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit] is TransportView:
+		target = _world.vehicles[hit]
+		text = "Dein Transportflugzeug wird beschossen!"
+	elif _world.pipes.has(hit) and _world.pipes[hit].player == PLAYER:
+		target = _world.pipes[hit]
+		text = "Deine Pipeline wird angegriffen!"
 	if target:
 		_hud.notify(text)
 		_sounds.signal_with("alarm")

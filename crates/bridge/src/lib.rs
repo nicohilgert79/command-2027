@@ -13,7 +13,9 @@ use std::sync::Arc;
 use godot::prelude::*;
 use rts_sim::map::{CELL_SIZE, Facing};
 use rts_sim::rules::{DamageKind, DataError, Faction, Flight, Mobility, Role, RuleFiles};
-use rts_sim::world::{Barrier, Depot, Hold, Order, Refusal, Structure, Unit, View};
+use rts_sim::world::{
+    Barrier, Depot, FALL_TICKS, Hold, Order, PipelineProblem, Refusal, Structure, Unit, View,
+};
 use rts_sim::{
     Angle, Area, Bonus, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map,
     PlayerCommand, PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
@@ -375,6 +377,16 @@ impl RtsSimulation {
                     "takes_supplies" => structure.takes_supplies,
                     // Fahren hier Fahrzeuge heraus?
                     "has_gate" => !structure.produces.is_empty(),
+                    // Fördermenge in Nachschub je Minute, ohne und mit Pipeline
+                    "income" => structure.well.map_or(0, |w| w.income_per_min),
+                    "piped_income" => structure.well.map_or(0, |w| w.piped_per_min),
+                    // Nachschub je Versorgungsflug und Sekunden dazwischen
+                    "airdrop" => structure.airdrop.map_or(0, |a| a.supplies),
+                    "airdrop_seconds" => structure.airdrop.map_or(0, |a| a.interval / TICKS_PER_SECOND),
+                    // 0 heißt beliebig viele.
+                    "limit" => structure.limit.unwrap_or(0),
+                    // Pipelines verlegt der Förderturm, nicht der Pionier.
+                    "is_pipeline" => structure.is_pipeline,
                     "armed" => structure.armament.is_some(),
                     "armament" => structure.armament.map_or("", Role::name),
                     "size" => Vector2::new(structure.size.0 as f32, structure.size.1 as f32)
@@ -384,10 +396,12 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Bekannte Gebäude. Was gerade nicht einsehbar ist (`visible`), steht so da, wie es zuletzt
+    /// Bekannte Gebäude ohne Pipelines. Was gerade nicht einsehbar ist (`visible`), steht so da, wie es zuletzt
     /// aussah. `size` ist die Fläche in Metern, `facing` die Seite des Tors (0 Süden, 1 Westen,
     /// 2 Norden, 3 Osten) und `rotation` die Drehung des Modells. `health`, `built` und `progress`
-    /// gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`].
+    /// gehen von 0 bis 1. `products` und `queue` enthalten Indizes in [`Self::unit_types`]. `connected`
+    /// sagt, ob ein Förderturm eine heile Pipeline hat, `waited` gibt an, wie viel der Wartezeit bis
+    /// zum nächsten Versorgungsflug vorbei ist. Beides ist nur bei eigenen Gebäuden bekannt.
     #[func]
     fn structures(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
@@ -396,12 +410,88 @@ impl RtsSimulation {
         let view = game.view(self.viewer);
         let structures = game.structures(self.viewer).into_iter();
         structures
+            .filter(|structure| structure.pipe.is_none())
             .map(|structure| {
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 let is_visible = is_own || view.is_none_or(|v| v.sees_part_of(structure.area));
                 structure_to_dict(&game.world, structure, is_visible)
             })
             .collect()
+    }
+
+    /// Bekannte Stücke von Pipelines, sonst wie [`Self::structures`]. Sie verlaufen gerade von `from`
+    /// nach `to`.
+    #[func]
+    fn pipes(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let view = game.view(self.viewer);
+        let structures = game.structures(self.viewer).into_iter();
+        structures
+            .filter_map(|structure| {
+                let leg = structure.pipe?.leg;
+                let kind = &game.world.rules().structures[structure.kind];
+                let is_own = i32::from(structure.owner.0) == self.viewer;
+                Some(vdict! {
+                    "id" => structure.id.0,
+                    "player" => i32::from(structure.owner.0),
+                    "kind" => structure.kind as i64,
+                    "visible" => is_own || view.is_none_or(|v| v.sees_part_of(structure.area)),
+                    "from" => point(leg.from),
+                    "to" => point(leg.to),
+                    "health" => structure.hit_points as f32 / kind.hit_points as f32,
+                    "built" => structure.built as f32 / kind.build_ticks as f32,
+                })
+            })
+            .collect()
+    }
+
+    /// Mittelpunkte der erkundeten Ölfelder.
+    #[func]
+    fn oil_fields(&self) -> PackedVector2Array {
+        let Some(game) = &self.game else {
+            return PackedVector2Array::new();
+        };
+        match game.view(self.viewer) {
+            Some(view) => view.oil_fields().map(point).collect(),
+            None => {
+                let fields = game.world.map().oil_fields().iter();
+                fields.map(|field| point(*field)).collect()
+            }
+        }
+    }
+
+    /// Was es kostet (`cost`), einen Förderturm anzuschließen oder seine Pipeline zu flicken
+    /// (`is_repair`). `problem` ist leer oder nennt, was dagegen spricht. Ist sie fertig, gilt
+    /// `is_complete`.
+    #[func]
+    fn pipeline_plan(&self, player: u8, structure: u32) -> VarDictionary {
+        let plan = match &self.game {
+            Some(game) => game
+                .world
+                .plan_pipeline(PlayerId(player), EntityId(structure)),
+            None => Err(PipelineProblem::NoWell),
+        };
+        let cost = match &plan {
+            Ok(plan) => plan.cost,
+            Err(PipelineProblem::Unaffordable(cost)) => *cost,
+            Err(_) => 0,
+        };
+        let problem = plan.as_ref().err().map_or("", |problem| match problem {
+            PipelineProblem::NoWell => "Der Turm ist noch nicht fertig",
+            PipelineProblem::Complete => "Die Pipeline ist in Betrieb",
+            PipelineProblem::NoCentre => "Zuerst nötig: ein fertiges Nachschubzentrum",
+            PipelineProblem::NoRoute => "Kein freier Weg zum Nachschubzentrum",
+            PipelineProblem::NoEngineer => "Kein Pionier vorhanden",
+            PipelineProblem::Unaffordable(_) => "Zu wenig Nachschub",
+        });
+        vdict! {
+            "cost" => cost,
+            "is_repair" => plan.as_ref().is_ok_and(|p| p.is_repair),
+            "is_complete" => matches!(plan, Err(PipelineProblem::Complete)),
+            "problem" => problem,
+        }
     }
 
     /// Entdeckte Nachschublager mit dem zuletzt gesehenen Bestand. `filling` geht von 0 bis 1.
@@ -541,6 +631,13 @@ impl RtsSimulation {
             Refusal::NoExit => "Vor dem Tor ist kein Platz".into(),
             Refusal::Occupied => "Gegnerische Einheiten im Weg".into(),
             Refusal::CutsOff => "Hier käme niemand mehr durch".into(),
+            Refusal::Limit => {
+                let limit = types[kind].limit.unwrap_or(0);
+                format!("Mehr als {limit} davon sind nicht möglich")
+            }
+            Refusal::NoOil => "Nur auf einem Ölfeld".into(),
+            Refusal::OnOilField => "Hier ist Platz für einen Förderturm".into(),
+            Refusal::OnPipeline => "Hier liegt eine Pipeline".into(),
         });
         vdict! {
             "position" => point(shown),
@@ -767,6 +864,13 @@ impl RtsSimulation {
         self.order(player, Command::Sell { structure });
     }
 
+    /// Schließt einen eigenen Förderturm an oder flickt seine Pipeline.
+    #[func]
+    fn order_pipeline(&mut self, player: u8, structure: u32) {
+        let structure = EntityId(structure);
+        self.order(player, Command::Pipeline { structure });
+    }
+
     /// `upgrade` ist ein Index in [`Self::upgrade_types`].
     #[func]
     fn order_research(&mut self, player: u8, upgrade: u32) {
@@ -947,7 +1051,9 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
     };
     match event {
         Event::Fired { shooter, .. } => shows_unit(*shooter) || view.structure(*shooter).is_some(),
-        Event::Delivered { unit, .. } => shows_unit(*unit),
+        Event::Delivered { by, .. } => shows_unit(*by) || is_own(*by),
+        Event::Pipeline { structure, .. } => is_own(*structure),
+        Event::Dropped { unit, structure } => shows_unit(*unit) || is_own(*structure),
         Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
         // Von einem Gebäude sieht man vielleicht nur eine Ecke. Dass er es danach nicht mehr
         // kennt, heißt aber, dass er beim Einsturz zugesehen hat.
@@ -985,6 +1091,8 @@ fn structure_to_dict(world: &World, structure: &Structure, is_visible: bool) -> 
         "queue" => &indices(structure.queue.iter().copied()),
         "products" => &indices(world.products(structure)),
         "gun" => rotation(structure.gun.direction),
+        "connected" => structure.well.connected,
+        "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
     }
@@ -1121,10 +1229,24 @@ fn event_to_dict(event: &Event) -> VarDictionary {
             "unit" => unit.0,
             "rank" => *rank as i64,
         },
-        Event::Delivered { unit, supplies } => vdict! {
+        Event::Delivered { by, supplies } => vdict! {
             "type" => "delivered",
-            "unit" => unit.0,
+            "by" => by.0,
             "supplies" => *supplies,
+        },
+        Event::Pipeline {
+            structure,
+            connected,
+        } => vdict! {
+            "type" => "pipeline",
+            "structure" => structure.0,
+            "connected" => *connected,
+        },
+        Event::Dropped { unit, structure } => vdict! {
+            "type" => "dropped",
+            "unit" => unit.0,
+            "structure" => structure.0,
+            "seconds" => FALL_TICKS as f32 / TICKS_PER_SECOND as f32,
         },
         Event::Researched { upgrade, .. } => vdict! {
             "type" => "researched",

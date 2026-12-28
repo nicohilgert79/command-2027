@@ -6,9 +6,9 @@
 
 use std::collections::VecDeque;
 
-use super::{Depot, PlayerId, Structure, Unit, World};
-use crate::map::{Area, CELL_SIZE, CLEARANCE, Cell, Facing, Terrain};
-use crate::num::Vec2;
+use super::{Depot, FIELD_SIZE, PlayerId, Structure, Unit, World};
+use crate::map::{Area, CELL_SIZE, CLEARANCE, Cell, Facing, Terrain, cell_at};
+use crate::num::{Fx, Vec2};
 use crate::rules::StructureType;
 
 /// Freie Zellen zwischen einem Gebäude und allem anderen.
@@ -18,6 +18,8 @@ const GAP: i32 = 1;
 const DEPOT_DISTANCE: i32 = 7;
 /// So viele Zellen weit rückt [`World::nearest_site`] einen Bauplatz zurecht.
 const SNAP: i32 = 4;
+/// Aus dieser Entfernung zur Mitte springt ein Förderturm auf ein Ölfeld.
+const FIELD_SNAP: Fx = Fx::const_from_int(24);
 
 /// Warum sich ein Gebäude nicht anlegen lässt.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -47,6 +49,13 @@ pub enum Refusal {
     Occupied,
     /// Danach käme man irgendwo nicht mehr hin.
     CutsOff,
+    /// Mehr davon sind nicht erlaubt.
+    Limit,
+    /// Fördertürme stehen nur auf Ölfeldern.
+    NoOil,
+    /// Ölfelder bleiben Fördertürmen vorbehalten.
+    OnOilField,
+    OnPipeline,
 }
 
 /// Alles, was beim Bauen im Weg stehen kann, soweit es ein Spieler weiß.
@@ -95,7 +104,8 @@ impl<'a> Layout<'a> {
         let whole = map.area();
         let passable = whole.cells().map(|c| map.terrain_of(c).is_passable());
         let mut free: Vec<bool> = passable.collect();
-        let areas = structures.iter().map(|s| s.area);
+        let standing = structures.iter().filter(|s| s.pipe.is_none());
+        let areas = standing.map(|s| s.area);
         for area in areas.chain(depots.iter().map(|d| d.area)) {
             for cell in area.cells() {
                 free[map.index(cell)] = false;
@@ -139,6 +149,18 @@ impl<'a> Layout<'a> {
         if !self.knows_all && !self.world.sight_of(self.player).has_explored(area) {
             return Err(Refusal::Unexplored);
         }
+        let oil: Vec<Area> = map
+            .oil_fields()
+            .iter()
+            .map(|f| Area::around(*f, FIELD_SIZE))
+            .collect();
+        if kind.well.is_some() {
+            if !oil.contains(&area) {
+                return Err(Refusal::NoOil);
+            }
+        } else if oil.iter().any(|field| field.overlaps(around)) {
+            return Err(Refusal::OnOilField);
+        }
         // Auch wer dort nichts abliefert, lässt den Transportern ihre Fahrspur.
         let distance = if kind.takes_supplies {
             DEPOT_DISTANCE
@@ -155,17 +177,35 @@ impl<'a> Layout<'a> {
         if area.cells().any(|c| map.terrain_of(c) == Terrain::Forest) {
             return Err(Refusal::Forest);
         }
-        if self.structures.iter().any(|s| s.area.overlaps(around)) {
+        let (pipes, standing): (Vec<&Structure>, Vec<&Structure>) =
+            self.structures.iter().partition(|s| s.pipe.is_some());
+        if standing.iter().any(|s| s.area.overlaps(around)) {
             return Err(Refusal::NearBuilding);
         }
-        let is_yard = |s: &&Structure| {
-            let kind = &self.world.rules.structures[s.kind];
-            yard(kind, s.area, s.facing).is_some_and(|yard| yard.overlaps(area))
+        // Auf einem Ölfeld weicht die Leitung dem Turm.
+        if kind.well.is_none() && pipes.iter().any(|s| s.area.overlaps(area)) {
+            return Err(Refusal::OnPipeline);
+        }
+        // Ein Turm kann nicht ausweichen, er darf in die Ladezone eines Zentrums ragen.
+        let is_kept = |s: &&Structure| {
+            let other = &self.world.rules.structures[s.kind];
+            let kept = if kind.well.is_some() {
+                exit(other, s.area, s.facing)
+            } else {
+                yard(other, s.area, s.facing)
+            };
+            kept.is_some_and(|kept| kept.overlaps(area))
         };
-        if self.structures.iter().any(is_yard) {
+        if self.structures.iter().any(is_kept) {
             return Err(Refusal::BlocksGate);
         }
-        if yard(kind, area, facing).is_some_and(|y| !y.cells().all(|c| self.is_free(c))) {
+        let is_oil = |c: Cell| oil.iter().any(|field| field.contains_cell(c));
+        let is_exit = |c: Cell| exit(kind, area, facing).is_some_and(|e| e.contains_cell(c));
+        let mut taken = yard(kind, area, facing)
+            .into_iter()
+            .flat_map(Area::cells)
+            .filter(|c| !self.is_free(*c));
+        if taken.any(|c| is_exit(c) || !is_oil(c)) {
             return Err(Refusal::NoExit);
         }
         if self.foreign.iter().any(|pos| around.contains(*pos)) {
@@ -188,7 +228,8 @@ impl<'a> Layout<'a> {
         let is_open = |c: Cell| self.is_open(c) && !blocked.contains_cell(c);
         // Von außen muss der Pionier heran, an den Neubau und weiterhin an jeden Nachbarn.
         let is_reachable = |a: Area| a.grown(2).rim().any(is_open);
-        let neighbours = self.structures.iter().map(|s| s.area);
+        let standing = self.structures.iter().filter(|s| s.pipe.is_none());
+        let neighbours = standing.map(|s| s.area);
         let mut neighbours = neighbours.filter(|a| a.grown(2).overlaps(blocked));
         if !is_reachable(area) || !neighbours.all(is_reachable) {
             return true;
@@ -244,11 +285,14 @@ impl<'a> Layout<'a> {
 fn yard(kind: &StructureType, area: Area, facing: Facing) -> Option<Area> {
     if kind.takes_supplies {
         Some(area.grown(CLEARANCE))
-    } else if kind.produces.is_empty() {
-        None
     } else {
-        Some(area.front(facing, CLEARANCE))
+        exit(kind, area, facing)
     }
+}
+
+/// Fahrspur vor dem Tor.
+fn exit(kind: &StructureType, area: Area, facing: Facing) -> Option<Area> {
+    (!kind.produces.is_empty()).then(|| area.front(facing, CLEARANCE))
 }
 
 impl World {
@@ -283,6 +327,16 @@ impl World {
             Ok(()) => return Ok(area),
             Err(refusal) => refusal,
         };
+        if self.rules.structures[kind].well.is_some() {
+            let sight = self.sight_of(player);
+            let fields = self.map.oil_fields().iter().filter(|field| {
+                let is_known = sight.has_explored(Area::cell(cell_at(**field)));
+                is_known && field.is_within(at, FIELD_SNAP)
+            });
+            let nearest = fields.min_by_key(|field| (**field - at).length_sq_raw());
+            let area = Area::around(*nearest.ok_or(refusal)?, size);
+            return layout.check(kind, area, facing).map(|()| area);
+        }
         let line = -SNAP..=SNAP;
         let steps = line.clone().flat_map(|y| line.clone().map(move |x| (x, y)));
         let mut steps: Vec<(i32, i32)> = steps.collect();
@@ -330,6 +384,19 @@ impl World {
         else {
             return Err(Refusal::Unknown);
         };
+        if structure.is_pipeline {
+            return Err(Refusal::Unknown);
+        }
+        let own = self
+            .structures
+            .iter()
+            .filter(|s| s.owner == player && s.kind == kind);
+        if structure
+            .limit
+            .is_some_and(|limit| own.count() >= limit as usize)
+        {
+            return Err(Refusal::Limit);
+        }
         if let Some(required) = structure.requires {
             let is_ready = |s: &Structure| {
                 s.owner == player && s.kind == required && s.is_complete(&self.rules)

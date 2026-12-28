@@ -33,7 +33,7 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 1. Befehle ausführen
 2. Ziele wählen
 3. Fahren und fliegen, danach überlappende Einheiten auseinanderschieben
-4. Bauen und reparieren, Nachschub laden und abliefern, Fahrzeuge herstellen
+4. Bauen und reparieren, Nachschub laden, abliefern und abwerfen, Öl fördern, Fahrzeuge herstellen
 5. Türme und bewaffnete Gebäude richten und feuern
 6. Geschosse der Schläge starten und abfangen
 7. Geschosse bewegen, Treffer auswerten
@@ -42,7 +42,7 @@ Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 10. Sicht aller Spieler neu berechnen
 
 Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `combat`, `base`,
-`supply`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+`supply`, `oil`, `airdrop`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Basisbau und Wirtschaft
@@ -63,7 +63,15 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Nachschub:** Eine Kiste ist 75 wert, ein Transporter lädt vier. Rund um Lager und Zentrum sucht
   sich jeder einen eigenen Halteplatz. Ein Nachschubzentrum muss mindestens sieben Zellen vom Lager
   entfernt stehen, sonst könnten Transporter ohne Fahrt laden und abliefern.
-
+- **Öl:** Ein Ölfeld (`o` auf der Karte) bleibt frei, nur ein Förderturm passt darauf und rastet dort ein. Er zahlt in
+  Schritten von 100 aus.
+- **Pipeline:** `World::plan_pipeline` sucht den Weg zum nächsten Nachschubzentrum und zerlegt ihn in Stücke von
+  höchstens zwölf Metern. Jedes Stück ist ein kleines Gebäude, damit Bauen, Beschuss, Reparatur und Sicht ohne
+  Sonderregeln gehen, es belegt aber keine Zellen: Fahrzeuge fahren darüber. Sie wirkt nur vollständig. Von selbst
+  schießen Einheiten erst darauf, wenn sonst nichts zu tun ist.
+- **Versorgungsflüge:** Eine Abwurfzone ruft in festem Takt ein Transportflugzeug (`Role::CargoPlane`). Es kommt vom
+  Kartenrand, hört auf keine Befehle und zahlt erst aus, wenn die Kisten gelandet sind. Wer es vorher abschießt,
+  bekommt dafür Punkte.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
 
 ## Waffen
@@ -158,7 +166,8 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Beine bewegt `soldier.gdshader`.
 - **Schläge:** `MissileFactory` baut ihre Geschosse und legt fest, ob sie flach, steil oder dicht über dem Boden
   anfliegen. Der Kern kennt nur ihren Ort auf der Karte.
-- **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`.
+- **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`, für die
+  Transportflugzeuge `TransportView`. Auch die Kisten am Fallschirm (`SupplyDrop`) gibt es nur im Bild.
 - **Effekte:** `Effects` übersetzt Ereignisse und Fahrverhalten in Teilchen. Jede Teilchenart ist ein `Swarm`, ein
   Ringpuffer in einem Zeichenaufruf. Der Shader rechnet Bewegung und Verblassen aus dem Startzustand, deshalb
   kosten auch Tausende kaum Rechenzeit. Feuerbälle, Rauch, Staub und Flammen sind Bildfolgen aus einer eigenen
@@ -190,7 +199,11 @@ sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In
    Einnahmen hereinkommen,
 3. wehrt er Fahrzeuge ab, die seinen Gebäuden zu nahe kommen, und schickt sonst eine Angriffswelle los,
    sobald genug Reserve beisammen ist,
-4. lässt er ein Fahrzeug unerkundetes Gelände abfahren, falls er kein freies Lager mehr kennt.
+4. lässt er ein Fahrzeug unerkundetes Gelände abfahren, falls er kein freies Lager oder Ölfeld mehr kennt.
+
+Je nach Schwierigkeit betreibt er bis zu einen, zwei oder vier Fördertürme, schließt sie an, flickt ihre Pipelines
+und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
+Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
 
 Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle fährt deshalb zum
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand
@@ -212,7 +225,8 @@ Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
   Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 42 bis
-  62 %. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
+  58 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
+  eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
   Unterschied bei höchstens 2 %. Vorher gab es Werte, bei denen die Computerpartien ausgeglichen
@@ -225,12 +239,13 @@ Was dabei zählt, von stark nach schwach:
    Schlacht.
 2. **Reichweite.** Schon ein Meter ist zu spüren, deshalb liegen die Panzerkanonen bei 63 oder 64 m.
 3. **Preis** auf freiem Feld, **Nachladezeit** beim Computer.
-4. **Bauzeit** wirkt vor allem auf „Leicht“, wo es nur ein Werk gibt.
+4. **Bauzeit** wirkt, sobald mehr Nachschub da ist, als die Werke verbrauchen. Seit es Öl gibt, ist das oft so,
+   vor allem auf „Mittel“.
 
 | Fraktion | Charakter |
 |---|---|
 | USA | die meisten Trefferpunkte |
-| Europa | schnelle, genaue Kanone, weitreichender und teurer Schützenpanzer, längste Bauzeit |
+| Europa | schnelle, genaue Kanone, weitreichender Schützenpanzer, der am teuersten ist und am längsten braucht |
 | China | die schnellsten Fahrzeuge |
 | Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
@@ -248,7 +263,7 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 | Zahlen | `float` | Festkomma |
 | Trennung von der Anzeige | über Header durchlässig | eigenes Crate, vom Compiler erzwungen |
 | Wegfindung | A* auf einem Raster mit Zonen | A* auf einem Raster, Zonen bei Bedarf |
-| Wirtschaft | Nachschublager, Transporter je Fraktion verschieden | Nachschublager, Transporter überall gleich stark |
+| Wirtschaft | Nachschublager, Transporter je Fraktion verschieden | Nachschublager, Ölfelder mit Pipelines, Versorgungsflüge, für alle Fraktionen gleich |
 
 ## Bekannte Lücken
 

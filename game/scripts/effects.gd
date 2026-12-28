@@ -111,8 +111,9 @@ func advance(delta: float) -> void:
 
 ## Geschosse aus `RtsSimulation.projectiles`. Die Flughöhe gibt es nur hier: Granaten der
 ## Artillerie fliegen im Bogen, Lenkwaffen ziehen Rauch hinter sich her. `strikes` sind die
-## Modelle der Geschosse, mit denen Schläge geführt werden, nach Waffe.
-func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes: Dictionary[int, Dictionary], delta: float) -> void:
+## Modelle der Geschosse, mit denen Schläge geführt werden, nach Waffe. `air_height` nennt zu einem
+## Ort die Höhe des Fluggeräts, das dort getroffen wird.
+func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes: Dictionary[int, Dictionary], air_height: Callable, delta: float) -> void:
 	var counts: Dictionary[MultiMesh, int] = {_shells: 0, _tracers: 0, _missiles: 0, _rounds: 0}
 	for kind: MultiMesh in _strikes.values():
 		counts[kind] = 0
@@ -130,7 +131,10 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 			_put(_strikes[number], counts, place)
 			continue
 		var from := AircraftView.ALTITUDE - 0.6 if values[i * 8 + 6] > 0.5 else SHELL_HEIGHT
-		var to := AircraftView.ALTITUDE if values[i * 8 + 7] > 0.5 else SHELL_HEIGHT
+		var to := SHELL_HEIGHT
+		if values[i * 8 + 7] > 0.5:
+			var rest := Vector2.from_angle(-values[i * 8 + 2]) * length * (1.0 - share)
+			to = air_height.call(Vector2(values[i * 8], values[i * 8 + 1]) + rest)
 		var rise := length * (0.24 if weapon.ballistic else (0.035 if weapon.guided else 0.0))
 		var height := lerpf(from, to, share) + 4.0 * rise * share * (1.0 - share)
 		var slope := (to - from + 4.0 * rise * (1.0 - 2.0 * share)) / length

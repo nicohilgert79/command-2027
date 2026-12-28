@@ -260,6 +260,7 @@ pub struct Map {
     blocked: Vec<bool>,
     starts: Vec<Vec2>,
     depots: Vec<Vec2>,
+    oil_fields: Vec<Vec2>,
 }
 
 /// So viel teurer darf ein gerades Stück Weg sein als das eckige aus der Suche.
@@ -296,6 +297,7 @@ impl Map {
         let mut terrain = Vec::with_capacity(width * height);
         let mut starts = Vec::new();
         let mut depots = Vec::new();
+        let mut oil_fields = Vec::new();
         for (y, row) in rows.iter().enumerate() {
             if row.chars().count() != width {
                 return Err(error(format!("Zeile {} hat eine andere Länge", y + 1)));
@@ -304,6 +306,10 @@ impl Map {
                 terrain.push(match symbol {
                     '$' => {
                         depots.push(cell_centre((x as i32, y as i32)));
+                        Terrain::Ground
+                    }
+                    'o' => {
+                        oil_fields.push(cell_centre((x as i32, y as i32)));
                         Terrain::Ground
                     }
                     '1'..='9' => {
@@ -328,6 +334,7 @@ impl Map {
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
             depots,
+            oil_fields,
         };
         map.update_blocked(map.area());
         Ok(map)
@@ -415,6 +422,11 @@ impl Map {
         &self.depots
     }
 
+    /// Mittelpunkte der Ölfelder.
+    pub fn oil_fields(&self) -> &[Vec2] {
+        &self.oil_fields
+    }
+
     pub fn centre(&self) -> Vec2 {
         Vec2::from_metres(self.width * CELL_SIZE / 2, self.height * CELL_SIZE / 2)
     }
@@ -423,6 +435,10 @@ impl Map {
     pub fn clamp(&self, pos: Vec2) -> Vec2 {
         let margin = Fx::from_num(CELL_SIZE);
         self.area().nearest_point_inside(pos, margin)
+    }
+
+    pub fn is_inside(&self, pos: Vec2) -> bool {
+        self.contains(cell_at(pos))
     }
 
     /// Darf der Mittelpunkt eines Fahrzeugs hier stehen?
@@ -711,7 +727,7 @@ fn cell_corner((x, y): Cell) -> Vec2 {
     Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE)
 }
 
-fn cell_centre((x, y): Cell) -> Vec2 {
+pub(crate) fn cell_centre((x, y): Cell) -> Vec2 {
     let centre = |v: i32| v * CELL_SIZE + CELL_SIZE / 2;
     Vec2::from_metres(centre(x), centre(y))
 }

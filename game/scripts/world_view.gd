@@ -15,6 +15,9 @@ var weapon_types: Array[Dictionary] = []
 var vehicles: Dictionary[int, VehicleView] = {}
 var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
+var pipes: Dictionary[int, PipeView] = {}
+## Bekannte Ölfelder nach ihrem Ort.
+var oil_fields: Dictionary[Vector2, OilFieldView] = {}
 
 var _factions: Array[int] = []
 var _vehicle_models: Dictionary[int, Dictionary] = {}
@@ -31,6 +34,8 @@ func reset(factions: Array[int]) -> void:
 	vehicles.clear()
 	structures.clear()
 	depots.clear()
+	pipes.clear()
+	oil_fields.clear()
 
 
 ## Baut alle Modelle der beteiligten Fraktionen auf Vorrat, sonst ruckelt es beim ersten Auftritt.
@@ -50,7 +55,9 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
-	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, delta)
+	_sync_pipes(simulation.pipes())
+	_sync_oil_fields(simulation.oil_fields())
+	effects.show_shells(simulation.projectiles(), weapon_types, _missile_models, _air_height, delta)
 	var grounded: Array[Vector3] = []
 	for vehicle: VehicleView in vehicles.values():
 		if not vehicle.type.flies:
@@ -79,11 +86,27 @@ func show_event(event: Dictionary) -> void:
 				vehicles.erase(event.id)
 			elif structures.has(event.id):
 				_remove_structure(structures[event.id], true)
+			elif pipes.has(event.id):
+				effects.explosion(pipes[event.id].position, "fuel")
+				pipes[event.id].queue_free()
+				pipes.erase(event.id)
 		"delivered":
-			var truck: VehicleView = vehicles.get(event.unit)
-			if truck:
-				effects.float_text(truck.position + Vector3.UP * 4.0, "+%d" % event.supplies,
-					EntityView.TEAM_COLORS[truck.player].lightened(0.4))
+			var source := deliverer(event.by)
+			if source:
+				var height := 4.0 if source is VehicleView else 9.0
+				effects.float_text(source.position + Vector3.UP * height, "+%s" % Hud.format_number(event.supplies),
+					EntityView.TEAM_COLORS[source.player].lightened(0.4))
+		"dropped":
+			var plane: VehicleView = vehicles.get(event.unit)
+			var zone: StructureView = structures.get(event.structure)
+			if plane and zone:
+				var way := (zone.position - plane.position) * Vector3(1.0, 0.0, 1.0)
+				add_child(SupplyDrop.new(plane.position - Vector3.UP * 1.5, way.normalized() * 30.0, zone.position, event.seconds))
+
+
+## Fahrzeug oder Gebäude, das Nachschub eingebracht hat, `null` wenn es nicht zu sehen ist.
+func deliverer(id: int) -> EntityView:
+	return vehicles[id] if vehicles.has(id) else structures.get(id)
 
 
 func unit_model(kind: int) -> Dictionary:
@@ -91,6 +114,8 @@ func unit_model(kind: int) -> Dictionary:
 		var type := unit_types[kind]
 		if type.infantry:
 			_vehicle_models[kind] = SquadFactory.build(type.id, type.category, type.faction)
+		elif type.category == "cargo_plane":
+			_vehicle_models[kind] = TransportFactory.build(type.id, type.faction)
 		elif type.flies:
 			_vehicle_models[kind] = AircraftFactory.build(type.id, type.faction)
 		else:
@@ -128,17 +153,30 @@ func _show_impact(event: Dictionary) -> void:
 	var at := _on_ground(event.position)
 	if event.airborne:
 		var target: VehicleView = vehicles.get(event.hit)
-		at.y += AircraftView.ALTITUDE
+		at.y += _air_height(event.position)
 		effects.air_burst(target.position if target else at, weapon, target != null)
 	elif weapon.splash > 0.0:
 		effects.detonate(at, weapon.splash)
 	else:
 		var target := ""
-		if structures.has(event.hit):
+		if structures.has(event.hit) or pipes.has(event.hit):
 			target = "structure"
 		elif event.hit > 0:
 			target = "squad" if vehicles.has(event.hit) and vehicles[event.hit] is SquadView else "unit"
 		effects.impact(at, target, weapon)
+
+
+## Höhe des Fluggeräts, das an diesem Ort fliegt.
+func _air_height(at: Vector2) -> float:
+	var height := AircraftView.ALTITUDE
+	var nearest := 16.0
+	for vehicle: VehicleView in vehicles.values():
+		if vehicle is AircraftView:
+			var distance := at.distance_to(Vector2(vehicle.position.x, vehicle.position.z))
+			if distance < nearest:
+				nearest = distance
+				height = (vehicle as AircraftView).altitude()
+	return height
 
 
 ## Hat der Spieler ein fertiges Gebäude dieses Typs?
@@ -179,6 +217,8 @@ func new_unit_view(kind: int, player: int) -> VehicleView:
 	var vehicle: VehicleView
 	if type.infantry:
 		vehicle = SquadView.new()
+	elif type.category == "cargo_plane":
+		vehicle = TransportView.new()
 	elif type.flies:
 		vehicle = AircraftView.new()
 	else:
@@ -249,6 +289,36 @@ func _sync_depots(states: Array[Dictionary]) -> void:
 	for id: int in gone:
 		depots[id].queue_free()
 		depots.erase(id)
+
+
+func _sync_pipes(states: Array[Dictionary]) -> void:
+	var gone := pipes.duplicate()
+	for state in states:
+		if not pipes.has(state.id):
+			var view := PipeView.new()
+			view.id = state.id
+			view.player = state.player
+			view.kind = state.kind
+			view.type = structure_types[state.kind]
+			view.setup(state, battlefield.terrain)
+			add_child(view)
+			pipes[state.id] = view
+			battlefield.trample(view.position, 3.0)
+		pipes[state.id].apply(state)
+		gone.erase(state.id)
+	for id: int in gone:
+		pipes[id].queue_free()
+		pipes.erase(id)
+
+
+func _sync_oil_fields(known: PackedVector2Array) -> void:
+	for at in known:
+		if not oil_fields.has(at):
+			oil_fields[at] = OilFieldView.new(at, battlefield)
+			add_child(oil_fields[at])
+		var place := oil_fields[at].position
+		oil_fields[at].show_wellhead(not structures.values().any(func(view: StructureView) -> bool:
+			return view.type.income > 0 and view.position.distance_to(place) < 6.0))
 
 
 func _on_ground(at: Vector2) -> Vector3:

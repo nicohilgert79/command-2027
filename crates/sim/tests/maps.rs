@@ -37,21 +37,27 @@ fn distance(map: &Map, from: Vec2, to: Vec2) -> Option<Fx> {
     arrives.then(|| legs.fold(Fx::ZERO, |sum, leg| sum + leg))
 }
 
-/// Beide Seiten haben gleich weite Wege zu allen Lagern.
+/// Beide Seiten haben gleich weite Wege zu allen Lagern und Ölfeldern.
 #[test]
 fn maps_are_fair_and_connected() {
     for (name, map) in shipped() {
         let starts = map.starts();
         assert_eq!(starts.len(), 2, "{name}");
         assert!(distance(&map, starts[0], starts[1]).is_some(), "{name}");
-        let ways = |start: Vec2| {
-            let all = map.depots().iter().map(|d| distance(&map, start, *d));
+        let ways = |start: Vec2, goals: &[Vec2]| {
+            let all = goals.iter().map(|goal| distance(&map, start, *goal));
             let mut ways: Vec<Fx> = all.map(|way| way.expect(&name)).collect();
             ways.sort_unstable();
             ways
         };
-        for (a, b) in ways(starts[0]).into_iter().zip(ways(starts[1])) {
-            assert!((a - b).abs() < 12, "{name}: {a} und {b} Meter");
+        assert_eq!(map.oil_fields().len(), 6, "{name}");
+        for goals in [map.depots(), map.oil_fields()] {
+            for (a, b) in ways(starts[0], goals)
+                .into_iter()
+                .zip(ways(starts[1], goals))
+            {
+                assert!((a - b).abs() < 12, "{name}: {a} und {b} Meter");
+            }
         }
     }
 }

@@ -14,6 +14,9 @@ var _gun: Node3D
 var _muzzle: Vector3
 var _aim: Vector3
 var _fixed := false
+## Schwengel der Ölpumpe, wippt, solange sie fördert.
+var _beam: Node3D
+var _swing := randf() * TAU
 
 
 ## `model` stammt aus `StructureFactory.build`, `player` und `type` müssen gesetzt sein.
@@ -29,6 +32,10 @@ func setup(model: Dictionary) -> void:
 		_aim = model.aim
 		_fixed = model.get("fixed", false)
 		_body.add_child(_gun)
+	if model.has("beam"):
+		_beam = _part(model.beam)
+		_beam.position = model.pivot
+		_body.add_child(_beam)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -43,6 +50,18 @@ func apply(value: Dictionary) -> void:
 	_scaffold.visible = state.built < 1.0
 	if _gun and not _fixed:
 		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
+
+
+## Ein Hub der Pumpe dauert so lange wie ihr Klang.
+func _process(delta: float) -> void:
+	if _beam and is_pumping():
+		_swing = fposmod(_swing + delta * TAU / 4.0, TAU)
+		_beam.rotation.z = sin(_swing) * 0.24
+
+
+## Ist es ein fertiger Förderturm?
+func is_pumping() -> bool:
+	return _beam != null and state.has("built") and is_complete()
 
 
 func muzzle_direction() -> Vector3:

@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Spielzustand und der feste Ablauf eines Ticks.
 
+mod airdrop;
 mod base;
 mod combat;
 mod movement;
+mod oil;
 mod progress;
 mod sight;
 mod site;
@@ -13,9 +15,11 @@ use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
 
+pub use airdrop::{FALL_TICKS, Zone};
 pub use base::{Power, Structure};
 pub use combat::{Gun, Projectile};
 pub use movement::{Order, Route};
+pub use oil::{FIELD_SIZE, Leg, Pipe, Pipeline, PipelinePlan, PipelineProblem, Well};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
@@ -98,6 +102,10 @@ pub enum Command {
     Sell {
         structure: EntityId,
     },
+    /// Eigenen Förderturm mit dem nächsten Nachschubzentrum verbinden oder die Pipeline flicken.
+    Pipeline {
+        structure: EntityId,
+    },
     /// Stufe eines Entwicklungswegs mit Punkten erwerben.
     Research {
         /// Index in [`Rules::upgrades`].
@@ -149,8 +157,15 @@ pub enum Event {
         owner: PlayerId,
         rank: usize,
     },
-    /// Kisten abgeliefert.
-    Delivered { unit: EntityId, supplies: u32 },
+    /// Nachschub eingebracht, von einem Transporter, einem Förderturm oder einer Abwurfzone.
+    Delivered { by: EntityId, supplies: u32 },
+    /// Die Pipeline eines Förderturms ist fertig oder wurde unterbrochen.
+    Pipeline {
+        structure: EntityId,
+        connected: bool,
+    },
+    /// Ein Flugzeug hat Nachschub über einer Abwurfzone abgeworfen.
+    Dropped { unit: EntityId, structure: EntityId },
     /// Stufe eines Entwicklungswegs erworben.
     Researched { player: PlayerId, upgrade: usize },
     /// Schlag aus der Ferne ausgelöst.
@@ -253,6 +268,8 @@ struct Contact {
     velocity: Vec2,
     armor: Armor,
     hidden: bool,
+    /// Pipeline, die niemand von sich aus angreift, solange er etwas anderes vorhat.
+    is_pipe: bool,
 }
 
 impl Contact {
@@ -309,6 +326,12 @@ impl World {
         };
         for pos in world.map.depots().to_vec() {
             world.add_depot(pos, scenario.depot_boxes)?;
+        }
+        for pos in world.map.oil_fields() {
+            if !world.map.is_buildable(Area::around(*pos, FIELD_SIZE)) {
+                let (x, y) = (pos.x, pos.y);
+                return Err(error(format!("zu wenig Platz am Ölfeld bei {x} m, {y} m")));
+            }
         }
         for (index, (faction, start)) in scenario.players.iter().zip(starts).enumerate() {
             let owner = PlayerId(index as u8);
@@ -432,12 +455,15 @@ impl World {
         self.structures.binary_search_by_key(&id, |s| s.id).ok()
     }
 
-    /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat. Eine einzelne Drohne
-    /// verlängert die Partie nicht.
+    /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat. Eine einzelne Drohne oder ein
+    /// Flugzeug auf dem Heimweg verlängert die Partie nicht.
     pub fn winner(&self) -> Option<PlayerId> {
         let units = self.units.iter();
         let units = units
-            .filter(|u| self.rules.units[u.kind].role != Role::ReconDrone)
+            .filter(|u| {
+                let role = self.rules.units[u.kind].role;
+                !matches!(role, Role::ReconDrone | Role::CargoPlane)
+            })
             .map(|u| u.owner);
         let mut owners = units.chain(self.structures.iter().map(|s| s.owner));
         let first = owners.next()?;
@@ -479,9 +505,13 @@ impl World {
         let contacts = self.contacts();
         self.choose_targets(&contacts);
         self.drive(&contacts);
+        self.drop_supplies();
         self.work();
         self.haul();
-        self.produce();
+        let running = self.running();
+        self.produce(&running);
+        self.pump(&running);
+        self.schedule_flights(&running);
         self.fire();
         self.launch();
         self.intercept();
@@ -500,6 +530,7 @@ impl World {
             velocity: u.velocity,
             armor: self.rules.units[u.kind].armor,
             hidden: u.hidden,
+            is_pipe: false,
         });
         let structures = self.structures.iter().map(|s| Contact {
             id: s.id,
@@ -508,6 +539,7 @@ impl World {
             velocity: Vec2::ZERO,
             armor: Armor::Building,
             hidden: false,
+            is_pipe: s.pipe.is_some(),
         });
         let mut contacts: Vec<Contact> = units.chain(structures).collect();
         contacts.sort_unstable_by_key(|c| c.id);
@@ -547,6 +579,7 @@ impl World {
                 }
             }
             Command::Sell { structure } => self.sell(player, *structure),
+            Command::Pipeline { structure } => self.lay_pipeline(player, *structure),
             Command::Research { upgrade } => self.research(player, *upgrade),
             Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
         }
@@ -556,12 +589,13 @@ impl World {
         &mut self.players[usize::from(player.0)].supplies
     }
 
-    /// Indizes der genannten Einheiten, soweit sie leben und dem Spieler gehören.
+    /// Indizes der genannten Einheiten, soweit sie leben, dem Spieler gehören und Befehle annehmen.
     fn owned(&self, player: PlayerId, ids: &[EntityId]) -> Vec<usize> {
         let mut indices: Vec<usize> = ids
             .iter()
             .filter_map(|id| self.unit_index(*id))
             .filter(|i| self.units[*i].owner == player)
+            .filter(|i| !matches!(self.units[*i].order, Order::Airdrop { .. }))
             .collect();
         indices.sort_unstable();
         indices.dedup();

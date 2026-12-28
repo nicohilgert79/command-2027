@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "opponent", "arms", "development", "landscapes", "results", "sounds"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -45,6 +45,9 @@ func _run() -> void:
 				await _test_base_building()
 				await _test_production()
 				await _test_victory()
+			"oil":
+				await _test_oil()
+				await _test_airdrop()
 			"opponent":
 				await _test_opponent()
 				await _test_fog()
@@ -105,7 +108,8 @@ func _test_sounds() -> void:
 	_main._scenario = original
 	for title: String in ["cannon", "howitzer", "autocannon", "rifle", "launch", "explosion_small", "explosion_medium", "ricochet", "dirt"]:
 		_check(sounds._started.has(title), "zu hören: %s" % title)
-	_check(loops.size() == Sounds.LOOPS.size(), "Motoren, Ketten, Rotoren und Feuer begleiten ihre Quellen (%s)" % ", ".join(loops.keys()))
+	_check(loops.has_all(["engine", "tracks", "rotor", "drone", "fire"]),
+		"Motoren, Ketten, Rotoren und Feuer begleiten ihre Quellen (%s)" % ", ".join(loops.keys()))
 	_check(busiest > 4 and busiest <= 8, "vom selben Klang höchstens %d zugleich" % busiest)
 	var settings: Settings = _main._settings
 	var before := settings.volume
@@ -311,7 +315,7 @@ func _test_base_building() -> void:
 	var engineer := _own("builds")[0]
 	await _click(_commander._screen_position(engineer), MOUSE_BUTTON_LEFT)
 	await process_frame
-	_check(_panel.visible and _panel._actions.size() == 8, "der Pionier bietet acht Gebäude an")
+	_check(_panel.visible and _panel._actions.size() == 10, "der Pionier bietet zehn Gebäude an")
 	_check(_panel._actions[3].button.disabled, "das Fahrzeugwerk braucht zuerst Nachschub")
 
 	await _press(KEY_V)
@@ -393,6 +397,121 @@ func _test_production() -> void:
 		await _press(KEY_C)
 	_advance(330)
 	_check(_own("heavy").size() == tanks + 3, "es liefert drei Kampfpanzer")
+
+
+## Förderturm auf dem Feld neben der Basis, dann seine Pipeline.
+func _test_oil() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.replace("supplies: 8000", "supplies: 30000")
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	_check(_world.oil_fields.size() == 1, "nur das Ölfeld neben der Basis ist bekannt")
+	var field: OilFieldView = _world.oil_fields.values()[0]
+	_check(field._wellhead.visible, "auf dem freien Feld wartet die Bohrung")
+	await _build("supply_centre", _structure("headquarters").position + Vector3(9.0, 0.0, 0.0) * CELL)
+	await _build("oil_derrick", field.position + Vector3(9.0, 0.0, 6.0))
+	var well := _structure("oil_derrick")
+	_check(well and well.is_complete() and well.position.distance_to(field.position) < 1.0, "der Förderturm rastet auf dem Ölfeld ein")
+	if not well:
+		return
+	_check(not field._wellhead.visible, "er steht über der Bohrung")
+	_choose(well)
+	await process_frame
+	_check("Strommangel" in _panel._details.text, "ohne Kraftwerk fehlt ihm Strom")
+	await _build("power_plant", _structure("headquarters").position + Vector3(-8.0, 0.0, -2.0) * CELL)
+	_simulation.order_stop(0, _commander._ids(_own("hauls")))
+	_advance(12)
+	var before := _simulation.supplies(0)
+	_advance(120)
+	_check(_simulation.supplies(0) - before == 200, "er fördert von selbst (%d in 20 s)" % (_simulation.supplies(0) - before))
+
+	_choose(well)
+	await process_frame
+	_check(_panel._details.text.begins_with("Fördert 600/min"), "die Leiste nennt die Fördermenge")
+	_check(_panel._actions.size() == 1 and _panel._actions[0].cost > 0, "sie bietet die Pipeline an")
+	await _press(KEY_C)
+	_advance(3)
+	await process_frame
+	_check(_world.pipes.size() >= 2, "C verlegt sie in Stücken (%d)" % _world.pipes.size())
+	_check(_world.structures.values().all(func(v: StructureView) -> bool: return not v.type.is_pipeline), "sie zählen nicht als Gebäude")
+	_check(_panel._actions.size() == 1 and _panel._actions[0].cost == 0, "bis sie fertig ist, lässt sich ein Pionier schicken")
+	_advance(300)
+	await process_frame
+	_check(well.state.connected and _world.pipes.values().all(func(p: PipeView) -> bool: return p.is_complete()), "ein Pionier stellt sie fertig")
+	_check(_panel._actions.is_empty() and "Pipeline in Betrieb" in _panel._details.text, "die Leiste meldet den Betrieb")
+	before = _simulation.supplies(0)
+	_advance(360)
+	_check(absi(_simulation.supplies(0) - before - 1000) <= 100, "damit fördert er mehr (%d in 60 s)" % (_simulation.supplies(0) - before))
+	var pipe: PipeView = _world.pipes.values()[0]
+	_commander.camera.look_at_point(pipe.position, 0.0)
+	_check(_commander._hit(_world.pipes.values(), _commander.camera.camera.unproject_position(pipe.position)) != null, "die Maus trifft die Rohre")
+
+
+## Abwurfzone, erster Versorgungsflug und einer, der nicht ankommt.
+func _test_airdrop() -> void:
+	var home := _structure("headquarters").position
+	await _build("vehicle_factory", home + Vector3(2.0, 0.0, -10.0) * CELL)
+	await _build("airfield", home + Vector3(-9.0, 0.0, 5.0) * CELL)
+	await _build("drop_zone", home + Vector3(12.0, 0.0, -10.0) * CELL)
+	var zone := _structure("drop_zone")
+	_check(zone and zone.is_complete(), "die Abwurfzone steht")
+	if not zone:
+		return
+	_choose(zone)
+	await process_frame
+	_check("Nächster Flug in" in _panel._details.text, "die Leiste zählt bis zum nächsten Flug")
+	var plane: TransportView = null
+	var dropped := false
+	var before := 0
+	var most := 0
+	var units: int = _commander.unit_count()
+	var sounds: Sounds = _main.get_node("Sounds")
+	var heard := {}
+	for i in 1000:
+		if not dropped:
+			before = _simulation.supplies(0)
+		_advance(1)
+		_commander.camera.look_at_point(zone.position, 0.0)
+		sounds._process(1.0 / 6.0)
+		for title in ["plane", "pump"]:
+			if sounds._loops[title].any(func(v: AudioStreamPlayer3D) -> bool: return sounds._source(v) != null):
+				heard[title] = true
+		for vehicle: VehicleView in _world.vehicles.values():
+			if vehicle is TransportView:
+				plane = vehicle
+		if not dropped and _world.get_children().any(func(node: Node) -> bool: return node is SupplyDrop):
+			dropped = true
+			before = _simulation.supplies(0)
+		if dropped:
+			most = maxi(most, _simulation.supplies(0) - before)
+			if most >= 1500:
+				break
+	_check(plane != null, "ein Transportflugzeug kommt")
+	_check(dropped and most >= 1500, "seine Kisten bringen Nachschub (%d)" % most)
+	_check(heard.has("plane"), "man hört es")
+	if plane and is_instance_valid(plane):
+		_check(_commander.unit_count() == units and not plane in _commander._mine(), "es untersteht niemandem")
+	for faction in _simulation.faction_names().size():
+		var kind := _world.unit_types.find_custom(func(t: Dictionary) -> bool: return t.faction == faction and t.category == "cargo_plane")
+		var model := _world.unit_model(kind)
+		_check(model.hull.get_aabb().size.x > 10.0, "Fraktion %d hat ein Transportflugzeug" % faction)
+
+
+func _choose(structure: StructureView) -> void:
+	_commander._select([], false)
+	structure.selected = true
+
+
+## Wählt die Pioniere, sucht den Platz mit der Maus und wartet, bis das Gebäude steht.
+func _build(id: String, at: Vector3) -> void:
+	_commander._select(_own("builds"), false)
+	_commander.place(_world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == id))
+	await _click_at(at, MOUSE_BUTTON_LEFT)
+	for i in 80:
+		_advance(5)
+		if _structure(id) and _structure(id).is_complete():
+			break
 
 
 func _test_victory() -> void:

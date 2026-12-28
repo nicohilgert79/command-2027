@@ -1,13 +1,14 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name MapCard
 extends Button
-## Karte zur Wahl des Schlachtfelds: Übersicht mit Lagern und Startplätzen, dazu der Name.
+## Karte zur Wahl des Schlachtfelds: Übersicht mit Lagern, Ölfeldern und Startplätzen, dazu der Name.
 
 const SIZE := Vector2(182, 148)
 const DEPOT := Color(0.98, 0.86, 0.35)
 
 var _picture: Texture2D
 var _depots: Array[Vector2] = []
+var _oil_fields: Array[Vector2] = []
 var _starts: Array[Vector2] = [Vector2.ZERO, Vector2.ZERO]
 
 
@@ -25,6 +26,8 @@ func _init(map: String, group: ButtonGroup) -> void:
 		for x in rows[y].length():
 			if rows[y][x] == "$":
 				_depots.append((Vector2(x, y) + Vector2.ONE / 2.0) / extent)
+			elif rows[y][x] == "o":
+				_oil_fields.append((Vector2(x, y) + Vector2.ONE / 2.0) / extent)
 			elif rows[y][x] in "12":
 				_starts[int(rows[y][x]) - 1] = (Vector2(x, y) + Vector2.ONE / 2.0) / extent
 	var notes := Landscapes.about(map)
@@ -47,6 +50,9 @@ func _draw() -> void:
 	draw_texture_rect(_picture, place, false, tone)
 	for depot in _depots:
 		draw_rect(Rect2(place.position + depot * extent - Vector2.ONE * 2.0, Vector2.ONE * 4.0), DEPOT * tone)
+	for field in _oil_fields:
+		draw_circle(place.position + field * extent, 3.2, DEPOT * tone)
+		draw_circle(place.position + field * extent, 2.2, Minimap.OIL_COLOR)
 	for i in _starts.size():
 		draw_circle(place.position + _starts[i] * extent, 5.0, Color(0, 0, 0, 0.6))
 		draw_circle(place.position + _starts[i] * extent, 4.0, EntityView.TEAM_COLORS[i] * tone)

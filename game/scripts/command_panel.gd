@@ -8,6 +8,7 @@ signal build_requested(kind: int)
 signal produce_requested(kind: int)
 signal cancel_requested(index: int)
 signal sell_requested
+signal pipeline_requested
 signal attack_move_requested
 signal stop_requested
 ## Nur noch Einheiten dieses Typs auswählen.
@@ -22,10 +23,13 @@ var structure_types: Array[Dictionary] = []
 ## Aus `RtsSimulation.ranks`
 var ranks: Array[Dictionary] = []
 var portraits: Portraits
+## Bei zu wenig Strom arbeiten die Gebäude langsamer.
+var power_short := false
 
 ## Beschreibt, was gerade angezeigt wird. Ändert es sich nicht, bleiben die Knöpfe stehen.
 var _shown := ""
-## Je Knopf: `button`, `cost`, `requires` (Gebäudetyp oder -1) und `hint`.
+## Je Knopf: `button`, `cost`, `requires` (Gebäudetyp oder -1), `hint` und `problem`, falls ihn sonst
+## etwas sperrt.
 var _actions: Array[Dictionary] = []
 ## Knöpfe der ausgewählten Typen, wenn es mehrere sind.
 var _members: Dictionary[int, ActionButton] = {}
@@ -42,10 +46,11 @@ var _members: Dictionary[int, ActionButton] = {}
 @onready var _queue: HBoxContainer = %Queue
 
 
-func show_selection(units: Array[VehicleView], structure: StructureView) -> void:
+## `plan` stammt bei einem Förderturm aus `RtsSimulation.pipeline_plan`, sonst ist er leer.
+func show_selection(units: Array[VehicleView], structure: StructureView, plan := {}) -> void:
 	visible = structure != null or not units.is_empty()
 	if structure:
-		_show_structure(structure)
+		_show_structure(structure, plan)
 	elif units:
 		_show_units(units)
 	else:
@@ -56,9 +61,11 @@ func show_selection(units: Array[VehicleView], structure: StructureView) -> void
 func update_actions(supplies: int, has_structure: Callable) -> void:
 	for action in _actions:
 		var missing: bool = action.requires >= 0 and not has_structure.call(action.requires)
-		action.button.update(missing, action.cost <= supplies)
+		action.button.update(missing or action.problem, action.cost <= supplies)
 		var hint: String = action.hint
-		if missing:
+		if action.problem:
+			hint += "\n\n[color=#ff8a70]%s[/color]" % action.problem
+		elif missing:
 			hint += "\n\n[color=#ff8a70]Zuerst nötig: %s[/color]" % structure_types[action.requires].name
 		elif action.cost > supplies:
 			hint += "\n\n[color=#ff8a70]Zu wenig Nachschub[/color]"
@@ -90,8 +97,9 @@ func _show_units(units: Array[VehicleView]) -> void:
 			_add_order(preload("res://assets/icons/attack.svg"), KEY_F, "[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.", attack_move_requested.emit)
 		_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab.", stop_requested.emit)
 		if units.any(func(v: VehicleView) -> bool: return v.type.builds):
-			_set_columns(structure_types.size())
-			for kind in structure_types.size():
+			var offered := range(structure_types.size()).filter(func(kind: int) -> bool: return not structure_types[kind].is_pipeline)
+			_set_columns(offered.size())
+			for kind: int in offered:
 				var type := structure_types[kind]
 				_add_action(type, portraits.structure(kind), Briefing.of_structure(type), type.requires, build_requested.emit.bind(kind))
 	if counts.size() == 1:
@@ -100,16 +108,13 @@ func _show_units(units: Array[VehicleView]) -> void:
 		_members[kind].health = healths[kind] / counts[kind]
 
 
-func _show_structure(structure: StructureView) -> void:
+func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 	var queue: PackedInt32Array = structure.state.queue
 	var complete := structure.is_complete()
-	if _begin("%d %s %s" % [structure.id, complete, queue]):
+	if _begin("%d %s %s %s" % [structure.id, complete, queue, plan]):
 		_single.show()
 		_group.hide()
-		var note := "Im Bau" if not complete else ""
-		if complete and structure.type.power:
-			note = "%s %d Strom" % ["Erzeugt" if structure.type.power > 0 else "Braucht", absi(structure.type.power)]
-		_introduce(portraits.structure(structure.kind), structure.type.name, note, 1)
+		_introduce(portraits.structure(structure.kind), structure.type.name, "", 1)
 		_set_columns(structure.state.products.size())
 		for kind: int in structure.state.products:
 			var type := unit_types[kind]
@@ -119,14 +124,53 @@ func _show_structure(structure: StructureView) -> void:
 			button.right_pressed.connect(func() -> void:
 				if queue.has(kind):
 					cancel_requested.emit(queue.rfind(kind)))
+		if plan and not plan.is_complete:
+			_add_pipeline(plan)
 		_add_order(preload("res://assets/icons/sell.svg"), KEY_DELETE,
 			"[b]%s[/b]\n%s" % (["Verkaufen", "Bringt die Hälfte des Preises."] if complete else ["Bau abbrechen", "Bringt den vollen Preis zurück."]),
 			sell_requested.emit)
 		for i in queue.size():
 			_add_queued(unit_types[queue[i]], queue[i], i)
+	_details.text = _status(structure)
 	_health.value = structure.health
 	if _queue.get_child_count() > 0:
 		(_queue.get_child(0) as ActionButton).progress = maxf(structure.state.progress, 0.001)
+
+
+## Was das Gebäude gerade leistet.
+func _status(structure: StructureView) -> String:
+	if not structure.is_complete():
+		return "Im Bau"
+	var type := structure.type
+	var lines := PackedStringArray()
+	if type.income:
+		var connected: bool = structure.state.connected
+		lines.append("Fördert %s/min" % Hud.format_number(type.piped_income if connected else type.income))
+		lines.append("Pipeline in Betrieb" if connected else "Mit Pipeline: %s/min" % Hud.format_number(type.piped_income))
+	if type.airdrop:
+		lines.append("%s Nachschub je Flug" % Hud.format_number(type.airdrop))
+		lines.append("Nächster Flug in %s" % Briefing.clock(ceili((1.0 - structure.state.waited) * type.airdrop_seconds)))
+	if power_short and (type.income or type.airdrop):
+		lines.append("Strommangel bremst die Arbeit")
+	elif type.power:
+		lines.append("%s %d Strom" % ["Erzeugt" if type.power > 0 else "Braucht", absi(type.power)])
+	return "\n".join(lines)
+
+
+## Knopf, der einen Förderturm anschließt oder seine Pipeline flickt.
+func _add_pipeline(plan: Dictionary) -> void:
+	var kind := structure_types.find_custom(func(type: Dictionary) -> bool: return type.is_pipeline)
+	var title := "Pipeline verlegen"
+	var about := "Führt zum nächsten Nachschubzentrum. Ein Pionier verlegt sie Stück für Stück. Der Gegner kann sie unterbrechen."
+	if plan.is_repair and plan.cost:
+		title = "Pipeline flicken"
+		about = "Ersetzt, was fehlt, und schickt einen Pionier hin."
+	elif plan.is_repair:
+		title = "Pionier schicken"
+		about = "Schickt einen Pionier zu den Stücken, die noch nicht fertig oder beschädigt sind."
+	var hint := "[b]%s[/b]\n%s" % [title, about]
+	_add_action({name = title, cost = plan.cost}, portraits.structure(kind), hint, -1, pipeline_requested.emit)
+	_actions[-1].problem = plan.problem
 
 
 func _produce(kind: int) -> void:
@@ -172,7 +216,7 @@ func _add_action(type: Dictionary, picture: Texture2D, hint: String, requires: i
 	if row < ACTION_KEYS.size():
 		button.set_key(ACTION_KEYS[row][_actions.size() % _buttons.columns])
 	_buttons.add_child(button)
-	_actions.append({button = button, cost = type.cost, requires = requires, hint = hint})
+	_actions.append({button = button, cost = type.cost, requires = requires, hint = hint, problem = ""})
 	return button
 
 

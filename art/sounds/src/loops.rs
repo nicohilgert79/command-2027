@@ -126,6 +126,67 @@ fn drone() -> Vec<f32> {
     sound
 }
 
+/// Vier große Triebwerke: tiefes Grollen, darüber das Singen der Schaufeln.
+fn plane() -> Vec<f32> {
+    let mut rng = Rng::new(16);
+    let seconds = 4.0;
+    let (mut deep, mut wide) = (Filter::default(), Filter::default());
+    let mut swell = 1.0;
+    let roar: Vec<f32> = times(seconds + 0.5)
+        .map(|_| {
+            swell += (rng.range(0.4, 1.6) - swell) * 0.0008;
+            let low = deep.step(rng.white(), 170.0, 0.8).low * 2.2 * swell;
+            low + wide.step(rng.white(), 640.0, 0.6).band * 0.7
+        })
+        .collect();
+    let mut sound = close_loop(roar, samples(seconds));
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        // Leicht verstimmte Triebwerke schweben gegeneinander.
+        let whine = sine(t, 1240.0) + sine(t, 1240.5) + 0.6 * sine(t, 1861.25);
+        *value += whine * 0.02 + (sine(t, 92.0) + sine(t, 92.75)) * 0.1;
+    }
+    low_pass_loop(&mut sound, 2600.0);
+    sound
+}
+
+/// Ein Hub der Ölpumpe: brummender Motor, ächzendes Lager, am Ende ein dumpfer Schlag.
+fn pump() -> Vec<f32> {
+    let mut rng = Rng::new(17);
+    let seconds = 4.0;
+    let mut sound: Vec<f32> = times(seconds)
+        .map(|t| {
+            let load = 1.0 + 0.35 * sine(t, 1.0 / seconds);
+            (sine(t, 50.0) + 0.6 * sine(t, 100.0) + 0.25 * sine(t, 150.0)) * 0.16 * load
+        })
+        .collect();
+    for (at, pitch) in [(0.7, 310.0), (2.75, 255.0)] {
+        let mut phase = 0.0;
+        let length = 0.85;
+        let creak: Vec<f32> = times(length)
+            .map(|t| {
+                let share = t / length;
+                phase += pitch * (1.0 + 0.16 * sine(share, 1.0)) / RATE;
+                // Reibung hakt und löst sich viele Male in der Sekunde.
+                let stick = sine(t, 37.0 + share * 18.0).max(0.0).powi(3);
+                (sine(phase, 1.0) + 0.5 * sine(phase, 2.7)) * stick * sine(share, 0.5)
+            })
+            .collect();
+        add_wrapped(&mut sound, &creak, at, 0.16);
+    }
+    for (at, gain) in [(0.05, 0.7), (2.05, 0.45)] {
+        let mut filter = Filter::default();
+        let thud: Vec<f32> = times(0.5)
+            .map(|t| {
+                let body = sine(t, 74.0) * hit(t, 0.004, 0.07);
+                body + filter.step(rng.white(), 520.0, 1.2).low * hit(t, 0.002, 0.03)
+            })
+            .collect();
+        add_wrapped(&mut sound, &thud, at, gain);
+    }
+    sound
+}
+
 fn fire() -> Vec<f32> {
     let mut rng = Rng::new(15);
     let seconds = 4.0;
@@ -245,6 +306,8 @@ pub fn all() -> Vec<(String, Vec<f32>)> {
         ("rotor".into(), rotor()),
         ("drone".into(), drone()),
         ("fire".into(), fire()),
+        ("plane".into(), plane()),
+        ("pump".into(), pump()),
     ];
     for name in ["temperate", "steppe", "desert", "arctic"] {
         sounds.push((format!("ambience_{name}"), ambience(name)));

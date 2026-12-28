@@ -12,6 +12,8 @@ const LOITER_SPEED := 13.0
 
 ## Klein, langsam und ohne Besatzung
 var is_drone := false
+## Hubschrauber neigen sich nach vorne, wenn sie fliegen.
+var hovers := true
 var _rotors: Array[Node3D] = []
 var _spins: Array[Dictionary] = []
 var _muzzles: Array = []
@@ -31,6 +33,7 @@ func setup(model: Dictionary) -> void:
 	_hull = _part(model.hull)
 	add_child(_hull)
 	is_drone = model.get("drone", false)
+	hovers = not is_drone
 	_muzzles = model.get("muzzles", [])
 	_spins.assign(model.rotors)
 	for rotor in _spins:
@@ -85,11 +88,11 @@ func apply_pose(
 	_was_facing = facing
 	var forward := Vector2(cos(facing), -sin(facing))
 	var lean := Vector2(clampf(speed * 0.008 + pull.dot(forward) * 0.05, -0.2, 0.3), clampf(turn * 0.22, -0.4, 0.4))
-	if is_drone:
+	if not hovers:
 		lean = Vector2(0.0, lerpf(lean.y, 0.42, _loiter))
 	_tilt = _tilt.lerp(lean, 1.0 - exp(-3.0 * delta))
 	_sway += delta
-	var bob := Vector3(sin(_sway * 0.7), sin(_sway * 1.1) * 0.8, cos(_sway * 0.9)) * (0.12 if is_drone else 0.22)
+	var bob := Vector3(sin(_sway * 0.7), sin(_sway * 1.1) * 0.8, cos(_sway * 0.9)) * (0.22 if hovers else 0.12)
 	transform = Transform3D(
 		Basis(Vector3.UP, facing) * Basis(Vector3.BACK, -_tilt.x) * Basis(Vector3.RIGHT, -_tilt.y),
 		Vector3(here.x, _height + altitude(), here.y) + bob)

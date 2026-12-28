@@ -171,8 +171,8 @@ func _natural(cells: Image, rough: float) -> Image:
 	return result
 
 
-## Drückt das Gras im Umkreis nieder.
-func trample(at: Vector3, radius: float) -> void:
+## Drückt das Gras im Umkreis nieder. Bei `bare` wächst in der Mitte keins mehr.
+func trample(at: Vector3, radius: float, bare := false) -> void:
 	var middle := Vector2(at.x, at.z) * WORN / CELL
 	var reach := radius * WORN / CELL
 	for y in range(floori(middle.y - reach), ceili(middle.y + reach) + 1):
@@ -181,7 +181,7 @@ func trample(at: Vector3, radius: float) -> void:
 				var close := clampf(1.3 - Vector2(x + 0.5, y + 0.5).distance_to(middle) / reach, 0.0, 1.0)
 				var before := _built.get_pixel(x, y)
 				if close > before.g:
-					_built.set_pixel(x, y, Color(before.r, close, 0.0))
+					_built.set_pixel(x, y, Color(maxf(before.r, float(bare and close > 0.55)), close, 0.0))
 					_built_changed = true
 
 

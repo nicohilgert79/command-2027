@@ -46,6 +46,8 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"tracks": {volume = -27.0, reach = 24.0, voices = 4},
 	"rotor": {volume = -23.0, reach = 40.0, voices = 4},
 	"drone": {volume = -32.0, reach = 34.0, voices = 3},
+	"plane": {volume = -17.0, reach = 55.0, voices = 2},
+	"pump": {volume = -27.0, reach = 20.0, voices = 3},
 	"fire": {volume = -23.0, reach = 24.0, voices = 4},
 }
 
@@ -197,12 +199,17 @@ func _share_out() -> void:
 	for title in LOOPS:
 		wanted[title] = []
 	for vehicle: VehicleView in world.vehicles.values() if running else []:
-		if vehicle is AircraftView:
+		if vehicle is TransportView:
+			wanted["plane"].append(vehicle)
+		elif vehicle is AircraftView:
 			wanted["drone" if (vehicle as AircraftView).is_drone else "rotor"].append(vehicle)
 		elif not vehicle is SquadView:
 			wanted["engine"].append(vehicle)
 			if vehicle.tracked and vehicle.speed > 1.0:
 				wanted["tracks"].append(vehicle)
+	for structure: StructureView in world.structures.values() if running else []:
+		if structure.is_pumping():
+			wanted["pump"].append(structure)
 	for id: int in _fires.keys():
 		if not is_instance_id_valid(id) or _fires[id] < _now:
 			_fires.erase(id)

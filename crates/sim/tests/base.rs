@@ -168,7 +168,7 @@ fn sites_snap_to_the_nearest_free_place() {
 fn vehicles_leave_through_the_turned_gate() {
     for facing in Facing::ALL {
         let mut world = peaceful();
-        let at = near_base(&world, 10, 2);
+        let at = near_base(&world, 9, 2);
         let centre = place_facing(&mut world, "supply_centre", at, facing);
         run_until(&mut world, 3000, |w| is_complete(w, centre));
         let area = world.structure(centre).unwrap().area;
@@ -195,7 +195,7 @@ fn no_building_cuts_off_what_was_reachable() {
     let at = near_base(&world, -6, 0);
     build(&mut world, "barracks", at);
     let post = structure_kind(&world, "anti_tank_post");
-    let at = |world: &World, x: i32, y: i32| near_base(world, 7 + 4 * x, -2 + 4 * y);
+    let at = |world: &World, x: i32, y: i32| near_base(world, 7 + 4 * x, -8 + 4 * y);
     let wall = [(0, 0), (1, 0), (2, 0), (0, 1), (2, 1), (0, 2), (2, 2)];
     let mut sites = Vec::new();
     for (x, y) in &wall {

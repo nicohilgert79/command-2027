@@ -37,13 +37,25 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
 4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer,
    und Flugabwehrstellungen schießen nicht.
 5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern.
+6. Neue Einnahmen erschließen, denn die Lager gehen zur Neige.
+
+| Einnahmequelle | Ertrag | Schwachstelle |
+|---|---|---|
+| Transporter und Lager | 300 je Fahrt | Lager werden leer, Lastwagen sind leichte Beute |
+| **Ölförderturm** auf einem Ölfeld | 600 in der Minute, versiegt nie | die meisten Felder liegen weit vor der Basis |
+| Turm mit **Pipeline** zum Nachschubzentrum | 1.000 in der Minute | jedes zerstörte Stück unterbricht sie, Pioniere flicken sie |
+| **Abwurfzone** (nach dem Heeresflugplatz, höchstens zwei) | 1.500 alle zwei Minuten | das Transportflugzeug lässt sich abschießen |
+
+Ölfelder sind dunkle Flecken mit roten Fähnchen, auf der Übersichtskarte schwarze Punkte. Die Pipeline bestellst du
+beim fertigen Förderturm, den Weg sucht sie sich selbst. Fahrzeuge fahren darüber hinweg. Bei Strommangel fördern Türme
+langsamer, und Flüge kommen seltener.
 
 | Einheit | gut gegen | Vorsicht vor |
 |---|---|---|
 | Kampfpanzer | Fahrzeuge, Trupps | Panzerabwehrtrupps, Hubschraubern |
 | Schützenpanzer | Schützengruppen, Hubschrauber | Kampfpanzern, Panzerabwehrtrupps |
 | Panzerhaubitze | Gebäude und Gruppen aus 150 m | allem, was nah herankommt |
-| Flugabwehr | Hubschrauber, Drohnen | allem am Boden |
+| Flugabwehr | Hubschrauber, Drohnen, Transportflugzeuge | allem am Boden |
 | Schützengruppe | andere Trupps | Panzern aller Art, Artillerie |
 | Panzerabwehrtrupp | Panzer aller Art | Schützengruppen, Hubschraubern |
 | Kampfhubschrauber | Panzer, Haubitzen, Panzerabwehrtrupps | Flugabwehr, Schützenpanzern |
@@ -147,7 +159,8 @@ Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/str
 Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
-`#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `1` und `2` Startplätze.
+`#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
+`1` und `2` Startplätze.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 

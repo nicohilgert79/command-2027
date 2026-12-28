@@ -15,6 +15,7 @@ const ROLES: Dictionary[String, Dictionary] = {
 	"anti_tank_team": {good = "Panzer aller Art, auch auf große Entfernung.", bad = "Schützengruppen, Hubschrauber."},
 	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
 	"combat_drone": {good = "Fahrzeuge und Gebäude. Sieht weit und fliegt lange.", bad = "Flugabwehr aller Art, langsam und verletzlich."},
+	"cargo_plane": {good = "Wirft Nachschub über einer Abwurfzone ab.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
 	"recon_drone": {good = "Sieht am weitesten und lenkt die Artillerie.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
 }
 
@@ -27,13 +28,16 @@ const STRUCTURES: Dictionary[String, String] = {
 	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
 	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
-	"air_defence_post": "Schützt vor Hubschraubern und Drohnen. Schweigt bei Strommangel.",
+	"air_defence_post": "Schützt vor Hubschraubern, Drohnen und Transportflugzeugen. Schweigt bei Strommangel.",
+	"oil_derrick": "Fördert auf einem Ölfeld Nachschub, ganz ohne Transporter. Eine Pipeline zum Nachschubzentrum steigert die Menge.",
+	"drop_zone": "Hier werfen Transportflugzeuge Nachschub ab. Schießt der Gegner sie vorher ab, kommt nichts an.",
+	"pipeline": "Verbindet einen Förderturm mit dem Nachschubzentrum.",
 }
 
 ## Je Fraktion in der Reihenfolge von `RtsSimulation.faction_names`: Flagge und Eigenart.
 const FACTIONS: Array[Dictionary] = [
 	{flag = preload("res://assets/icons/flag_usa.svg"), text = "Die widerstandsfähigsten Fahrzeuge."},
-	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Schnelle, genaue Kanonen, dafür lange Bauzeiten."},
+	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Schnelle, genaue Kanonen, dafür teure Schützenpanzer."},
 	{flag = preload("res://assets/icons/flag_china.svg"), text = "Die schnellsten Fahrzeuge."},
 	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Billig und schnell gebaut, lädt langsamer nach."},
 	{flag = preload("res://assets/icons/flag_ukraine.svg"), text = "Beginnt mit altem Gerät und rüstet auf westliches um."},
@@ -63,4 +67,17 @@ static func of_structure(type: Dictionary) -> String:
 	var facts := "%d s" % type.seconds
 	if type.power:
 		facts += " · %s %d Strom" % ["erzeugt" if type.power > 0 else "braucht", absi(type.power)]
-	return "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]
+	if type.limit:
+		facts += " · höchstens %d" % type.limit
+	var text := "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]
+	if type.income:
+		text += "\n\n[color=#9fd08a]Ertrag:[/color] %s Nachschub/min, mit Pipeline %s/min" % [Hud.format_number(type.income), Hud.format_number(type.piped_income)]
+	if type.airdrop:
+		text += "\n\n[color=#9fd08a]Ertrag:[/color] %s Nachschub alle %s min" % [Hud.format_number(type.airdrop), clock(type.airdrop_seconds)]
+	return text
+
+
+## Sekunden als Minuten und Sekunden.
+static func clock(seconds: int) -> String:
+	@warning_ignore("integer_division")
+	return "%d:%02d" % [seconds / 60, seconds % 60]

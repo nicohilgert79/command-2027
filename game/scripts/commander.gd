@@ -89,6 +89,11 @@ func selection() -> Array[VehicleView]:
 	return _filter(world.vehicles.values(), func(v: VehicleView) -> bool: return v.selected)
 
 
+## Zahl der eigenen Einheiten, Transportflugzeuge zählen nicht.
+func unit_count() -> int:
+	return _mine().size()
+
+
 ## Das ausgewählte Gebäude oder null.
 func selected_structure() -> StructureView:
 	for view: StructureView in world.structures.values():
@@ -263,8 +268,9 @@ func _order_at(at: Vector2) -> void:
 		return
 	acted.emit("order")
 	var target: EntityView = _vehicle_at(at)
+	var pipe := _hit(world.pipes.values(), at)
 	if not target:
-		target = structure
+		target = structure if structure else pipe
 	if target and target.player != player:
 		simulation.order_attack(player, _ids(units), target.id)
 		return
@@ -275,8 +281,9 @@ func _order_at(at: Vector2) -> void:
 	if depot or (structure and structure.type.takes_supplies):
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
 		others = _without(others, _ids(units, "hauls"))
-	if structure:
-		simulation.order_work(player, _ids(units, "builds"), structure.id)
+	var site: EntityView = structure if structure else pipe
+	if site:
+		simulation.order_work(player, _ids(units, "builds"), site.id)
 		others = _without(others, _ids(units, "builds"))
 	if not others.is_empty():
 		simulation.order_move(player, others, _ground(at), false)
@@ -389,7 +396,12 @@ func _select(picked: Array[VehicleView], add: bool) -> void:
 
 
 func _mine() -> Array[VehicleView]:
-	return _filter(world.vehicles.values(), func(v: VehicleView) -> bool: return v.player == player)
+	return _filter(world.vehicles.values(), _is_ours)
+
+
+## Transportflugzeuge fliegen nach Plan, niemand kann sie auswählen.
+func _is_ours(vehicle: VehicleView) -> bool:
+	return vehicle.player == player and not vehicle is TransportView
 
 
 ## Nur die bewaffneten Fahrzeuge, damit ein Rahmen keine Transporter von der Arbeit abzieht.
@@ -422,6 +434,8 @@ func _vehicle_at(at: Vector2) -> VehicleView:
 	var best: VehicleView = null
 	var best_distance := PICK_RADIUS
 	for vehicle: VehicleView in world.vehicles.values():
+		if vehicle is TransportView and vehicle.player == player:
+			continue
 		var distance := _screen_position(vehicle).distance_to(at)
 		if _is_on_screen(vehicle) and distance < best_distance:
 			best = vehicle
@@ -494,6 +508,12 @@ func _draw() -> void:
 	for structure: StructureView in world.structures.values():
 		if _is_on_screen(structure):
 			_draw_structure(structure)
+	for pipe: PipeView in world.pipes.values():
+		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
+			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
+	if placing >= 0 and world.structure_types[placing].income > 0:
+		for field: Vector2 in world.oil_fields:
+			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
 	if placing >= 0:
 		var beside := get_local_mouse_position() + Vector2(18, -10)
 		if _spot.problem:

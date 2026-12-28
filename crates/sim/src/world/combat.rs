@@ -147,8 +147,9 @@ impl World {
                 };
             }
             let scan = is_turn(unit.id);
+            let idle = matches!(unit.order, Order::Idle);
             unit.gun
-                .choose_target(rules, &shooter, contacts, sight, scan);
+                .choose_target(rules, &shooter, contacts, sight, scan, idle);
         }
         for structure in structures {
             let faction = players[usize::from(structure.owner.0)].faction;
@@ -156,7 +157,7 @@ impl World {
                 let sight = &sights[usize::from(structure.owner.0)];
                 let scan = is_turn(structure.id);
                 let gun = &mut structure.gun;
-                gun.choose_target(rules, &shooter, contacts, sight, scan);
+                gun.choose_target(rules, &shooter, contacts, sight, scan, true);
             }
         }
     }
@@ -385,13 +386,16 @@ impl World {
         let map = &mut self.map;
         self.structures.retain(|s| {
             if s.hit_points <= 0 {
-                map.vacate(s.area);
-                losses.push(Loss {
-                    owner: s.owner,
-                    wound: s.wound,
-                    cost: rules.structures[s.kind].cost,
-                    is_unit: false,
-                });
+                // Ein Loch in der Pipeline zählt nicht als verlorenes Gebäude.
+                if s.pipe.is_none() {
+                    map.vacate(s.area);
+                    losses.push(Loss {
+                        owner: s.owner,
+                        wound: s.wound,
+                        cost: rules.structures[s.kind].cost,
+                        is_unit: false,
+                    });
+                }
                 events.push(Event::Destroyed {
                     id: s.id,
                     owner: s.owner,
@@ -400,6 +404,9 @@ impl World {
             }
             s.hit_points > 0
         });
+        if losses.iter().any(|l| !l.is_unit) {
+            self.remove_loose_pipes();
+        }
         self.award(&losses);
     }
 }
@@ -484,7 +491,8 @@ impl Gun {
     }
 
     /// Behält ein Ziel in Reichweite, sonst sucht die Waffe das lohnendste. `scan` ist in den
-    /// Ticks wahr, in denen gesucht wird.
+    /// Ticks wahr, in denen gesucht wird. Nur wer nichts anderes vorhat (`idle`), nimmt sich auch
+    /// Pipelines vor.
     fn choose_target(
         &mut self,
         rules: &Rules,
@@ -492,9 +500,11 @@ impl Gun {
         contacts: &[Contact],
         sight: &Sight,
         scan: bool,
+        idle: bool,
     ) {
         let is_possible = |c: &Contact| {
-            shooter.can_hit(c)
+            (idle || !c.is_pipe)
+                && shooter.can_hit(c)
                 && match c.place {
                     Place::Point(pos) => sight.spots(pos, c.hidden),
                     Place::Area(_) => sight.place_of(contacts, c.id).is_some(),
@@ -516,7 +526,7 @@ impl Gun {
                     let effect = i64::from(rules.effect(shooter.weapon, c.armor).max(1));
                     let is_building = matches!(c.place, Place::Area(_));
                     // Was die Waffe doppelt so stark trifft, darf doppelt so weit weg sein.
-                    (is_building, distance * 100 / effect, c.id)
+                    (is_building, c.is_pipe, distance * 100 / effect, c.id)
                 })
                 .map(|c| c.id);
         }

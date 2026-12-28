@@ -14,8 +14,8 @@ use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, Rules, StructureType};
 use crate::world::{
-    Command, Depot, EntityId, Event, Order, PlayerCommand, PlayerId, Refusal, Structure,
-    TICKS_PER_SECOND, Unit, View, World,
+    Command, Depot, EntityId, Event, FIELD_SIZE, Order, Pipe, PlayerCommand, PlayerId, Refusal,
+    Structure, TICKS_PER_SECOND, Unit, View, World,
 };
 
 /// Feindliche Fahrzeuge in diesem Umkreis um ein eigenes Gebäude werden abgewehrt.
@@ -39,6 +39,15 @@ const EXPANSION_RESERVE: u32 = 1000;
 const RICH: u32 = 3000;
 /// So lange wartet er, bis er nach einem verlorenen Kundschafter den nächsten losschickt.
 const SCOUT_PAUSE: u32 = 60 * TICKS_PER_SECOND;
+/// In diesem Umkreis um ein freies Lager hält er Platz für ein Nachschubzentrum.
+const DEPOT_ROOM: Fx = Fx::const_from_int(68);
+/// Je Förderturm braucht er so viel Truppe, damit er ihn halten kann, je Abwurfzone deutlich mehr.
+const ARMY_PER_WELL: usize = 3;
+const ARMY_PER_ZONE: usize = 10;
+/// Teurere Pipelines lohnen sich nicht.
+const LONGEST_PIPELINE: u32 = 1200;
+/// Pioniere bleiben so weit von Bewaffneten entfernt, wenn sie eine Pipeline flicken.
+const DANGER_RADIUS: Fx = Fx::const_from_int(60);
 /// Rollen, aus denen er seine Truppe zusammenstellt.
 const ARMY: [Role; 8] = [
     Role::MainBattleTank,
@@ -88,6 +97,8 @@ impl Difficulty {
                 factories: 1,
                 airfields: 0,
                 posts: 0,
+                wells: 1,
+                zones: 0,
                 army: 9,
                 first_wave: 4,
                 wave_growth: 1,
@@ -101,6 +112,8 @@ impl Difficulty {
                 factories: 2,
                 airfields: 1,
                 posts: 1,
+                wells: 2,
+                zones: 1,
                 army: 22,
                 first_wave: 6,
                 wave_growth: 2,
@@ -114,6 +127,8 @@ impl Difficulty {
                 factories: 3,
                 airfields: 1,
                 posts: 2,
+                wells: 4,
+                zones: 2,
                 army: 45,
                 // Lieber spät und mit Übermacht: Kleinere Wellen verpuffen an der Verteidigung.
                 first_wave: 18,
@@ -187,6 +202,10 @@ struct Style {
     airfields: usize,
     /// Panzerabwehrstellungen vor der Basis, dazu ebenso viele gegen Luftangriffe.
     posts: usize,
+    /// Fördertürme.
+    wells: usize,
+    /// Abwurfzonen für Versorgungsflüge.
+    zones: usize,
     /// Größte Stärke der Truppe, in Panzern gerechnet, ebenso wie die der Angriffe.
     army: usize,
     first_wave: usize,
@@ -368,7 +387,8 @@ impl Computer {
         }
         // Ist nichts mehr zu gewinnen, wird jedes Fahrzeug für den Angriff gebraucht.
         let goal = turn.unexplored_place();
-        let Some(goal) = goal.filter(|_| turn.free_depots().is_empty() && turn.can_grow()) else {
+        let is_curious = turn.free_depots().is_empty() || turn.lacks_oil();
+        let Some(goal) = goal.filter(|_| is_curious && turn.can_grow()) else {
             self.scout = None;
             return;
         };
@@ -481,18 +501,31 @@ impl<'a> Turn<'a> {
         (worth / TANK_WORTH) as usize
     }
 
-    /// Eigene Gebäude, auch unfertige.
+    /// Eigene Gebäude, auch unfertige. Pipelines zählen hier nicht.
     fn structures(&self, wanted: impl Fn(&StructureType) -> bool) -> Vec<&'a Structure> {
-        let structures = self.view.structures();
+        let structures = self.view.structures().filter(|s| s.pipe.is_none());
         structures
             .filter(|s| s.owner == self.player && wanted(&self.rules.structures[s.kind]))
             .collect()
     }
 
-    /// Entdeckte Gebäude der Gegner.
+    /// Eigene Stücke von Pipelines.
+    fn pipes(&self) -> impl Iterator<Item = (&'a Structure, Pipe)> {
+        let own = self.view.structures().filter(|s| s.owner == self.player);
+        own.filter_map(|s| Some((s, s.pipe?)))
+    }
+
+    /// Entdeckte Gebäude der Gegner ohne Pipelines.
     fn enemy_structures(&self) -> impl Iterator<Item = &'a Structure> {
         let structures = self.view.structures();
-        structures.filter(|s| s.owner != self.player)
+        structures.filter(|s| s.owner != self.player && s.pipe.is_none())
+    }
+
+    /// Sichtbare Einheiten der Gegner, die etwas ausrichten können. Drohnen und Transportflugzeuge
+    /// lohnen keinen Marsch.
+    fn enemy_units(&self) -> impl Iterator<Item = &'a Unit> {
+        let foreign = self.view.units().filter(|u| u.owner != self.player);
+        foreign.filter(|u| !matches!(self.role(u), Role::ReconDrone | Role::CargoPlane))
     }
 
     /// Bestellte, noch nicht gebaute Fahrzeuge dieser Rolle.
@@ -520,10 +553,24 @@ impl<'a> Turn<'a> {
                 _ => free.push(unit),
             }
         }
-        for structure in self.structures(|_| true) {
+        // Wer an einer Pipeline arbeitet, macht von selbst mit dem nächsten Stück weiter.
+        let mut served: Vec<EntityId> = self
+            .pipes()
+            .filter(|(s, _)| worked_on.contains(&s.id))
+            .map(|(_, pipe)| pipe.well)
+            .collect();
+        let mut structures = self.structures(|_| true);
+        structures.extend(self.pipes().map(|(s, _)| s));
+        for structure in structures {
             let is_site = !structure.is_complete(self.rules);
             if !structure.needs_work(self.rules) || worked_on.contains(&structure.id) {
                 continue;
+            }
+            if let Some(pipe) = structure.pipe {
+                if served.contains(&pipe.well) || self.is_dangerous(structure.area.centre()) {
+                    continue;
+                }
+                served.push(pipe.well);
             }
             let from = structure.area.centre();
             let nearest = (0..free.len())
@@ -591,8 +638,17 @@ impl<'a> Turn<'a> {
         pairs
     }
 
+    /// Kommt auch ohne Transporter Nachschub herein?
+    fn has_steady_income(&self) -> bool {
+        let sources = self.structures(|t| t.well.is_some() || t.airdrop.is_some());
+        sources.iter().any(|s| s.is_complete(self.rules))
+    }
+
     /// Kommt Nachschub herein?
     fn has_income(&self) -> bool {
+        if self.has_steady_income() {
+            return true;
+        }
         let mut trucks = self.with_role(Role::SupplyTruck);
         trucks.any(|u| matches!(u.order, Order::Supply { .. }))
             && !self.structures(|t| t.takes_supplies).is_empty()
@@ -617,6 +673,10 @@ impl<'a> Turn<'a> {
     /// Verkauft ein entbehrliches Gebäude, wenn sonst nichts mehr geht: für den ersten neuen
     /// Transporter oder, wenn alle Lager leer sind, für die letzten Panzer.
     fn raise_supplies(&mut self) {
+        // Wer Öl fördert, kann warten.
+        if self.has_steady_income() {
+            return;
+        }
         let is_truck = |r: Role| r == Role::SupplyTruck;
         let has_truck = self.with_role(Role::SupplyTruck).next().is_some();
         let factories = self.structures(|t| t.produces.contains(&Role::MainBattleTank));
@@ -694,8 +754,11 @@ impl<'a> Turn<'a> {
         if centres > 0 && !is_building && (boxes < POOR_DEPOT || wants_more) {
             self.build_centre()?;
         }
+        self.connect_wells();
+        self.drill()?;
         self.expand()?;
         self.fortify()?;
+        self.call_flights()?;
         let is_drone = |r: Role| r == Role::ReconDrone;
         if self.with_role(Role::ReconDrone).next().is_none() && self.queued(is_drone) == 0 {
             self.produce(Role::ReconDrone, |_| true)?;
@@ -739,6 +802,85 @@ impl<'a> Turn<'a> {
             needed += NEXT_EXPANSION;
         }
         Some(())
+    }
+
+    /// Bekannte Ölfelder ohne Turm, die nächsten zuerst.
+    fn free_fields(&self) -> Vec<Vec2> {
+        let is_free = |at: &Vec2| {
+            let mut structures = self.view.structures();
+            !structures.any(|s| s.pipe.is_none() && s.area.contains(*at))
+                && !self.is_near_enemy(*at)
+        };
+        let mut fields: Vec<Vec2> = self.view.oil_fields().filter(is_free).collect();
+        fields.sort_unstable_by_key(|at| ((*at - self.home).length_sq_raw(), at.y, at.x));
+        fields
+    }
+
+    /// Fehlt ihm noch ein Ölfeld, das er nicht kennt?
+    fn lacks_oil(&self) -> bool {
+        self.structures(|t| t.well.is_some()).len() < self.style.wells
+            && self.free_fields().is_empty()
+    }
+
+    /// Förderturm auf dem nächsten freien Ölfeld.
+    fn drill(&mut self) -> Option<()> {
+        let is_well = |t: &StructureType| t.well.is_some();
+        let count = self.structures(is_well).len();
+        let strength = self.strength(self.army().into_iter());
+        if count >= self.style.wells || strength < ARMY_PER_WELL * count + FIRST_EXPANSION {
+            return Some(());
+        }
+        let field = self.free_fields().into_iter().find(|at| {
+            let area = Area::around(*at, FIELD_SIZE);
+            !self.is_dangerous(*at) && is_reachable(self.view, self.home, area)
+        });
+        match field {
+            Some(field) => self.build_with_power(is_well, field, EXPANSION_RESERVE / 2),
+            None => Some(()),
+        }
+    }
+
+    /// Schließt fertige Türme an oder flickt ihre Pipelines, solange Pioniere frei sind.
+    fn connect_wells(&mut self) {
+        for well in self.structures(|t| t.well.is_some()) {
+            if self.engineers.is_empty() {
+                return;
+            }
+            let Ok(plan) = self.view.plan_pipeline(well.id) else {
+                continue;
+            };
+            // Ohne neue Stücke wird nur gearbeitet, das regelt `employ_engineers`.
+            let worthwhile = 1..=LONGEST_PIPELINE;
+            let reserve = EXPANSION_RESERVE / 2;
+            if !worthwhile.contains(&plan.cost)
+                || self.supplies < plan.cost + reserve
+                || self.is_dangerous(well.area.centre())
+            {
+                continue;
+            }
+            self.supplies -= plan.cost;
+            self.engineers.pop();
+            self.commands.push(Command::Pipeline { structure: well.id });
+        }
+    }
+
+    /// Abwurfzonen, sobald die Truppe groß genug ist.
+    fn call_flights(&mut self) -> Option<()> {
+        let is_zone = |t: &StructureType| t.airdrop.is_some();
+        let count = self.structures(is_zone).len();
+        let strength = self.strength(self.army().into_iter());
+        if count < self.style.zones && strength >= ARMY_PER_ZONE * (count + 1) {
+            self.build_with_power(is_zone, self.home, EXPANSION_RESERVE)?;
+        }
+        Some(())
+    }
+
+    /// Stehen dort bewaffnete Gegner?
+    fn is_dangerous(&self, at: Vec2) -> bool {
+        let mut armed = self.enemy_units();
+        armed.any(|u| {
+            self.rules.units[u.kind].weapon.is_some() && u.pos.is_within(at, DANGER_RADIUS)
+        })
     }
 
     /// Stellungen auf der Seite des Gegners.
@@ -877,9 +1019,11 @@ impl<'a> Turn<'a> {
             .find(|(_, t)| wanted(t))
     }
 
-    /// Liegt der Ort bei einem bekannten Gebäude des Gegners?
+    /// Liegt der Ort bei einem bekannten Gebäude des Gegners? Fördertürme stehen weit verstreut und
+    /// sagen nichts darüber, wo er stark ist.
     fn is_near_enemy(&self, at: Vec2) -> bool {
         self.enemy_structures()
+            .filter(|s| self.rules.structures[s.kind].well.is_none())
             .any(|s| s.area.is_within(at, ENEMY_RADIUS))
     }
 
@@ -968,10 +1112,24 @@ impl<'a> Turn<'a> {
         if !self.pay(structure.cost)? {
             return Some(());
         }
+        // An freien Lagern soll noch ein Nachschubzentrum Platz finden.
+        let mut reserved = self.free_depots();
+        if structure.takes_supplies {
+            reserved.clear();
+        }
+        let crowding = |site: Vec2| {
+            let is_reserved = |d: &&Depot| d.area.centre().is_within(site, DEPOT_ROOM);
+            Fx::from_num(if reserved.iter().any(is_reserved) {
+                40
+            } else {
+                0
+            })
+        };
         let sites = self.view.sites_around(kind, near, SITE_SEARCH).into_iter();
-        let site = sites
-            .map(Area::centre)
-            .min_by_key(|site| ((*site - near).length() + penalty(*site), site.y, site.x));
+        let site = sites.map(Area::centre).min_by_key(|site| {
+            let distance = (*site - near).length();
+            (distance + penalty(*site) + crowding(*site), site.y, site.x)
+        });
         let Some(at) = site else {
             // Kein Platz, oder die Kommandozentrale fehlt: Der Nachschub bleibt für anderes.
             self.supplies += structure.cost;
@@ -1011,10 +1169,9 @@ impl<'a> Turn<'a> {
 
     /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt.
     fn intruder(&self) -> Option<Vec2> {
-        let own = self.structures(|_| true);
-        let foreign = self.view.units();
-        foreign
-            .filter(|u| u.owner != self.player && self.role(u) != Role::ReconDrone)
+        // Abgelegene Fördertürme muss er selbst nicht verteidigen, sonst käme er nie zum Angriff.
+        let own = self.structures(|t| t.well.is_none());
+        self.enemy_units()
             .filter(|u| own.iter().any(|s| s.area.is_within(u.pos, ALARM_RADIUS)))
             .min_by_key(|u| ((u.pos - self.home).length_sq_raw(), u.id))
             .map(|u| u.pos)
@@ -1030,7 +1187,7 @@ impl<'a> Turn<'a> {
     /// nachgesehen hat.
     fn target(&self, from: Vec2) -> Option<Vec2> {
         let distance = |p: Vec2| ((p - from).length_sq_raw(), p.y, p.x);
-        let units = self.view.units().filter(|u| u.owner != self.player);
+        let units = self.enemy_units();
         self.nearest_enemy_structure(from)
             .or_else(|| units.map(|u| u.pos).min_by_key(|p| distance(*p)))
             .or_else(|| {
@@ -1052,6 +1209,7 @@ impl<'a> Turn<'a> {
                     command,
                     Command::Produce { .. }
                         | Command::Build { .. }
+                        | Command::Pipeline { .. }
                         | Command::Sell { .. }
                         | Command::Supply { .. }
                 )

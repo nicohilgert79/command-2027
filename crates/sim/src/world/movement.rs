@@ -5,7 +5,7 @@ use super::{Contact, EntityId, PlayerId, REACH, TICKS_PER_SECOND, Unit, World};
 use super::{Place, base, progress, supply};
 use crate::map::{Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
-use crate::rules::{Rules, UnitType};
+use crate::rules::{Role, Rules, UnitType};
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
 const WAYPOINT_RADIUS: Fx = Fx::const_from_int(2);
@@ -59,6 +59,14 @@ pub enum Order {
         /// So lange wird schon geladen oder entladen.
         waited: u32,
         route: Route,
+    },
+    /// Nachschub abwerfen: geradeaus über die Zone hinweg und jenseits der Karte verschwinden.
+    Airdrop {
+        /// Fehlt nach dem Abwurf.
+        zone: Option<EntityId>,
+        /// Hier gehen die Kisten von Bord.
+        at: Vec2,
+        exit: Vec2,
     },
 }
 
@@ -184,6 +192,11 @@ impl World {
                         Order::Move { path, attack }
                     }
                 }
+                Order::Airdrop { zone, at, exit } => {
+                    unit.speed = kind.speed;
+                    unit.pos += unit.heading.unit() * unit.speed;
+                    Order::Airdrop { zone, at, exit }
+                }
                 Order::Attack { target, mut route } => {
                     let range = rules.range_of(unit, bonus) * CHASE_RANGE;
                     let goal = sight.place_of(contacts, target);
@@ -241,7 +254,9 @@ impl World {
                     continue;
                 }
                 let (kind_a, kind_b) = (&self.rules.units[a.kind], &self.rules.units[b.kind]);
-                if kind_a.flies() != kind_b.flies() {
+                // Transportflugzeuge fliegen weit über allem anderen.
+                let is_high = [kind_a, kind_b].iter().any(|k| k.role == Role::CargoPlane);
+                if kind_a.flies() != kind_b.flies() || is_high {
                     continue;
                 }
                 let gap = kind_a.radius + kind_b.radius;
@@ -298,6 +313,7 @@ impl Unit {
     fn destination(&self) -> Vec2 {
         let path = match &self.order {
             Order::Idle => return self.pos,
+            Order::Airdrop { exit, .. } => return *exit,
             Order::Move { path, .. } => path,
             Order::Attack { route, .. }
             | Order::Work { route, .. }
@@ -437,7 +453,7 @@ mod tests {
     use std::sync::Arc;
 
     use super::*;
-    use crate::rules::{Faction, Role, RuleFiles, Rules};
+    use crate::rules::{Faction, RuleFiles, Rules};
     use crate::scenario::Scenario;
     use crate::world::Event;
 

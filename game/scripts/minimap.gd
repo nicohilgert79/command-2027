@@ -10,6 +10,7 @@ const SHADER := preload("res://scripts/minimap.gdshader")
 ## Größte Breite und Höhe in Pixeln.
 const EXTENT := Vector2(300, 220)
 const DEPOT_COLOR := Color(0.95, 0.85, 0.45)
+const OIL_COLOR := Color(0.09, 0.08, 0.07)
 const ALARM_SECONDS := 4.0
 
 var camera: RtsCamera
@@ -79,6 +80,12 @@ func _draw_marks() -> void:
 		return
 	for depot: DepotView in world.depots.values():
 		_square(depot.position, 5.0, DEPOT_COLOR)
+	for field: Vector2 in world.oil_fields:
+		_marks.draw_circle(_point(field), 5.0, DEPOT_COLOR, true, -1.0, true)
+		_marks.draw_circle(_point(field), 3.6, OIL_COLOR, true, -1.0, true)
+	for pipe: PipeView in world.pipes.values():
+		var color := EntityView.TEAM_COLORS[pipe.player]
+		_marks.draw_line(_point(pipe.state.from), _point(pipe.state.to), color if pipe.is_complete() else Color(color, 0.4), 1.5, true)
 	for structure: StructureView in world.structures.values():
 		_square(structure.position, 9.0, EntityView.TEAM_COLORS[structure.player])
 	for vehicle: VehicleView in world.vehicles.values():

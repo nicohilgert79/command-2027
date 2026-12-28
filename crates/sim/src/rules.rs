@@ -13,7 +13,7 @@ use crate::ground::{self, Footing, Ground};
 use crate::map::{CELL_SIZE, Costs, Terrain};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Rank, Upgrade};
-use crate::world::TICKS_PER_SECOND;
+use crate::world::{FIELD_SIZE, TICKS_PER_SECOND};
 
 #[derive(Debug)]
 pub struct DataError(pub String);
@@ -82,10 +82,12 @@ pub enum Role {
     ReconDrone,
     /// Große Drohne mit Lenkwaffen, die lange über dem Gefecht bleibt.
     CombatDrone,
+    /// Transportflugzeug, das Nachschub abwirft. Niemand kann es lenken.
+    CargoPlane,
 }
 
 impl Role {
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 12] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
@@ -97,6 +99,7 @@ impl Role {
         Self::AttackHelicopter,
         Self::ReconDrone,
         Self::CombatDrone,
+        Self::CargoPlane,
     ];
 
     /// Muss nicht jede Nation von Anfang an haben.
@@ -117,6 +120,7 @@ impl Role {
             Self::AttackHelicopter => "Kampfhubschrauber",
             Self::ReconDrone => "Aufklärungsdrohne",
             Self::CombatDrone => "Kampfdrohne",
+            Self::CargoPlane => "Transportflugzeug",
         }
     }
 }
@@ -256,6 +260,21 @@ struct StructureFile {
     /// Rolle, deren Waffe auf dem Gebäude steht.
     #[serde(default)]
     armament: Option<Role>,
+    #[serde(default)]
+    well: Option<WellType>,
+    #[serde(default)]
+    is_pipeline: bool,
+    #[serde(default)]
+    airdrop: Option<AirdropFile>,
+    #[serde(default)]
+    limit: Option<u32>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct AirdropFile {
+    supplies: u32,
+    every_s: u32,
 }
 
 #[derive(Deserialize)]
@@ -351,6 +370,32 @@ pub struct StructureType {
     /// Auf dem Gebäude steht die Waffe, die in der Fraktion diese Rolle führt. Braucht es Strom,
     /// schweigt sie bei Strommangel.
     pub armament: Option<Role>,
+    /// Steht nur auf einem Ölfeld und fördert.
+    pub well: Option<WellType>,
+    /// Stück einer Pipeline. Es liegt flach am Boden, und nur [`Command::Pipeline`] legt es an.
+    ///
+    /// [`Command::Pipeline`]: crate::Command::Pipeline
+    pub is_pipeline: bool,
+    /// Hier werfen Transportflugzeuge Nachschub ab.
+    pub airdrop: Option<Airdrop>,
+    /// So viele darf ein Spieler gleichzeitig haben.
+    pub limit: Option<u32>,
+}
+
+/// Förderung eines Ölturms in Nachschub je Minute.
+#[derive(Clone, Copy, Debug, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct WellType {
+    pub income_per_min: u32,
+    /// Mit Pipeline.
+    pub piped_per_min: u32,
+}
+
+#[derive(Clone, Copy, Debug)]
+pub struct Airdrop {
+    pub supplies: u32,
+    /// Ticks zwischen zwei Flügen.
+    pub interval: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -477,6 +522,12 @@ impl Rules {
                         return Err(DataError(message));
                     }
                 }
+            }
+            for faction in Faction::ALL
+                .into_iter()
+                .filter(|_| structure.airdrop.is_some())
+            {
+                rules.require(faction, Role::CargoPlane)?;
             }
             for faction in Faction::ALL
                 .into_iter()
@@ -716,6 +767,19 @@ impl StructureFile {
                 .ok_or_else(|| DataError(format!("{owner}: Voraussetzung „{id}“ gibt es nicht")))
         };
         let requires = self.requires.as_ref().map(find).transpose()?;
+        if self.well.is_some() && self.size != FIELD_SIZE {
+            let (width, depth) = FIELD_SIZE;
+            return Err(DataError(format!(
+                "{owner}: Fördertürme sind so groß wie ein Ölfeld, {width} mal {depth} Zellen"
+            )));
+        }
+        if let Some(airdrop) = &self.airdrop {
+            let fields = [
+                ("supplies", airdrop.supplies.into()),
+                ("every_s", airdrop.every_s.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
         Ok(StructureType {
             id: self.id,
             name: self.name,
@@ -730,6 +794,13 @@ impl StructureFile {
             comes_with: self.comes_with,
             takes_supplies: self.takes_supplies,
             armament: self.armament,
+            well: self.well,
+            is_pipeline: self.is_pipeline,
+            airdrop: self.airdrop.map(|airdrop| Airdrop {
+                supplies: airdrop.supplies,
+                interval: airdrop.every_s * TICKS_PER_SECOND,
+            }),
+            limit: self.limit,
         })
     }
 }

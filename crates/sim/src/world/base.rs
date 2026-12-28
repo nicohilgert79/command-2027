@@ -5,7 +5,8 @@ use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
 use super::{
-    EntityId, Event, Gun, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, World, Wound,
+    EntityId, Event, Gun, Order, Pipe, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, Well, World,
+    Wound, Zone,
 };
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
@@ -46,6 +47,10 @@ pub struct Structure {
     pub gun: Gun,
     /// Letzter Treffer.
     pub wound: Option<Wound>,
+    pub well: Well,
+    /// Nur bei Stücken einer Pipeline.
+    pub pipe: Option<Pipe>,
+    pub zone: Zone,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -81,6 +86,8 @@ impl Structure {
             rally: None,
             gun: Gun::pointing(self.gun.direction),
             wound: None,
+            well: Well::default(),
+            zone: Zone::default(),
             ..self.clone()
         }
     }
@@ -169,6 +176,17 @@ impl World {
         facing: Facing,
     ) -> usize {
         self.map.occupy(area, facing);
+        self.found(owner, kind, area, facing)
+    }
+
+    /// Wie [`Self::add_structure`], aber der Boden bleibt befahrbar.
+    pub(super) fn found(
+        &mut self,
+        owner: PlayerId,
+        kind: usize,
+        area: Area,
+        facing: Facing,
+    ) -> usize {
         let id = self.new_id();
         self.structures.push(Structure {
             id,
@@ -183,6 +201,9 @@ impl World {
             rally: None,
             gun: Gun::pointing(facing.angle()),
             wound: None,
+            well: Well::default(),
+            pipe: None,
+            zone: Zone::default(),
         });
         self.structures.len() - 1
     }
@@ -211,6 +232,7 @@ impl World {
             let site = &mut self.structures[index];
             if self.units[i].has_reached(&self.rules, &self.map, Place::Area(site.area), REACH)
                 && site.work(&self.rules)
+                && site.pipe.is_none()
             {
                 self.events.push(Event::Completed { structure });
                 let faction = self.players[usize::from(site.owner.0)].faction;
@@ -271,7 +293,10 @@ impl World {
             return;
         };
         let structure = self.structures.remove(index);
-        self.map.vacate(structure.area);
+        if structure.pipe.is_none() {
+            self.map.vacate(structure.area);
+        }
+        self.remove_loose_pipes();
         let price = self.rules.structures[structure.kind].cost;
         let mut refund = if structure.is_complete(&self.rules) {
             price * SELL_PERCENT / 100
@@ -297,12 +322,16 @@ impl World {
         power
     }
 
-    /// Lässt alle Warteschlangen einen Tick laufen.
-    pub(super) fn produce(&mut self) {
+    /// Arbeiten die Gebäude jedes Spielers in diesem Tick?
+    pub(super) fn running(&self) -> Vec<bool> {
         let players = 0..self.players.len();
-        let running: Vec<bool> = players
+        players
             .map(|p| self.power(PlayerId(p as u8)).runs(self.tick))
-            .collect();
+            .collect()
+    }
+
+    /// Lässt alle Warteschlangen einen Tick laufen.
+    pub(super) fn produce(&mut self, running: &[bool]) {
         for index in 0..self.structures.len() {
             if !running[usize::from(self.structures[index].owner.0)] {
                 continue;

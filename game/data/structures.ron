@@ -1,6 +1,7 @@
 // Gebäude. Alle Fraktionen bauen dieselben, `produces` nennt die Rollen der Fahrzeuge darin.
 // `size` ist Breite und Tiefe in Zellen zu vier Metern. Das Tor liegt immer unten in der Mitte,
-// deshalb sollte die Breite ungerade sein. `armament` nennt die Rolle,
+// deshalb sollte die Breite ungerade sein. `well` fördert auf einem Ölfeld Nachschub je Minute, `airdrop`
+// bekommt ihn aus der Luft, `limit` ist die Höchstzahl je Spieler. `armament` nennt die Rolle,
 // deren Waffe auf dem Gebäude steht. `power` ist der erzeugte Strom, negativ beim Verbrauch.
 [
     (
@@ -49,5 +50,25 @@
         size: (3, 3), hit_points: 1000, sight_m: 104, cost: 1000, build_s: 12, power: -2,
         requires: "vehicle_factory",
         armament: AirDefence,
+    ),
+    (
+        id: "oil_derrick", name: "Ölförderturm",
+        size: (5, 5), hit_points: 1500, sight_m: 88, cost: 1500, build_s: 18, power: -1,
+        requires: "headquarters",
+        well: (income_per_min: 600, piped_per_min: 1000),
+    ),
+    (
+        id: "drop_zone", name: "Abwurfzone",
+        size: (5, 5), hit_points: 1200, sight_m: 88, cost: 3000, build_s: 24, power: -2,
+        requires: "airfield",
+        airdrop: (supplies: 1500, every_s: 120),
+        limit: 2,
+    ),
+    // Ein Stück von höchstens zwölf Metern. Der Förderturm verlegt sie, nicht der Pionier.
+    (
+        id: "pipeline", name: "Pipeline",
+        size: (1, 1), hit_points: 220, sight_m: 8, cost: 50, build_s: 2,
+        requires: "oil_derrick",
+        is_pipeline: true,
     ),
 ]

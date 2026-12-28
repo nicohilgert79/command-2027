@@ -2,8 +2,7 @@
 //! Wirtschaft: Transporter holen Kisten aus den Lagern und bringen sie zum Nachschubzentrum.
 
 use super::{
-    EntityId, Event, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND,
-    World,
+    EntityId, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND, World,
 };
 use crate::map::{Area, Facing};
 use crate::num::{Fx, Vec2};
@@ -135,13 +134,8 @@ impl World {
                 let supplies = unit.cargo * BOX_VALUE;
                 unit.cargo = 0;
                 (*returning, *waited) = (false, 0);
-                self.events.push(Event::Delivered {
-                    unit: unit.id,
-                    supplies,
-                });
-                let player = &mut self.players[usize::from(unit.owner.0)];
-                player.supplies += supplies;
-                player.record.delivered += supplies;
+                let (owner, id) = (unit.owner, unit.id);
+                self.deliver(owner, id, supplies);
             }
         } else if let Some(depot) = found.filter(|_| *waited >= LOAD_TICKS_PER_BOX) {
             depot.boxes -= 1;
