@@ -167,7 +167,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
   und bei Schäden Ruß. Alle anderen Oberflächen trägt `surface.gdshader` von drei Seiten auf, deshalb braucht
   kein Körper Texturkoordinaten.
-- **Schäden an Gebäuden:** `StructureView` merkt sich, wo es einschlägt, und reißt dort je zehn Prozent Schaden ein Loch.
+- **Schäden an Gebäuden:** `StructureView` merkt sich, wo es einschlägt, und lässt `Breakage` dort je zehn Prozent Schaden ein Loch reißen.
   `damage.gdshaderinc` schneidet es aus den Mauern, dahinter sieht man ins Innere, weil `building.gdshader` auch die
   Rückseiten zeichnet. Ab 62 % raucht es, ab 36 % brennt es, Reparaturen schließen alles wieder. Zerstörte Gebäude
   stürzen von oben her ein und bleiben als Ruine liegen, bis dort neu gebaut wird. Für die Regeln ist der Platz frei,
@@ -197,6 +197,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   ihn nicht: Er hält niemanden auf und ist kein Ziel. `Effects` meldet, was überfahren (`cross`), von einer Explosion
   erfasst (`blast`) oder von einer Kugel gestreift wird (`graze`), und jede Art antwortet darauf anders. Weil es nur
   Zierde ist, darf hier der Zufall des Rechners mitspielen, in der Simulation nicht. Menschen kommen nicht vor.
+- **Ortschaften:** Für die Simulation ist eine Ortschaft eine Bodenart (`Terrain::Town`), die Häuser darauf gibt es nur im
+  Bild. `Town` teilt sie in Grundstücke, dreht jedes Haus zur Straße, legt Gleise und zeichnet Stellplätze.
+  `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus, Bahnhof und Tankstelle. `Breakage` gibt ihnen
+  dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Soldaten weichen den Mauern aus (`Town.outside`),
+  Fahrzeuge brechen hindurch.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.

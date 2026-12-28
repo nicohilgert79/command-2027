@@ -28,21 +28,26 @@ pub enum Terrain {
     Road,
     /// Loser Sand, tiefer Schnee oder Schlamm.
     Soft,
+    /// Häuser und Gärten. Befahrbar, aber nicht bebaubar.
+    Town,
 }
 
 impl Terrain {
-    pub const COUNT: usize = 7;
+    pub const COUNT: usize = 8;
 
-    /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten.
+    /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern und Startpunkten. Große Buchstaben
+    /// sind Bauwerke, die nur die Anzeige unterscheidet: Rathaus, Bahnhof und Tankstelle. `g` sind
+    /// Gleise, `P` ist ein Parkplatz.
     fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
-            '.' => Self::Ground,
+            '.' | 'g' => Self::Ground,
             '#' => Self::Rock,
             '~' => Self::Water,
             'f' => Self::Forest,
             '^' => Self::Hill,
-            '=' => Self::Road,
+            '=' | 'P' => Self::Road,
             ':' => Self::Soft,
+            'h' | 'R' | 'B' | 'T' => Self::Town,
             _ => return None,
         })
     }
@@ -280,8 +285,9 @@ const NEIGHBOURS: [(i32, i32, u32); 8] = [
 
 impl Map {
     /// Liest eine Karte: `.` Boden, `#` Fels, `~` Wasser, `f` Wald, `^` Hügel, `=` Straße, `:`
-    /// weicher Boden, `$` Nachschublager, `1` bis `9` Startpunkte. Zeilen, die mit `!` beginnen,
-    /// beschreiben die Karte nur für die Anzeige.
+    /// weicher Boden, `$` Nachschublager, `o` Ölfeld, `1` bis `9` Startpunkte, dazu die Zeichen einer
+    /// Ortschaft aus [`Terrain`]. Zeilen, die mit `!` beginnen, beschreiben die Karte nur für die
+    /// Anzeige.
     pub fn from_text(text: &str) -> Result<Self, DataError> {
         let error = |message: String| DataError(format!("Karte: {message}"));
         let is_row = |line: &&str| !line.trim().is_empty() && !line.starts_with('!');

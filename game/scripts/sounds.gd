@@ -33,6 +33,7 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"crunch": {files = 2, volume = -10.0, reach = 18.0, voices = 3},
 	"timber": {files = 2, volume = -5.0, reach = 26.0, voices = 3},
 	"zap": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
+	"bell": {files = 1, volume = -4.0, reach = 48.0, voices = 3},
 	"weld": {files = 3, volume = -19.0, reach = 14.0, voices = 3},
 }
 

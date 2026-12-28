@@ -7,9 +7,10 @@ use std::sync::Arc;
 
 use common::{FILES, by, knows, rules, run_until, scenario, units_of, with_role};
 use rts_sim::ground::Footing;
-use rts_sim::map::Terrain;
+use rts_sim::map::{Facing, Terrain};
 use rts_sim::rules::{Armor, Mobility, Role, RuleFiles};
 use rts_sim::scenario::Squad;
+use rts_sim::world::Refusal;
 use rts_sim::{Command, EntityId, Fx, Map, PlayerId, Rules, Vec2, World};
 
 /// Karte aus offenem Boden, auf der die Spalten 20 bis 39 aus `middle` bestehen. Die Startplätze
@@ -185,6 +186,51 @@ fn left_after_air_attack(ground: char) -> i32 {
 fn forests_shelter_tanks_from_the_air() {
     let (forest, open) = (left_after_air_attack('f'), left_after_air_attack('.'));
     assert!(forest > open + 120, "{forest} im Wald, {open} im Freien");
+}
+
+#[test]
+fn towns_shelter_squads_but_not_vehicles() {
+    let rules = rules();
+    let map = striped('h');
+    let town = Vec2::from_metres(120, 40);
+    for unit in rules.units.iter().filter(|u| u.mobility != Mobility::Air) {
+        let footing = unit.footing(&map, town);
+        let shelter = footing.shelter;
+        let is_squad = unit.armor == Armor::Infantry;
+        assert_eq!(shelter.direct > 0 && shelter.blast > 0, is_squad);
+        assert!(!footing.conceals, "{}", unit.id);
+    }
+    let [truck, squad] =
+        [Role::SupplyTruck, Role::Infantry].map(|role| [crossing('h', role), crossing('.', role)]);
+    // Bei Fahrzeugen kostet die Durchfahrt viel mehr Zeit als zu Fuß.
+    assert!(truck[0] * squad[1] > squad[0] * truck[1]);
+}
+
+#[test]
+fn nobody_builds_on_top_of_houses() {
+    let map = striped('h');
+    let world = World::new(Arc::new(rules()), map, &scenario()).unwrap();
+    let plant = rules()
+        .structures
+        .iter()
+        .position(|s| s.id == "power_plant");
+    let at = Vec2::from_metres(78, 60);
+    let result = world.placement(PlayerId(0), plant.unwrap(), at, Facing::South);
+    assert_eq!(result, Err(Refusal::Town));
+}
+
+#[test]
+fn landmarks_belong_to_the_town() {
+    for (symbol, terrain) in [
+        ('R', Terrain::Town),
+        ('B', Terrain::Town),
+        ('T', Terrain::Town),
+        ('P', Terrain::Road),
+        ('g', Terrain::Ground),
+    ] {
+        let at = Vec2::from_metres(120, 40);
+        assert_eq!(striped(symbol).terrain_at(at), terrain, "{symbol}");
+    }
 }
 
 #[test]

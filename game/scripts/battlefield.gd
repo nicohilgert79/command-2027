@@ -25,6 +25,8 @@ var look: Dictionary
 var _random := RandomNumberGenerator.new()
 ## Wo kein Gras steht: Rot unter Gebäuden, Grün niedergefahren und verbrannt.
 var _built: Image
+## Gelände, in Rot das Wasser
+var _mask: Image
 var _built_texture: ImageTexture
 var _built_changed := false
 ## Werte für alle Shader, die das Gelände kennen müssen.
@@ -39,6 +41,7 @@ var grass_share := 1.0:
 
 var forest: Forest
 var props: Props
+var town: Town
 ## Schneefall oder Sandschleier, je nach Landschaft auch `null`.
 var weather: Weather
 var show_weather := true:
@@ -85,7 +88,7 @@ func build(map: String) -> void:
 				"f":
 					mask.set_pixel(x, y, Color(0, 0, 0, 1))
 					wooded.append(Vector2i(x, y))
-				"=":
+				"=", "P":
 					paths.set_pixel(x, y, Color(1, 0, 0, 0))
 				":":
 					paths.set_pixel(x, y, Color(0, 1, 0, 0))
@@ -95,6 +98,7 @@ func build(map: String) -> void:
 			for x in range(plot.position.x, plot.end.x):
 				paths.set_pixel(x, y, Color(0, 0, 1, 0))
 	mask = _natural(mask, 3.6)
+	_mask = mask
 	# Straßen bekommen glatte Ränder.
 	paths = _natural(_blurred(paths), 0.8)
 	terrain = Terrain.new(mask, paths, size, MARGIN, look)
@@ -108,6 +112,9 @@ func build(map: String) -> void:
 
 	_add_ground()
 	_add_water()
+	# Die Häuser ebnen ihren Grund ein, bevor darauf etwas wächst.
+	town = Town.new(self, rows, hash(map))
+	add_child(town)
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)
 	var kept := _kept_free(rows)
@@ -131,6 +138,12 @@ func ground(x: float, z: float) -> Vector3:
 	return Vector3(x, terrain.at(x, z), z)
 
 
+## Liegt die Stelle unter Wasser? Senken an Land können tiefer sein als `WATER_LEVEL`.
+func is_wet(at: Vector3) -> bool:
+	var spot := Vector2i(Vector2(at.x, at.z) / size * Vector2(_mask.get_size()))
+	return at.y < WATER_LEVEL and Rect2i(Vector2i.ZERO, _mask.get_size()).has_point(spot) and _mask.get_pixelv(spot).r > 0.5
+
+
 ## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht.
 func level(centre: Vector2, extent: Vector2) -> Vector3:
 	var area := Rect2i(((centre - extent / 2.0) * WORN / CELL).round(), (extent * WORN / CELL).round())
@@ -138,6 +151,14 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	_built_changed = true
 	forest.clear(centre, extent + Vector2.ONE * 1.5)
 	props.clear(centre, extent + Vector2.ONE * 3.0)
+	town.clear(centre, extent + Vector2.ONE * 3.0)
+	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
+
+
+## Dasselbe für ein Haus, bevor es Bewuchs gibt.
+func prepare(centre: Vector2, extent: Vector2) -> Vector3:
+	_built.fill_rect(Rect2i(((centre - extent / 2.0) * WORN / CELL).round(), (extent * WORN / CELL).round()), Color(1, 1, 0))
+	_built_changed = true
 	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
 
 
@@ -400,6 +421,11 @@ func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[
 			elif _random.randf() < look.open_share:
 				var at: Vector2 = anywhere.call(cell)
 				open.append(_tree_place(at, _random.randf_range(0.65, 1.0)))
+	var garden: Array[Transform3D] = []
+	for at in town.gardens:
+		if _random.randf() < 0.6:
+			garden.append(_tree_place(at, _random.randf_range(0.6, 0.95)))
+	_plant("Garten", look.garden, 2, garden)
 	_plant("Unterholz", look.undergrowth, 2, under)
 	_plant("Ufer", look.bank, 2, bank)
 	_plant("Streuwuchs", look.open, 2, open)

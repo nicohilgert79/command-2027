@@ -48,6 +48,11 @@ MATERIALS = {
     "worn_metal": ("Metal038", 512),
     "scratched": ("PaintedMetal004", 512),
     "bark": ("Bark014", 512),
+    # Wohnhäuser
+    "tiles": ("RoofingTiles014A", 512),
+    "plaster": ("Plaster001", 512),
+    "siding": ("WoodSiding009", 512),
+    "bricks": ("Bricks090", 512),
 }
 
 

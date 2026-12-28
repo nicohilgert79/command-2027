@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -67,6 +67,8 @@ func _run() -> void:
 				await _test_damage()
 			"props":
 				await _test_props()
+			"town":
+				await _test_town()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -133,7 +135,7 @@ func _test_damage() -> void:
 	_simulation.viewer = -1
 	_world.sync(_simulation)
 	var base := _enemy_base()
-	_check(base._holes.is_empty() and base.wounds().is_empty(), "ein unversehrtes Gebäude hat keine Löcher")
+	_check(base._breakage.holes.is_empty() and base.wounds().is_empty(), "ein unversehrtes Gebäude hat keine Löcher")
 	_simulation.order_move(0, _commander._ids(_own("armed")), ENEMY_BASE, true)
 	var most := 0
 	var smoke := false
@@ -141,12 +143,12 @@ func _test_damage() -> void:
 		_advance(1)
 		if _world.ruins.has(base):
 			break
-		most = maxi(most, base._holes.size())
+		most = maxi(most, base._breakage.holes.size())
 		smoke = smoke or base.health < StructureView.BURNING_HEALTH and base.fume > 0.0
-	_check(most == StructureView.HOLES, "Treffer reißen Löcher (%d)" % most)
+	_check(most == Breakage.HOLES, "Treffer reißen Löcher (%d)" % most)
 	_check(smoke, "schwer beschädigt brennt es")
 	_check(_world.ruins == [base] and not _world.structures.has(base.id), "danach bleibt eine Ruine")
-	_check(base._rubble != null and is_instance_valid(base), "mit Schutt")
+	_check(is_instance_valid(base) and base._breakage._parts.size() > 1, "mit Schutt")
 	_check(base.break_through(base.position) and not base.break_through(base.position), "Fahrzeuge brechen hindurch, aber nur einmal je Stelle")
 	_check(not base.break_through(base.position + Vector3(40.0, 0.0, 0.0)), "daneben steht nichts im Weg")
 	_world._clear_ruins(base.position + Vector3(8.0, 0.0, 0.0), base.state.size)
@@ -156,10 +158,10 @@ func _test_damage() -> void:
 	var state := own.state.duplicate()
 	state.health = 0.45
 	own.apply(state)
-	_check(own._holes.size() == 5 and own._soot > 0.2, "auch ungesehene Treffer hinterlassen Spuren")
+	_check(own._breakage.holes.size() == 5 and own._breakage._soot > 0.2, "auch ungesehene Treffer hinterlassen Spuren")
 	state.health = 1.0
 	own.apply(state)
-	_check(own._holes.is_empty() and own._soot == 0.0, "die Reparatur schließt alle Löcher")
+	_check(own._breakage.holes.is_empty() and own._breakage._soot == 0.0, "die Reparatur schließt alle Löcher")
 
 
 ## Der Gegner überrennt einen untätigen Spieler.
@@ -236,6 +238,91 @@ func _test_props() -> void:
 	_check(not is_instance_valid(pole) and props._spans.size() == spans - 2, "ein Bauplatz wird auch davon geräumt")
 	pass_time.call(40.0)
 	_check(props._moving.is_empty() and props._later.is_empty(), "am Ende kommt alles zur Ruhe")
+	_main.map = Landscapes.MAPS[0]
+
+
+## Häuser und alles, was in einer Stadt herumsteht
+func _test_town() -> void:
+	_main.map = "kleinstadt"
+	_main.start(1, 3, -1)
+	_main.set_process(false)
+	var field: Battlefield = _main.get_node("Battlefield")
+	var town := field.town
+	var effects := _world.effects
+	var pass_time := func(seconds: float) -> void:
+		for i in int(seconds / 0.05):
+			effects.advance(0.05)
+	var forms := {}
+	for house in town.houses:
+		forms[house.form] = forms.get(house.form, 0) + 1
+	_check(forms.get("town_hall") == 1 and forms.get("station") == 1 and forms.get("petrol_station") == 2 and town.houses.size() > 60, "in der Kleinstadt stehen %d Häuser und alle Wahrzeichen" % town.houses.size())
+	var kinds := {}
+	for prop in _props():
+		kinds[prop.kind] = true
+	_check(kinds.has_all(["lantern", "signal", "gnome", "trolley", "wagon", "tanker"]), "Laternen, Ampeln, Zwerge, Einkaufswagen und Waggons stehen herum")
+
+	var plain := town.houses.filter(func(h: House) -> bool: return h.form == "gabled")
+	var house: House = plain[0]
+	var inside := Vector2(house.position.x, house.position.z)
+	var moved := town.outside(inside + Vector2(1.0, 0.5))
+	_check(not house.covers(Vector3(moved.x, house.position.y, moved.y), 0.3) and town.outside(moved).distance_to(moved) < 0.1, "Soldaten weichen den Hauswänden aus")
+
+	town.blast(house.to_global(Vector3(0.0, 1.0, 5.5)), 4.6)
+	_check(house.breakage.wounds().size() == 1 and not house.is_fallen, "ein Treffer reißt ein Loch ins Haus")
+	for i in 5:
+		town.blast(house.to_global(Vector3(i - 2.0, 1.0, 5.5)), 4.6)
+	_check(house.is_fallen and house.is_burning and town.outside(inside) == inside, "nach mehreren Treffern brennt es und stürzt ein")
+
+	var wall: House = plain[1]
+	var strength := wall.strength
+	for i in 12:
+		town.cross(wall.to_global(Vector3(6.0 - i, 0.0, 0.0)))
+	_check(wall.strength < strength, "ein Panzer bricht durch die Wand")
+
+	var hall: House = town.houses.filter(func(h: House) -> bool: return h.form == "town_hall")[0]
+	var before := hall.hands[1].rotation.z
+	town.blast(hall.to_global(Vector3(3.0, 1.0, 8.0)), 4.6)
+	pass_time.call(0.6)
+	_check(absf(hall.hands[1].rotation.z - before) > 1.0 and not hall.is_fallen, "die Rathausuhr dreht durch")
+
+	var petrol: House = town.houses.filter(func(h: House) -> bool: return h.form == "petrol_station")[0]
+	var price := petrol.prices.text
+	town.blast(petrol.position + Vector3(9.0, 0.0, 0.0), 4.6)
+	pass_time.call(1.7)
+	_check(petrol.prices.text != price and petrol.prices.text.contains("9,90"), "die Spritpreise schießen in die Höhe")
+
+	var props := field.props
+	var pick := func(kind: String) -> Prop: return _props().filter(func(p: Prop) -> bool: return p.kind == kind)[0]
+	var gnome: Prop = pick.call("gnome")
+	var ground := gnome.position.y
+	props._strike(gnome, Props.Force.BLAST, Vector3.RIGHT)
+	var highest := 0.0
+	for i in 60:
+		effects.advance(0.05)
+		highest = maxf(highest, gnome.position.y - ground)
+	_check(highest > 10.0, "der Gartenzwerg fliegt %.0f m hoch" % highest)
+	var trolley: Prop = pick.call("trolley")
+	var start := trolley.position
+	props._strike(trolley, Props.Force.WHEELS, Vector3.RIGHT)
+	pass_time.call(3.0)
+	_check(trolley.position.distance_to(start) > 4.0 and trolley.basis.y.y > 0.99, "der Einkaufswagen rollt %.0f m auf seinen Rädern davon (%.2f)" % [trolley.position.distance_to(start), trolley.basis.y.y])
+	var wagon: Prop = pick.call("wagon")
+	start = wagon.position
+	props._strike(wagon, Props.Force.WHEELS, (wagon.basis.x + wagon.basis.z).normalized())
+	pass_time.call(4.0)
+	var off := wagon.position - start
+	_check(off.length() > 1.0 and absf(off.dot(wagon.basis.z)) < 0.2, "ein Waggon rollt nur auf den Schienen")
+	var tanker: Prop = pick.call("tanker")
+	props._strike(tanker, Props.Force.BLAST, tanker.basis.z)
+	pass_time.call(4.0)
+	_check(tanker.basis.y.y < 0.5, "der Kesselwagen kippt um")
+	var lantern: Prop = pick.call("lantern")
+	props.cross(lantern.position, 1.0, Vector3.RIGHT, true)
+	pass_time.call(2.0)
+	_check(lantern.basis.y.y < 0.3, "die Laterne knickt um")
+	pass_time.call(90.0)
+	_check(props._moving.is_empty() and props._later.is_empty() and town._later.is_empty(), "am Ende kommt alles zur Ruhe")
+	_main.set_process(true)
 	_main.map = Landscapes.MAPS[0]
 
 

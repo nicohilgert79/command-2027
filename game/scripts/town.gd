@@ -1,0 +1,396 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Town
+extends Node3D
+## Ortschaften und Gleise der Karte. Für die Regeln ist eine Ortschaft nur eine Art von Boden, die
+## Häuser darin gibt es allein in der Darstellung: Einschläge reißen Löcher, und Fahrzeuge brechen
+## durch die Wand.
+
+## Zeichen der Karte und was dort steht. Jedes zusammenhängende Rechteck ist ein Bauwerk.
+const LANDMARKS: Dictionary[String, String] = {"R": "town_hall", "B": "station", "T": "petrol_station"}
+## Grundstück eines Hauses in Zellen
+const LOT := 3
+## Auf der Uhr ist es zu Beginn fünf vor zwölf.
+const START_TIME := 11.0 * 60.0 + 55.0
+const PRICES := "SUPER\n1,8%d⁹\nDIESEL\n1,7%d⁹"
+
+var effects: Effects
+var houses: Array[House] = []
+## Freie Stellen in den Gärten
+var gardens: Array[Vector2] = []
+## Stellen für abgestellte Waggons mit ihrer Richtung, der Reihe nach entlang der Gleise
+var sidings: Array[Transform3D] = []
+## Stellplätze auf den Parkplätzen, vorne ist +x.
+var bays: Array[Transform3D] = []
+
+var _field: Battlefield
+var _random := RandomNumberGenerator.new()
+var _now := 0.0
+var _cells: Dictionary[Vector2i, House] = {}
+var _rails: Array[MultiMesh] = []
+var _later: Array[Dictionary] = []
+
+
+func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
+	name = "Ortschaft"
+	_field = field
+	_random.seed = chance
+	var used: Dictionary[Vector2i, bool] = {}
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			var symbol := rows[y][x]
+			if used.has(cell):
+				continue
+			if LANDMARKS.has(symbol):
+				_settle(LANDMARKS[symbol], _whole(rows, cell), rows, used)
+			elif symbol == "P":
+				var area := _whole(rows, cell)
+				for i in area.get_area():
+					used[area.position + Vector2i(i % area.size.x, i / area.size.x)] = true
+				_mark_bays(Rect2(Vector2(area.position) * Battlefield.CELL, Vector2(area.size) * Battlefield.CELL))
+			elif symbol == "h":
+				var lot := Rect2i(cell, Vector2i.ONE * LOT)
+				if _all(rows, lot, used):
+					var forms: Array = HouseFactory.STYLES[field.look.houses].forms
+					_settle(forms[_random.randi() % forms.size()], lot, rows, used)
+				else:
+					gardens.append((Vector2(cell) + Vector2(_random.randf(), _random.randf())) * Battlefield.CELL)
+	_add_rails(rows)
+
+
+## Das Rechteck aus gleichen Zeichen, das bei `cell` beginnt.
+static func _whole(rows: PackedStringArray, cell: Vector2i) -> Rect2i:
+	var extent := Vector2i.ONE
+	while _is(rows, cell + Vector2i(extent.x, 0), rows[cell.y][cell.x]):
+		extent.x += 1
+	while _is(rows, cell + Vector2i(0, extent.y), rows[cell.y][cell.x]):
+		extent.y += 1
+	return Rect2i(cell, extent)
+
+
+static func _is(rows: PackedStringArray, cell: Vector2i, symbol: String) -> bool:
+	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[0].length() and rows[cell.y][cell.x] == symbol
+
+
+func _all(rows: PackedStringArray, lot: Rect2i, used: Dictionary[Vector2i, bool]) -> bool:
+	for y in range(lot.position.y, lot.end.y):
+		for x in range(lot.position.x, lot.end.x):
+			if not _is(rows, Vector2i(x, y), "h") or used.has(Vector2i(x, y)):
+				return false
+	return true
+
+
+func _settle(form: String, lot: Rect2i, rows: PackedStringArray, used: Dictionary[Vector2i, bool]) -> void:
+	var is_landmark := form in LANDMARKS.values()
+	var turn := _street(lot, rows, is_landmark)
+	var extent := Vector2(lot.size) * Battlefield.CELL
+	var centre := Vector2(lot.position) * Battlefield.CELL + extent / 2.0
+	var size := extent if absf(sin(turn)) < 0.5 else Vector2(extent.y, extent.x)
+	var house := House.new(form, _field.look.houses, size if is_landmark else Vector2.ZERO, _random)
+	if not is_landmark:
+		var spare := (extent - (house.model.size as Vector2).max(Vector2.ONE * 9.0)).max(Vector2.ZERO) * 0.3
+		centre += Vector2(_random.randf_range(-1.0, 1.0), _random.randf_range(-1.0, 1.0)) * spare
+		turn += _random.randf_range(-0.05, 0.05)
+		for corner: Vector2 in [Vector2(-1, -1), Vector2(1, -1), Vector2(1, 1), Vector2(-1, 1)]:
+			gardens.append(Vector2(lot.position) * Battlefield.CELL + extent / 2.0 + corner * (extent / 2.0 - Vector2.ONE * 0.7))
+	house.position = _field.prepare(centre, house.model.size if not is_landmark else extent)
+	house.rotation.y = turn
+	if house.prices:
+		house.prices.text = PRICES % [_random.randi_range(2, 8), _random.randi_range(1, 7)]
+	house.set_clock(START_TIME)
+	add_child(house)
+	houses.append(house)
+	for y in range(lot.position.y, lot.end.y):
+		for x in range(lot.position.x, lot.end.x):
+			used[Vector2i(x, y)] = true
+			_cells[Vector2i(x, y)] = house
+
+
+## Drehung zur nächsten Straße. Wahrzeichen zeigen immer mit einer langen Seite dorthin.
+func _street(lot: Rect2i, rows: PackedStringArray, along: bool) -> float:
+	var middle := lot.position + lot.size / 2
+	var best := 0.0
+	var nearest := 100
+	for side: Array in [[Vector2i.DOWN, 0.0], [Vector2i.RIGHT, PI / 2.0], [Vector2i.UP, PI], [Vector2i.LEFT, -PI / 2.0]]:
+		var way: Vector2i = side[0]
+		if along and (way.x != 0) != (lot.size.x < lot.size.y):
+			continue
+		var reach := (lot.size.x if way.x else lot.size.y) / 2
+		for i in range(1, 9):
+			if _is(rows, middle + way * (reach + i), "=") and i < nearest:
+				nearest = i
+				best = side[1]
+	return best
+
+
+## Teilt einen Parkplatz in Reihen aus Stellplätzen und zieht die Linien dazwischen.
+func _mark_bays(area: Rect2) -> void:
+	const BAY := Vector2(2.9, 5.2)
+	const AISLE := 4.4
+	var lines: Array[Transform3D] = []
+	var count := int((area.size.x - 2.0) / BAY.x)
+	var lanes := maxi(int((area.size.y + AISLE) / (BAY.y + AISLE)), 1)
+	var gap := (area.size.y - lanes * BAY.y) / maxf(lanes - 1.0, 1.0)
+	for lane in lanes:
+		var y := area.position.y + BAY.y / 2.0 + lane * (BAY.y + gap)
+		for i in count + 1:
+			var x := area.get_center().x + (i - count / 2.0) * BAY.x
+			lines.append(Transform3D(Basis.IDENTITY, _field.ground(x, y) + Vector3.UP * 0.02))
+			if i < count:
+				bays.append(Transform3D(Basis(Vector3.UP, PI / 2.0), _field.ground(x + BAY.x / 2.0, y)))
+	_lay(lines, _line(Vector2(0.12, BAY.y)))
+
+
+static func _line(size: Vector2) -> Mesh:
+	var line := BoxMesh.new()
+	line.size = Vector3(size.x, 0.05, size.y)
+	var paint := StandardMaterial3D.new()
+	paint.albedo_color = Color(0.66, 0.66, 0.63)
+	paint.roughness = 0.9
+	line.material = paint
+	return line
+
+
+func _lay(places: Array[Transform3D], mesh: Mesh) -> MultiMesh:
+	var pieces := MultiMesh.new()
+	pieces.transform_format = MultiMesh.TRANSFORM_3D
+	pieces.mesh = mesh
+	pieces.instance_count = places.size()
+	for i in places.size():
+		pieces.set_instance_transform(i, places[i])
+	var view := MultiMeshInstance3D.new()
+	view.multimesh = pieces
+	add_child(view)
+	return pieces
+
+
+# Gleise
+
+func _add_rails(rows: PackedStringArray) -> void:
+	var track: Array[Transform3D] = []
+	var crossing: Array[Transform3D] = []
+	var buffers: Array[Transform3D] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			for way: Vector2i in [Vector2i.RIGHT, Vector2i.DOWN]:
+				# Zwei Gleise nebeneinander sind keins quer dazu.
+				if _run(rows, cell, way) < _run(rows, cell, Vector2i(way.y, way.x)):
+					continue
+				var before := _rail_beside(rows, cell, -way)
+				var after := _rail_beside(rows, cell, way)
+				if rows[y][x] == "g" and (before or after):
+					track.append(_piece(cell, way))
+					for end: Array in [[before, -way], [after, way]]:
+						var beyond: Vector2i = cell + (end[1] as Vector2i)
+						if not end[0] and Rect2i(0, 0, rows[0].length(), rows.size()).has_point(beyond):
+							buffers.append(_piece(cell, end[1]))
+					if before and after and _is(rows, cell + way * 2, "g") and _is(rows, cell - way * 2, "g"):
+						sidings.append(_piece(cell, way))
+				elif rows[y][x] == "=" and before and after:
+					track.append(_piece(cell, way))
+					crossing.append(_piece(cell, way))
+	for part: Array in [[track, _track()], [crossing, _planks()], [buffers, _buffer()]]:
+		if (part[0] as Array).is_empty():
+			continue
+		_rails.append(_lay(part[0], part[1]))
+
+
+## Zahl der Zellen mit Gleisen in dieser Richtung und der entgegengesetzten
+func _run(rows: PackedStringArray, cell: Vector2i, way: Vector2i) -> int:
+	var count := 0
+	for side: int in [-1, 1]:
+		var at := cell
+		while _rail_beside(rows, at, way * side) and count < 12:
+			at += way * side
+			count += 1
+	return count
+
+
+## Geht es in dieser Richtung mit Gleisen weiter, notfalls jenseits einer Straße?
+func _rail_beside(rows: PackedStringArray, cell: Vector2i, way: Vector2i) -> bool:
+	for i in range(1, 5):
+		if _is(rows, cell + way * i, "g"):
+			return true
+		if not _is(rows, cell + way * i, "="):
+			return false
+	return false
+
+
+## Ein Stück Gleis auf dem Gelände, vorne ist +x.
+func _piece(cell: Vector2i, way: Vector2i) -> Transform3D:
+	var middle := (Vector2(cell) + Vector2.ONE * 0.5) * Battlefield.CELL
+	var half := Vector2(way) * Battlefield.CELL / 2.0
+	var from := _field.ground(middle.x - half.x, middle.y - half.y)
+	var to := _field.ground(middle.x + half.x, middle.y + half.y)
+	var ahead := (to - from).normalized()
+	var aside := ahead.cross(Vector3.UP).normalized()
+	return Transform3D(Basis(ahead, aside.cross(ahead), aside), (from + to) / 2.0)
+
+
+static func _track() -> ArrayMesh:
+	var kit := MeshKit.new()
+	var length := Battlefield.CELL + 0.05
+	kit.side_profile(&"ballast", [Vector2(-length / 2.0, -0.6), Vector2(length / 2.0, -0.6), Vector2(length / 2.0, 0.16), Vector2(-length / 2.0, 0.16)], 3.3, 0.0, 0.2)
+	for i in 6:
+		kit.box(&"wood", Vector3(0.24, 0.16, 2.5), Vector3((i - 2.5) * length / 6.0, 0.19, 0.0), Vector3.ZERO, 0.02)
+	for side: float in [-0.75, 0.75]:
+		kit.box(&"steel", Vector3(length, 0.16, 0.08), Vector3(0.0, 0.34, side), Vector3.ZERO, 0.01)
+	return kit.finish(_rail_materials())
+
+
+## Bohlen, damit Fahrzeuge über die Schienen kommen
+static func _planks() -> ArrayMesh:
+	var kit := MeshKit.new()
+	for i in 5:
+		kit.box(&"wood", Vector3(Battlefield.CELL, 0.12, 0.24), Vector3(0.0, 0.36, (i - 2) * 0.27), Vector3.ZERO, 0.01)
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"wood", Vector3(Battlefield.CELL, 0.12, 0.6), Vector3(0.0, 0.34, side * 1.15), Vector3(side * 0.12, 0.0, 0.0), 0.01)
+	return kit.finish(_rail_materials())
+
+
+static func _buffer() -> ArrayMesh:
+	var kit := MeshKit.new()
+	for side: float in [-0.75, 0.75]:
+		kit.pipe(&"red", 0.09, [Vector3(0.2, 0.4, side), Vector3(1.4, 1.3, side)], 6)
+		kit.pipe(&"red", 0.09, [Vector3(1.5, 0.3, side), Vector3(1.4, 1.3, side)], 6)
+		kit.tube(&"steel", 0.2, 0.3, Vector3(1.15, 1.25, side), Vector3.RIGHT, -1.0, 10)
+	kit.box(&"white", Vector3(0.16, 0.4, 2.3), Vector3(1.4, 1.3, 0.0), Vector3.ZERO, 0.02)
+	return kit.finish(_rail_materials())
+
+
+static func _rail_materials() -> Dictionary[StringName, Material]:
+	var materials := StructureFactory.materials(Color(0.45, 0.43, 0.36))
+	materials[&"ballast"] = Landscapes.surface("gravel", Color(0.72, 0.68, 0.62), 2.2)
+	return materials
+
+
+## Wo gebaut wird, kommen die Schienen weg.
+func clear(centre: Vector2, extent: Vector2) -> void:
+	var area := Rect2(centre - extent / 2.0, extent)
+	for pieces in _rails:
+		for i in pieces.instance_count:
+			var place := pieces.get_instance_transform(i)
+			if area.has_point(Vector2(place.origin.x, place.origin.z)):
+				pieces.set_instance_transform(i, Transform3D(Basis.from_scale(Vector3.ONE * 0.0001), place.origin + Vector3.DOWN * 5.0))
+
+
+# Was den Häusern geschieht
+
+func _cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
+
+
+func _near(at: Vector3, radius: float) -> Array[House]:
+	var found: Array[House] = []
+	var reach := ceili(radius / Battlefield.CELL)
+	var middle := _cell(at)
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			var house: House = _cells.get(middle + Vector2i(x, y))
+			if house and house not in found:
+				found.append(house)
+	return found
+
+
+## Schiebt einen Punkt vor die nächste Hauswand, damit niemand in der Mauer steht.
+func outside(at: Vector2) -> Vector2:
+	const GAP := 0.6
+	var house: House = _cells.get(Vector2i(at / Battlefield.CELL))
+	if not house or house.is_fallen:
+		return at
+	var spot := house.to_local(Vector3(at.x, house.position.y, at.y))
+	var half: Vector2 = house.model.size / 2.0 + Vector2.ONE * GAP
+	var left := half - Vector2(absf(spot.x), absf(spot.z))
+	if left.x <= 0.0 or left.y <= 0.0:
+		return at
+	if left.x < left.y:
+		spot.x = half.x * (1.0 if spot.x >= 0.0 else -1.0)
+	else:
+		spot.z = half.y * (1.0 if spot.z >= 0.0 else -1.0)
+	var moved := house.to_global(spot)
+	return Vector2(moved.x, moved.z)
+
+
+## Explosion bei `at`, die bis `radius` reicht.
+func blast(at: Vector3, radius: float) -> void:
+	var reach := radius * 0.8 + 1.0
+	for house in _near(at, reach):
+		var gap := house.distance_to(at)
+		if gap < reach and not house.is_fallen:
+			_hurt(house, radius / 4.6 * (1.0 - 0.7 * gap / reach), house.breakage.hole_from(house.to_local(at), gap < 0.5))
+
+
+## Ein Fahrzeug fährt durch den Punkt `at`, notfalls durch die Wand.
+func cross(at: Vector3) -> void:
+	var house: House = _cells.get(_cell(at))
+	if not house or not house.covers(at) or not house.breakage.break_through(house.to_local(at)):
+		return
+	effects.crumble(at)
+	if not house.is_fallen:
+		effects.splatter(at + Vector3.UP * 1.6, Color(0.5, 0.3, 0.22), 26, 7.0, 0.26)
+		effects.sounds.play("crush", at)
+		_hurt(house, 1.1, Vector4.ZERO)
+
+
+func _hurt(house: House, harm: float, hole: Vector4) -> void:
+	house.strength -= harm
+	var whole: float = House.TOUGHNESS.get(house.form, 3.0)
+	if hole.w > 0.0 and house.breakage.holes.size() < Breakage.HOLES and harm > 0.25:
+		house.breakage.open(hole)
+	house.breakage.blacken(clampf(1.0 - house.strength / whole, 0.0, 1.0) * 0.62)
+	_startle(house)
+	if house.strength < whole * 0.45 and not house.is_burning:
+		house.is_burning = true
+		var wounds := house.breakage.wounds()
+		var spot: Vector3 = wounds.pick_random() if wounds else house.position + Vector3.UP * 2.0
+		house.fire.global_position = spot
+		effects.burn(house.fire, Vector3.ZERO, 1.7, randf_range(18.0, 30.0), 25.0)
+	if house.strength <= 0.0:
+		_fell(house)
+
+
+## Uhr, Glocke und Preistafel nehmen Treffer persönlich.
+func _startle(house: House) -> void:
+	if house.hands and house.spinning <= _now:
+		house.spinning = _now + randf_range(3.0, 5.0)
+	if house.form == "town_hall":
+		for i in 3:
+			_soon(0.1 + i * 0.85, effects.sounds.play.bind("bell", house.position + Vector3.UP * 12.0))
+	if house.prices:
+		for i in 14:
+			var share := i / 13.0
+			_soon(share * 1.6, func() -> void:
+				var price := lerpf(1.8, 9.9, share * share)
+				house.prices.text = ("SUPER\n%.2f⁹\nDIESEL\n%.2f⁹" % [price, price - 0.01]).replace(".", ","))
+
+
+func _fell(house: House) -> void:
+	house.fall()
+	effects.tumble(house, house.model.size)
+	if house.form == "petrol_station":
+		for i in house.model.pumps.size():
+			var pump: Vector3 = house.to_global(house.model.pumps[i])
+			_soon(0.15 + i * 0.35, func() -> void:
+				effects.explosion(pump, "fuel")
+				effects.burn(house, house.to_local(pump), 2.6, randf_range(25.0, 40.0), 20.0))
+
+
+func _soon(seconds: float, run: Callable) -> void:
+	_later.append({at = _now + seconds, run = run})
+
+
+## Lässt die Zeit vergehen, gerufen von `Effects.advance`.
+func advance(delta: float) -> void:
+	_now += delta
+	var due := _later.filter(func(entry: Dictionary) -> bool: return entry.at <= _now)
+	_later = _later.filter(func(entry: Dictionary) -> bool: return entry.at > _now)
+	for entry in due:
+		entry.run.call()
+	for house in houses:
+		if house.hands and not house.is_fallen:
+			if _now < house.spinning:
+				house.hands[0].rotation.z += delta * 9.0
+				house.hands[1].rotation.z -= delta * 23.0
+			elif house.spinning == 0.0:
+				house.set_clock(START_TIME + _now / 60.0)

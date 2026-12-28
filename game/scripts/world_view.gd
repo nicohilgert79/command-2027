@@ -208,6 +208,8 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		if not vehicles.has(id):
 			vehicles[id] = new_unit_view(ids[i * 4 + 2], ids[i * 4 + 1])
 			vehicles[id].id = id
+			if vehicles[id] is SquadView:
+				(vehicles[id] as SquadView).town = battlefield.town
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
 		var at := i * 7

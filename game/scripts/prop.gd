@@ -10,6 +10,8 @@ enum Motion { REST, FLY, SETTLE, ROLL, TOPPLE }
 const GRAVITY := 15.0
 const TOPPLE_SECONDS := 1.25
 const PRESS_SECONDS := 0.22
+## Rollen auf Rädern und bleiben dabei stehen, Waggons nur vor und zurück.
+const WHEELED: Array[String] = ["trolley", "wagon", "tanker"]
 
 var kind := ""
 var motion := Motion.REST
@@ -169,6 +171,16 @@ func _roll(delta: float, field: Battlefield) -> void:
 	var radius := _half.y if kind != "barrel" else _half.x
 	if speed < 0.25:
 		motion = Motion.REST
+		return
+	if kind in WHEELED:
+		if kind == "trolley":
+			_turn(Vector3.UP, spin.y * delta)
+			spin *= exp(-0.8 * delta)
+		else:
+			velocity = velocity.project(basis.x)
+		at += velocity * delta
+		at.y = ground.at(at.x, at.z) + _middle.y
+		_move(at)
 		return
 	var axis := Vector3.UP.cross(velocity / speed)
 	var own := _rolling_axis()

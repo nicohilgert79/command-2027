@@ -348,6 +348,35 @@ fn weld(seed: u32) -> Vec<f32> {
     sound
 }
 
+/// Rathausglocke: Teiltöne, die nicht ganz zueinander passen, der tiefste klingt am längsten.
+fn bell() -> Vec<f32> {
+    const PARTIALS: [(f32, f32, f32); 7] = [
+        (0.5, 0.5, 1.5),
+        (1.0, 1.0, 1.1),
+        (1.19, 0.7, 0.8),
+        (1.5, 0.4, 0.55),
+        (2.0, 0.65, 0.5),
+        (2.74, 0.35, 0.26),
+        (4.1, 0.25, 0.12),
+    ];
+    let mut rng = Rng::new(79);
+    let mut sound: Vec<f32> = times(3.6)
+        .map(|t| {
+            let ring: f32 = PARTIALS
+                .iter()
+                // Zwei fast gleiche Töne schweben gegeneinander.
+                .map(|(pitch, share, last)| {
+                    let tone = sine(t, 392.0 * pitch) + 0.6 * sine(t, 392.0 * pitch + 0.9);
+                    tone * share * decay(t, *last)
+                })
+                .sum();
+            ring + rng.white() * 0.5 * decay(t, 0.008)
+        })
+        .collect();
+    fade_out(&mut sound, 0.6);
+    sound
+}
+
 pub fn once() -> Vec<(String, Vec<f32>)> {
     let sounds = [
         ("crush_1", crush(51)),
@@ -370,6 +399,7 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("timber_1", timber(73)),
         ("timber_2", timber(75)),
         ("zap", zap()),
+        ("bell", bell()),
         ("weld_1", weld(76)),
         ("weld_2", weld(77)),
         ("weld_3", weld(78)),

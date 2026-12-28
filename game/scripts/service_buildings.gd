@@ -33,7 +33,7 @@ static func workshop(kit: MeshKit, size: Vector2) -> float:
 		kit.box(&"glass", Vector3(1.3, 0.1, hall.z * 0.62), Vector3(x, WALL + 0.52, middle), Vector3(0.05, 0.0, 0.0), 0.01)
 		kit.box(&"metal", Vector3(1.5, 0.07, hall.z * 0.65), Vector3(x, WALL + 0.5, middle), Vector3(0.05, 0.0, 0.0), 0.01)
 	kit.box(&"team", Vector3(hall.x + 0.8, 0.42, 0.08), Vector3(0.0, WALL + 0.05, front + 1.02), Vector3.ZERO, 0.01)
-	StructureFactory._air_unit(kit, Vector3(-hall.x * 0.36, WALL + 0.6, middle - 3.0))
+	StructureFactory.air_unit(kit, Vector3(-hall.x * 0.36, WALL + 0.6, middle - 3.0))
 	kit.tube(&"steel", 0.4, 1.6, Vector3(hall.x * 0.37, WALL + 1.2, middle - 2.6), Vector3.UP, 0.34, 16)
 	kit.tube(&"metal", 0.62, 0.1, Vector3(hall.x * 0.37, WALL + 2.15, middle - 2.6), Vector3.UP, 0.2, 16)
 	# Schild mit Schraubenschlüssel über dem Vordach
@@ -122,7 +122,7 @@ static func research_centre(kit: MeshKit, size: Vector2) -> float:
 	var base_z := back + base.z / 2.0
 	kit.box(&"white", base, Vector3(0.0, base.y / 2.0, base_z), Vector3.ZERO, 0.06)
 	kit.box(&"concrete", Vector3(base.x + 0.2, 0.7, base.z + 0.2), Vector3(0.0, 0.42, base_z), Vector3.ZERO, 0.04)
-	StructureFactory._flat_roof(kit, Vector3(0.0, base.y, base_z), Vector2(base.x, base.z))
+	StructureFactory.flat_roof(kit, Vector3(0.0, base.y, base_z), Vector2(base.x, base.z))
 	var front := base_z + base.z / 2.0
 	kit.box(&"glass", Vector3(base.x * 0.94, 1.9, 0.06), Vector3(0.0, 2.1, front + 0.01), Vector3.ZERO, 0.01)
 	for i in 15:
@@ -137,9 +137,9 @@ static func research_centre(kit: MeshKit, size: Vector2) -> float:
 	for i in 7:
 		for side: float in [-1.0, 1.0]:
 			kit.box(&"steel", Vector3(0.1, upper.y - 0.3, 0.1), at + Vector3(upper.x * (i / 6.0 - 0.5), 0.0, side * (upper.z / 2.0 + 0.06)), Vector3.ZERO, 0.01)
-	StructureFactory._flat_roof(kit, at + Vector3.UP * (upper.y / 2.0 + 0.05), Vector2(upper.x, upper.z))
-	StructureFactory._air_unit(kit, at + Vector3(-2.6, upper.y / 2.0 + 0.15, -1.2))
-	StructureFactory._air_unit(kit, at + Vector3(0.2, upper.y / 2.0 + 0.15, -1.2))
+	StructureFactory.flat_roof(kit, at + Vector3.UP * (upper.y / 2.0 + 0.05), Vector2(upper.x, upper.z))
+	StructureFactory.air_unit(kit, at + Vector3(-2.6, upper.y / 2.0 + 0.15, -1.2))
+	StructureFactory.air_unit(kit, at + Vector3(0.2, upper.y / 2.0 + 0.15, -1.2))
 	# Antennenkuppel aus dreieckigen Feldern
 	var dome := Vector3(size.x * 0.28, base.y + 0.2, base_z - 0.8)
 	kit.tube(&"shell", 2.3, 1.2, dome + Vector3.UP * 0.6, Vector3.UP, 2.2, 24)
@@ -224,5 +224,5 @@ static func hospital(size: Vector2) -> MeshKit:
 		snake.append(frame * Vector3(sin(share * TAU * 1.75) * lerpf(0.32, 0.75, share), lerpf(-1.25, 1.05, share), 0.06))
 	kit.pipe(&"mark", 0.1, snake, 6)
 	kit.ball(&"mark", Vector3(0.24, 0.17, 0.12), snake[-1] + Vector3(-0.1, 0.05, 0.0), 8)
-	StructureFactory._air_unit(kit, at + Vector3(-width * 0.3, 2.85, -1.3), Vector3(1.2, 0.7, 0.9))
+	StructureFactory.air_unit(kit, at + Vector3(-width * 0.3, 2.85, -1.3), Vector3(1.2, 0.7, 0.9))
 	return kit

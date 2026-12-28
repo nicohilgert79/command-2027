@@ -637,6 +637,7 @@ impl RtsSimulation {
             Refusal::NearDepot => "Zu nah am Nachschublager".into(),
             Refusal::Terrain => "Fels oder Wasser im Weg".into(),
             Refusal::Forest => "Wald im Weg".into(),
+            Refusal::Town => "Häuser im Weg".into(),
             Refusal::NearBuilding => "Zu nah an einem Gebäude".into(),
             Refusal::BlocksGate => "Versperrt eine Zufahrt".into(),
             Refusal::NoExit if types[kind].takes_supplies => {

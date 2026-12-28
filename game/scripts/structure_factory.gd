@@ -22,7 +22,7 @@ static var _rubble: Dictionary[Vector2, MeshKit] = {}
 ## bewaffneten Gebäuden steht der Turm der Einheit `carrier`, mit denselben Angaben wie in
 ## `VehicleFactory.build`.
 static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dictionary:
-	var materials := _materials(VehicleFactory.PAINT[faction].base)
+	var coats := materials(VehicleFactory.PAINT[faction].base)
 	var kit := MeshKit.new()
 	var height := 0.0
 	var smoke: Array[Vector3] = []
@@ -53,19 +53,19 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 			height = 1.0
 			kit = pipe_run([Vector3(-6.0, 0.15, 1.6), Vector3(0.0, 0.15, 0.0), Vector3(6.0, 0.15, -1.6)], 0.34, 0.62)
 	var model := {
-		pad = _pad(size).finish(materials),
-		body = kit.finish(materials),
-		scaffold = _scaffold(size, height).finish(materials),
-		rubble = _debris(size).finish(materials),
+		pad = _pad(size).finish(coats),
+		body = kit.finish(coats),
+		scaffold = _scaffold(size, height).finish(coats),
+		rubble = _debris(size).finish(coats),
 		height = height,
 		size = size,
 		smoke = smoke,
 	}
 	if id == "barracks":
 		model.annex_floor = ServiceBuildings.ANNEX_FLOOR
-		model.annex = ServiceBuildings.hospital(size).finish(materials)
+		model.annex = ServiceBuildings.hospital(size).finish(coats)
 	if id == "oil_derrick":
-		model.beam = _walking_beam().finish(materials)
+		model.beam = _walking_beam().finish(coats)
 		model.pivot = BEAM_PIVOT
 	if carrier:
 		var paints := VehicleFactory.paints(faction)
@@ -80,7 +80,7 @@ static func depot_yard(size: Vector2) -> ArrayMesh:
 	for x: float in [-1.0, 1.0]:
 		for z: float in [-1.0, 1.0]:
 			_floodlight(kit, Vector3(x * (size.x / 2.0 - 0.6), 0.0, z * (size.y / 2.0 - 0.6)), -x)
-	return kit.finish(_materials(Color(0.45, 0.43, 0.36)))
+	return kit.finish(materials(Color(0.45, 0.43, 0.36)))
 
 
 static func crate() -> ArrayMesh:
@@ -107,7 +107,7 @@ static func crate() -> ArrayMesh:
 
 
 static func pipe_materials() -> Dictionary[StringName, Material]:
-	return _materials(Color(0.45, 0.43, 0.36))
+	return materials(Color(0.45, 0.43, 0.36))
 
 
 ## Zwei Rohre nebeneinander entlang einer Linie am Boden, mit Flanschen, Schwellen und einer
@@ -175,43 +175,43 @@ static func frame(size: Vector2) -> ArrayMesh:
 	return kit.finish({&"line": _plain(Color.WHITE)})
 
 
-static func _materials(paint: Color) -> Dictionary[StringName, Material]:
+static func materials(paint: Color) -> Dictionary[StringName, Material]:
 	return {
-		&"slab": _surface("slabs", Color(1.15, 1.12, 1.05), 4.0, 0.0, 0.7),
-		&"concrete": _surface("concrete", Color(1.1, 1.08, 1.02), 5.0, 0.0, 0.8),
-		&"wall": _surface("cladding", paint.lerp(Color(0.62, 0.6, 0.55), 0.35), 2.2, 0.9, 0.9),
-		&"roof": _surface("cladding", paint.lerp(Color(0.33, 0.34, 0.33), 0.55), 3.0, 0.9, 0.5),
-		&"tar": _surface("asphalt", Color(0.85, 0.85, 0.83), 3.0, 0.0, 0.6),
-		&"paint": _surface("cladding", paint, 1.8, 0.95, 0.9),
-		&"dark": _fitting(Color(0.03, 0.03, 0.03)),
-		&"metal": _surface("worn_metal", Color(0.36, 0.37, 0.38), 1.6, 0.9, 0.6, 0.5),
-		&"steel": _surface("worn_metal", Color(0.55, 0.56, 0.57), 2.0, 0.9, 0.7, 0.4),
-		&"glass": _fitting(Color(0.05, 0.085, 0.11), 0.07, 0.5, true),
-		&"lamp": _fitting(Color(0.85, 0.85, 0.8), 0.2),
-		&"mark": _fitting(Color(0.72, 0.72, 0.68), 0.8),
-		&"cloth": _surface("bark", Color(0.62, 0.58, 0.44), 1.1, 0.95, 0.5),
-		&"stripe": _surface("scratched", Color(0.72, 0.5, 0.07), 1.5, 0.95, 0.7),
-		&"red": _surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
-		&"wood": _surface("bark", Color(0.8, 0.66, 0.46), 1.7, 0.0, 0.5),
-		&"sand": _surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
-		&"white": _surface("cladding", Color(0.86, 0.87, 0.85), 2.4, 0.92, 0.55),
-		&"shell": _surface("concrete", Color(0.9, 0.91, 0.9), 6.0, 0.95, 0.45),
-		&"green": _fitting(Color(0.03, 0.3, 0.16), 0.75),
-		&"rubber": _fitting(Color(0.035, 0.035, 0.037), 0.95),
-		&"solar": _fitting(Color(0.02, 0.035, 0.11), 0.16, 0.4, true),
+		&"slab": surface("slabs", Color(1.15, 1.12, 1.05), 4.0, 0.0, 0.7),
+		&"concrete": surface("concrete", Color(1.1, 1.08, 1.02), 5.0, 0.0, 0.8),
+		&"wall": surface("cladding", paint.lerp(Color(0.62, 0.6, 0.55), 0.35), 2.2, 0.9, 0.9),
+		&"roof": surface("cladding", paint.lerp(Color(0.33, 0.34, 0.33), 0.55), 3.0, 0.9, 0.5),
+		&"tar": surface("asphalt", Color(0.85, 0.85, 0.83), 3.0, 0.0, 0.6),
+		&"paint": surface("cladding", paint, 1.8, 0.95, 0.9),
+		&"dark": fitting(Color(0.03, 0.03, 0.03)),
+		&"metal": surface("worn_metal", Color(0.36, 0.37, 0.38), 1.6, 0.9, 0.6, 0.5),
+		&"steel": surface("worn_metal", Color(0.55, 0.56, 0.57), 2.0, 0.9, 0.7, 0.4),
+		&"glass": fitting(Color(0.05, 0.085, 0.11), 0.07, 0.5, true),
+		&"lamp": fitting(Color(0.85, 0.85, 0.8), 0.2),
+		&"mark": fitting(Color(0.72, 0.72, 0.68), 0.8),
+		&"cloth": surface("bark", Color(0.62, 0.58, 0.44), 1.1, 0.95, 0.5),
+		&"stripe": surface("scratched", Color(0.72, 0.5, 0.07), 1.5, 0.95, 0.7),
+		&"red": surface("scratched", Color(0.55, 0.09, 0.06), 1.5, 0.95, 0.7),
+		&"wood": surface("bark", Color(0.8, 0.66, 0.46), 1.7, 0.0, 0.5),
+		&"sand": surface("desert", Color(0.95, 0.92, 0.85), 2.0, 0.0, 0.3),
+		&"white": surface("cladding", Color(0.86, 0.87, 0.85), 2.4, 0.92, 0.55),
+		&"shell": surface("concrete", Color(0.9, 0.91, 0.9), 6.0, 0.95, 0.45),
+		&"green": fitting(Color(0.03, 0.3, 0.16), 0.75),
+		&"rubber": fitting(Color(0.035, 0.035, 0.037), 0.95),
+		&"solar": fitting(Color(0.02, 0.035, 0.11), 0.16, 0.4, true),
 		&"team": team_material(Color.WHITE),
 	}
 
 
 ## Farbe des Spielers an Gebäuden
 static func team_material(color: Color) -> ShaderMaterial:
-	var material := _fitting(color, 0.6)
+	var material := fitting(color, 0.6)
 	material.set_shader_parameter("glow", 0.25)
 	return material
 
 
 ## `repaint` 1 streicht die Vorlage in der Farbe an, 0 tönt sie nur.
-static func _surface(
+static func surface(
 	picture: String, tint: Color, size: float, repaint: float, grime: float, metal := 0.0
 ) -> ShaderMaterial:
 	var material := Landscapes.surface(picture, tint, size)
@@ -223,7 +223,7 @@ static func _surface(
 
 
 ## Einfarbiges Teil eines Gebäudes. Scheiben (`glass`) zerbrechen bei Schäden.
-static func _fitting(color: Color, roughness := 0.9, metallic := 0.0, glass := false) -> ShaderMaterial:
+static func fitting(color: Color, roughness := 0.9, metallic := 0.0, glass := false) -> ShaderMaterial:
 	var material := ShaderMaterial.new()
 	material.shader = FITTING
 	material.set_shader_parameter("color", color)
@@ -299,7 +299,7 @@ static func _windows(kit: MeshKit, from: Vector3, to: Vector3, count: int) -> vo
 
 
 ## Lüftungsgerät auf dem Dach.
-static func _air_unit(kit: MeshKit, at: Vector3, size := Vector3(1.6, 1.0, 1.3)) -> void:
+static func air_unit(kit: MeshKit, at: Vector3, size := Vector3(1.6, 1.0, 1.3)) -> void:
 	kit.box(&"steel", size, at + Vector3.UP * (size.y / 2.0 + 0.1), Vector3.ZERO, 0.05)
 	kit.tube(&"dark", size.z * 0.36, 0.04, at + Vector3.UP * (size.y + 0.12), Vector3.UP, -1.0, 16)
 	for i in 4:
@@ -310,7 +310,7 @@ static func _air_unit(kit: MeshKit, at: Vector3, size := Vector3(1.6, 1.0, 1.3))
 
 
 ## Flachdach mit Brüstung.
-static func _flat_roof(kit: MeshKit, at: Vector3, size: Vector2) -> void:
+static func flat_roof(kit: MeshKit, at: Vector3, size: Vector2) -> void:
 	kit.box(&"tar", Vector3(size.x, 0.16, size.y), at + Vector3.UP * 0.05)
 	for side: float in [-0.5, 0.5]:
 		kit.box(&"concrete", Vector3(size.x + 0.3, 0.55, 0.22), at + Vector3(0.0, 0.2, size.y * side), Vector3.ZERO, 0.04)
@@ -343,12 +343,12 @@ static func _headquarters(kit: MeshKit, size: Vector2) -> float:
 	for side: float in [-1.0, 1.0]:
 		_windows(kit, Vector3(side * 3.9, 2.7, front + 0.03), Vector3(side * 7.4, 2.7, front + 0.03), 3)
 		_barrier(kit, Vector3(side * size.x * 0.46, 0.0, front - 1.0), Vector3(side * size.x * 0.46, 0.0, front + 2.4))
-	_flat_roof(kit, Vector3(0.0, hall.y, 0.4), Vector2(hall.x, hall.z))
+	flat_roof(kit, Vector3(0.0, hall.y, 0.4), Vector2(hall.x, hall.z))
 	# Obergeschoss mit Lagezentrum
 	var upper := Vector3(size.x * 0.5, 3.2, size.y * 0.42)
 	var at := Vector3(-size.x * 0.1, hall.y + upper.y / 2.0, -1.4)
 	kit.box(&"concrete", upper, at, Vector3.ZERO, 0.06)
-	_flat_roof(kit, at + Vector3.UP * upper.y / 2.0, Vector2(upper.x, upper.z))
+	flat_roof(kit, at + Vector3.UP * upper.y / 2.0, Vector2(upper.x, upper.z))
 	kit.box(&"glass", Vector3(upper.x * 0.92, 1.0, 0.06), at + Vector3(0.0, 0.3, upper.z / 2.0 + 0.01), Vector3.ZERO, 0.01)
 	for i in 9:
 		kit.box(&"metal", Vector3(0.09, 1.1, 0.12), at + Vector3(upper.x * 0.92 * (i / 8.0 - 0.5), 0.3, upper.z / 2.0 + 0.02), Vector3.ZERO, 0.01)
@@ -379,9 +379,9 @@ static func _headquarters(kit: MeshKit, size: Vector2) -> float:
 		kit.box(&"metal", Vector3(1.6 - i * 0.4, 0.06, 0.06), mast + Vector3.UP * (4.4 + i * 1.3))
 		kit.box(&"steel", Vector3(0.14, 1.0, 0.24), mast + Vector3(0.35 - i * 0.35, 6.4, 0.3 * (i - 1)), Vector3.ZERO, 0.03)
 	kit.ball(&"red", Vector3.ONE * 0.1, mast + Vector3.UP * 8.1, 8)
-	_air_unit(kit, Vector3(2.4, hall.y + 0.1, 4.2))
-	_air_unit(kit, Vector3(5.2, hall.y + 0.1, 4.2))
-	_air_unit(kit, at + Vector3(-1.4, upper.y / 2.0 + 0.1, 0.0), Vector3(2.0, 0.8, 1.5))
+	air_unit(kit, Vector3(2.4, hall.y + 0.1, 4.2))
+	air_unit(kit, Vector3(5.2, hall.y + 0.1, 4.2))
+	air_unit(kit, at + Vector3(-1.4, upper.y / 2.0 + 0.1, 0.0), Vector3(2.0, 0.8, 1.5))
 	_barrels(kit, Vector3(-size.x * 0.45, 0.0, -size.y * 0.42))
 	return hall.y + 8.2
 
@@ -434,7 +434,7 @@ static func _power_plant(kit: MeshKit, size: Vector2, smoke: Array[Vector3]) -> 
 		var x := side * size.x * 0.22
 		kit.box(&"wall", Vector3(5.4, 3.6, 10.0), Vector3(x, 1.95, -2.6), Vector3.ZERO, 0.05)
 		kit.box(&"concrete", Vector3(5.6, 0.7, 10.2), Vector3(x, 0.4, -2.6), Vector3.ZERO, 0.04)
-		_flat_roof(kit, Vector3(x, 3.75, -2.6), Vector2(5.4, 10.0))
+		flat_roof(kit, Vector3(x, 3.75, -2.6), Vector2(5.4, 10.0))
 		kit.box(&"team", Vector3(5.3, 0.3, 0.05), Vector3(x, 3.25, 2.43), Vector3.ZERO, 0.01)
 		for i in 9:
 			kit.box(&"metal", Vector3(4.2, 0.07, 0.14), Vector3(x, 0.95 + i * 0.22, 2.44), Vector3(0.5, 0, 0), 0.01)
@@ -550,14 +550,14 @@ static func _barracks(kit: MeshKit, size: Vector2) -> float:
 				kit.box(&"metal", Vector3(0.06, 0.92, 1.12), at, Vector3.ZERO, 0.015)
 				kit.box(&"glass", Vector3(0.05, 0.74, 0.94), at - Vector3(side * 0.02, 0.0, 0.0), Vector3.ZERO, 0.005)
 		kit.box(&"team", Vector3(wing.x * 0.96, 0.3, 0.06), Vector3(x, WALL - 0.25, front + 0.03), Vector3.ZERO, 0.01)
-		_air_unit(kit, Vector3(x + side * 1.6, 0.05, front + 0.9), Vector3(1.2, 0.8, 0.9))
+		air_unit(kit, Vector3(x + side * 1.6, 0.05, front + 0.9), Vector3(1.2, 0.8, 0.9))
 		_barrier(kit, Vector3(side * 2.9, 0.0, size.y * 0.45), Vector3(side * (size.x / 2.0 - 0.6), 0.0, size.y * 0.45))
 		kit.box(&"stripe", Vector3(0.3, 1.1, 0.3), Vector3(side * 2.4, 0.7, size.y * 0.45))
 	# Verbindungsbau mit Tür, davor der Fahnenmast
 	var hall := Vector3(size.x - wing.x * 2.0 - 1.0, 3.6, 4.2)
 	var back := -size.y / 2.0 + hall.z / 2.0 + 1.6
 	kit.box(&"wall", hall, Vector3(0.0, hall.y / 2.0, back), Vector3.ZERO, 0.05)
-	_flat_roof(kit, Vector3(0.0, hall.y, back), Vector2(hall.x, hall.z))
+	flat_roof(kit, Vector3(0.0, hall.y, back), Vector2(hall.x, hall.z))
 	kit.box(&"metal", Vector3(1.9, 2.4, 0.08), Vector3(0.0, 1.4, back + hall.z / 2.0 + 0.02), Vector3.ZERO, 0.02)
 	kit.box(&"glass", Vector3(1.5, 0.7, 0.04), Vector3(0.0, 2.0, back + hall.z / 2.0 + 0.06), Vector3.ZERO, 0.005)
 	kit.box(&"concrete", Vector3(2.8, 0.14, 1.4), Vector3(0.0, 2.9, back + hall.z / 2.0 + 0.6), Vector3.ZERO, 0.03)
@@ -617,7 +617,7 @@ static func _airfield(kit: MeshKit, size: Vector2) -> float:
 	# Kontrollturm
 	var tower := Vector3(size.x * 0.34, 0.0, -size.y * 0.3)
 	kit.box(&"wall", Vector3(4.4, 3.4, 4.4), tower + Vector3.UP * 1.8, Vector3.ZERO, 0.05)
-	_flat_roof(kit, tower + Vector3.UP * 3.5, Vector2(4.4, 4.4))
+	flat_roof(kit, tower + Vector3.UP * 3.5, Vector2(4.4, 4.4))
 	_windows(kit, tower + Vector3(-1.1, 1.9, 2.24), tower + Vector3(1.1, 1.9, 2.24), 2)
 	kit.box(&"concrete", Vector3(2.4, 5.2, 2.4), tower + Vector3.UP * 6.0, Vector3.ZERO, 0.05)
 	kit.tube(&"glass", 1.75, 1.5, tower + Vector3.UP * 9.3, Vector3.UP, 2.1, 8)
@@ -751,14 +751,14 @@ static func _drop_zone(kit: MeshKit, size: Vector2) -> float:
 	# Funkbude mit Mast
 	var hut := Vector3(-size.x * 0.33, 0.0, -size.y * 0.39)
 	kit.box(&"paint", Vector3(4.6, 2.7, 2.6), hut + Vector3.UP * 1.5, Vector3.ZERO, 0.05)
-	_flat_roof(kit, hut + Vector3.UP * 2.85, Vector2(4.6, 2.6))
+	flat_roof(kit, hut + Vector3.UP * 2.85, Vector2(4.6, 2.6))
 	_windows(kit, hut + Vector3(-1.2, 1.7, 1.34), hut + Vector3(0.4, 1.7, 1.34), 2)
 	kit.box(&"metal", Vector3(0.9, 2.0, 0.06), hut + Vector3(1.6, 1.2, 1.33), Vector3.ZERO, 0.02)
 	kit.tube(&"metal", 0.07, 6.5, hut + Vector3(-1.9, 5.9, -0.8), Vector3.UP, 0.03, 8)
 	for i in 3:
 		kit.box(&"metal", Vector3(1.5 - i * 0.35, 0.05, 0.05), hut + Vector3(-1.9, 6.4 + i * 0.9, -0.8))
 	kit.ball(&"red", Vector3.ONE * 0.12, hut + Vector3(-1.9, 9.2, -0.8), 8)
-	_air_unit(kit, hut + Vector3(1.0, 2.9, 0.0), Vector3(1.3, 0.7, 1.0))
+	air_unit(kit, hut + Vector3(1.0, 2.9, 0.0), Vector3(1.3, 0.7, 1.0))
 	# Leere Paletten, verzurrte Lasten und zusammengelegte Schirme
 	for i in 4:
 		kit.box(&"wood", Vector3(2.4, 0.2, 2.0), Vector3(size.x * 0.36, 0.28 + i * 0.22, -size.y * 0.4), Vector3(0.0, i * 0.05, 0.0), 0.02)

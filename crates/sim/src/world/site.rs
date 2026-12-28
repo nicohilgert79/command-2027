@@ -40,6 +40,7 @@ pub enum Refusal {
     /// Fels oder Wasser im Weg.
     Terrain,
     Forest,
+    Town,
     NearBuilding,
     /// Steht vor dem Tor eines anderen Gebäudes.
     BlocksGate,
@@ -174,8 +175,13 @@ impl<'a> Layout<'a> {
         if !around.cells().all(|c| map.terrain_of(c).is_passable()) {
             return Err(Refusal::Terrain);
         }
-        if area.cells().any(|c| map.terrain_of(c) == Terrain::Forest) {
-            return Err(Refusal::Forest);
+        for (terrain, refusal) in [
+            (Terrain::Forest, Refusal::Forest),
+            (Terrain::Town, Refusal::Town),
+        ] {
+            if area.cells().any(|c| map.terrain_of(c) == terrain) {
+                return Err(refusal);
+            }
         }
         let (pipes, standing): (Vec<&Structure>, Vec<&Structure>) =
             self.structures.iter().partition(|s| s.pipe.is_some());

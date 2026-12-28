@@ -28,6 +28,8 @@ var _alarmed: Dictionary[Prop, float] = {}
 var _later: Array[Dictionary] = []
 ## Leitungen: `a`, `b` und `view`
 var _spans: Array[Dictionary] = []
+## Ampeln, die gelb blinken
+var _signals: Array[Prop] = []
 
 
 ## `kept` sind Zellen, die frei bleiben, `plots` die Felder.
@@ -61,6 +63,7 @@ func _init(field: Battlefield, rows: PackedStringArray, kept: Dictionary[Vector2
 				_add_group(kind, _at(cell), rows)
 	for plot in plots:
 		_add("scarecrow", _at(plot.get_center()) + Vector3(1.0, 0.0, 0.5), _random.randf_range(0.0, 1.6), PropFactory.PAINTS[_random.randi() % 9])
+	_furnish(rows)
 
 
 ## Freie Zelle mit Abstand zu allen bisherigen, sonst (-1, -1)
@@ -90,6 +93,91 @@ func _add_beside_road(kind: String, cell: Vector2i, rows: PackedStringArray) -> 
 				sum += Vector3(x * x, y * y, x * y)
 	var turn := -0.5 * atan2(2.0 * sum.z, sum.x - sum.y) + _random.randf_range(-0.12, 0.12) + (PI if _random.randf() < 0.5 else 0.0)
 	_add(PropFactory.CARS[_random.randi() % 4], at, turn, PropFactory.PAINTS[_random.randi() % 9])
+
+
+## Was in Ortschaften herumsteht: Autos, Laternen, Ampeln, Einkaufswagen, Gartenzwerge und Waggons.
+func _furnish(rows: PackedStringArray) -> void:
+	var kerbs: Array[Vector2i] = []
+	var corners: Array[Vector2i] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			if rows[y][x] == "=":
+				if _side(rows, cell, "hR") and not _side(rows, cell, "="):
+					kerbs.append(cell)
+			elif rows[y][x] in ["h", "."] and _is_corner(rows, cell):
+				corners.append(cell)
+	var taken: Array[Vector2i] = []
+	for i in mini(kerbs.size() / 7, 26):
+		var cell := _pick(kerbs, taken, 4)
+		if cell.x >= 0:
+			_add_at_kerb("lantern" if i % 2 else PropFactory.CARS[_random.randi() % 4], cell, _side(rows, cell, "hR"))
+	for i in mini(corners.size() / 3, 9):
+		var cell := _pick(corners, taken, 9)
+		if cell.x >= 0:
+			var out := _is_corner(rows, cell)
+			var light := _add("signal", _at(cell) + Vector3(out.x, 0.0, out.y) * 1.7, -atan2(out.y, out.x))
+			_signals.append(light)
+	for bay in _field.town.bays:
+		if _random.randf() < 0.42:
+			var turn := bay.basis.get_euler().y + (PI if _random.randf() < 0.4 else 0.0) + _random.randf_range(-0.05, 0.05)
+			_add(PropFactory.CARS[_random.randi() % 4], bay.origin, turn, PropFactory.PAINTS[_random.randi() % 9])
+		elif _random.randf() < 0.12:
+			_add("trolley", bay.origin, _random.randf() * TAU)
+	if _field.look.houses != "adobe":
+		for i in mini(_field.town.houses.size() / 3, 18):
+			var at: Vector2 = _field.town.gardens[_random.randi() % _field.town.gardens.size()]
+			_add("gnome", _field.ground(at.x, at.y) + Vector3(_random.randf_range(-0.6, 0.6), 0.0, _random.randf_range(-0.6, 0.6)), _random.randf_range(-2.4, -0.7))
+	# Zwei kurze Züge, Waggon an Waggon
+	for start: float in [0.3, 0.74]:
+		var number := 0
+		var place := int(_field.town.sidings.size() * start)
+		while number < 4 and place < _field.town.sidings.size():
+			var siding := _field.town.sidings[place]
+			_add("tanker" if (number + int(start * 2.0)) % 3 == 0 else "wagon", siding.origin, siding.basis.get_euler().y, [Color(0.4, 0.2, 0.13), Color(0.3, 0.34, 0.28), Color(0.55, 0.56, 0.55)][_random.randi() % 3])
+			number += 1
+			place += 3
+
+
+## Richtung zur Zelle daneben, die eines der Zeichen trägt, sonst null.
+func _side(rows: PackedStringArray, cell: Vector2i, symbols: String) -> Vector2i:
+	for way: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var other := cell + way
+		if other.y < 0 or other.y >= rows.size() or other.x < 0 or other.x >= rows[0].length():
+			continue
+		if symbols != "=" and rows[other.y][other.x] in symbols:
+			return way
+		# Gegenüber einer Hauswand muss Platz für den Verkehr bleiben.
+		if symbols == "=" and rows[other.y][other.x] not in "=hR":
+			return way
+	return Vector2i.ZERO
+
+
+## Zeigt an einer Straßenecke zur Kreuzung, sonst null.
+func _is_corner(rows: PackedStringArray, cell: Vector2i) -> Vector2i:
+	for way: Vector2i in [Vector2i(1, 1), Vector2i(1, -1), Vector2i(-1, 1), Vector2i(-1, -1)]:
+		var is_corner := true
+		for other: Vector2i in [cell + way, cell + Vector2i(way.x, 0), cell + Vector2i(0, way.y), cell + Vector2i(way.x * 3, 0), cell + Vector2i(0, way.y * 3)]:
+			if other.y < 0 or other.y >= rows.size() or other.x < 0 or other.x >= rows[0].length():
+				is_corner = false
+				break
+			var is_road := rows[other.y][other.x] == "="
+			# Jenseits der Fahrbahn beginnt der nächste Block.
+			if is_road == (absi(other.x - cell.x) == 3 or absi(other.y - cell.y) == 3):
+				is_corner = false
+				break
+		if is_corner:
+			return way
+	return Vector2i.ZERO
+
+
+func _add_at_kerb(kind: String, cell: Vector2i, side: Vector2i) -> void:
+	var out := Vector3(side.x, 0.0, side.y)
+	if kind == "lantern":
+		_add(kind, _at(cell) + out * 2.3, -atan2(-side.y, -side.x))
+		return
+	var turn := (PI / 2.0 if side.x else 0.0) + (PI if _random.randf() < 0.5 else 0.0)
+	_add(kind, _at(cell) + out * 0.8, turn + _random.randf_range(-0.04, 0.04), PropFactory.PAINTS[_random.randi() % 9])
 
 
 func _add_group(kind: String, at: Vector3, rows: PackedStringArray) -> void:
@@ -233,6 +321,7 @@ func _drop(prop: Prop) -> void:
 	_cells[prop.cell].erase(prop)
 	_moving.erase(prop)
 	_alarmed.erase(prop)
+	_signals.erase(prop)
 	for span: Dictionary in _spans.duplicate():
 		if span.a == prop or span.b == prop:
 			(span.view as Node).queue_free()
@@ -252,7 +341,7 @@ func _near(at: Vector3, radius: float) -> Array[Prop]:
 			for prop: Prop in _cells.get(middle + Vector2i(x, y), []):
 				var off := prop.centre() - at
 				# Ein Mast steht mit dem Fuß im Weg, nicht mit seiner Mitte.
-				if prop.kind == "pole":
+				if prop.kind in ["pole", "lantern", "signal"]:
 					off = prop.position - at
 				if Vector2(off.x, off.z).length() < radius + prop.reach():
 					found.append(prop)
@@ -303,6 +392,10 @@ func _strike(prop: Prop, force: Force, way: Vector3) -> void:
 		"melon": _hit_melon(prop, force, way)
 		"scarecrow": _hit_scarecrow(prop, force, way)
 		"barrel": _hit_barrel(prop, force, way)
+		"lantern", "signal": _hit_lamp(prop, force, way)
+		"gnome": _hit_gnome(prop, force, way)
+		"trolley": _hit_trolley(prop, force, way)
+		"wagon", "tanker": _hit_wagon(prop, force, way)
 		_: _hit_car(prop, force, way)
 	if force > Force.NUDGE:
 		prop.quiet_until = _now + 0.35
@@ -334,7 +427,7 @@ func advance(delta: float) -> void:
 		var goes_on := false
 		for i in steps:
 			goes_on = prop.advance(delta / steps, _field)
-		if prop.motion != Prop.Motion.FLY and prop.motion != Prop.Motion.TOPPLE and prop.position.y < Battlefield.WATER_LEVEL:
+		if prop.motion != Prop.Motion.FLY and prop.motion != Prop.Motion.TOPPLE and _field.is_wet(prop.position):
 			effects.splatter(prop.centre() + Vector3.UP * 0.6, Color(0.6, 0.72, 0.76), 14, 6.0, 0.1)
 			effects.sounds.play("splash", prop.position)
 			_drop(prop)
@@ -351,6 +444,10 @@ func advance(delta: float) -> void:
 		car.set_instance_shader_parameter("blink", 1.0 if on and fmod(_now, 0.62) < 0.31 else 0.0)
 		if not on:
 			_alarmed.erase(car)
+	for i in _signals.size():
+		# Wer getroffen wurde, blinkt nervös weiter.
+		var beat := 0.23 if _signals[i].spent else 1.1
+		_signals[i].set_instance_shader_parameter("blink", 1.0 if fmod(_now + i * 0.37, beat) < beat / 2.0 else 0.0)
 
 
 ## Der erste Aufprall ist zu hören, danach rollt, was rollen kann.
@@ -378,8 +475,10 @@ func _land(speed: float, prop: Prop) -> void:
 			_burst_melon(prop)
 		"pole":
 			effects.dust(prop.transform * Vector3(0.0, 7.0, 0.0), 4)
-		"hydrant":
+		"hydrant", "lantern", "signal", "trolley":
 			effects.sounds.play("clank", prop.position, loud * 0.7)
+		"gnome":
+			effects.sounds.play("bonk", prop.position, loud * 0.5)
 		"scarecrow":
 			effects.sounds.play("crunch", prop.position, loud)
 			effects.splatter(prop.centre(), Color(0.72, 0.57, 0.26), 10, 3.5, 0.13)
@@ -674,6 +773,87 @@ func _hit_barrel(barrel: Prop, force: Force, way: Vector3) -> void:
 			effects.crumple(barrel.position + Vector3.UP * 0.4)
 		Force.BLAST:
 			barrel.launch(way * randf_range(4.0, 8.0) + Vector3.UP * randf_range(8.0, 15.0), _any_axis() * 8.0)
+
+
+func _hit_lamp(lamp: Prop, force: Force, way: Vector3) -> void:
+	if force < Force.WHEELS or lamp.motion == Prop.Motion.TOPPLE:
+		return
+	if not lamp.spent:
+		lamp.spent = true
+		lamp.topple(way)
+		effects.sounds.play("clank", lamp.position)
+		effects.sounds.play("zap", lamp.position, 0.6)
+		effects.arc(lamp.position + Vector3.UP * lamp.mesh.get_aabb().end.y * 0.9)
+	elif force == Force.TRACKS and not lamp.is_flat and lamp.motion == Prop.Motion.REST:
+		effects.sounds.play("crush", lamp.position, 0.5)
+
+
+## Ein Gartenzwerg ist hart im Nehmen und fliegt weit.
+func _hit_gnome(gnome: Prop, force: Force, way: Vector3) -> void:
+	if gnome.is_flat:
+		return
+	match force:
+		Force.NUDGE:
+			# Er wackelt nur und dreht sich weg.
+			gnome.rotation.y += randf_range(-0.8, 0.8)
+		Force.SHOT, Force.WHEELS:
+			gnome.launch(way * randf_range(3.0, 6.0) + Vector3.UP * randf_range(6.0, 9.0), _any_axis() * 9.0)
+			effects.sounds.play("bonk", gnome.position, 0.5)
+		Force.TRACKS:
+			gnome.press()
+			effects.sounds.play("glass", gnome.position)
+			for color: Color in [PropFactory.COLORS[&"red"], PropFactory.COLORS[&"white"], PropFactory.COLORS[&"green"]]:
+				effects.splatter(gnome.position + Vector3.UP * 0.5, color, 7, 5.0, 0.11)
+		Force.BLAST:
+			gnome.launch(way * randf_range(4.0, 9.0) + Vector3.UP * randf_range(19.0, 27.0), _any_axis() * 14.0)
+			effects.sounds.play("bonk", gnome.position)
+
+
+func _hit_trolley(trolley: Prop, force: Force, way: Vector3) -> void:
+	if trolley.is_flat:
+		return
+	match force:
+		Force.NUDGE, Force.SHOT, Force.WHEELS:
+			if trolley.basis.y.y < 0.8:
+				return
+			trolley.spin = Vector3.UP * randf_range(-5.0, 5.0)
+			trolley.roll((way + _any_axis() * 0.3) * {Force.NUDGE: 4.0, Force.SHOT: 5.0}.get(force, 9.0))
+			effects.sounds.play("clank", trolley.position, 0.5)
+		Force.TRACKS:
+			trolley.press()
+			effects.crumple(trolley.position + Vector3.UP * 0.4)
+			effects.sounds.play("crush", trolley.position, 0.5)
+		Force.BLAST:
+			trolley.launch(way * randf_range(4.0, 8.0) + Vector3.UP * randf_range(11.0, 17.0), _any_axis() * 9.0)
+
+
+## Schwer genug, um nur auf den Schienen auszuweichen. Ketten und Explosionen werfen ihn um, und was
+## im Kessel ist, brennt.
+func _hit_wagon(wagon: Prop, force: Force, way: Vector3) -> void:
+	match force:
+		Force.NUDGE:
+			return
+		Force.SHOT:
+			effects.sounds.play("clank", wagon.position)
+			return
+		Force.WHEELS:
+			if wagon.basis.y.y > 0.8:
+				wagon.roll(way.project(wagon.basis.x) * 5.0)
+				effects.sounds.play("clank", wagon.position)
+			return
+	if not wagon.spent:
+		wagon.spent = true
+		var aside := wagon.basis.z * (1.0 if way.dot(wagon.basis.z) >= 0.0 else -1.0)
+		wagon.launch(aside * 4.0 + Vector3.UP * (9.0 if force == Force.BLAST else 4.5), Vector3.UP.cross(aside) * (1.3 if force == Force.BLAST else 2.2))
+		effects.sounds.play("crush", wagon.position, 1.3)
+		if wagon.kind == "tanker":
+			_soon(0.5, func() -> void:
+				if is_instance_valid(wagon):
+					wagon.set_instance_shader_parameter("burnt", 1.0)
+					effects.explosion(wagon.position, "fuel")
+					effects.burn(wagon, Vector3.UP * 2.0, 3.4, randf_range(30.0, 45.0), 30.0))
+		elif force == Force.BLAST:
+			effects.burn(wagon, Vector3.UP * 2.0, 2.6, randf_range(20.0, 30.0), 22.0)
 
 
 static func _any_axis() -> Vector3:

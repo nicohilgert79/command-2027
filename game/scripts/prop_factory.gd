@@ -15,8 +15,8 @@ const COLORS: Dictionary[StringName, Color] = {
 	&"paint": Color(1.0, 1.0, 1.0, PAINT), &"glass": Color(0.09, 0.12, 0.14, GLASS), &"lamp": Color(0.85, 0.4, 0.05, LAMP),
 	&"black": Color(0.05, 0.05, 0.055), &"grey": Color(0.42, 0.43, 0.44), &"white": Color(0.86, 0.85, 0.82), &"red": Color(0.68, 0.07, 0.05),
 	&"blue": Color(0.08, 0.27, 0.52), &"green": Color(0.13, 0.32, 0.1), &"yellow": Color(0.9, 0.66, 0.08), &"orange": Color(0.88, 0.36, 0.04),
-	&"wood": Color(0.36, 0.26, 0.17), &"dark_wood": Color(0.2, 0.145, 0.1), &"straw": Color(0.72, 0.57, 0.26), &"dark_straw": Color(0.52, 0.39, 0.16),
-	&"snow": Color(0.9, 0.93, 0.97), &"cloth": Color(0.62, 0.52, 0.38), &"flesh": Color(0.72, 0.1, 0.1),
+	&"rust": Color(0.36, 0.17, 0.09), &"wood": Color(0.36, 0.26, 0.17), &"dark_wood": Color(0.2, 0.145, 0.1), &"straw": Color(0.72, 0.57, 0.26), &"dark_straw": Color(0.52, 0.39, 0.16),
+	&"snow": Color(0.9, 0.93, 0.97), &"cloth": Color(0.62, 0.52, 0.38), &"flesh": Color(0.72, 0.1, 0.1), &"skin": Color(0.78, 0.5, 0.38),
 }
 ## Lacke der Autos
 const PAINTS: Array[Color] = [
@@ -55,6 +55,12 @@ static func mesh(kind: String) -> ArrayMesh:
 			"melon": kit.ball(&"green", Vector3(0.24, 0.21, 0.21), Vector3.UP * 0.21, 10)
 			"scarecrow": _scarecrow(kit)
 			"barrel": _barrel(kit)
+			"lantern": _lantern(kit)
+			"signal": _signal(kit)
+			"gnome": _gnome(kit)
+			"trolley": _trolley(kit)
+			"wagon": _wagon(kit)
+			"tanker": _tanker(kit)
 		_meshes[kind] = _finish(kit)
 	return _meshes[kind]
 
@@ -283,3 +289,110 @@ static func _barrel(kit: MeshKit) -> void:
 		kit.tube(&"paint", 0.335, 0.05, Vector3.UP * y, Vector3.UP, -1.0, 16)
 	kit.tube(&"black", 0.28, 0.02, Vector3.UP * 0.945, Vector3.UP, -1.0, 14)
 	kit.tube(&"grey", 0.05, 0.04, Vector3(0.18, 0.95, 0.0), Vector3.UP, -1.0, 6)
+
+
+# In der Stadt
+
+static func _lantern(kit: MeshKit) -> void:
+	kit.tube(&"grey", 0.16, 0.5, Vector3.UP * 0.25, Vector3.UP, 0.12, 8)
+	kit.tube(&"grey", 0.085, 6.2, Vector3.UP * 3.3, Vector3.UP, 0.055, 8)
+	kit.pipe(&"grey", 0.045, [Vector3(0.0, 6.2, 0.0), Vector3(0.3, 6.75, 0.0), Vector3(1.3, 6.9, 0.0)], 6)
+	kit.box(&"grey", Vector3(0.8, 0.12, 0.3), Vector3(1.5, 6.93, 0.0), Vector3.ZERO, 0.03)
+	kit.box(&"white", Vector3(0.6, 0.05, 0.22), Vector3(1.5, 6.85, 0.0), Vector3.ZERO, 0.01)
+
+
+## Ampel, nachts und bei Störung blinkt sie gelb.
+static func _signal(kit: MeshKit) -> void:
+	kit.tube(&"grey", 0.075, 3.4, Vector3.UP * 1.7, Vector3.UP, -1.0, 8)
+	kit.box(&"black", Vector3(0.24, 1.05, 0.36), Vector3(0.0, 3.4, 0.0), Vector3.ZERO, 0.03)
+	kit.box(&"white", Vector3(0.04, 1.2, 0.52), Vector3(-0.12, 3.4, 0.0), Vector3.ZERO, 0.02)
+	for i in 3:
+		kit.tube([&"green", &"lamp", &"red"][i], 0.115, 0.06, Vector3(0.13, 3.08 + i * 0.32, 0.0), Vector3.RIGHT, -1.0, 12)
+		kit.box(&"black", Vector3(0.2, 0.03, 0.27), Vector3(0.22, 3.21 + i * 0.32, 0.0), Vector3(0.0, 0.0, -0.15), 0.005)
+
+
+## Gartenzwerg, etwas größer als im Laden, damit man ihn von oben sieht.
+static func _gnome(kit: MeshKit) -> void:
+	for side: float in [-1.0, 1.0]:
+		kit.ball(&"black", Vector3(0.17, 0.09, 0.1), Vector3(0.07, 0.09, side * 0.12), 8)
+		kit.tube(&"blue", 0.1, 0.3, Vector3(0.0, 0.26, side * 0.1), Vector3.UP, -1.0, 8)
+		kit.pipe(&"green", 0.075, [Vector3(0.0, 0.78, side * 0.2), Vector3(0.1, 0.58, side * 0.34), Vector3(0.26, 0.6, side * 0.2)], 6)
+	kit.ball(&"green", Vector3(0.24, 0.28, 0.26), Vector3(0.0, 0.6, 0.0), 12)
+	kit.tube(&"black", 0.262, 0.06, Vector3(0.0, 0.5, 0.0), Vector3.UP, -1.0, 12)
+	kit.ball(&"skin", Vector3(0.17, 0.18, 0.17), Vector3(0.02, 0.98, 0.0), 12)
+	kit.ball(&"skin", Vector3(0.05, 0.045, 0.045), Vector3(0.2, 0.98, 0.0), 8)
+	kit.ball(&"white", Vector3(0.13, 0.24, 0.17), Vector3(0.1, 0.8, 0.0), 10)
+	kit.tube(&"red", 0.21, 0.55, Vector3(-0.03, 1.33, 0.0), Vector3(-0.12, 1.0, 0.0), 0.01, 12)
+	# Schaufel
+	kit.tube(&"wood", 0.025, 0.95, Vector3(0.3, 0.55, 0.24), Vector3.UP, -1.0, 6)
+	kit.box(&"grey", Vector3(0.03, 0.22, 0.18), Vector3(0.3, 0.13, 0.24), Vector3.ZERO, 0.01)
+
+
+static func _trolley(kit: MeshKit) -> void:
+	for side: float in [-1.0, 1.0]:
+		for i in 4:
+			kit.pipe(&"grey", 0.014, [Vector3(-0.42, 0.55 + i * 0.13, side * 0.26), Vector3(0.45 + i * 0.03, 0.55 + i * 0.13, side * 0.22)], 4)
+		for i in 7:
+			kit.box(&"grey", Vector3(0.014, 0.42, 0.014), Vector3(-0.42 + i * 0.145, 0.75, side * 0.24))
+		for x: float in [-0.36, 0.4]:
+			kit.tube(&"black", 0.07, 0.05, Vector3(x, 0.07, side * 0.2), Vector3.BACK, -1.0, 8)
+			kit.pipe(&"grey", 0.018, [Vector3(x, 0.1, side * 0.2), Vector3(x * 0.8, 0.53, side * 0.22)], 4)
+	for x: float in [-0.42, 0.5]:
+		for i in 4:
+			kit.box(&"grey", Vector3(0.014, 0.014, 0.5), Vector3(x, 0.55 + i * 0.13, 0.0))
+	kit.box(&"grey", Vector3(0.9, 0.015, 0.46), Vector3(0.02, 0.54, 0.0))
+	kit.tube(&"red", 0.028, 0.56, Vector3(-0.52, 1.02, 0.0), Vector3.BACK, -1.0, 8)
+	# Einkauf
+	kit.box(&"yellow", Vector3(0.22, 0.32, 0.12), Vector3(0.2, 0.72, 0.06), Vector3(0.1, 0.4, 0.0), 0.01)
+	kit.box(&"blue", Vector3(0.26, 0.2, 0.2), Vector3(-0.15, 0.66, -0.06), Vector3(0.0, 0.2, 0.0), 0.01)
+	kit.tube(&"white", 0.06, 0.4, Vector3(-0.05, 0.86, 0.1), Vector3(1.0, 0.2, 0.1), -1.0, 8)
+
+
+## Höhe der Schienen über dem Boden
+const RAIL := 0.42
+
+
+static func _bogies(kit: MeshKit) -> void:
+	for x: float in [-3.4, 3.4]:
+		for axle: float in [-0.9, 0.9]:
+			for side: float in [-0.76, 0.76]:
+				kit.tube(&"black", 0.44, 0.12, Vector3(x + axle, RAIL + 0.44, side), Vector3.BACK, -1.0, 14)
+				kit.tube(&"rust", 0.2, 0.16, Vector3(x + axle, RAIL + 0.44, side), Vector3.BACK, -1.0, 8)
+		for side: float in [-0.95, 0.95]:
+			kit.box(&"black", Vector3(2.6, 0.26, 0.12), Vector3(x, RAIL + 0.52, side), Vector3.ZERO, 0.02)
+	kit.box(&"black", Vector3(10.4, 0.28, 2.3), Vector3(0.0, RAIL + 1.05, 0.0), Vector3.ZERO, 0.03)
+	for end: float in [-1.0, 1.0]:
+		for side: float in [-0.85, 0.85]:
+			kit.tube(&"black", 0.1, 0.4, Vector3(end * 5.35, RAIL + 1.05, side), Vector3.RIGHT, -1.0, 8)
+			kit.tube(&"grey", 0.22, 0.06, Vector3(end * 5.56, RAIL + 1.05, side), Vector3.RIGHT, -1.0, 12)
+
+
+## Gedeckter Güterwagen
+static func _wagon(kit: MeshKit) -> void:
+	_bogies(kit)
+	kit.box(&"paint", Vector3(10.2, 2.5, 2.7), Vector3(0.0, RAIL + 2.4, 0.0), Vector3.ZERO, 0.04)
+	kit.box(&"grey", Vector3(10.4, 0.1, 2.8), Vector3(0.0, RAIL + 3.67, 0.0), Vector3.ZERO, 0.03)
+	kit.box(&"grey", Vector3(10.3, 0.2, 1.7), Vector3(0.0, RAIL + 3.78, 0.0), Vector3.ZERO, 0.08)
+	for side: float in [-1.0, 1.0]:
+		for i in 13:
+			if absi(i - 6) > 1:
+				kit.box(&"paint", Vector3(0.1, 2.4, 0.08), Vector3((i - 6) * 0.83, RAIL + 2.4, side * 1.38), Vector3.ZERO, 0.01)
+		kit.box(&"paint", Vector3(2.5, 2.3, 0.1), Vector3(0.0, RAIL + 2.35, side * 1.41), Vector3.ZERO, 0.02)
+		kit.box(&"black", Vector3(5.0, 0.07, 0.1), Vector3(1.2, RAIL + 3.55, side * 1.42), Vector3.ZERO, 0.01)
+		kit.box(&"white", Vector3(1.3, 0.5, 0.02), Vector3(-3.3, RAIL + 1.8, side * 1.44), Vector3.ZERO, 0.004)
+
+
+static func _tanker(kit: MeshKit) -> void:
+	_bogies(kit)
+	kit.tube(&"paint", 1.3, 9.2, Vector3(0.0, RAIL + 2.55, 0.0), Vector3.RIGHT, -1.0, 20)
+	for end: float in [-1.0, 1.0]:
+		kit.ball(&"paint", Vector3(0.5, 1.28, 1.28), Vector3(end * 4.6, RAIL + 2.55, 0.0), 16)
+	for x: float in [-3.2, 0.0, 3.2]:
+		kit.tube(&"black", 1.32, 0.12, Vector3(x, RAIL + 2.55, 0.0), Vector3.RIGHT, -1.0, 20)
+	kit.tube(&"orange", 1.31, 0.4, Vector3(1.6, RAIL + 2.55, 0.0), Vector3.RIGHT, -1.0, 20)
+	kit.tube(&"grey", 0.4, 0.4, Vector3(0.0, RAIL + 3.95, 0.0), Vector3.UP, -1.0, 12)
+	kit.box(&"grey", Vector3(5.6, 0.06, 0.6), Vector3(0.0, RAIL + 3.88, 0.0), Vector3.ZERO, 0.01)
+	for side: float in [-0.2, 0.2]:
+		kit.pipe(&"grey", 0.03, [Vector3(0.5 + side, RAIL + 3.9, 0.5), Vector3(0.5 + side, RAIL + 3.0, 1.4), Vector3(0.5 + side, RAIL + 1.0, 1.4)], 5)
+	for i in 7:
+		kit.box(&"grey", Vector3(0.4, 0.04, 0.04), Vector3(0.5, RAIL + 1.2 + i * 0.3, 1.42), Vector3.ZERO, 0.005)

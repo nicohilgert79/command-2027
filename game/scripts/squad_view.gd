@@ -27,6 +27,8 @@ var _jitter := PackedVector2Array()
 var _index := PackedInt32Array()
 var _alert := 0.0
 var _shooter := 0
+## Ortschaften, deren Häusern die Soldaten ausweichen. Für die Regeln stehen sie einfach darin.
+var town: Town
 ## Von hier laufen genesene Soldaten herbei. Ohne Lazarett stehen sie auf, wo sie liegen.
 var refuge := Vector2.INF
 ## Wer noch auf dem Weg vom Lazarett zu seinem Trupp ist (1) und wer nicht (0).
@@ -84,6 +86,8 @@ func apply_pose(
 	for i in _places.size():
 		var slot: Vector2 = _model.slots[i] + _jitter[i]
 		var goal := Vector2(x, z) + slot.rotated(-hull_rotation)
+		if town:
+			goal = town.outside(goal)
 		if _places[i] == Vector2.INF:
 			_places[i] = goal
 			_facing[i] = hull_rotation
@@ -116,6 +120,8 @@ func _walk(i: int, goal: Vector2, gun_facing: float, delta: float) -> void:
 	elif not walking:
 		step = Vector2.ZERO
 	_places[i] += step
+	if town and step:
+		_places[i] = town.outside(_places[i])
 	var pace := step.length() / maxf(delta, 0.001)
 	_phase[i] = fposmod(_phase[i] + step.length() * 2.3, TAU)
 	_stride[i] = move_toward(_stride[i], clampf(pace / 5.0, 0.0, 1.0), delta * 5.0)

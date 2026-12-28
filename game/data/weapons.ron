@@ -200,7 +200,7 @@
         id: "d22", name: "152-mm-Haubitze 2A33",
         damage: 145, damage_kind: HighExplosive,
         flight: Ballistic, min_range_m: 45, splash_cm: 900,
-        range_m: 142, scatter_cm: 780, projectile_speed_m_s: 73,
+        range_m: 146, scatter_cm: 780, projectile_speed_m_s: 73,
         turret_turn_deg_s: 35, reload_ms: 6700, burst: 1, burst_interval_ms: 0,
     ),
     (

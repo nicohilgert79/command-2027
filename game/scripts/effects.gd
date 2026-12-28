@@ -85,6 +85,7 @@ func reset() -> void:
 		swarm.clear()
 	_sources.clear()
 	battlefield.props.effects = self
+	battlefield.town.effects = self
 	for swarm: Swarm in [_marks, _craters]:
 		swarm.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
 		(swarm.material_override as ShaderMaterial).render_priority = -1
@@ -96,6 +97,7 @@ func reset() -> void:
 func advance(delta: float) -> void:
 	_now += delta
 	battlefield.props.advance(delta)
+	battlefield.town.advance(delta)
 	for swarm: Swarm in _swarms():
 		swarm.show_time(_now)
 	for i in LIGHTS:
@@ -383,20 +385,28 @@ func collapse(view: StructureView) -> void:
 	for i in 8:
 		var offset := Vector3(randf_range(-0.4, 0.4) * size.x, randf_range(0.0, 3.0), randf_range(-0.4, 0.4) * size.y)
 		get_tree().create_timer(i * 0.2 + randf() * 0.1).timeout.connect(_blast.bind(at + offset, randf_range(0.8, 1.5)))
-	for i in 34:
-		var side := Vector2(randf_range(-0.5, 0.5) * size.x, randf_range(-0.5, 0.5) * size.y)
-		var out := Vector3(side.x, 0.0, side.y).normalized()
-		_puff(_smoke, at + Vector3(side.x, randf_range(0.5, 3.0), side.y), out * randf_range(2.0, 9.0), Vector2(3.0, randf_range(7.0, 11.0)),
-			randf_range(3.5, 7.5), 0.9, 0.5, Color(0.6, 0.57, 0.52, 0.5))
-	_scatter_shards(at + Vector3.UP * 3.0, 70, 13.0, Color(0.2, 0.19, 0.175), 0.5, 0.0)
+	tumble(view, size)
 	# Wo Öl oder Treibstoff lagert, lodert es länger.
 	var fuel := 2.0 if view.type.income > 0 else 1.0
 	for i in 3 if size.x > 12.0 else 1:
 		var spot := Vector3(randf_range(-0.3, 0.3) * size.x, 0.6, randf_range(-0.3, 0.3) * size.y)
 		burn(view, spot, randf_range(1.8, 2.8) * sqrt(fuel), randf_range(16.0, 30.0) * fuel, randf_range(25.0, 45.0))
-	sounds.play("collapse", at)
 	if camera:
 		camera.shake(at, 1.6)
+
+
+## Staub und Brocken von einem Bauwerk, das in sich zusammenfällt.
+func tumble(view: Node3D, size: Vector2) -> void:
+	var at := view.position
+	for i in clampi(int(size.x * size.y / 7.0), 14, 40):
+		var side := Vector2(randf_range(-0.5, 0.5) * size.x, randf_range(-0.5, 0.5) * size.y).rotated(-view.rotation.y)
+		var out := Vector3(side.x, 0.0, side.y).normalized()
+		_puff(_smoke, at + Vector3(side.x, randf_range(0.5, 3.0), side.y), out * randf_range(2.0, 9.0), Vector2(3.0, randf_range(7.0, 11.0)),
+			randf_range(3.5, 7.5), 0.9, 0.5, Color(0.6, 0.57, 0.52, 0.5))
+	_scatter_shards(at + Vector3.UP * 3.0, 24 if size.x < 13.0 else 70, 13.0, Color(0.2, 0.19, 0.175), 0.5, 0.0)
+	sounds.play("collapse", at)
+	if camera:
+		camera.shake(at, 0.6)
 
 
 ## Rauch und Flammen aus den Löchern eines beschädigten Gebäudes.
@@ -595,6 +605,7 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 	if battlefield.forest.grows(ahead):
 		_fell(ahead, vehicle.gauge * 0.75, way.normalized())
 	battlefield.props.cross(ahead, vehicle.gauge * 0.7, way.normalized(), vehicle.tracked)
+	battlefield.town.cross(ahead)
 
 
 ## Fällt Bäume, dabei fliegen Laub und Staub auf.
@@ -626,6 +637,7 @@ func _blast(at: Vector3, size: float) -> void:
 	battlefield.trample(ground, 3.4 * size)
 	_fell(ground, 5.5 * size)
 	battlefield.props.blast(ground, 4.6 * size)
+	battlefield.town.blast(ground, 4.6 * size)
 	if camera:
 		camera.shake(at, size)
 
@@ -643,6 +655,7 @@ func _ground_burst(at: Vector3, strength: float) -> void:
 		battlefield.trample(at, 1.3 * strength)
 		_fell(at, 2.6 * strength)
 		battlefield.props.blast(at, 2.6 * strength)
+		battlefield.town.blast(at, 2.6 * strength)
 
 
 func _scatter_shards(at: Vector3, count: int, speed: float, color: Color, size: float, heat: float) -> void:

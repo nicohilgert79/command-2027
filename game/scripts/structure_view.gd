@@ -4,15 +4,10 @@ extends EntityView
 ## Darstellung eines Gebäudes. Während des Baus wächst es hinter einem Gerüst aus dem Boden. Treffer
 ## reißen Löcher, aus denen es raucht und brennt, und nach der Zerstörung bleibt eine Ruine.
 
-## So viele Löcher kann `damage.gdshaderinc` zeigen.
-const HOLES := 8
 ## Ab hier gibt es das erste Loch, danach je zehn Prozent Schaden ein weiteres.
 const SOUND_HEALTH := 0.9
 const SMOKING_HEALTH := 0.62
 const BURNING_HEALTH := 0.36
-const COLLAPSE_SECONDS := 2.4
-## So hoch bleiben die Mauern der Ruine im Mittel stehen.
-const RUIN_HEIGHT := 0.9
 
 ## Letzter Stand aus `RtsSimulation.structures`.
 var state := {}
@@ -31,17 +26,12 @@ var _annex: MeshInstance3D
 var _beam: Node3D
 var _swing := randf() * TAU
 var _pad: MeshInstance3D
-var _rubble: MeshInstance3D
 var _model := {}
-## Mitte und Radius der Löcher im System des Modells.
-var _holes: Array[Vector4] = []
+var _breakage: Breakage
 ## Wo es zuletzt eingeschlagen hat, dort entsteht das nächste Loch.
 var _struck: Array[Vector4] = []
-var _soot := 0.0
 ## Merkposten für `Effects.smoulder`.
 var fume := 0.0
-## Nächstes Loch der Ruine, das ein Fahrzeug bricht.
-var _next_gap := 0
 
 
 ## `model` stammt aus `StructureFactory.build`, `player` und `type` müssen gesetzt sein.
@@ -67,6 +57,10 @@ func setup(model: Dictionary) -> void:
 		_annex = _part(model.annex)
 		_annex.hide()
 		_body.add_child(_annex)
+	_breakage = Breakage.new(_body, model.size, _height)
+	for part: Node3D in [_gun, _beam, _annex]:
+		if part:
+			_breakage.include(part)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -136,74 +130,29 @@ func is_hit_by(origin: Vector3, direction: Vector3) -> bool:
 	return box.intersects_ray(origin, direction) != null
 
 
-## Merkt sich einen Einschlag bei `at` als Stelle für das nächste Loch. `from_above`: Das Geschoss
-## kommt von oben, sonst von der Seite, die `at` am nächsten ist.
+## Merkt sich einen Einschlag bei `at` als Stelle für das nächste Loch.
 func strike(at: Vector3, from_above: bool) -> void:
-	var spot := to_local(at)
-	var half: Vector2 = _model.size / 2.0
-	var from := Vector3(clampf(spot.x, -half.x * 0.8, half.x * 0.8), _height + 2.0, clampf(spot.z, -half.y * 0.8, half.y * 0.8))
-	var way := Vector3.DOWN
-	if not from_above:
-		var rise := randf_range(1.4, clampf(_height * 0.5, 2.0, 4.8))
-		if absf(spot.x) / half.x > absf(spot.z) / half.y:
-			way = Vector3(-signf(spot.x), 0.0, randf_range(-0.15, 0.15))
-		else:
-			way = Vector3(randf_range(-0.15, 0.15), 0.0, -signf(spot.z))
-		from = Vector3(spot.x, rise, spot.z) - way * (maxf(half.x, half.y) + 2.0)
-	var hole := _hole_at(from, way)
+	var hole := _breakage.hole_from(to_local(at), from_above)
 	if hole.w > 0.0:
 		_struck.append(hole)
 		if _struck.size() > 4:
 			_struck.pop_front()
 
 
-## Loch, wo der Strahl das Gebäude trifft, mit Radius 0, wenn er vorbeigeht.
-func _hole_at(from: Vector3, way: Vector3) -> Vector4:
-	if not _model.has("solid"):
-		_model.solid = (_model.body as ArrayMesh).generate_triangle_mesh()
-	var hit: Dictionary = (_model.solid as TriangleMesh).intersect_ray(from, way.normalized())
-	if hit.is_empty():
-		return Vector4.ZERO
-	var at: Vector3 = hit.position
-	return Vector4(at.x, at.y, at.z, randf_range(1.15, 1.9) * clampf(_model.size.x / 20.0, 0.6, 1.1))
-
-
 ## Ruß und Löcher passend zum Zustand. Wird repariert, schließen sie sich wieder.
 func _show_damage() -> void:
-	var soot := snappedf(clampf(0.95 - health, 0.0, 1.0) * 0.72, 0.03) if is_complete() else 0.0
-	if soot != _soot:
-		_soot = soot
-		_set_damage(&"soot", soot)
-	var due := clampi(ceili((SOUND_HEALTH - health) * 10.0), 0, HOLES) if is_complete() else 0
-	while _holes.size() > due:
-		_holes.pop_back()
-		_set_damage("hole_%d" % _holes.size(), Vector4.ZERO)
-	while _holes.size() < due:
+	_breakage.blacken(snappedf(clampf(0.95 - health, 0.0, 1.0) * 0.72, 0.03) if is_complete() else 0.0)
+	var due := clampi(ceili((SOUND_HEALTH - health) * 10.0), 0, Breakage.HOLES) if is_complete() else 0
+	while _breakage.holes.size() > due:
+		_breakage.mend()
+	while _breakage.holes.size() < due:
 		# Ohne beobachteten Treffer, etwa aus dem Nebel, irgendwo
-		var hole: Vector4 = _struck.pop_back() if _struck else Vector4.ZERO
-		for attempt in 6:
-			if hole.w > 0.0:
-				break
-			var way := Vector3.FORWARD.rotated(Vector3.UP, randf() * TAU)
-			var target := Vector3(randf_range(-0.3, 0.3) * _model.size.x, randf_range(1.5, minf(_height * 0.6, 5.5)), randf_range(-0.3, 0.3) * _model.size.y)
-			hole = _hole_at(target - way * 40.0, way)
-		_set_damage("hole_%d" % _holes.size(), hole)
-		_holes.append(hole)
-
-
-func _set_damage(property: StringName, value: Variant) -> void:
-	for part: Node3D in [_body, _gun, _beam, _annex, _rubble]:
-		if part:
-			(part as MeshInstance3D).set_instance_shader_parameter(property, value)
+		_breakage.open(_struck.pop_back() if _struck else _breakage.hole_anywhere())
 
 
 ## Stellen, aus denen es qualmt, in der Welt.
 func wounds() -> Array[Vector3]:
-	var result: Array[Vector3] = []
-	for hole in _holes:
-		if hole.w > 0.0:
-			result.append(_body.to_global(Vector3(hole.x, hole.y, hole.z)))
-	return result
+	return _breakage.wounds()
 
 
 func _team_material() -> Material:
@@ -227,38 +176,22 @@ func collapse() -> void:
 		_annex.hide()
 	set_process(false)
 	_body.set_meta("working", false)
-	_rubble = _part(_model.rubble)
-	add_child(_rubble)
-	_rubble.position.y = -2.2
-	_set_damage(&"soot", 0.75)
-	_rubble.set_instance_shader_parameter(&"soot", 0.3)
+	var rubble := _part(_model.rubble)
+	add_child(rubble)
 	_pad.set_instance_shader_parameter(&"soot", 0.55)
-	var fall := func(height: float) -> void: _body.set_instance_shader_parameter(&"cut", height)
 	var tween := create_tween().set_parallel()
-	tween.tween_method(fall, _height + 1.0, RUIN_HEIGHT, COLLAPSE_SECONDS).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-	tween.tween_property(_rubble, "position:y", 0.0, COLLAPSE_SECONDS * 0.6).set_delay(COLLAPSE_SECONDS * 0.4)
+	_breakage.collapse(tween, rubble)
 	if _gun:
-		tween.tween_property(_gun, "position:y", _gun.position.y - 0.7, COLLAPSE_SECONDS * 0.5)
-		tween.tween_property(_gun, "rotation:x", randf_range(0.25, 0.5), COLLAPSE_SECONDS * 0.5)
+		tween.tween_property(_gun, "position:y", _gun.position.y - 0.7, Breakage.COLLAPSE_SECONDS * 0.5)
+		tween.tween_property(_gun, "rotation:x", randf_range(0.25, 0.5), Breakage.COLLAPSE_SECONDS * 0.5)
 	if _beam:
-		tween.tween_property(_beam, "position:y", 1.0, COLLAPSE_SECONDS * 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
-		tween.tween_property(_beam, "rotation:z", 0.35, COLLAPSE_SECONDS * 0.7)
+		tween.tween_property(_beam, "position:y", 1.0, Breakage.COLLAPSE_SECONDS * 0.7).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
+		tween.tween_property(_beam, "rotation:z", 0.35, Breakage.COLLAPSE_SECONDS * 0.7)
 
 
 ## Ein Fahrzeug bricht durch die Ruine. Liefert, ob dort noch etwas stand.
 func break_through(at: Vector3) -> bool:
-	var spot := to_local(at)
-	if absf(spot.x) > _model.size.x / 2.0 or absf(spot.z) > _model.size.y / 2.0:
-		return false
-	for hole in _holes:
-		if Vector2(hole.x - spot.x, hole.z - spot.z).length() < 1.6:
-			return false
-	while _holes.size() < HOLES:
-		_holes.append(Vector4.ZERO)
-	_holes[_next_gap] = Vector4(spot.x, 1.2, spot.z, 2.7)
-	_set_damage("hole_%d" % _next_gap, _holes[_next_gap])
-	_next_gap = (_next_gap + 1) % HOLES
-	return true
+	return _breakage.break_through(to_local(at))
 
 
 ## Lässt die Ruine im Boden verschwinden.

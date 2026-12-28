@@ -4,7 +4,7 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: 
 China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf vier Karten.
+**Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
 Es gibt zwölf Gebäude und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
 und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
@@ -65,6 +65,7 @@ Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer 
 
 | Gelände | Vorteil | Nachteil |
 |---|---|---|
+| Ortschaft | Trupps nehmen 40 % weniger Schaden von direktem Feuer und 25 % weniger aus der Luft und von Artillerie | bremst Fahrzeuge, Räder am meisten; keine Bauplätze |
 | Wald | tarnt, bis jemand schießt oder auf 28 m herankommt; 40 % weniger Schaden aus der Luft, Trupps auch 30 % weniger von direktem Feuer | bremst, Räder am meisten; Artillerie trifft Trupps härter |
 | Anhöhe | 20 % mehr Sicht, 8 % mehr Reichweite | bremst |
 | Straße | schneller, vor allem auf Rädern | |
@@ -171,7 +172,8 @@ Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
-`1` und `2` Startplätze.
+`1` und `2` Startplätze. In Ortschaften stehen `h` für Häuser (je 3 × 3 Zeichen eines), `R`, `B` und `T` für Rathaus,
+Bahnhof und Tankstelle, `P` für Parkplätze und `g` für Gleise.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 
