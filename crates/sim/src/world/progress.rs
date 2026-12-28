@@ -285,7 +285,7 @@ impl World {
             u.owner != player
                 && weapon.can_hit(kind.flies())
                 && u.pos.is_within(at, SEEKER_RADIUS)
-                && sight.spots(u.pos, u.hidden)
+                && sight.spots_unit(u)
         });
         let worth = |u: &Unit| {
             let kind = &self.rules.units[u.kind];
@@ -447,6 +447,7 @@ impl Projectile {
             airborne: false,
             power: 100,
             target,
+            is_jammed: false,
         }
     }
 }

@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
+use super::recon::Trace;
 use super::{
     Barrier, Contact, Depot, EntityId, Hold, LinePlan, PipelinePlan, PipelineProblem, Place,
-    Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress,
+    Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress, recon,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
@@ -31,6 +32,10 @@ pub(super) struct Sight {
     structures: Vec<Structure>,
     /// Entdeckte Nachschublager mit dem zuletzt gesehenen Bestand.
     depots: Vec<Depot>,
+    /// Geschütze, die ein Radar beim Schießen geortet hat.
+    pub(super) traces: Vec<Trace>,
+    /// Fremde Einheiten, deren Standort auch ohne Sicht bekannt ist, nach Kennung sortiert.
+    pub(super) located: Vec<EntityId>,
 }
 
 impl Sight {
@@ -41,6 +46,8 @@ impl Sight {
             explored: CellSet::new(map),
             structures: Vec::new(),
             depots: Vec::new(),
+            traces: Vec::new(),
+            located: Vec::new(),
         }
     }
 
@@ -48,14 +55,18 @@ impl Sight {
         self.visible.contains(pos)
     }
 
-    /// Sieht der Spieler eine Einheit, die hier steht? `hidden` heißt, dass sie getarnt ist.
-    pub(super) fn spots(&self, pos: Vec2, hidden: bool) -> bool {
+    /// Kennt der Spieler den Standort dieser fremden Einheit? `hidden` heißt, dass sie getarnt ist.
+    pub(super) fn spots(&self, id: EntityId, pos: Vec2, hidden: bool) -> bool {
         let set = if hidden {
             &self.revealed
         } else {
             &self.visible
         };
-        set.contains(pos)
+        set.contains(pos) || self.has_located(id)
+    }
+
+    pub(super) fn spots_unit(&self, unit: &Unit) -> bool {
+        self.spots(unit.id, unit.pos, unit.hidden)
     }
 
     pub(super) fn sees_part_of(&self, area: Area) -> bool {
@@ -86,7 +97,7 @@ impl Sight {
         known.map(|s| Place::Area(s.area)).or_else(|| {
             let contact = find(contacts, target)?;
             match contact.place {
-                Place::Point(pos) if self.spots(pos, contact.hidden) => Some(contact.place),
+                Place::Point(pos) if self.spots(target, pos, contact.hidden) => Some(contact.place),
                 _ => None,
             }
         })
@@ -114,18 +125,26 @@ impl World {
             players,
             sights,
             map,
+            tick,
             ..
         } = self;
         for unit in units.iter_mut() {
             unit.exposed = unit.exposed.saturating_sub(1);
-            let conceals = rules.units[unit.kind].footing(map, unit.pos).conceals;
-            unit.hidden = conceals && unit.exposed == 0;
+            unit.settle();
+            let kind = &rules.units[unit.kind];
+            let conceals = kind.footing(map, unit.pos).conceals;
+            let lies_low = kind.lies_low && unit.is_set_up();
+            unit.hidden = (conceals || lies_low) && unit.exposed == 0;
+        }
+        let emitters = recon::emitters(rules, units);
+        for unit in units.iter_mut() {
+            unit.lose_link(&rules.units[unit.kind], &emitters);
         }
         let mut found_mines = false;
         for field in structures.iter_mut().filter(|s| s.form == Form::Minefield) {
             let owner = field.owner;
             for unit in units.iter().filter(|u| u.is_outside() && u.owner != owner) {
-                let range = Fx::from_num(rules.units[unit.kind].mine_sight() * CELL_SIZE);
+                let range = Fx::from_num(rules.units[unit.kind].mine_sight(unit) * CELL_SIZE);
                 if range > 0 && field.area.is_within(unit.pos, range) {
                     found_mines |= field.reveal_to(unit.owner);
                 }
@@ -143,7 +162,7 @@ impl World {
             for unit in units.iter().filter(|u| !is_blind(u)) {
                 let radius = if unit.owner == player {
                     let bonus = progress::bonus_of(rules, players, map, unit);
-                    rules.units[unit.kind].sight * (100 + bonus.sight) / 100
+                    rules.units[unit.kind].sight_of(unit) * (100 + bonus.sight) / 100
                 } else if (structures.iter()).any(|s| s.owner == unit.owner && s.form.is_building())
                 {
                     continue;
@@ -161,6 +180,7 @@ impl World {
                 look(structure.area.centre(), radius);
             }
             sight.explored.add_all(&sight.visible);
+            sight.locate(player, units, &emitters, *tick);
 
             // Was gerade einsehbar ist, wird durch den wahren Stand ersetzt. Dabei verschwindet
             // auch, was es nicht mehr gibt.
@@ -277,9 +297,12 @@ impl<'a> View<'a> {
     /// Eigene und sichtbare fremde Einheiten. Fremde an Bord bleiben verborgen.
     pub fn units(self) -> impl Iterator<Item = &'a Unit> {
         let units = self.world.units().iter();
-        units.filter(move |u| {
-            u.owner == self.player || u.is_outside() && self.sight.spots(u.pos, u.hidden)
-        })
+        units.filter(move |u| u.owner == self.player || u.is_outside() && self.sight.spots_unit(u))
+    }
+
+    /// Kennt der Spieler den Standort der Einheit nur durch ein Radar oder ihre Störsignale?
+    pub fn has_located(self, unit: &Unit) -> bool {
+        self.sight.has_located(unit.id)
     }
 
     /// Eigene Gebäude, danach fremde, so wie sie zuletzt aussahen.

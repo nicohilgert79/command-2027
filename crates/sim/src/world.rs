@@ -11,6 +11,7 @@ mod movement;
 mod oil;
 mod plans;
 mod progress;
+mod recon;
 mod sight;
 mod site;
 mod supply;
@@ -254,6 +255,13 @@ pub enum Event {
         weapon: usize,
         at: Vec2,
     },
+    /// Ein Störsender hat eine anfliegende Drohne abgelenkt.
+    Jammed {
+        /// Wem die Drohne gehörte.
+        owner: PlayerId,
+        pos: Vec2,
+        weapon: usize,
+    },
     /// Geschoss vor dem Ziel abgeschossen.
     Intercepted {
         /// Wem das Geschoss gehörte.
@@ -310,8 +318,12 @@ pub struct Unit {
     pub rank: usize,
     /// Steht getarnt und ist nur aus der Nähe zu entdecken.
     pub hidden: bool,
+    /// Ein Störsender hat die Funkverbindung zu ihrer Drohne unterbrochen.
+    pub jammed: bool,
     /// Sitzt in einem Fahrzeug oder Gebäude.
     pub aboard: Option<Berth>,
+    /// So viele Ticks steht sie schon, bis ihr Gerät arbeitet.
+    rest: u32,
     /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
     exposed: u32,
     speed: Fx,
@@ -486,7 +498,9 @@ impl World {
             experience: 0,
             rank: 0,
             hidden: false,
+            jammed: false,
             aboard: None,
+            rest: 0,
             exposed: 0,
             speed: Fx::ZERO,
             pace: 100,
@@ -613,8 +627,10 @@ impl World {
         self.pump(&running);
         self.schedule_flights(&running);
         self.fire();
+        self.trace_gunfire();
         self.launch();
         self.intercept();
+        self.divert_drones();
         self.fly();
         self.remove_destroyed();
         self.abandon_wrecks();

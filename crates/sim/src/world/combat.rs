@@ -49,6 +49,8 @@ pub struct Projectile {
     pub(super) power: i32,
     /// Ziel, dem eine Lenkwaffe folgt.
     pub(super) target: Option<EntityId>,
+    /// Ferngelenkt und schon durch einen Störsender abgelenkt.
+    pub(super) is_jammed: bool,
 }
 
 impl Projectile {
@@ -108,7 +110,7 @@ impl World {
         if aboard || !self.structure(target).is_none_or(is_target) {
             return;
         }
-        if !unit.is_some_and(|u| sight.spots(u.pos, u.hidden)) && !sight.knows_structure(target) {
+        if !unit.is_some_and(|u| sight.spots_unit(u)) && !sight.knows_structure(target) {
             return;
         }
         let airborne = unit.is_some_and(|u| self.rules.units[u.kind].flies());
@@ -364,7 +366,7 @@ impl World {
         let culprit = berth.map_or(shell.shooter, |b| b.carrier);
         let unit = self.unit(culprit);
         let is_visible = match unit {
-            Some(unit) => sight.spots(unit.pos, unit.hidden),
+            Some(unit) => sight.spots_unit(unit),
             None if self.structure(culprit).is_some() => sight.knows_structure(culprit),
             None => return,
         };
@@ -537,7 +539,7 @@ impl Gun {
             (idle || !c.is_minor)
                 && shooter.can_hit(c)
                 && match c.place {
-                    Place::Point(pos) => sight.spots(pos, c.hidden),
+                    Place::Point(pos) => sight.spots(c.id, pos, c.hidden),
                     Place::Area(_) => sight.place_of(contacts, c.id).is_some(),
                 }
         };
@@ -620,6 +622,7 @@ impl Gun {
             airborne: target.is_airborne(),
             power: 100 + bonus.damage,
             target: guided.then_some(target.id),
+            is_jammed: false,
         })
     }
 }

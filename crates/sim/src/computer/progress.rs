@@ -110,8 +110,10 @@ impl Turn<'_> {
         let marks: Vec<Mark> = units.chain(structures).collect();
         for weapon in ready {
             let kind = &self.rules.weapons[weapon];
-            let best = marks
+            let suitable = marks
                 .iter()
+                .filter(|m| self.view.has_explored(m.at) && !self.is_jammed(kind, m.at));
+            let best = suitable
                 .map(|mark| (self.harvest(kind, &marks, mark.at), mark.at))
                 .max_by_key(|(worth, at)| (*worth, at.y, at.x));
             if let Some((_, at)) = best.filter(|(worth, _)| *worth >= WORTHWHILE_STRIKE) {

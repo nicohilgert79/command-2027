@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -74,6 +74,8 @@ func _run() -> void:
 				await _test_nations()
 			"works":
 				await _test_works()
+			"recon":
+				await _test_recon()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -1039,6 +1041,83 @@ func _test_works() -> void:
 	_check(_world.works.size() == count + 1 and fields[0].is_complete() and fields[0].state.mines == 6, "ein Minenfeld mit sechs Minen liegt bereit")
 
 
+## Spähwagen, Radar, Störsender und Drohnentrupp: Gerät im Stand, Anzeigen und Störung.
+func _test_recon() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) \
+		+ "army: [(role: ScoutVehicle, count: 1), (role: CounterBatteryRadar, count: 1), (role: Jammer, count: 1), (role: DroneTeam, count: 1), (role: Artillery, count: 1)])"
+	for faction in 5:
+		_main.start(faction, 3, -1)
+		_simulation.viewer = -1
+		_advance(1)
+		for category: String in ["scout_vehicle", "counter_battery_radar", "jammer"]:
+			_check(_with_role(category, 0)._rig != null, "%s hat ein eigenes Gerät" % _with_role(category, 0).type.name)
+		_check((_with_role("drone_team", 0) as SquadView)._drone != null, "%s hat eine Drohne" % _with_role("drone_team", 0).type.name)
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var radar := _with_role("counter_battery_radar", 0)
+	var team := _with_role("drone_team", 0) as SquadView
+	var scout := _with_role("scout_vehicle", 0)
+	_simulation.order_move(0, PackedInt32Array([radar.id, team.id, scout.id]), Vector2(radar.position.x + 24.0, radar.position.z), false)
+	_advance(4)
+	_check(not radar.set_up and not team.set_up, "unterwegs ist nichts aufgebaut")
+	_commander._select([radar], false)
+	await process_frame
+	_check("Baut auf" in _panel._details.text, "die Leiste sagt es")
+	_advance(80)
+	await process_frame
+	_check(radar.set_up and "Im Einsatz" in _panel._details.text, "im Stand arbeitet das Radar")
+	_check(scout.concealed, "der Spähwagen steht getarnt")
+	for i in 90:
+		radar._process(1.0 / 30.0)
+		team._drone._process(1.0 / 30.0)
+	_check(is_zero_approx(radar._rig.rotation.z) and team._drone.visible and team._drone._body.position.y > 8.0, "die Antenne steht, die Drohne ist oben")
+
+	# Ein Drohnentrupp des Gegners sieht für seine Haubitze. Unser Radar findet sie, obwohl sie im
+	# Nebel steht. Danach rückt der Störsender heran.
+	_simulation.viewer = 1
+	_advance(1)
+	var howitzer := _with_role("artillery", 1)
+	var ids := PackedInt32Array([howitzer.id, _with_role("drone_team", 1).id, _with_role("jammer", 1).id])
+	var from := Vector2(team.position.x, team.position.z)
+	var way := from.direction_to(Vector2(howitzer.position.x, howitzer.position.z))
+	_simulation.order_move(1, PackedInt32Array([ids[0]]), from + way * 135.0, false)
+	_simulation.order_move(1, PackedInt32Array([ids[1]]), from + way * 85.0, false)
+	_simulation.viewer = 0
+	_advance(1)
+	team = _with_role("drone_team", 0) as SquadView  # Der Seitenwechsel hat alle Ansichten erneuert.
+	var seen_located := false
+	for i in 400:
+		_advance(1)
+		if _world.vehicles.has(ids[0]) and _world.vehicles[ids[0]].located:
+			seen_located = true
+			break
+	_check(seen_located, "das Radar ortet die feuernde Haubitze")
+	# Damit die Geschütze den Versuch nicht vorzeitig beenden
+	var guns := PackedInt32Array([_with_role("artillery", 0).id, _with_role("scout_vehicle", 0).id])
+	_simulation.order_habit(0, guns, RtsSimulation.HOLDS_FIRE, true)
+	_simulation.order_move(1, ids.slice(0, 1), from + way * 250.0, false)
+	_simulation.order_move(1, ids.slice(2), from + way * 85.0, false)
+	for i in 500:
+		_advance(1)
+		if not _world.vehicles.has(team.id) or team.jammed:
+			break
+	_check(team.jammed, "der Störsender legt die Drohne lahm")
+	_commander._select([team], false)
+	await process_frame
+	_check("Gestört" in _panel._details.text, "die Leiste meldet es")
+	_check(_world.vehicles.has(ids[2]), "wer sendet, ist zu sehen")
+
+
+## Erste Einheit einer Rolle
+func _with_role(category: String, player: int) -> VehicleView:
+	for vehicle: VehicleView in _world.vehicles.values():
+		if vehicle.player == player and vehicle.type.category == category:
+			return vehicle
+	return null
+
+
 func _test_victory() -> void:
 	_check(not _enemy_base(), "die gegnerische Basis liegt im Nebel")
 	await _press(KEY_T)
@@ -1218,16 +1297,16 @@ func _test_care() -> void:
 
 	_choose(barracks)
 	await process_frame
-	_check(_panel._actions.size() == 3 and _panel._actions[2].cost > 0 and not barracks._annex.visible, "die Kaserne bietet das Lazarett an")
+	_check(_panel._actions.size() == 4 and _panel._actions[3].cost > 0 and not barracks._annex.visible, "die Kaserne bietet das Lazarett an")
 	var before := _simulation.supplies(0)
-	await _press(KEY_B)
+	await _press(KEY_N)
 	_advance(6)
 	await process_frame
-	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "B baut es an")
-	_check(_panel._actions[2].button.disabled and barracks._annex.visible, "es wächst auf dem Dach und lässt sich kein zweites Mal bestellen")
+	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "N baut es an")
+	_check(_panel._actions[3].button.disabled and barracks._annex.visible, "es wächst auf dem Dach und lässt sich kein zweites Mal bestellen")
 	_advance(120)
 	await process_frame
-	_check(barracks.has_annex() and _panel._actions.size() == 2, "das Lazarett ist fertig")
+	_check(barracks.has_annex() and _panel._actions.size() == 3, "das Lazarett ist fertig")
 	_check("Behandelt Trupps" in _panel._details.text, "die Leiste nennt seine Reichweite")
 	_choose(workshop)
 	await process_frame

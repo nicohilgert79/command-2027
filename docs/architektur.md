@@ -121,6 +121,20 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   Höhenkarten, mit und ohne Gräben. `FieldWorks` baut die Modelle: Wo ein Graben in den nächsten mündet, bleibt die
   Wand offen, deshalb bekommen auch seine Nachbarn ein neues.
 
+## Aufklärung mit Gerät
+
+`world/recon.rs` behandelt alles, was mehr ist als ein Sichtkreis. Die Fähigkeiten stehen als Zahlen bei der Einheit,
+nicht bei der Rolle: `drone_sight_m`, `lies_low`, `radar_m` und `jamming_m`.
+
+- **Aufbauen:** Wer steht, richtet sich zwei Sekunden lang ein (`Unit::is_set_up`). Erst dann steigt die Drohne des
+  Trupps, tarnt sich der Spähwagen, arbeiten Radar und Störsender. Wer weggeschoben wird, beginnt von vorne.
+- **Radar:** Schießt eine Haubitze in seinem Umkreis, kennt sein Besitzer acht Sekunden lang ihren Ort (`Trace`). Fährt
+  sie acht Meter weiter, ist die Spur kalt.
+- **Störsender** nehmen fremden Drohnen im Umkreis die Sicht, fliegenden wie denen der Trupps. Schläge mit `is_drone`
+  verlieren dort ihr Ziel und gehen 14 bis 30 m daneben. Wer sendet, ist überall zu sehen.
+- **Im Bild:** `ReconFactory` baut Fahrzeuge und Drohnen. Mast oder Antenne sind ein eigenes Teil (`rig`), das
+  `VehicleView` im Stand ausfährt. Die Drohne eines Trupps (`TeamDrone`) ist nur Darstellung.
+
 ## Waffen
 
 Eine Waffe (`weapons.ron`) hat eine Schadensart, eine Flugbahn und zulässige Ziele.
@@ -288,6 +302,14 @@ Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
 (`computer/works.rs`), besetzt sie mit Trupps und lässt andere in Schützenpanzern mitfahren.
+
+Auf „Mittel“ und „Schwer“ stellt er Aufklärer auf (`computer/recon.rs`), Radar und Störsender aber erst, wenn er
+Haubitzen oder Drohnen des Gegners gesehen hat. Radar und Störsender bekommen einen Platz abseits der Wege seiner
+Transporter, sonst würden sie ständig weggeschoben. Störsender und Drohnentrupps folgen einem Angriff mit Abstand.
+Seine Schläge meiden bekannte Störsender.
+
+Geht ihm alles aus, verkauft er: für einen Transporter, für einen neuen Anfang mit Pionier und Nachschubzentrum oder,
+wenn es dafür nicht mehr reicht, für die letzten Panzer. Sonst stünden sich zwei Bankrotte ewig gegenüber.
 
 Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle fährt deshalb zum
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand

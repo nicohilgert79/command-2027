@@ -249,7 +249,7 @@ fn factory_produces_queued_vehicles_and_refunds_cancelled_ones() {
     build(&mut world, "power_plant", at);
 
     let kinds: Vec<usize> = world.products(world.structure(factory).unwrap()).collect();
-    assert_eq!(kinds.len(), 4);
+    assert_eq!(kinds.len(), 7);
     let kinds = kinds[..2].to_vec();
     let costs: Vec<u32> = kinds.iter().map(|k| world.rules().units[*k].cost).collect();
     let structure = factory;

@@ -137,8 +137,17 @@ fn only_some_weapons_reach_aircraft() {
     for unit in &rules.units {
         let hits_air = unit.weapon.map(|w| rules.weapons[w].can_hit(true));
         let expected = match unit.role {
-            Role::AirDefence | Role::InfantryFightingVehicle | Role::Infantry => Some(true),
-            Role::SupplyTruck | Role::Engineer | Role::ReconDrone | Role::CargoPlane => None,
+            Role::AirDefence
+            | Role::InfantryFightingVehicle
+            | Role::ScoutVehicle
+            | Role::Infantry => Some(true),
+            Role::SupplyTruck
+            | Role::Engineer
+            | Role::CounterBatteryRadar
+            | Role::Jammer
+            | Role::DroneTeam
+            | Role::ReconDrone
+            | Role::CargoPlane => None,
             _ => Some(false),
         };
         assert_eq!(hits_air, expected, "{}", unit.id);

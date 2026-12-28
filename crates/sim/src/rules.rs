@@ -71,12 +71,20 @@ pub enum Role {
     SupplyTruck,
     MainBattleTank,
     InfantryFightingVehicle,
+    /// Sieht weit und ist im Stand schwer zu entdecken.
+    ScoutVehicle,
     /// Panzerhaubitze: schießt weiter, als sie sieht.
     Artillery,
     /// Bekämpft nur Luftziele.
     AirDefence,
+    /// Ortet feuernde Geschütze.
+    CounterBatteryRadar,
+    /// Unterbricht im Umkreis den Funk fremder Drohnen und verrät dabei seinen Standort.
+    Jammer,
     Infantry,
     AntiTankTeam,
+    /// Zwei Soldaten mit einer kleinen Aufklärungsdrohne.
+    DroneTeam,
     AttackHelicopter,
     /// Unbewaffnet, sieht aber sehr weit.
     ReconDrone,
@@ -87,15 +95,19 @@ pub enum Role {
 }
 
 impl Role {
-    pub const ALL: [Self; 12] = [
+    pub const ALL: [Self; 16] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
         Self::InfantryFightingVehicle,
+        Self::ScoutVehicle,
         Self::Artillery,
         Self::AirDefence,
+        Self::CounterBatteryRadar,
+        Self::Jammer,
         Self::Infantry,
         Self::AntiTankTeam,
+        Self::DroneTeam,
         Self::AttackHelicopter,
         Self::ReconDrone,
         Self::CombatDrone,
@@ -113,10 +125,14 @@ impl Role {
             Self::SupplyTruck => "Transporter",
             Self::MainBattleTank => "Kampfpanzer",
             Self::InfantryFightingVehicle => "Schützenpanzer",
+            Self::ScoutVehicle => "Spähwagen",
             Self::Artillery => "Panzerhaubitze",
             Self::AirDefence => "Flugabwehr",
+            Self::CounterBatteryRadar => "Artillerieradar",
+            Self::Jammer => "Störsender",
             Self::Infantry => "Schützengruppe",
             Self::AntiTankTeam => "Panzerabwehrtrupp",
+            Self::DroneTeam => "Drohnentrupp",
             Self::AttackHelicopter => "Kampfhubschrauber",
             Self::ReconDrone => "Aufklärungsdrohne",
             Self::CombatDrone => "Kampfdrohne",
@@ -224,6 +240,15 @@ struct UnitFile {
     turn_deg_s: u32,
     radius_cm: u32,
     sight_m: u32,
+    /// So weit reicht der Blick mit einer Drohne. Ohne Funkverbindung bleibt es bei `sight_m`.
+    #[serde(default)]
+    drone_sight_m: u32,
+    #[serde(default)]
+    lies_low: bool,
+    #[serde(default)]
+    radar_m: u32,
+    #[serde(default)]
+    jamming_m: u32,
     cost: u32,
     build_s: u32,
     /// Fehlt bei unbewaffneten Fahrzeugen.
@@ -373,6 +398,9 @@ struct WeaponFile {
     /// Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
     #[serde(default)]
     interception: u32,
+    /// Ferngelenkt, deshalb durch Störsender abzulenken.
+    #[serde(default)]
+    is_drone: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -393,6 +421,14 @@ pub struct UnitType {
     pub radius: Fx,
     /// Sichtweite in Zellen.
     pub sight: i32,
+    /// Sichtweite einer Drohne in Zellen, 0 ohne Drohne.
+    pub drone_sight: i32,
+    /// Im Stand nur aus der Nähe zu entdecken, solange sie nicht schießt.
+    pub lies_low: bool,
+    /// In diesem Umkreis ortet sie im Stand feuernde Geschütze, 0 heißt gar nicht.
+    pub radar: Fx,
+    /// In diesem Umkreis stört sie im Stand fremde Drohnen, 0 heißt gar nicht.
+    pub jamming: Fx,
     pub cost: u32,
     pub build_ticks: u32,
     /// Index in [`Rules::weapons`].
@@ -601,6 +637,8 @@ pub struct WeaponType {
     pub burst_interval: u32,
     /// Aussicht einer Flugabwehr in Prozent, das Geschoss mit einem Versuch abzuschießen.
     pub interception: u32,
+    /// Ferngelenkt, deshalb durch Störsender abzulenken.
+    pub is_drone: bool,
 }
 
 impl WeaponType {
@@ -871,6 +909,7 @@ impl WeaponFile {
             burst: self.burst,
             burst_interval: ticks_from_ms(self.burst_interval_ms),
             interception: self.interception,
+            is_drone: self.is_drone,
         })
     }
 }
@@ -917,7 +956,8 @@ impl UnitFile {
         // dass die Sicht in ganzen Zellen rechnet. Nur Artillerie verlässt sich auf andere.
         let direct = weapon.filter(|w| weapons[*w].flight != Flight::Ballistic);
         let range = direct.map_or(Fx::ZERO, |w| weapons[w].range);
-        if Fx::from_num(self.sight_m) < range + Fx::from_num(2 * CELL_SIZE) {
+        let sight = self.sight_m.max(self.drone_sight_m);
+        if Fx::from_num(sight) < range + Fx::from_num(2 * CELL_SIZE) {
             return Err(DataError(format!(
                 "{owner}: sight_m muss mindestens {} m größer sein als die Reichweite der Waffe",
                 2 * CELL_SIZE
@@ -937,6 +977,10 @@ impl UnitFile {
             turn: turn_per_tick(self.turn_deg_s),
             radius: metres_from_cm(self.radius_cm),
             sight: cells_from_metres(self.sight_m),
+            drone_sight: cells_from_metres(self.drone_sight_m),
+            lies_low: self.lies_low,
+            radar: Fx::from_num(self.radar_m),
+            jamming: Fx::from_num(self.jamming_m),
             cost: self.cost,
             build_ticks: self.build_s * TICKS_PER_SECOND,
             weapon,

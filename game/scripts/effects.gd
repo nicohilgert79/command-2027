@@ -563,6 +563,14 @@ func starburst(at: Vector3, color: Color) -> void:
 	_puff(_smoke, at, Vector3.ZERO, Vector2(1.0, 4.5), 1.8, 1.0, 0.2, Color(0.5, 0.5, 0.52, 0.2))
 
 
+## Eine Drohne verliert die Verbindung und trudelt davon.
+func jam(at: Vector3) -> void:
+	sounds.play("jamming", at)
+	for i in 14:
+		_sparks.add(_any(1.0).normalized() * 6.0, Vector3(0.1, randf_range(0.2, 0.5), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(0.4, 0.75, 1.0))
+	float_text(at, "Signal gestört", Color(0.6, 0.85, 1.0))
+
+
 ## Text, der kurz aufsteigt und verblasst, etwa der Wert einer Lieferung.
 func float_text(at: Vector3, text: String, color: Color) -> void:
 	var label := Label3D.new()

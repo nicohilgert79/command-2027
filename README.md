@@ -5,9 +5,9 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
-Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion zehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
-Schützenpanzer, Panzerhaubitze, Flugabwehr, Schützengruppe, Panzerabwehrtrupp, Kampfhubschrauber
-und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
+Es gibt zwölf Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion vierzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
+Drohnentrupp, Kampfhubschrauber und Aufklärungsdrohne. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
 
 ## Starten
@@ -32,7 +32,7 @@ Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
    Transporter ist dabei und beginnt von selbst zu pendeln. Jede Fahrt bringt 300 Nachschub.
 2. Im Nachschubzentrum weitere Transporter bestellen. Leere Lager verschwinden, dann muss man sich
    auf der Karte ausbreiten.
-3. Das **Fahrzeugwerk** bauen, es liefert Panzer, Haubitzen und Flugabwehr. Aus der **Kaserne** kommen
+3. Das **Fahrzeugwerk** bauen, es liefert Panzer, Haubitzen, Flugabwehr und Aufklärer. Aus der **Kaserne** kommen
    Trupps zu Fuß, vom **Heeresflugplatz** Hubschrauber und Drohnen.
 4. Mit einem **Kraftwerk** für genug Strom sorgen. Fehlt welcher, arbeiten alle Werke langsamer,
    und Flugabwehrstellungen schießen nicht.
@@ -61,8 +61,13 @@ langsamer, und Flüge kommen seltener.
 | Panzerabwehrtrupp | Panzer aller Art | Schützengruppen, Hubschraubern |
 | Kampfhubschrauber | Panzer, Haubitzen, Panzerabwehrtrupps | Flugabwehr, Schützenpanzern |
 | Aufklärungsdrohne | sieht weit, lenkt die Artillerie | Flugabwehr |
+| Spähwagen | leichte Fahrzeuge, Trupps; im Stand getarnt, entdeckt Minen | allem mit größerer Kanone |
+| Drohnentrupp | sieht im Stand doppelt so weit | fast allem |
+| Artillerieradar | zeigt feuernde Haubitzen im Umkreis von über 200 m | allem, es ist unbewaffnet |
+| Störsender | fremde Drohnen im Umkreis sehen nichts, Drohnenschläge gehen daneben | allem; wer sendet, wird entdeckt |
 
-Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer muss das Ziel für sie im Blick haben.
+Haubitzen schießen weiter, als sie sehen. Eine Drohne, ein Spähwagen oder ein Schützenpanzer muss das Ziel für sie im
+Blick haben. Drohnentrupp, Radar und Störsender arbeiten nur im Stand und brauchen zwei Sekunden, bis sie so weit sind.
 
 | Gelände | Vorteil | Nachteil |
 |---|---|---|

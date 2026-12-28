@@ -35,7 +35,13 @@
             (
                 id: "us_armour_3", name: "M88A2 Hercules", cost: 220,
                 text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 60),
+                )],
                 reality: (
                     status: InService,
                     armament: "Bergepanzer M88A2 Hercules",
@@ -148,7 +154,13 @@
             (
                 id: "eu_armour_3", name: "Bergepanzer 3 Büffel", cost: 220,
                 text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 60),
+                )],
                 reality: (
                     status: InService,
                     armament: "Bergepanzer 3 Büffel mit Kran und Winde",
@@ -261,7 +273,13 @@
             (
                 id: "cn_armour_3", name: "Bergepanzer", cost: 220,
                 text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 60),
+                )],
                 reality: (
                     status: InService,
                     armament: "Bergepanzer auf dem Fahrgestell des ZTQ-15",
@@ -374,7 +392,13 @@
             (
                 id: "ru_armour_3", name: "BREM-1M", cost: 220,
                 text: "Bergepanzer setzen beschädigte Fahrzeuge instand, sobald sie zehn Sekunden lang nicht getroffen werden.",
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 60))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 60),
+                )],
                 reality: (
                     status: InService,
                     armament: "Bergepanzer BREM-1M",
@@ -479,7 +503,13 @@
                 id: "ua_usa_2", name: "Abrams und Paladin", cost: 130,
                 text: "Gibt M1A1 SA Abrams und M109A6 frei. Bergepanzer M88 setzen Fahrzeuge instand.",
                 unlocks: ["ua_abrams", "ua_m109a6"],
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 45))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 45),
+                )],
                 reality: (
                     status: InService,
                     armament: "M1A1 SA mit 120-mm-Kanone, M109A6 mit 155-mm-Haubitze",
@@ -555,7 +585,13 @@
                 id: "ua_europe_2", name: "Leopard und PzH 2000", cost: 130,
                 text: "Gibt Leopard 2A6 und Panzerhaubitze 2000 frei. Bergepanzer 2 setzen Fahrzeuge instand.",
                 unlocks: ["ua_leopard", "ua_pzh_2000"],
-                boosts: [([MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence, Engineer], (repair: 45))],
+                boosts: [(
+                    [
+                        MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+                        CounterBatteryRadar, Jammer, Engineer,
+                    ],
+                    (repair: 45),
+                )],
                 reality: (
                     status: InService,
                     armament: "Leopard 2A6 mit 120-mm-Kanone, Panzerhaubitze 2000 mit 155-mm-Haubitze",

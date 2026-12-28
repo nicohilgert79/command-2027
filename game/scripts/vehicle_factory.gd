@@ -268,6 +268,8 @@ static func build(id: String, faction: int) -> Dictionary:
 	id = variant.get("of", id)
 	if AirDefenceFactory.WHEELED.has(id):
 		return AirDefenceFactory.build(id, materials)
+	if ReconFactory.has(id):
+		return ReconFactory.build(id, materials)
 	if WHEELED.has(id):
 		return _truck(WHEELED[id], materials)
 	var shape := TRACKED[id].merged(variant, true)
@@ -275,9 +277,9 @@ static func build(id: String, faction: int) -> Dictionary:
 		shape.erase(part)
 	var size: Vector3 = shape.size
 	var kit := MeshKit.new()
-	_hull(kit, shape)
+	hull(kit, shape)
 	var model := {
-		exhaust = _exhaust(kit, shape),
+		exhaust = exhaust(kit, shape),
 		gauge = size.z * 0.83,
 		track = size.z * 0.15,
 	}
@@ -285,11 +287,7 @@ static func build(id: String, faction: int) -> Dictionary:
 		_engineer_gear(kit, shape)
 	model.hull = kit.finish(materials)
 	if shape.has("turret"):
-		model.turret = _turret(shape).finish(materials)
-		model.mount = Vector3(shape.turret_x, size.y, 0.0)
-		var raised := _raised(shape)
-		model.muzzle = raised * Vector3(shape.gun, _gun_height(shape), 0.0)
-		model.aim = raised.basis.x
+		model.merge(turret(shape, materials))
 	elif AirDefenceFactory.TURRETS.has(id):
 		model.mount = Vector3(shape.turret_x, size.y, 0.0)
 		model.merge(AirDefenceFactory.turret(id, materials))
@@ -344,7 +342,7 @@ static func _plain(color: Color, roughness: float, metallic := 0.0) -> StandardM
 	return material
 
 
-static func _hull(kit: MeshKit, shape: Dictionary) -> void:
+static func hull(kit: MeshKit, shape: Dictionary) -> void:
 	var size: Vector3 = shape.size
 	var front := size.x / 2.0
 	var track := size.z * 0.15
@@ -508,7 +506,7 @@ static func _deck(kit: MeshKit, shape: Dictionary) -> void:
 
 
 ## Auspuffrohre. Liefert Austrittsstelle und Richtung der Abgase.
-static func _exhaust(kit: MeshKit, shape: Dictionary) -> Array[Vector3]:
+static func exhaust(kit: MeshKit, shape: Dictionary) -> Array[Vector3]:
 	var size: Vector3 = shape.size
 	var front := size.x / 2.0
 	match shape.grille:
@@ -538,6 +536,15 @@ static func _raised(shape: Dictionary) -> Transform3D:
 	var layers: Array = shape.turret
 	var pivot := Vector3(layers[1][0][0].x * 0.6, _gun_height(shape), 0.0)
 	return Transform3D(Basis(Vector3.BACK, shape.get("raise", 0.0)), pivot) * Transform3D(Basis.IDENTITY, -pivot)
+
+
+## Turm eines Kettenfahrzeugs: `turret`, `mount`, `muzzle` und `aim` wie in [method build].
+static func turret(shape: Dictionary, materials: Dictionary[StringName, Material]) -> Dictionary:
+	var raised := _raised(shape)
+	return {
+		turret = _turret(shape).finish(materials), mount = Vector3(shape.turret_x, shape.size.y, 0.0),
+		muzzle = raised * Vector3(shape.gun, _gun_height(shape), 0.0), aim = raised.basis.x,
+	}
 
 
 static func _turret(shape: Dictionary) -> MeshKit:

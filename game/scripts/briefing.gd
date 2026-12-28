@@ -13,6 +13,10 @@ const ROLES: Dictionary[String, Dictionary] = {
 	"air_defence": {good = "Hubschrauber und Drohnen.", bad = "Alles am Boden, dort ist sie wehrlos."},
 	"infantry": {good = "Andere Trupps. Billig und schnell ausgebildet.", bad = "Panzer aller Art, Artillerie."},
 	"anti_tank_team": {good = "Panzer aller Art, auch auf große Entfernung.", bad = "Schützengruppen, Hubschrauber."},
+	"scout_vehicle": {good = "Leichte Fahrzeuge und Trupps. Sieht weit, entdeckt Minen und ist getarnt, sobald er steht.", bad = "Alles mit einer größeren Kanone."},
+	"counter_battery_radar": {good = "Zeigt gegnerische Haubitzen, die im Umkreis feuern, auch im Nebel.", bad = "Unbewaffnet. Arbeitet nur im Stand."},
+	"jammer": {good = "Gegnerische Drohnen im Umkreis sehen nichts, Drohnenschläge gehen daneben.", bad = "Unbewaffnet. Arbeitet nur im Stand, und wer sendet, wird entdeckt."},
+	"drone_team": {good = "Schickt im Stand eine kleine Drohne hoch und sieht damit weit.", bad = "Fast wehrlos. Unterwegs und gestört sieht er kaum etwas."},
 	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
 	"combat_drone": {good = "Fahrzeuge und Gebäude. Sieht weit und fliegt lange.", bad = "Flugabwehr aller Art, langsam und verletzlich."},
 	"cargo_plane": {good = "Wirft Nachschub über einer Abwurfzone ab.", bad = "Unbewaffnet, leichte Beute der Flugabwehr."},
@@ -24,8 +28,8 @@ const STRUCTURES: Dictionary[String, String] = {
 	"headquarters": "Stellt Pionierfahrzeuge her und liefert etwas Strom.",
 	"supply_centre": "Hier laden Transporter ab. Ein Transporter ist dabei. Baue es in die Nähe eines Lagers.",
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
-	"vehicle_factory": "Stellt Panzer, Haubitzen und Flugabwehr her.",
-	"barracks": "Bildet Schützengruppen und Panzerabwehrtrupps aus. Lässt sich um ein Lazarett erweitern.",
+	"vehicle_factory": "Stellt Panzer, Spähwagen, Haubitzen, Flugabwehr, Radare und Störsender her.",
+	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Drohnentrupps aus. Lässt sich um ein Lazarett erweitern.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
 	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
 	"research_centre": "Ohne Forschungszentrum bleibt es bei der ersten Stufe jedes Entwicklungswegs. Geht es verloren, behältst du, was du schon erforscht hast.",
@@ -60,7 +64,22 @@ static func of_unit(type: Dictionary) -> String:
 		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
 	if type.seats:
 		text += "\nNimmt einen Trupp mit."
+	var gear := of_gear(type)
+	if gear:
+		text += "\n%s." % ". ".join(gear)
 	return text + "\n[color=#a9b5a6]Vorbild: %s[/color]" % type.armament
+
+
+## Was das Gerät eines Aufklärers leistet, je Fähigkeit ein Satz.
+static func of_gear(type: Dictionary) -> PackedStringArray:
+	var gear := PackedStringArray()
+	if type.radar > 0.0:
+		gear.append("Ortet im Umkreis von %d m" % roundi(type.radar))
+	if type.jamming > 0.0:
+		gear.append("Stört im Umkreis von %d m" % roundi(type.jamming))
+	if type.blind_sight > 0.0:
+		gear.append("Sieht mit der Drohne %d m, ohne sie %d m" % [roundi(type.sight), roundi(type.blind_sight)])
+	return gear
 
 
 ## Hinweis zu einem Schlag aus der Ferne in BBCode.

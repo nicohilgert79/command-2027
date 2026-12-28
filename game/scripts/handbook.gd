@@ -18,8 +18,8 @@ enum Tab { UNITS, STRUCTURES, GROUNDS, ORDERS, DUELS }
 ## Ab diesem Verhältnis der Zeiten gilt ein Duell als entschieden.
 const CLEAR_WIN := 1.4
 ## Rollen, die in der Übersicht stehen, in dieser Reihenfolge
-const FIGHTERS: Array[String] = ["main_battle_tank", "infantry_fighting_vehicle", "artillery", "air_defence", "infantry", "anti_tank_team", "attack_helicopter", "combat_drone"]
-const TARGETS: Array[String] = ["engineer", "supply_truck", "recon_drone"]
+const FIGHTERS: Array[String] = ["main_battle_tank", "infantry_fighting_vehicle", "scout_vehicle", "artillery", "air_defence", "infantry", "anti_tank_team", "attack_helicopter", "combat_drone"]
+const TARGETS: Array[String] = ["engineer", "supply_truck", "drone_team", "recon_drone"]
 
 ## Befehle nach Themen: Taste oder Maustaste und was geschieht. Bei einer Zahl steht dort die
 ## Beschriftung dieser Taste auf der angeschlossenen Tastatur.
@@ -266,7 +266,11 @@ func _show_unit(kind: int) -> void:
 	var type := unit_types[kind]
 	var notes: Dictionary = Briefing.ROLES[type.category]
 	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost)], ["Bauzeit", "%d s" % type.seconds], ["Trefferpunkte", Hud.format_number(type.hit_points)],
-		["Tempo", "%d m/s" % roundi(type.speed)], ["Sichtweite", "%d m" % type.sight]]
+		["Tempo", "%d m/s" % roundi(type.speed)], ["Sichtweite", "%d m" % type.sight if type.blind_sight <= 0.0 else "%d m, ohne Drohne %d m" % [roundi(type.sight), roundi(type.blind_sight)]]]
+	if type.radar > 0.0:
+		facts.append(["Ortet bis", "%d m" % roundi(type.radar)])
+	if type.jamming > 0.0:
+		facts.append(["Stört bis", "%d m" % roundi(type.jamming)])
 	if type.armed:
 		facts.append(["Waffe", type.weapon])
 		facts.append(["Reichweite", "%d m" % roundi(type.range) if type.min_range <= 0.0 else "%d bis %d m" % [roundi(type.min_range), roundi(type.range)]])

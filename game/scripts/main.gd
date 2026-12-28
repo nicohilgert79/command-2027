@@ -213,6 +213,8 @@ func _process(delta: float) -> void:
 				_celebrate(event.upgrade)
 			"strike":
 				_announce_strike(event)
+			"jammed":
+				_report_jamming(event)
 			"delivered":
 				var source := _world.deliverer(event.by)
 				if source and source.player == PLAYER:
@@ -443,6 +445,11 @@ func _announce_strike(event: Dictionary) -> void:
 		_sounds.signal_with("siren")
 		_hud.minimap.alarm(event.position)
 		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss: %s" % weapon.name, event.position, Hud.BAD)
+
+
+func _report_jamming(event: Dictionary) -> void:
+	var own: bool = event.player == PLAYER
+	_hud.report(preload("res://assets/icons/jammed.svg"), "Dein Drohnenschlag ist gestört" if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
 
 
 ## Meldet ein fertiges Gebäude oder seinen Anbau.

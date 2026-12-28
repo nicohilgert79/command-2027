@@ -3,6 +3,8 @@
 // `weapon` ist das Fahrzeug im Spiel unbewaffnet. `cargo` sind Kisten je Fahrt, `seats` die Trupps,
 // die mitfahren. Eine Schützengruppe und ein Panzerabwehrtrupp sind je eine Einheit.
 // `sight_m` ist die Sichtweite im Nebel des Krieges, sie muss größer sein als die Waffenreichweite.
+// `drone_sight_m` ist sie mit einer Drohne, die ein Störsender lahmlegen kann. `lies_low` tarnt eine
+// stehende Einheit, `radar_m` ortet feuernde Geschütze, `jamming_m` stört fremde Drohnen.
 // Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
 // docs/architektur.md.
 [
@@ -29,6 +31,18 @@
             status: InService,
             armament: "25-mm-Maschinenkanone M242, Doppelstarter für TOW, 7,62-mm-MG",
             source: "https://www.army.mil/article/255980/us_army_equips_first_unit_with_modernized_bradley",
+        ),
+    ),
+    (
+        id: "m1127", name: "M1127 Stryker",
+        faction: Usa, role: ScoutVehicle, armor: Light, mobility: Wheeled,
+        hit_points: 240, speed_cm_s: 1350, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 330,
+        sight_m: 112, lies_low: true, cost: 560, build_s: 9,
+        weapon: "m2hb",
+        reality: (
+            status: InService,
+            armament: "12,7-mm-MG M2 oder 40-mm-Granatwerfer Mk 19, Beobachtungsgerät LRAS3",
+            source: "https://en.wikipedia.org/wiki/Variants_of_the_Stryker",
         ),
     ),
     (
@@ -78,6 +92,28 @@
         ),
     ),
     (
+        id: "an_tpq_53", name: "AN/TPQ-53",
+        faction: Usa, role: CounterBatteryRadar, armor: None, mobility: Wheeled,
+        hit_points: 170, speed_cm_s: 1100, acceleration_cm_s2: 420, turn_deg_s: 80, radius_cm: 360,
+        sight_m: 60, radar_m: 230, cost: 900, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Radar gegen Raketen, Artillerie und Mörser",
+            source: "https://www.army.mil/article/89332/army_fields_next_generation_radar",
+        ),
+    ),
+    (
+        id: "tews_i", name: "ISV mit TEWS-I",
+        faction: Usa, role: Jammer, armor: None, mobility: Wheeled,
+        hit_points: 150, speed_cm_s: 1450, acceleration_cm_s2: 560, turn_deg_s: 110, radius_cm: 270,
+        sight_m: 60, jamming_m: 84, cost: 750, build_s: 11,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, elektronische Aufklärung und Störung",
+            source: "https://www.army.mil/article/288009/the_multi_domain_effects_platoon_a_brigade_level_solution_for_multidomain_operations",
+        ),
+    ),
+    (
         id: "us_rifle_squad", name: "Schützengruppe (M7)",
         faction: Usa, role: Infantry, armor: Infantry, mobility: Foot,
         hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
@@ -102,6 +138,17 @@
         ),
     ),
     (
+        id: "black_hornet_team", name: "Drohnentrupp (Black Hornet)",
+        faction: Usa, role: DroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 110, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 52, drone_sight_m: 104, cost: 350, build_s: 7,
+        reality: (
+            status: InService,
+            armament: "Handwaffen, Kleinstdrohne Black Hornet 3",
+            source: "https://en.wikipedia.org/wiki/Teledyne_FLIR_Black_Hornet",
+        ),
+    ),
+    (
         id: "ah_64e", name: "AH-64E Apache",
         faction: Usa, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 320, speed_cm_s: 1900, acceleration_cm_s2: 700, turn_deg_s: 130, radius_cm: 400,
@@ -117,7 +164,7 @@
         id: "rq_20b", name: "RQ-20B Puma",
         faction: Usa, role: ReconDrone, armor: Aircraft, mobility: Air,
         hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
-        sight_m: 120, cost: 400, build_s: 8,
+        sight_m: 16, drone_sight_m: 120, cost: 400, build_s: 8,
         reality: (
             status: InService,
             armament: "unbewaffnet, Tag- und Wärmebildkamera",
@@ -147,6 +194,18 @@
             status: InService,
             armament: "30-mm-Maschinenkanone MK 30-2/ABM, MG4A1",
             source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/schuetzenpanzer-puma",
+        ),
+    ),
+    (
+        id: "fennek", name: "Fennek",
+        faction: Europe, role: ScoutVehicle, armor: Light, mobility: Wheeled,
+        hit_points: 200, speed_cm_s: 1450, acceleration_cm_s2: 560, turn_deg_s: 105, radius_cm: 280,
+        sight_m: 116, lies_low: true, cost: 520, build_s: 8,
+        weapon: "mg3",
+        reality: (
+            status: InService,
+            armament: "7,62-mm-MG MG3 oder 40-mm-Granatmaschinenwaffe, Beobachtungsausstattung am Mast",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/spaehwagen-fennek",
         ),
     ),
     (
@@ -196,6 +255,28 @@
         ),
     ),
     (
+        id: "cobra", name: "COBRA",
+        faction: Europe, role: CounterBatteryRadar, armor: None, mobility: Wheeled,
+        hit_points: 190, speed_cm_s: 1100, acceleration_cm_s2: 420, turn_deg_s: 75, radius_cm: 370,
+        sight_m: 60, radar_m: 240, cost: 950, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Artillerieortungsradar",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/artillerieortungsradar-cobra",
+        ),
+    ),
+    (
+        id: "hummel", name: "Störpanzer Hummel",
+        faction: Europe, role: Jammer, armor: Light, mobility: Wheeled,
+        hit_points: 260, speed_cm_s: 1200, acceleration_cm_s2: 460, turn_deg_s: 85, radius_cm: 330,
+        sight_m: 60, jamming_m: 92, cost: 900, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "7,62-mm-MG MG3, Störsender im VHF- und UHF-Bereich",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/landsysteme-bundeswehr/stoerpanzer-hummel",
+        ),
+    ),
+    (
         id: "de_rifle_squad", name: "Jägergruppe (G95)",
         faction: Europe, role: Infantry, armor: Infantry, mobility: Foot,
         hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
@@ -220,6 +301,17 @@
         ),
     ),
     (
+        id: "mikado_team", name: "Drohnentrupp (MIKADO)",
+        faction: Europe, role: DroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 110, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 52, drone_sight_m: 104, cost: 350, build_s: 7,
+        reality: (
+            status: InService,
+            armament: "Handwaffen, Mikroaufklärungsdrohne MIKADO",
+            source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/drohne-mikado",
+        ),
+    ),
+    (
         id: "tiger", name: "Tiger",
         faction: Europe, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 300, speed_cm_s: 2000, acceleration_cm_s2: 720, turn_deg_s: 140, radius_cm: 400,
@@ -235,7 +327,7 @@
         id: "luna", name: "LUNA",
         faction: Europe, role: ReconDrone, armor: Aircraft, mobility: Air,
         hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
-        sight_m: 120, cost: 400, build_s: 8,
+        sight_m: 16, drone_sight_m: 120, cost: 400, build_s: 8,
         reality: (
             status: InService,
             armament: "unbewaffnet, Tag- und Wärmebildkamera",
@@ -265,6 +357,18 @@
             status: InService,
             armament: "100-mm-Kanone, koaxiale 30-mm-Maschinenkanone, 7,62-mm-MG",
             source: "https://www.army-technology.com/projects/zbd-04a-tracked-infantry-fighting-vehicle/",
+        ),
+    ),
+    (
+        id: "csk_131", name: "CSK-131",
+        faction: China, role: ScoutVehicle, armor: Light, mobility: Wheeled,
+        hit_points: 210, speed_cm_s: 1450, acceleration_cm_s2: 560, turn_deg_s: 105, radius_cm: 290,
+        sight_m: 112, lies_low: true, cost: 540, build_s: 8,
+        weapon: "csk_131_127mm",
+        reality: (
+            status: InService,
+            armament: "12,7-mm-MG und 35-mm-Granatwerfer in fernbedienter Waffenstation, Mast mit Kamera und Radar",
+            source: "https://en.wikipedia.org/wiki/Dongfeng_Mengshi",
         ),
     ),
     (
@@ -314,6 +418,30 @@
         ),
     ),
     (
+        id: "slc_2", name: "SLC-2",
+        faction: China, role: CounterBatteryRadar, armor: None, mobility: Wheeled,
+        hit_points: 170, speed_cm_s: 1100, acceleration_cm_s2: 420, turn_deg_s: 80, radius_cm: 360,
+        sight_m: 60, radar_m: 220, cost: 900, build_s: 12,
+        // Der Bericht nennt die Volksbefreiungsarmee als mutmaßlichen Nutzer. Etwas Besseres ist nicht frei
+        // zugänglich.
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Radar gegen Raketen, Artillerie und Mörser",
+            source: "https://www.asianmilitaryreview.com/2022/09/cetc-highlights-its-latest-slc-2e-weapon-locating-radar/",
+        ),
+    ),
+    (
+        id: "ctl_181a_ew", name: "CTL-181A EloKa",
+        faction: China, role: Jammer, armor: Light, mobility: Wheeled,
+        hit_points: 210, speed_cm_s: 1350, acceleration_cm_s2: 540, turn_deg_s: 100, radius_cm: 300,
+        sight_m: 60, jamming_m: 88, cost: 800, build_s: 11,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, elektronische Kampfführung",
+            source: "https://en.wikipedia.org/wiki/Dongfeng_Mengshi",
+        ),
+    ),
+    (
         id: "cn_rifle_squad", name: "Schützengruppe (QBZ-191)",
         faction: China, role: Infantry, armor: Infantry, mobility: Foot,
         hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
@@ -338,6 +466,17 @@
         ),
     ),
     (
+        id: "mavic_2_team", name: "Drohnentrupp (Mavic 2)",
+        faction: China, role: DroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 110, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 52, drone_sight_m: 104, cost: 350, build_s: 7,
+        reality: (
+            status: InService,
+            armament: "Handwaffen, handelsübliche Drohne DJI Mavic 2",
+            source: "https://www.canada.ca/en/army/services/canadian-army-journal/articles/2025/21-2-garcia-pla-new-technologies-in-urban-warfare.html",
+        ),
+    ),
+    (
         id: "z_10", name: "Z-10",
         faction: China, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 300, speed_cm_s: 1950, acceleration_cm_s2: 700, turn_deg_s: 135, radius_cm: 400,
@@ -353,7 +492,7 @@
         id: "ch_802", name: "CH-802",
         faction: China, role: ReconDrone, armor: Aircraft, mobility: Air,
         hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
-        sight_m: 120, cost: 400, build_s: 8,
+        sight_m: 16, drone_sight_m: 120, cost: 400, build_s: 8,
         reality: (
             status: InService,
             armament: "unbewaffnet, Tag- und Wärmebildkamera",
@@ -383,6 +522,18 @@
             status: InService,
             armament: "100-mm-Kanone 2A70, 30-mm-Maschinenkanone 2A72, 7,62-mm-MG PKTM",
             source: "https://armyrecognition.com/news/army-news/2026/russia-increases-bmp-3-ifv-production-40-with-new-drone-and-mine-protection-for-ukraine-war",
+        ),
+    ),
+    (
+        id: "brm_1km", name: "BRM-1KM",
+        faction: Russia, role: ScoutVehicle, armor: Light, mobility: Tracked,
+        hit_points: 240, speed_cm_s: 1150, acceleration_cm_s2: 500, turn_deg_s: 95, radius_cm: 310,
+        sight_m: 112, lies_low: true, cost: 640, build_s: 9,
+        weapon: "2a72",
+        reality: (
+            status: InService,
+            armament: "30-mm-Maschinenkanone 2A72, 7,62-mm-MG PKT, Gefechtsfeldradar 1L111M-1",
+            source: "https://armyrecognition.com/focus-analysis-conflicts/army/conflicts-in-the-world/russia-ukraine-war-2022/ukrainian-soldiers-capture-a-brm-1k-model-2021-most-modern-reconnaissance-vehicle-of-russian-army",
         ),
     ),
     (
@@ -432,6 +583,28 @@
         ),
     ),
     (
+        id: "zoopark_1m", name: "Soopark-1M",
+        faction: Russia, role: CounterBatteryRadar, armor: Light, mobility: Tracked,
+        hit_points: 240, speed_cm_s: 1000, acceleration_cm_s2: 400, turn_deg_s: 75, radius_cm: 350,
+        sight_m: 60, radar_m: 225, cost: 950, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Artillerieortungsradar 1L260",
+            source: "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2018/russian-central-military-district-inducts-zoopark-1m-counterbattery-radars",
+        ),
+    ),
+    (
+        id: "borisoglebsk_2", name: "Borissoglebsk-2",
+        faction: Russia, role: Jammer, armor: Light, mobility: Tracked,
+        hit_points: 240, speed_cm_s: 1000, acceleration_cm_s2: 420, turn_deg_s: 80, radius_cm: 330,
+        sight_m: 60, jamming_m: 96, cost: 900, build_s: 12,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Störsender gegen Funk und Satellitennavigation",
+            source: "https://en.wikipedia.org/wiki/Borisoglebsk-2",
+        ),
+    ),
+    (
         id: "ru_rifle_squad", name: "Schützengruppe (AK-12)",
         faction: Russia, role: Infantry, armor: Infantry, mobility: Foot,
         hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
@@ -456,6 +629,17 @@
         ),
     ),
     (
+        id: "eleron_3_team", name: "Drohnentrupp (Eleron-3)",
+        faction: Russia, role: DroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 110, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 52, drone_sight_m: 104, cost: 350, build_s: 7,
+        reality: (
+            status: InService,
+            armament: "Handwaffen, Aufklärungsdrohne Eleron-3",
+            source: "https://en.wikipedia.org/wiki/Eleron-3",
+        ),
+    ),
+    (
         id: "ka_52m", name: "Ka-52M",
         faction: Russia, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 330, speed_cm_s: 1850, acceleration_cm_s2: 680, turn_deg_s: 130, radius_cm: 400,
@@ -471,7 +655,7 @@
         id: "orlan_10", name: "Orlan-10",
         faction: Russia, role: ReconDrone, armor: Aircraft, mobility: Air,
         hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
-        sight_m: 120, cost: 400, build_s: 8,
+        sight_m: 16, drone_sight_m: 120, cost: 400, build_s: 8,
         reality: (
             status: InService,
             armament: "unbewaffnet, Tag- und Wärmebildkamera",
@@ -501,6 +685,18 @@
             status: InService,
             armament: "30-mm-Maschinenkanone 2A42, Panzerabwehrlenkwaffe 9M113 Konkurs",
             source: "https://en.wikipedia.org/wiki/BMP-2",
+        ),
+    ),
+    (
+        id: "brdm_2l1", name: "BRDM-2L1",
+        faction: Ukraine, role: ScoutVehicle, armor: Light, mobility: Wheeled,
+        hit_points: 200, speed_cm_s: 1350, acceleration_cm_s2: 540, turn_deg_s: 100, radius_cm: 290,
+        sight_m: 112, lies_low: true, cost: 500, build_s: 8,
+        weapon: "kpvt",
+        reality: (
+            status: InService,
+            armament: "14,5-mm-MG KPWT, 7,62-mm-MG PKT, Wärmebildgerät",
+            source: "https://www.armyrecognition.com/archives/archives-land-defense/land-defense-2020/ukraine-army-gets-upgraded-brdm-2l1-armored-reconnaissance-vehicles",
         ),
     ),
     (
@@ -550,6 +746,28 @@
         ),
     ),
     (
+        id: "an_tpq_36", name: "AN/TPQ-36",
+        faction: Ukraine, role: CounterBatteryRadar, armor: None, mobility: Wheeled,
+        hit_points: 150, speed_cm_s: 1200, acceleration_cm_s2: 460, turn_deg_s: 85, radius_cm: 340,
+        sight_m: 60, radar_m: 205, cost: 850, build_s: 11,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Radar gegen Artillerie und Mörser",
+            source: "https://www.army.mil/article/158630/us_delivers_two_q_36_counter_battery_radar_systems_to_ukraine",
+        ),
+    ),
+    (
+        id: "bukovel_ad", name: "Bukowel-AD",
+        faction: Ukraine, role: Jammer, armor: None, mobility: Wheeled,
+        hit_points: 140, speed_cm_s: 1450, acceleration_cm_s2: 560, turn_deg_s: 110, radius_cm: 270,
+        sight_m: 60, jamming_m: 90, cost: 750, build_s: 11,
+        reality: (
+            status: InService,
+            armament: "unbewaffnet, Störsender gegen Drohnen",
+            source: "https://en.wikipedia.org/wiki/Bukovel_(counter_unmanned_aircraft_system)",
+        ),
+    ),
+    (
         id: "ua_rifle_squad", name: "Schützengruppe (AK-74)",
         faction: Ukraine, role: Infantry, armor: Infantry, mobility: Foot,
         hit_points: 240, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 240, radius_cm: 220,
@@ -574,6 +792,17 @@
         ),
     ),
     (
+        id: "mavic_3_team", name: "Drohnentrupp (Mavic 3)",
+        faction: Ukraine, role: DroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 110, speed_cm_s: 600, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 52, drone_sight_m: 104, cost: 350, build_s: 7,
+        reality: (
+            status: InService,
+            armament: "Handwaffen, handelsübliche Drohne DJI Mavic 3",
+            source: "https://en.wikipedia.org/wiki/DJI_Mavic",
+        ),
+    ),
+    (
         id: "mi_24", name: "Mi-24",
         faction: Ukraine, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 340, speed_cm_s: 1900, acceleration_cm_s2: 640, turn_deg_s: 115, radius_cm: 400,
@@ -589,7 +818,7 @@
         id: "leleka_100", name: "Leleka-100",
         faction: Ukraine, role: ReconDrone, armor: Aircraft, mobility: Air,
         hit_points: 60, speed_cm_s: 1600, acceleration_cm_s2: 600, turn_deg_s: 120, radius_cm: 200,
-        sight_m: 120, cost: 400, build_s: 8,
+        sight_m: 16, drone_sight_m: 120, cost: 400, build_s: 8,
         reality: (
             status: InService,
             armament: "unbewaffnet, Tag- und Wärmebildkamera",
@@ -697,7 +926,7 @@
         id: "ua_tb2", name: "Bayraktar TB2",
         faction: Ukraine, role: CombatDrone, armor: Aircraft, mobility: Air,
         hit_points: 150, speed_cm_s: 1500, acceleration_cm_s2: 500, turn_deg_s: 110, radius_cm: 380,
-        sight_m: 96, cost: 1200, build_s: 15,
+        sight_m: 16, drone_sight_m: 96, cost: 1200, build_s: 15,
         weapon: "mam_l",
         reality: (
             status: InService,
@@ -710,7 +939,7 @@
         id: "mq_1c", name: "MQ-1C Gray Eagle",
         faction: Usa, role: CombatDrone, armor: Aircraft, mobility: Air,
         hit_points: 160, speed_cm_s: 1500, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 390,
-        sight_m: 96, cost: 1250, build_s: 15,
+        sight_m: 16, drone_sight_m: 96, cost: 1250, build_s: 15,
         weapon: "hellfire_r",
         reality: (
             status: InService,
@@ -722,7 +951,7 @@
         id: "eu_tb2", name: "Bayraktar TB2",
         faction: Europe, role: CombatDrone, armor: Aircraft, mobility: Air,
         hit_points: 150, speed_cm_s: 1500, acceleration_cm_s2: 500, turn_deg_s: 110, radius_cm: 380,
-        sight_m: 96, cost: 1200, build_s: 15,
+        sight_m: 16, drone_sight_m: 96, cost: 1200, build_s: 15,
         weapon: "mam_l",
         reality: (
             status: InService,
@@ -734,7 +963,7 @@
         id: "gj_2", name: "GJ-2",
         faction: China, role: CombatDrone, armor: Aircraft, mobility: Air,
         hit_points: 160, speed_cm_s: 1550, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 390,
-        sight_m: 96, cost: 1250, build_s: 15,
+        sight_m: 16, drone_sight_m: 96, cost: 1250, build_s: 15,
         weapon: "akd_10_gj",
         reality: (
             status: InService,
@@ -746,7 +975,7 @@
         id: "orion", name: "Orion",
         faction: Russia, role: CombatDrone, armor: Aircraft, mobility: Air,
         hit_points: 150, speed_cm_s: 1450, acceleration_cm_s2: 500, turn_deg_s: 105, radius_cm: 380,
-        sight_m: 96, cost: 1150, build_s: 14,
+        sight_m: 16, drone_sight_m: 96, cost: 1150, build_s: 14,
         weapon: "vikhr",
         reality: (
             status: InService,

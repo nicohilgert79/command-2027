@@ -84,7 +84,7 @@ impl<'a> Layout<'a> {
         let own = world.structures.iter().filter(|s| s.owner == player);
         let structures = own.chain(sight.structures()).collect();
         let depots = sight.depots().iter().collect();
-        let foreign = |u: &&Unit| sight.spots(u.pos, u.hidden);
+        let foreign = |u: &&Unit| sight.spots_unit(u);
         Self::new(world, player, false, structures, depots, foreign)
     }
 

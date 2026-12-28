@@ -35,6 +35,7 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"zap": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
 	"bell": {files = 1, volume = -4.0, reach = 48.0, voices = 3},
 	"weld": {files = 3, volume = -19.0, reach = 14.0, voices = 3},
+	"jamming": {files = 1, volume = -12.0, reach = 34.0, voices = 2},
 }
 
 ## Töne der Oberfläche: Zahl der Fassungen, Lautstärke in dB und bei Meldungen eine Pause in Sekunden,

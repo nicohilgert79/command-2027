@@ -321,6 +321,30 @@ fn zap() -> Vec<f32> {
     sound
 }
 
+/// Eine Funkverbindung geht im Rauschen unter: Pfeifen, das zerhackt wird und abstürzt.
+fn jamming() -> Vec<f32> {
+    let mut rng = Rng::new(83);
+    let mut filter = Filter::default();
+    let mut phase = 0.0_f32;
+    let mut gate = 1.0;
+    let mut left = 0;
+    let mut sound: Vec<f32> = times(0.9)
+        .map(|t| {
+            if left == 0 {
+                gate = if rng.range(0.0, 1.0) < 0.6 { 1.0 } else { 0.0 };
+                left = rng.range(RATE * 0.012, RATE * 0.045) as u32;
+            }
+            left -= 1;
+            phase += (1500.0 - 1100.0 * t + 90.0 * sine(t, 31.0)) / RATE;
+            let whistle = (phase * std::f32::consts::TAU).sin() * gate * 0.5;
+            let noise = filter.step(rng.white(), 2600.0, 0.9).band * (1.2 - gate * 0.6);
+            (whistle + noise) * hit(t, 0.004, 0.32)
+        })
+        .collect();
+    fade_out(&mut sound, 0.2);
+    sound
+}
+
 /// Lichtbogen beim Schweißen: unruhiges Prasseln, dazwischen setzt er kurz aus.
 fn weld(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
@@ -399,6 +423,7 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("timber_1", timber(73)),
         ("timber_2", timber(75)),
         ("zap", zap()),
+        ("jamming", jamming()),
         ("bell", bell()),
         ("weld_1", weld(76)),
         ("weld_2", weld(77)),

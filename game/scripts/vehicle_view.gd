@@ -6,6 +6,8 @@ extends EntityView
 
 ## So lange bleibt ein Wrack liegen.
 const WRECK_SECONDS := 25.0
+## So lange brauchen Mast und Antenne zum Ausfahren.
+const RIG_SECONDS := 1.8
 
 ## Flächen, deren Shader selbst Ruß zeigt.
 const SOOTY: Array[StringName] = [&"paint", &"shade", &"light", &"track"]
@@ -28,6 +30,12 @@ var tends := false
 var holds := false
 ## Schießt nur auf ausdrücklichen Befehl.
 var holds_fire := false
+## Steht lange genug, dass Mast, Antenne oder Drohne im Einsatz sind.
+var set_up := false
+## Ein gegnerischer Störsender unterbricht die Verbindung zur Drohne.
+var jammed := false
+## Haubitze des Gegners, die nur durch das Artillerieradar bekannt ist.
+var located := false
 ## Sitzt in einem Fahrzeug oder Bunker und ist draußen nicht zu sehen.
 var aboard := false:
 	set(value):
@@ -70,6 +78,10 @@ var _hull: MeshInstance3D
 var _soot := 0.0
 ## Rückstoß, klingt von 1 auf 0 ab.
 var _recoil := 0.0
+## Mast oder Antenne aus `ReconFactory.build` und wie weit sie ausgefahren sind, 0 bis 1
+var _rig: MeshInstance3D
+var _rig_shape := {}
+var _raised := 0.0
 
 
 ## Ist dieser Dauerbefehl eingeschaltet: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`?
@@ -101,6 +113,11 @@ func setup(model: Dictionary) -> void:
 		_muzzle = model.muzzle
 		_aim = model.get("aim", Vector3.RIGHT)
 		_fixed = model.get("fixed", false)
+	if model.has("rig"):
+		_rig_shape = model.rig
+		_rig = _part(_rig_shape.mesh)
+		(_turret if _rig_shape.get("on_turret", false) else self as Node3D).add_child(_rig)
+		_show_rig()
 	for at: Vector3 in model.get("crates", []):
 		var crate := MeshInstance3D.new()
 		crate.mesh = StructureFactory.crate()
@@ -122,12 +139,30 @@ func _add_ring() -> void:
 
 
 func _ready() -> void:
-	set_process(_turret != null)
+	set_process(_turret != null or _rig != null)
 
 
 func _process(delta: float) -> void:
-	_recoil = move_toward(_recoil, 0.0, delta * 3.0)
-	_gun_mesh.position = _aim * -0.3 * _recoil * _recoil
+	if _gun_mesh:
+		_recoil = move_toward(_recoil, 0.0, delta * 3.0)
+		_gun_mesh.position = _aim * -0.3 * _recoil * _recoil
+	if _rig:
+		_raised = move_toward(_raised, 1.0 if set_up else 0.0, delta / RIG_SECONDS)
+		_show_rig()
+
+
+## Mast und Antenne fahren im Stand aus und schwenken dann hin und her.
+func _show_rig() -> void:
+	var share := smoothstep(0.0, 1.0, _raised)
+	_rig.position = _rig_shape.at + Vector3.UP * _rig_shape.lift * share
+	var turn: float = sin(Time.get_ticks_msec() * 0.0005 + get_instance_id() % 7) * _rig_shape.get("sweep", 0.0)
+	_rig.rotation = Vector3(0.0, turn * smoothstep(0.8, 1.0, _raised), _rig_shape.get("fold", 0.0) * (1.0 - share))
+
+
+## Sofort ausgefahren, etwa für Bilder.
+func raise_rig() -> void:
+	set_up = true
+	_raised = 1.0
 
 
 ## Übernimmt die Werte aus `RtsSimulation.unit_poses`. Der Turm dreht sich in der Simulation
@@ -167,7 +202,7 @@ func show_damage() -> void:
 
 
 func _set_soot(soot: float) -> void:
-	for part in [_hull, _gun_mesh]:
+	for part in [_hull, _gun_mesh, _rig]:
 		if part:
 			part.set_instance_shader_parameter("soot", soot)
 

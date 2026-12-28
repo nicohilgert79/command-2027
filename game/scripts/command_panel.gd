@@ -53,6 +53,8 @@ var power_short := false
 
 ## Beschreibt, was gerade angezeigt wird. Ändert es sich nicht, bleiben die Knöpfe stehen.
 var _shown := ""
+## Feste Angaben zur ausgewählten Einheit, darunter steht ihr Zustand.
+var _facts := ""
 ## Ebenso für die Warteschlange
 var _shown_queue := PackedInt32Array()
 var _structure: StructureView
@@ -144,8 +146,11 @@ func _show_units(units: Array[VehicleView]) -> void:
 			var details := "%s\n%s" % [type.role, weapon]
 			if type.seats and units.size() == 1:
 				details += "\n" + _describe_crew(units[0].id, "Fährt mit: %s", "Platz für einen Trupp")
+			for ability in Briefing.of_gear(type):
+				details += "\n" + ability
 			if rank > 0:
 				details += "\n%s: %s" % [ranks[rank - 1].name, ", ".join(ranks[rank - 1].effects)]
+			_facts = details
 			_introduce(portraits.unit(units[0].kind), type.name, details, units.size())
 		else:
 			for kind in counts:
@@ -168,8 +173,22 @@ func _show_units(units: Array[VehicleView]) -> void:
 		_missions[waiting].active = waiting == mission
 	if counts.size() == 1:
 		_health.value = healths.values()[0] / units.size()
+		var state := _condition(units)
+		_details.text = _facts + ("\n" + state if state else "")
 	for kind in _members:
 		_members[kind].health = healths[kind] / counts[kind]
+
+
+## Was Aufklärer mit ihrem Gerät gerade tun
+func _condition(units: Array[VehicleView]) -> String:
+	var type := units[0].type
+	if units.any(func(v: VehicleView) -> bool: return v.jammed):
+		return "Gestört: Die Drohne sieht nichts"
+	if not type.sets_up:
+		return ""
+	if units.all(func(v: VehicleView) -> bool: return v.set_up):
+		return "Im Einsatz" if not type.lies_low else "Steht getarnt"
+	return "Baut auf, sobald er steht" if not type.lies_low else "Tarnt sich, sobald er steht"
 
 
 func _show_structure(structure: StructureView, plan: Dictionary) -> void:

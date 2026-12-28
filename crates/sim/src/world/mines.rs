@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Minenfelder: Sie treffen nur Fahrzeuge, und der Gegner sieht sie erst, wenn ein Pionier oder eine
-//! Aufklärungsdrohne sie entdeckt oder wenn die erste hochgeht.
+//! Minenfelder: Sie treffen nur Fahrzeuge, und der Gegner sieht sie erst, wenn ein Pionier, ein
+//! Spähwagen oder eine Aufklärungsdrohne sie entdeckt oder wenn die erste hochgeht.
 
-use super::{Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, World, Wound};
+use super::{Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World, Wound};
 use crate::map::Gait;
 use crate::rules::{Form, Role, UnitType};
 
@@ -10,7 +10,7 @@ use crate::rules::{Form, Role, UnitType};
 const PAUSE: u32 = 22;
 /// So lange braucht ein Pionier für eine Mine.
 const CLEARING_TICKS: u32 = TICKS_PER_SECOND;
-/// Aus dieser Nähe entdecken Pioniere Minen, und so weit reicht der Blick einer Aufklärungsdrohne, in
+/// Aus dieser Nähe entdecken Pioniere und Spähwagen Minen, und so weit reicht der Blick einer Aufklärungsdrohne, in
 /// Zellen.
 const PROBE_SIGHT: i32 = 7;
 const DRONE_SIGHT: i32 = 13;
@@ -56,11 +56,11 @@ impl Structure {
 }
 
 impl UnitType {
-    /// So viele Zellen weit entdeckt sie Minen, 0 heißt gar nicht.
-    pub(super) fn mine_sight(&self) -> i32 {
+    /// So viele Zellen weit entdeckt diese Einheit gerade Minen, 0 heißt gar nicht.
+    pub(super) fn mine_sight(&self, unit: &Unit) -> i32 {
         match self.role {
-            Role::Engineer => PROBE_SIGHT,
-            Role::ReconDrone => DRONE_SIGHT,
+            Role::Engineer | Role::ScoutVehicle => PROBE_SIGHT,
+            Role::ReconDrone | Role::DroneTeam if self.sees_by_drone(unit) => DRONE_SIGHT,
             _ => 0,
         }
     }

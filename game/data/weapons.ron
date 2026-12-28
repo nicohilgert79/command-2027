@@ -52,6 +52,31 @@
         range_m: 48, scatter_cm: 220, projectile_speed_m_s: 145,
         turret_turn_deg_s: 95, reload_ms: 1500, burst: 4, burst_interval_ms: 134,
     ),
+    // --- Spähwagen ---
+    (
+        id: "m2hb", name: "12,7-mm-MG M2",
+        damage: 8, damage_kind: Autocannon, targets: Any,
+        range_m: 46, scatter_cm: 200, projectile_speed_m_s: 170,
+        turret_turn_deg_s: 130, reload_ms: 1500, burst: 6, burst_interval_ms: 100,
+    ),
+    (
+        id: "mg3", name: "7,62-mm-MG MG3",
+        damage: 9, damage_kind: SmallArms, targets: Any,
+        range_m: 42, scatter_cm: 180, projectile_speed_m_s: 200,
+        turret_turn_deg_s: 150, reload_ms: 1500, burst: 10, burst_interval_ms: 67,
+    ),
+    (
+        id: "csk_131_127mm", name: "12,7-mm-MG (CSK-131)",
+        damage: 8, damage_kind: Autocannon, targets: Any,
+        range_m: 46, scatter_cm: 200, projectile_speed_m_s: 170,
+        turret_turn_deg_s: 130, reload_ms: 1500, burst: 6, burst_interval_ms: 100,
+    ),
+    (
+        id: "kpvt", name: "14,5-mm-MG KPWT",
+        damage: 10, damage_kind: Autocannon, targets: Any,
+        range_m: 46, scatter_cm: 220, projectile_speed_m_s: 170,
+        turret_turn_deg_s: 110, reload_ms: 1500, burst: 5, burst_interval_ms: 100,
+    ),
     // --- Artillerie ---
     (
         id: "m284", name: "155-mm-Haubitze M284",
@@ -272,11 +297,12 @@
     ),
     // --- Schläge aus der Ferne, siehe upgrades.ron ---
     // `reload_ms` ist die Pause zwischen zwei Schlägen, `burst` die Zahl der Geschosse, `scatter_cm`
-    // die Streuung um das Ziel. Gelenkte suchen sich das wertvollste Ziel am gewählten Punkt.
+    // die Streuung um das Ziel. Gelenkte suchen sich das wertvollste Ziel am gewählten Punkt. Was mit
+    // `is_drone` fliegt, lenkt ein Störsender ab.
     (
         id: "fpv", name: "FPV-Drohnen",
         damage: 170, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 30,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
         range_m: 400, scatter_cm: 300, projectile_speed_m_s: 34,
         turret_turn_deg_s: 360, reload_ms: 60000, burst: 2, burst_interval_ms: 900,
     ),
@@ -304,56 +330,56 @@
     (
         id: "switchblade", name: "Switchblade 600",
         damage: 330, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 26,
+        flight: Guided, splash_cm: 150, interception: 26, is_drone: true,
         range_m: 400, scatter_cm: 200, projectile_speed_m_s: 42,
         turret_turn_deg_s: 360, reload_ms: 55000, burst: 1, burst_interval_ms: 0,
     ),
     (
         id: "switchblade_salvo", name: "Switchblade-Salve",
         damage: 300, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 26,
+        flight: Guided, splash_cm: 150, interception: 26, is_drone: true,
         range_m: 400, scatter_cm: 500, projectile_speed_m_s: 42,
         turret_turn_deg_s: 360, reload_ms: 150000, burst: 5, burst_interval_ms: 600,
     ),
     (
         id: "warmate", name: "Warmate",
         damage: 165, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 30,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
         range_m: 400, scatter_cm: 300, projectile_speed_m_s: 36,
         turret_turn_deg_s: 360, reload_ms: 55000, burst: 2, burst_interval_ms: 900,
     ),
     (
         id: "warmate_salvo", name: "Warmate-Salve",
         damage: 165, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 30,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
         range_m: 400, scatter_cm: 600, projectile_speed_m_s: 36,
         turret_turn_deg_s: 360, reload_ms: 150000, burst: 9, burst_interval_ms: 450,
     ),
     (
         id: "asn_301", name: "ASN-301",
         damage: 380, damage_kind: HighExplosive,
-        flight: Guided, splash_cm: 500, interception: 24,
+        flight: Guided, splash_cm: 500, interception: 24, is_drone: true,
         range_m: 400, scatter_cm: 200, projectile_speed_m_s: 44,
         turret_turn_deg_s: 360, reload_ms: 55000, burst: 1, burst_interval_ms: 0,
     ),
     (
         id: "asn_301_salvo", name: "ASN-301-Salve",
         damage: 300, damage_kind: HighExplosive,
-        flight: Guided, splash_cm: 500, interception: 24,
+        flight: Guided, splash_cm: 500, interception: 24, is_drone: true,
         range_m: 400, scatter_cm: 600, projectile_speed_m_s: 44,
         turret_turn_deg_s: 360, reload_ms: 150000, burst: 6, burst_interval_ms: 600,
     ),
     (
         id: "lancet", name: "Lancet",
         damage: 310, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 26,
+        flight: Guided, splash_cm: 150, interception: 26, is_drone: true,
         range_m: 400, scatter_cm: 200, projectile_speed_m_s: 45,
         turret_turn_deg_s: 360, reload_ms: 50000, burst: 1, burst_interval_ms: 0,
     ),
     (
         id: "lancet_salvo", name: "Lancet-Salve",
         damage: 300, damage_kind: ShapedCharge,
-        flight: Guided, splash_cm: 150, interception: 26,
+        flight: Guided, splash_cm: 150, interception: 26, is_drone: true,
         range_m: 400, scatter_cm: 500, projectile_speed_m_s: 45,
         turret_turn_deg_s: 360, reload_ms: 150000, burst: 5, burst_interval_ms: 600,
     ),

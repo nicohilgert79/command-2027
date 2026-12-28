@@ -111,6 +111,8 @@ func show_event(event: Dictionary) -> void:
 			_show_impact(event)
 		"intercepted":
 			effects.intercept(_on_ground(event.position), event.airborne, missile_model(event.weapon))
+		"jammed":
+			effects.jam(_on_ground(event.position) + Vector3.UP * 12.0)
 		"destroyed":
 			if vehicles.has(event.id):
 				vehicles[event.id].perish(effects)
@@ -250,6 +252,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.tends = flags & RtsSimulation.TENDS != 0
 		vehicle.holds = flags & RtsSimulation.HOLDS != 0
 		vehicle.holds_fire = flags & RtsSimulation.HOLDS_FIRE != 0
+		vehicle.set_up = flags & RtsSimulation.SET_UP != 0
+		vehicle.jammed = flags & RtsSimulation.JAMMED != 0
+		vehicle.located = flags & RtsSimulation.LOCATED != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0 and not is_aboard:

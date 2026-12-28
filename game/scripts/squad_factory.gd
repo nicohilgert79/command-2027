@@ -16,6 +16,7 @@ const UNIFORMS: Array[Dictionary] = [
 const SQUAD: Array[Vector2] = [
 	Vector2(1.5, 0.1), Vector2(0.5, -1.5), Vector2(0.4, 1.6), Vector2(-0.7, -2.6), Vector2(-0.6, 0.2), Vector2(-0.9, 2.5), Vector2(-1.9, -0.9),
 ]
+const PAIR: Array[Vector2] = [Vector2(0.4, 0.6), Vector2(-0.5, -0.9)]
 const TEAM: Array[Vector2] = [Vector2(0.7, 0.0), Vector2(-0.6, -1.4), Vector2(-0.8, 1.2)]
 ## Etwas größer als in Wirklichkeit, damit man sie aus der Höhe erkennt.
 const SCALE := 1.18
@@ -31,6 +32,12 @@ static func build(id: String, role: String, faction: int) -> Dictionary:
 		return {
 			slots = SQUAD, kinds = [0, 0, 1, 0, 0, 0, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, "machine_gun")],
 			muzzles = [Vector3(1.02, 1.33, 0.06), Vector3(1.2, 1.33, 0.06)],
+		}
+	if role == "drone_team":
+		return {
+			slots = PAIR, kinds = [1, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, "drone")],
+			muzzles = [Vector3(1.02, 1.33, 0.06), Vector3(0.5, 1.3, 0.0)], kneels = true,
+			drone = ReconFactory.drone(id, VehicleFactory.paints(faction)),
 		}
 	return {
 		slots = TEAM, kinds = [1, 0, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, id)],
@@ -67,6 +74,8 @@ static func _soldier(faction: int, weapon: String) -> ArrayMesh:
 	match weapon:
 		"rifle", "machine_gun":
 			_rifle(body, weapon == "machine_gun")
+		"drone":
+			_controller(body)
 		_:
 			_launcher(body, weapon)
 	body.append_to(arrays, colors, Vector2.ZERO)
@@ -128,6 +137,18 @@ static func _rifle(kit: MeshKit, long: bool) -> void:
 			kit.tube(&"black", 0.01, 0.26, line + Vector3(0.9, -0.05, 0.03 * side), Vector3(1.0, -0.25, 0.1 * side), -1.0, 5)
 	else:
 		kit.box(&"black", Vector3(0.06, 0.17, 0.035), line + Vector3(0.43, -0.11, 0.0), Vector3(0.0, 0.0, 0.2), 0.008)
+
+
+## Steuergerät mit Bildschirm vor der Brust, das Gewehr hängt auf dem Rücken.
+static func _controller(kit: MeshKit) -> void:
+	_arm(kit, Vector3(0.0, 1.42, 0.21), Vector3(0.12, 1.16, 0.27), Vector3(0.36, 1.2, 0.15))
+	_arm(kit, Vector3(0.0, 1.42, -0.21), Vector3(0.12, 1.16, -0.27), Vector3(0.36, 1.2, -0.15))
+	kit.box(&"black", Vector3(0.2, 0.05, 0.34), Vector3(0.4, 1.22, 0.0), Vector3(0.0, 0.0, 0.5), 0.015)
+	kit.box(&"glass", Vector3(0.14, 0.02, 0.22), Vector3(0.39, 1.25, 0.0), Vector3(0.0, 0.0, 0.5), 0.004)
+	for side: float in [-1.0, 1.0]:
+		kit.tube(&"black", 0.008, 0.16, Vector3(0.5, 1.33, 0.13 * side), Vector3(0.3, 1.0, 0.0), -1.0, 5)
+	kit.box(&"black", Vector3(0.05, 0.75, 0.05), Vector3(-0.34, 1.28, 0.02), Vector3(0.5, 0.0, 0.0), 0.012)
+	kit.tube(&"black", 0.015, 0.36, Vector3(-0.34, 1.75, -0.24), Vector3(0.0, 1.0, -0.55), -1.0, 6)
 
 
 ## Startrohr auf der rechten Schulter, Form und Farbe je nach Typ.

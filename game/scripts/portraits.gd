@@ -83,6 +83,7 @@ func _ready() -> void:
 func unit(kind: int, player := 0) -> Texture2D:
 	return _picture(Vector3i(0, kind, player), func() -> Node3D:
 		var view := world.new_unit_view(kind, player)
+		view.raise_rig()
 		view.apply_pose(_flat, 4.0, 4.0, FACING, FACING + 0.3)
 		return view)
 
@@ -170,12 +171,13 @@ func _work() -> void:
 func _aim_at(view: Node3D) -> void:
 	var bounds := AABB()
 	for mesh: VisualInstance3D in [view] if view is VisualInstance3D else view.find_children("*", "VisualInstance3D", true, false):
-		if mesh.visible and not mesh is MultiMeshInstance3D:
+		if mesh.visible and not mesh is MultiMeshInstance3D and not view is SquadView:
 			var box := mesh.global_transform * mesh.get_aabb()
 			bounds = box if bounds.size == Vector3.ZERO else bounds.merge(box)
 	if bounds.size == Vector3.ZERO:
 		# Trupps bestehen nur aus MultiMeshes, deren Grenzen zu großzügig sind.
-		bounds = AABB(view.position + Vector3(-1.9, 0.0, -1.9), Vector3(3.8, 2.1, 3.8))
+		var height := 3.5 if view is SquadView and view.type.category == "drone_team" else 2.1
+		bounds = AABB(view.position + Vector3(-1.9, 0.0, -1.9), Vector3(3.8, height, 3.8))
 	var flies: bool = view is AircraftView or view.get_meta("aloft", false)
 	_ground.visible = not flies
 	var pitch := 0.12 if flies else PITCH

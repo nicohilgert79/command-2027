@@ -18,7 +18,7 @@ static func build(id: String, materials: Dictionary[StringName, Material]) -> Di
 	var kit := MeshKit.new()
 	var model := {tracked = false}
 	if id == "sgt_stout":
-		_wheeled_armour(kit)
+		wheeled_armour(kit)
 		model.merge({exhaust = [Vector3(1.2, 1.75, 1.42)], gauge = 2.45, track = 0.35, mount = Vector3(-0.5, 2.02, 0.0)})
 	elif id == "osa_akm":
 		_boat(kit)
@@ -73,8 +73,8 @@ static func turret(id: String, materials: Dictionary[StringName, Material]) -> D
 	return model
 
 
-## Achträdriger Radpanzer.
-static func _wheeled_armour(kit: MeshKit) -> void:
+## Achträdriger Radpanzer, auf Wunsch mit den Radarpaneelen der Flugabwehr.
+static func wheeled_armour(kit: MeshKit, has_radar := true) -> void:
 	const LENGTH := 6.95
 	const WIDTH := 2.72
 	const TOP := 2.02
@@ -97,7 +97,7 @@ static func _wheeled_armour(kit: MeshKit) -> void:
 		kit.box(&"lamp", Vector3(0.03, 0.12, 0.2), lamp + Vector3(0.12, 0.0, 0.0), Vector3.ZERO, 0.01)
 		kit.box(&"red", Vector3(0.03, 0.1, 0.16), Vector3(-front - 0.01, 1.75, 1.1 * flank), Vector3.ZERO, 0.01)
 		# Radarpaneele an den vier Ecken
-		for end: float in [front - 2.15, -front + 0.3]:
+		for end: float in [front - 2.15, -front + 0.3] if has_radar else []:
 			kit.box(&"shade", Vector3(0.12, 0.62, 0.55), Vector3(end, TOP + 0.36, 1.0 * flank), Vector3(0.0, -0.75 * flank * signf(end), 0.0), 0.03)
 			kit.tube(&"metal", 0.05, 0.3, Vector3(end, TOP + 0.05, 1.0 * flank), Vector3.UP, -1.0, 8)
 	kit.box(&"shade", Vector3(0.08, 1.0, 1.5), Vector3(-front - 0.02, 1.35, 0.0))

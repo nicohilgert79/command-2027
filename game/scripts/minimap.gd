@@ -100,6 +100,11 @@ func _draw_marks() -> void:
 		var color := EntityView.TEAM_COLORS[vehicle.player]
 		_square(vehicle.position, 5.0 if vehicle.selected else 4.0,
 			Color.WHITE if vehicle.selected else color)
+		var reach: float = maxf(vehicle.type.radar, vehicle.type.jamming)
+		if vehicle.selected and reach > 0.0:
+			var tone := Commander.RADAR_COLOR if vehicle.type.radar > 0.0 else Commander.JAMMING_COLOR
+			_marks.draw_arc(_point(Vector2(vehicle.position.x, vehicle.position.z)), reach / _size.x * _marks.size.x, 0.0, TAU, 48,
+				Color(tone, 0.9 if vehicle.set_up else 0.35), 1.5, true)
 	for alarm in _alarms:
 		if alarm.age < ALARM_SECONDS:
 			var pulse := fmod(alarm.age * 1.6, 1.0)

@@ -262,7 +262,14 @@ impl RtsSimulation {
                     "hit_points" => unit.hit_points,
                     // Meter je Sekunde und Sichtweite in Metern
                     "speed" => unit.speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
-                    "sight" => unit.sight * CELL_SIZE,
+                    "sight" => unit.sight.max(unit.drone_sight) * CELL_SIZE,
+                    // Sichtweite ohne Funkverbindung zur Drohne, 0 ohne Drohne
+                    "blind_sight" => if unit.has_drone() { unit.sight * CELL_SIZE } else { 0 },
+                    // Tarnt sie sich im Stand, und wie weit ortet und stört sie dann?
+                    "lies_low" => unit.lies_low,
+                    "radar" => unit.radar.to_num::<f32>(),
+                    "jamming" => unit.jamming.to_num::<f32>(),
+                    "sets_up" => unit.sets_up(),
                     "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
@@ -359,6 +366,7 @@ impl RtsSimulation {
                     "ballistic" => weapon.flight == Flight::Ballistic,
                     "heavy" => heavy,
                     "is_mine" => is_mine(rules, &weapon.id),
+                    "is_drone" => weapon.is_drone,
                     // Meter je Sekunde
                     "speed" => weapon.projectile_speed.to_num::<f32>() * TICKS_PER_SECOND as f32,
                     "splash" => weapon.splash.to_num::<f32>(),
@@ -796,6 +804,15 @@ impl RtsSimulation {
     /// Sie sitzt in einem Fahrzeug oder Gebäude und ist draußen nicht zu sehen.
     #[constant]
     const ABOARD: i32 = 16;
+    /// Sie steht lange genug, dass Drohne, Mast oder Antenne ausgefahren sind.
+    #[constant]
+    const SET_UP: i32 = 32;
+    /// Ein Störsender hat die Verbindung zu ihrer Drohne unterbrochen.
+    #[constant]
+    const JAMMED: i32 = 64;
+    /// Der Spieler kennt den Standort der fremden Einheit durch ein Radar oder ihre Störsignale.
+    #[constant]
+    const LOCATED: i32 = 128;
 
     #[constant]
     const ON_THE_WAY: i32 = 0;
@@ -806,14 +823,14 @@ impl RtsSimulation {
 
     /// Je Einheit sieben Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
     /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, und die Summe
-    /// aus [`Self::HIDDEN`], [`Self::TENDS`], [`Self::HOLDS`] und [`Self::HOLDS_FIRE`], soweit sie
-    /// zutreffen.
+    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::LOCATED`].
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
         let (Some(game), Some(rules)) = (&self.game, &self.rules) else {
             return PackedFloat32Array::new();
         };
         let units = game.units(self.viewer);
+        let view = game.view(self.viewer);
         let mut values = Vec::with_capacity(units.len() * 7);
         for unit in units {
             let old = game.previous.binary_search_by_key(&unit.id, |p| p.id);
@@ -832,7 +849,7 @@ impl RtsSimulation {
                 blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
                 unit.cargo as f32 / kind.cargo.max(1) as f32,
-                flags(unit) as f32,
+                flags(unit, view) as f32,
             ]);
         }
         values.into()
@@ -1364,7 +1381,9 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Researched { player, .. } => *player == view.id(),
         // Vor Schlägen werden alle gewarnt.
         Event::Strike { .. } => true,
-        Event::Intercepted { owner, pos, .. } => *owner == view.id() || view.sees(*pos),
+        Event::Intercepted { owner, pos, .. } | Event::Jammed { owner, pos, .. } => {
+            *owner == view.id() || view.sees(*pos)
+        }
     }
 }
 
@@ -1411,13 +1430,17 @@ fn structure_to_dict(
 }
 
 /// Besonderheiten einer Einheit für [`RtsSimulation::unit_poses`]
-fn flags(unit: &Unit) -> i32 {
+fn flags(unit: &Unit, view: Option<View>) -> i32 {
+    let is_located = view.is_some_and(|v| v.id() != unit.owner && v.has_located(unit));
     let marks = [
         (unit.hidden, RtsSimulation::HIDDEN),
         (unit.habits.tends, RtsSimulation::TENDS),
         (unit.habits.holds, RtsSimulation::HOLDS),
         (unit.habits.holds_fire, RtsSimulation::HOLDS_FIRE),
         (!unit.is_outside(), RtsSimulation::ABOARD),
+        (unit.is_set_up(), RtsSimulation::SET_UP),
+        (unit.jammed, RtsSimulation::JAMMED),
+        (is_located, RtsSimulation::LOCATED),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }
@@ -1664,6 +1687,12 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
             "player" => i32::from(player.0),
             "weapon" => *weapon as i64,
             "position" => point(*at),
+        },
+        Event::Jammed { owner, pos, weapon } => vdict! {
+            "type" => "jammed",
+            "player" => i32::from(owner.0),
+            "weapon" => *weapon as i64,
+            "position" => point(*pos),
         },
         Event::Intercepted {
             owner,

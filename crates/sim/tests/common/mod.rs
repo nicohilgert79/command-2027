@@ -60,6 +60,15 @@ pub fn field_of(
     army: &[(Role, i32, i32)],
     change: impl FnOnce(&mut [String]),
 ) -> (World, Vec<EntityId>) {
+    field_in(army, change, |_| {})
+}
+
+/// Wie [`field_of`], `prepare` darf auch die Partie ändern.
+pub fn field_in(
+    army: &[(Role, i32, i32)],
+    change: impl FnOnce(&mut [String]),
+    prepare: impl FnOnce(&mut Scenario),
+) -> (World, Vec<EntityId>) {
     let mut rows = vec![".".repeat(80); 60];
     rows[5].replace_range(5..6, "1");
     rows[54].replace_range(74..75, "2");
@@ -67,6 +76,7 @@ pub fn field_of(
     let mut scenario = scenario();
     let squads = army.iter().map(|&(role, ..)| Squad { role, count: 1 });
     scenario.army = squads.collect();
+    prepare(&mut scenario);
     let map = Map::from_text(&rows.join("\n")).unwrap();
     let mut world = World::new(Arc::new(rules()), map, &scenario).unwrap();
     let ids = units_of(&world, 0);

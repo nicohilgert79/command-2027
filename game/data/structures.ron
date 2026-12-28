@@ -33,14 +33,17 @@
         group: Military,
         size: (7, 5), hit_points: 2600, sight_m: 88, cost: 2000, build_s: 25, power: -4,
         requires: "supply_centre",
-        produces: [MainBattleTank, InfantryFightingVehicle, Artillery, AirDefence],
+        produces: [
+            MainBattleTank, InfantryFightingVehicle, ScoutVehicle, Artillery, AirDefence,
+            CounterBatteryRadar, Jammer,
+        ],
     ),
     (
         id: "barracks", name: "Kaserne",
         group: Military,
         size: (5, 5), hit_points: 1600, sight_m: 88, cost: 900, build_s: 14, power: -1,
         requires: "headquarters",
-        produces: [Infantry, AntiTankTeam],
+        produces: [Infantry, AntiTankTeam, DroneTeam],
         annex: (
             name: "Lazarett", cost: 700, build_s: 16, power: -1,
             care: (patients: Squads, radius_m: 40, percent_per_min: 200),

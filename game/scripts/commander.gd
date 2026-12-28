@@ -15,6 +15,8 @@ const TURN_THRESHOLD := 7.0
 const PICK_RADIUS := 34.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.36)
+const RADAR_COLOR := Color(0.55, 0.85, 1.0)
+const JAMMING_COLOR := Color(0.85, 0.7, 1.0)
 ## So schnell hintereinander gedrückt springt die Ziffer einer Gruppe auch zu ihr.
 const DOUBLE_PRESS_MSEC := 400
 ## Ab dieser Entfernung der Kamera tragen Einheiten Punkte in der Farbe ihres Spielers.
@@ -24,6 +26,8 @@ const BOARD_RADIUS := 24.0
 const CREW := preload("res://assets/icons/crew.svg")
 const HIDDEN := preload("res://assets/icons/hidden.svg")
 const HOLD := preload("res://assets/icons/hold.svg")
+const JAMMED := preload("res://assets/icons/jammed.svg")
+const LOCATED := preload("res://assets/icons/located.svg")
 const HOLD_FIRE := preload("res://assets/icons/hold_fire.svg")
 ## Farben der Linien, die zeigen, was die Auswahl vorhat
 const PLAN_COLORS: Dictionary[int, Color] = {
@@ -646,6 +650,7 @@ func _draw() -> void:
 		if work.health < 1.0 and work.is_complete() and work.state.visible and _is_on_screen(work):
 			_draw_bar(work.global_position + Vector3.UP * 2.0, 34.0, work.health, health_color(work.health))
 	_draw_care_radius()
+	_draw_recon()
 	if placing >= 0 and world.structure_types[placing].income > 0:
 		for field: Vector2 in world.oil_fields:
 			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
@@ -837,6 +842,10 @@ func _draw_signs(vehicle: VehicleView) -> void:
 			states.append(HOLD_FIRE)
 		if vehicle.holds and vehicle.selected:
 			states.append(HOLD)
+	if vehicle.jammed and vehicle.player == player:
+		states.append(JAMMED)
+	if vehicle.located:
+		states.append(LOCATED)
 	var is_treated := vehicle.mending > 0.0
 	if states.is_empty() and not is_treated:
 		return
@@ -844,7 +853,7 @@ func _draw_signs(vehicle: VehicleView) -> void:
 	at.x -= STEP / 2.0 * (states.size() + int(is_treated) - 1)
 	for state in states:
 		draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
-		draw_texture_rect(state, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, Color(1.0, 0.62, 0.45) if state == HOLD_FIRE else LINE_COLOR)
+		draw_texture_rect(state, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, Color(1.0, 0.62, 0.45) if state in [HOLD_FIRE, JAMMED, LOCATED] else LINE_COLOR)
 		at.x += STEP
 	if is_treated:
 		_draw_sign(at, vehicle.type.infantry)
@@ -868,6 +877,22 @@ func _draw_care_radius() -> void:
 	var care := structure.care() if structure else {}
 	if care:
 		_draw_circle_on_ground(Vector2(structure.position.x, structure.position.z), care.care_radius + structure.type.size.x / 2.0, color, false)
+
+
+## Umkreis ausgewählter Radare und Störsender, blass, solange sie noch nicht arbeiten. Wer Drohnen
+## führt oder einen Schlag ansetzt, sieht auch die bekannten Störsender des Gegners.
+func _draw_recon() -> void:
+	var minds_jammers := aiming >= 0
+	for vehicle in selection():
+		minds_jammers = minds_jammers or vehicle.type.blind_sight > 0.0
+		var reach: float = maxf(vehicle.type.radar, vehicle.type.jamming)
+		if reach > 0.0:
+			var color := RADAR_COLOR if vehicle.type.radar > 0.0 else JAMMING_COLOR
+			_draw_circle_on_ground(Vector2(vehicle.position.x, vehicle.position.z), reach, Color(color, 0.7 if vehicle.set_up else 0.25), false)
+	if minds_jammers:
+		for vehicle: VehicleView in world.vehicles.values():
+			if vehicle.player != player and vehicle.type.jamming > 0.0 and vehicle.set_up:
+				_draw_circle_on_ground(Vector2(vehicle.position.x, vehicle.position.z), vehicle.type.jamming, Color(1.0, 0.4, 0.3, 0.6), false)
 
 
 func _draw_structure(structure: StructureView) -> void:
@@ -896,15 +921,26 @@ func _draw_structure(structure: StructureView) -> void:
 ## Kreis, der dem Gelände folgt, bei Zielen mit Fadenkreuz.
 func _draw_circle_on_ground(at: Vector2, radius: float, color: Color, cross := true) -> void:
 	var points := PackedVector2Array()
-	for i in 49:
-		var spot := at + Vector2.from_angle(i * TAU / 48.0) * radius
+	var arcs: Array[PackedVector2Array] = []
+	var steps := clampi(roundi(radius), 48, 144)
+	for i in steps + 1:
+		var spot := at + Vector2.from_angle(i * TAU / steps) * radius
 		var ground := world.battlefield.ground(spot.x, spot.y) + Vector3.UP * 0.3
-		if not _in_front(ground):
-			return
-		points.append(camera.camera.unproject_position(ground))
-	draw_colored_polygon(points.slice(1), Color(color, color.a * 0.12))
-	draw_polyline(points, Color(0, 0, 0, color.a * 0.5), 5.0, true)
-	draw_polyline(points, color, 2.5, true)
+		# Von großen Kreisen liegt ein Stück hinter der Kamera. Das bleibt weg.
+		if _in_front(ground):
+			points.append(camera.camera.unproject_position(ground))
+		if (not _in_front(ground) or i == steps) and points:
+			arcs.append(points)
+			points = PackedVector2Array()
+	var is_whole := arcs.size() == 1 and arcs[0].size() == steps + 1
+	if is_whole:
+		draw_colored_polygon(arcs[0].slice(1), Color(color, color.a * 0.12))
+	for arc in arcs:
+		if arc.size() > 1:
+			draw_polyline(arc, Color(0, 0, 0, color.a * 0.5), 5.0, true)
+			draw_polyline(arc, color, 2.5, true)
+	if not is_whole:
+		return
 	for i in 4 if cross else 0:
 		var way := Vector2.from_angle(i * TAU / 4.0) * radius
 		var ends := PackedVector2Array()
