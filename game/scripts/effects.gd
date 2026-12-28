@@ -84,6 +84,7 @@ func reset() -> void:
 	for swarm: Swarm in _swarms():
 		swarm.clear()
 	_sources.clear()
+	battlefield.props.effects = self
 	for swarm: Swarm in [_marks, _craters]:
 		swarm.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
 		(swarm.material_override as ShaderMaterial).render_priority = -1
@@ -94,6 +95,7 @@ func reset() -> void:
 ## Lässt die Zeit für alle Effekte vergehen. In der Pause steht sie still.
 func advance(delta: float) -> void:
 	_now += delta
+	battlefield.props.advance(delta)
 	for swarm: Swarm in _swarms():
 		swarm.show_time(_now)
 	for i in LIGHTS:
@@ -263,6 +265,8 @@ func _cannon(at: Vector3, way: Vector3, size: float) -> void:
 func impact(at: Vector3, target: String, weapon: Dictionary) -> void:
 	var heavy: bool = weapon.heavy
 	var strength := 1.0 if heavy else (0.12 if weapon.kind == "small_arms" else 0.35)
+	if not heavy:
+		battlefield.props.graze(at, _any(1.0) * Vector3(1, 0, 1))
 	if target.is_empty() or target == "squad":
 		_ground_burst(at + _any(0.8) * Vector3(1, 0, 1), strength)
 		sounds.play("explosion_small" if heavy else "dirt", at, 0.8 if heavy else strength * 3.0)
@@ -425,6 +429,78 @@ func crumble(at: Vector3) -> void:
 	sounds.play("dirt", at, 1.4)
 
 
+## Spritzer aus Bröckchen und Staub in einer Farbe: Glas, Stroh, Schnee, Melonen.
+func splatter(at: Vector3, color: Color, count: int, speed: float, size: float) -> void:
+	_scatter_shards(at, count, speed, color, size, 0.0)
+	for i in ceili(count / 5.0):
+		_puff(_smoke, at + _any(0.4), _any(speed * 0.35) + Vector3.UP, Vector2(0.5, 2.0), randf_range(0.6, 1.3), 2.4, -0.2, Color(color.r, color.g, color.b, 0.32))
+
+
+## Funken von zerknülltem Blech
+func crumple(at: Vector3) -> void:
+	for i in 14:
+		_spark(at + _any(0.8), _any(1.0).normalized() * randf_range(3.0, 10.0) + Vector3.UP * 3.0, 0.05, randf_range(0.2, 0.5))
+	_scatter_shards(at, 8, 5.0, Color(0.2, 0.2, 0.2), 0.16, 0.0)
+	dust(at, 3)
+
+
+func dust(at: Vector3, count: int) -> void:
+	for i in count:
+		_puff(_smoke, at + _any(1.2) * Vector3(1, 0, 1) + Vector3.UP * 0.4, _any(1.4) + Vector3.UP * 0.6, Vector2(0.8, 3.2), randf_range(1.0, 1.9), 1.6, 0.2, _dust_color(0.3))
+
+
+## Der Tank eines Autos geht hoch. Ohne Folgen für andere, deshalb kein `_blast`.
+func pop(at: Vector3, size: float) -> void:
+	sounds.play("explosion_small", at, size)
+	_flare(at, size)
+
+
+## Nasser Fleck
+func puddle(at: Vector3, radius: float) -> void:
+	_scar(battlefield.ground(at.x, at.z), radius, 2.0, 0.4)
+
+
+## Wasser schießt aus dem Boden, am Ende immer schwächer.
+func fountain(node: Node3D, seconds: float) -> void:
+	var until := _now + seconds
+	_add_source(node, Vector3.UP * 0.2, seconds, 0.035, func(spot: Vector3) -> void:
+		var force := clampf((until - _now) / 6.0, 0.25, 1.0)
+		var way := Vector3(randf_range(-1.3, 1.3), 17.0, randf_range(-1.3, 1.3)) * force
+		_puff(_smoke, spot, way, Vector2(0.35, 1.7), randf_range(0.9, 1.5) * (0.6 + 0.4 * force), 2.1, -4.2 * force, Color(0.78, 0.87, 0.95, 0.42))
+		_sparks.add(way * 0.75 + _any(1.2), Vector3(0.05, 1.3, _now), Vector3(battlefield.terrain.at(spot.x, spot.z), 0, 0), spot, Color(0.1, 0.14, 0.18)))
+
+
+## Kurzschluss an einer Leitung
+func arc(at: Vector3) -> void:
+	_light(at, 5.0, 16.0, 0.25)
+	for i in 30:
+		_sparks.add(_any(1.0).normalized() * randf_range(3.0, 11.0), Vector3(0.06, randf_range(0.4, 1.1), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, Color(0.55, 0.75, 1.0))
+
+
+## Feuerwerksrakete mit Schweif. Liefert den Ort, an dem sie nach `seconds` zerplatzt.
+func rocket(at: Vector3, speed: Vector3, seconds: float) -> Vector3:
+	sounds.play("whistle", at)
+	_puff(_flash, at, speed * 0.1, Vector2(0.3, 1.0), 0.15, 2.0, 0.0, Color(0.6, 0.5, 0.4, 0.7))
+	for i in 9:
+		_sparks.add(speed * randf_range(0.82, 1.0), Vector3(0.14, seconds * randf_range(0.8, 1.1), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at + _any(0.1), Color(1.0, 0.7, 0.35))
+	_puff(_smoke, at, speed * 0.5, Vector2(0.4, 1.8), 1.6, 1.4, 0.3, Color(0.6, 0.6, 0.6, 0.25))
+	# Dieselbe Bahn wie in spark.gdshader
+	return at + speed * (1.0 - exp(-1.8 * seconds)) / 1.8 + Vector3.DOWN * 4.5 * seconds * seconds
+
+
+## Bunter Stern am Himmel
+func starburst(at: Vector3, color: Color) -> void:
+	sounds.play("crackle", at)
+	_light(at, 4.0, 30.0, 0.3)
+	# Gedämpft, denn der Shader der Funken hellt stark auf.
+	var other := Color.from_hsv(fposmod(color.h + 0.4, 1.0), 0.9, 0.3)
+	color = Color.from_hsv(color.h, 0.93, 0.36)
+	for i in 70:
+		var way := _any(1.0).normalized() * randf_range(14.0, 18.0)
+		_sparks.add(way if i % 3 else way * 0.5, Vector3(0.3, randf_range(0.9, 1.6), _now), Vector3(battlefield.terrain.at(at.x, at.z), 0, 0), at, color if i % 3 else other)
+	_puff(_smoke, at, Vector3.ZERO, Vector2(1.0, 4.5), 1.8, 1.0, 0.2, Color(0.5, 0.5, 0.52, 0.2))
+
+
 ## Text, der kurz aufsteigt und verblasst, etwa der Wert einer Lieferung.
 func float_text(at: Vector3, text: String, color: Color) -> void:
 	var label := Label3D.new()
@@ -507,6 +583,7 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 	var ahead: Vector3 = here + way.normalized() * vehicle.type.radius * 0.8
 	if battlefield.forest.grows(ahead):
 		_fell(ahead, vehicle.gauge * 0.75, way.normalized())
+	battlefield.props.cross(ahead, vehicle.gauge * 0.7, way.normalized(), vehicle.tracked)
 
 
 ## Fällt Bäume, dabei fliegen Laub und Staub auf.
@@ -537,6 +614,7 @@ func _blast(at: Vector3, size: float) -> void:
 	_scar(ground, 4.6 * size, 2.0, 0.85)
 	battlefield.trample(ground, 3.4 * size)
 	_fell(ground, 5.5 * size)
+	battlefield.props.blast(ground, 4.6 * size)
 	if camera:
 		camera.shake(at, size)
 
@@ -553,6 +631,7 @@ func _ground_burst(at: Vector3, strength: float) -> void:
 		_scar(at, 2.1 * strength + 0.6, 3.0, 0.9)
 		battlefield.trample(at, 1.3 * strength)
 		_fell(at, 2.6 * strength)
+		battlefield.props.blast(at, 2.6 * strength)
 
 
 func _scatter_shards(at: Vector3, count: int, speed: float, color: Color, size: float, heat: float) -> void:

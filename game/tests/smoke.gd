@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds", "damage"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "landscapes", "results", "sounds", "damage", "props"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -63,6 +63,8 @@ func _run() -> void:
 				await _test_sounds()
 			"damage":
 				await _test_damage()
+			"props":
+				await _test_props()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -159,6 +161,90 @@ func _test_damage() -> void:
 
 
 ## Der Gegner überrennt einen untätigen Spieler.
+## Ein Panzer rollt über ein Auto, dann bekommt alles andere sein Fett weg.
+func _test_props() -> void:
+	for map in Landscapes.MAPS:
+		_main.map = map
+		_main.start(0, 1, -1)
+		var kinds := {}
+		var blocked := 0
+		var rows := Landscapes.rows(Landscapes.read(map))
+		for prop in _props():
+			kinds[prop.kind] = kinds.get(prop.kind, 0) + 1
+			var cell := Vector2i(floori(prop.position.x / CELL), floori(prop.position.z / CELL))
+			blocked += int(rows[cell.y][cell.x] in ["#", "~", "$", "o"])
+		_check(kinds.size() >= 7 and kinds.pole >= 4 and blocked == 0, "%s: %d Arten Kleinkram, nichts im Wasser oder im Fels" % [map, kinds.size()])
+	var field: Battlefield = _main.get_node("Battlefield")
+	var props := field.props
+	var sounds: Sounds = _main.get_node("Sounds")
+	var tank := _own("heavy")[0]
+	var way := (field.ground(field.size.x / 2.0, tank.position.z) - tank.position).normalized()
+	var car := props._add("saloon", tank.position + way * 16.0, 0.4)
+	props.blast(car.position + Vector3(9.0, 0.0, 0.0), 3.0)
+	_check(props._alarmed.has(car) and not car.spent, "eine Explosion in der Nähe löst den Alarm aus")
+	_check(sounds._lasting["car_alarm"].has(car.get_instance_id()), "und der ist zu hören")
+	var goal := tank.position + way * 34.0
+	_simulation.order_move(0, PackedInt32Array([tank.id]), Vector2(goal.x, goal.z), false)
+	for i in 80:
+		_advance(1)
+		if car.is_flat:
+			break
+	_check(car.is_flat and not props._alarmed.has(car), "der Panzer walzt das Auto platt, der Alarm verstummt")
+	_advance(4)
+	_check(car.get_aabb().size.y > 1.0 and car._pressed == 1.0 and car.motion == Prop.Motion.REST, "danach bleibt es liegen")
+
+	var at := goal + way * 20.0
+	var struck := func(kind: String, force: Props.Force) -> Prop:
+		var prop := props._add(kind, at, 0.0)
+		props._strike(prop, force, Vector3.RIGHT)
+		return prop
+	var pass_time := func(seconds: float) -> void:
+		for i in int(seconds * 20.0):
+			_world.effects.advance(0.05)
+	# Zu hören ist nur, was in der Nähe der Kamera geschieht.
+	(_main.get_node("CameraRig") as RtsCamera).look_at_point(at, 0.0)
+	await process_frame
+	await process_frame
+	var toilet: Prop = struck.call("toilet", Props.Force.BLAST)
+	var highest := 0.0
+	for i in 160:
+		pass_time.call(0.05)
+		highest = maxf(highest, toilet.position.y - at.y)
+	_check(highest > 6.0 and toilet.motion == Prop.Motion.REST, "das Toilettenhäuschen fliegt %.0f m hoch und landet wieder" % highest)
+	var hydrant: Prop = struck.call("hydrant", Props.Force.WHEELS)
+	_check(hydrant.spent and not sounds._lasting["water"].is_empty(), "aus dem Hydranten schießt Wasser")
+	var bale: Prop = struck.call("bale", Props.Force.SHOT)
+	pass_time.call(2.0)
+	_check(bale.spent and bale.position.distance_to(at) > 1.5, "der Heuballen rollt brennend davon")
+	var snowman: Prop = struck.call("snowman", Props.Force.SHOT)
+	_check(snowman.mesh == PropFactory.mesh("snow_body") and _props().any(func(p: Prop) -> bool: return p.kind == "snow_head"), "der Schneemann verliert den Kopf")
+	struck.call("melon_stand", Props.Force.BLAST)
+	_check(_props().filter(func(p: Prop) -> bool: return p.kind == "melon").size() == 16, "Melonen fliegen durch die Luft")
+	struck.call("firework", Props.Force.SHOT)
+	pass_time.call(4.0)
+	_check(sounds._started.has("whistle") and sounds._started.has("crackle"), "die Feuerwerksbude geht hoch")
+	var pole: Prop = _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and p.line.size() == 2)[0]
+	props.cross(pole.position, 1.0, Vector3.RIGHT, true)
+	pass_time.call(5.0)
+	var fallen := _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and p.spent)
+	_check(fallen.size() >= 3 and fallen.size() <= 7 and fallen.all(func(p: Prop) -> bool: return p.basis.y.y < 0.2), "%d Strommasten fallen nacheinander" % fallen.size())
+	var spans := props._spans.size()
+	field.level(Vector2(pole.position.x, pole.position.z), Vector2(12, 12))
+	await process_frame
+	_check(not is_instance_valid(pole) and props._spans.size() == spans - 2, "ein Bauplatz wird auch davon geräumt")
+	pass_time.call(40.0)
+	_check(props._moving.is_empty() and props._later.is_empty(), "am Ende kommt alles zur Ruhe")
+	_main.map = Landscapes.MAPS[0]
+
+
+func _props() -> Array[Prop]:
+	var found: Array[Prop] = []
+	for child in _main.get_node("Battlefield").props.get_children():
+		if child is Prop and not child.is_queued_for_deletion():
+			found.append(child)
+	return found
+
+
 func _test_results() -> void:
 	_main.match_seed = 5
 	_main.start(0, 3, 2)

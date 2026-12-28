@@ -186,6 +186,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   keine ist. Startplätze, Lager und Ölfelder bleiben frei. `Forest` kennt jedes Gewächs auf der Karte: Fahrzeuge
   walzen es nieder, Explosionen knicken es um, Bauplätze werden gerodet, und über Einheiten wird das Laub
   durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
+- **Kleinkram:** `Props` stellt Autos, Strommasten, Heuballen, Toilettenhäuschen und anderes auf (Zahlen in
+  `Landscapes.LOOKS`), `PropFactory` baut die Modelle, `Prop` bewegt ein einzelnes Stück. Für die Simulation gibt es
+  ihn nicht: Er hält niemanden auf und ist kein Ziel. `Effects` meldet, was überfahren (`cross`), von einer Explosion
+  erfasst (`blast`) oder von einer Kugel gestreift wird (`graze`), und jede Art antwortet darauf anders. Weil es nur
+  Zierde ist, darf hier der Zufall des Rechners mitspielen, in der Simulation nicht. Menschen kommen nicht vor.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
   also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele. Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.

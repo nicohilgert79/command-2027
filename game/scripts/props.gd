@@ -1,0 +1,680 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Props
+extends Node3D
+## Autos, Strommasten, Heuballen und anderer Kleinkram auf der Karte. Für die Regeln gibt es ihn
+## nicht: Niemand stößt daran an, und schießen kann man nicht darauf. Er antwortet nur, wenn er
+## überfahren oder getroffen wird.
+
+## Was einem Stück geschieht, vom Schwächsten zum Stärksten: eine Druckwelle in der Nähe, eine Kugel,
+## Räder, Ketten, eine Explosion.
+enum Force { NUDGE, SHOT, WHEELS, TRACKS, BLAST }
+
+const POLE_GAP := 26.0
+const MOST_POLES_DOWN := 3
+const ALARM_SECONDS := Vector2(14.0, 24.0)
+const ROCKETS := 46
+
+var effects: Effects
+
+var _field: Battlefield
+var _random := RandomNumberGenerator.new()
+var _now := 0.0
+## Alle Stücke nach Zelle
+var _cells: Dictionary[Vector2i, Array] = {}
+var _moving: Array[Prop] = []
+## Autos mit Alarm und wann er endet
+var _alarmed: Dictionary[Prop, float] = {}
+## Was noch geschehen soll: `at` und `run`
+var _later: Array[Dictionary] = []
+## Leitungen: `a`, `b` und `view`
+var _spans: Array[Dictionary] = []
+
+
+## `kept` sind Zellen, die frei bleiben, `plots` die Felder.
+func _init(field: Battlefield, rows: PackedStringArray, kept: Dictionary[Vector2i, bool], plots: Array[Rect2i], chance: int) -> void:
+	name = "Kleinkram"
+	_field = field
+	_random.seed = chance
+	var verge: Array[Vector2i] = []
+	var meadow: Array[Vector2i] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			if rows[y][x] != "." or kept.has(cell) or field.forest.grows(_at(cell)):
+				continue
+			if Landscapes.beside(rows, cell, "="):
+				verge.append(cell)
+			else:
+				meadow.append(cell)
+	if field.look.poles:
+		_add_poles(rows, kept)
+	var taken: Array[Vector2i] = []
+	for kind: String in field.look.roadside:
+		for i: int in field.look.roadside[kind]:
+			var cell := _pick(verge, taken, 5)
+			if cell.x >= 0:
+				_add_beside_road(kind, cell, rows)
+	for kind: String in field.look.meadow:
+		for i: int in field.look.meadow[kind]:
+			var cell := _pick(meadow, taken, 6)
+			if cell.x >= 0:
+				_add_group(kind, _at(cell), rows)
+	for plot in plots:
+		_add("scarecrow", _at(plot.get_center()) + Vector3(1.0, 0.0, 0.5), _random.randf_range(0.0, 1.6), PropFactory.PAINTS[_random.randi() % 9])
+
+
+## Freie Zelle mit Abstand zu allen bisherigen, sonst (-1, -1)
+func _pick(cells: Array[Vector2i], taken: Array[Vector2i], gap: int) -> Vector2i:
+	for attempt in 40:
+		if cells.is_empty():
+			break
+		var cell := cells[_random.randi() % cells.size()]
+		if taken.all(func(other: Vector2i) -> bool: return (other - cell).length_squared() >= gap * gap):
+			taken.append(cell)
+			return cell
+	return -Vector2i.ONE
+
+
+func _add_beside_road(kind: String, cell: Vector2i, rows: PackedStringArray) -> void:
+	var road := Landscapes.beside(rows, cell, "=")
+	var at := _at(cell) + Vector3(road.x, 0.0, road.y) * Battlefield.CELL * (0.3 if kind == "car" else -0.05)
+	if kind != "car":
+		_add(kind, at, -atan2(road.y, road.x), PropFactory.PAINTS[_random.randi() % 9])
+		return
+	# Parkt entlang der Straße, deren Richtung die Zellen ringsum verraten.
+	var sum := Vector3.ZERO
+	for y in range(-4, 5):
+		for x in range(-4, 5):
+			var other := cell + Vector2i(x, y)
+			if other.y >= 0 and other.y < rows.size() and other.x >= 0 and other.x < rows[0].length() and rows[other.y][other.x] == "=":
+				sum += Vector3(x * x, y * y, x * y)
+	var turn := -0.5 * atan2(2.0 * sum.z, sum.x - sum.y) + _random.randf_range(-0.12, 0.12) + (PI if _random.randf() < 0.5 else 0.0)
+	_add(PropFactory.CARS[_random.randi() % 4], at, turn, PropFactory.PAINTS[_random.randi() % 9])
+
+
+func _add_group(kind: String, at: Vector3, rows: PackedStringArray) -> void:
+	var count := {"bale": _random.randi_range(3, 6), "barrel": _random.randi_range(3, 5)}.get(kind, 1) as int
+	var reach := 9.0 if kind == "bale" else 0.9
+	var line := _random.randf() * PI
+	for i in count:
+		var off := Vector3.ZERO
+		if count > 1:
+			off = Vector3.RIGHT.rotated(Vector3.UP, i * TAU / count + _random.randf() * 0.6) * reach * _random.randf_range(0.6, 1.1)
+		var cell := _cell(at + off)
+		if not Rect2i(0, 0, rows[0].length(), rows.size()).has_point(cell) or rows[cell.y][cell.x] != ".":
+			continue
+		_add(kind, at + off, line + _random.randf_range(-0.2, 0.2) if kind == "bale" else _random.randf() * TAU, PropFactory.PAINTS[_random.randi() % 9])
+
+
+## Eine oder zwei Leitungen quer durchs Land. Von vielen zufälligen Geraden gewinnt die, auf der am
+## meisten Masten stehen können.
+func _add_poles(rows: PackedStringArray, kept: Dictionary[Vector2i, bool]) -> void:
+	for number in 2:
+		var best: Array[Vector3] = []
+		for attempt in 60:
+			var way := Vector3.RIGHT.rotated(Vector3.UP, _random.randf() * PI)
+			var at := Vector3(_random.randf_range(0.2, 0.8) * _field.size.x, 0.0, _random.randf_range(0.2, 0.8) * _field.size.y) - way * POLE_GAP * 20.0
+			var places: Array[Vector3] = []
+			var longest: Array[Vector3] = []
+			for i in 40:
+				at += way * POLE_GAP
+				var cell := Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
+				var free := cell.x >= 0 and cell.y >= 0 and cell.y < rows.size() and cell.x < rows[0].length() \
+					and rows[cell.y][cell.x] in [".", "^", ":"] and not kept.has(cell) and _near(at, 9.0).is_empty()
+				if free:
+					places.append(at)
+				if places.size() > longest.size():
+					longest = places.duplicate()
+				if not free:
+					places.clear()
+			if longest.size() > best.size():
+				best = longest
+		if best.size() < 4:
+			return
+		var before: Prop = null
+		for at in best:
+			var way := best[1] - best[0]
+			_field.forest.clear(Vector2(at.x, at.z), Vector2(3, 3))
+			var pole := _add("pole", at, -atan2(way.z, way.x))
+			if before:
+				_join(before, pole)
+			before = pole
+
+
+func _join(a: Prop, b: Prop) -> void:
+	a.line.append(b)
+	b.line.append(a)
+	var view := MeshInstance3D.new()
+	view.visibility_range_end = 330.0
+	view.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(view)
+	_spans.append({a = a, b = b, view = view})
+	_string(_spans[-1])
+
+
+## Zeichnet die durchhängenden Seile einer Leitung neu. Wo sie den Boden berühren, liegen sie auf.
+func _string(span: Dictionary) -> void:
+	const CUTS := 8
+	const THICK := 0.028
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var from: Prop = span.a
+	var to: Prop = span.b
+	var aside := (to.position - from.position).cross(Vector3.UP).normalized() * THICK
+	for wire in PropFactory.WIRES:
+		var a := from.transform * wire
+		var b := to.transform * wire
+		var last := a
+		for i in range(1, CUTS + 1):
+			var share := i / float(CUTS)
+			var next := a.lerp(b, share) + Vector3.DOWN * 5.2 * share * (1.0 - share)
+			next.y = maxf(next.y, _field.terrain.at(next.x, next.z) + 0.05)
+			for flank: Vector3 in [aside, Vector3.UP * THICK]:
+				for corner: Vector3 in [last - flank, next - flank, next + flank, last - flank, next + flank, last + flank]:
+					vertices.append(corner)
+					normals.append(Vector3.UP)
+			last = next
+	var arrays := []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	var mesh := ArrayMesh.new()
+	mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	mesh.surface_set_material(0, _wire_material())
+	(span.view as MeshInstance3D).mesh = mesh
+
+
+static var _wire: StandardMaterial3D
+
+
+static func _wire_material() -> StandardMaterial3D:
+	if not _wire:
+		_wire = StandardMaterial3D.new()
+		_wire.albedo_color = Color(0.05, 0.05, 0.055)
+		_wire.cull_mode = BaseMaterial3D.CULL_DISABLED
+		_wire.roughness = 0.6
+	return _wire
+
+
+func _at(cell: Vector2i) -> Vector3:
+	return _field.ground((cell.x + 0.5) * Battlefield.CELL, (cell.y + 0.5) * Battlefield.CELL)
+
+
+func _add(kind: String, at: Vector3, turn: float, paint := Color.WHITE) -> Prop:
+	var prop := Prop.new()
+	prop.setup(kind, paint)
+	prop.position = _field.ground(at.x, at.z)
+	prop.rotation.y = turn
+	prop.visibility_range_end = 420.0
+	prop.landed.connect(_land.bind(prop))
+	add_child(prop)
+	_file(prop)
+	return prop
+
+
+func _cell(at: Vector3) -> Vector2i:
+	return Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
+
+
+## Merkt sich, in welcher Zelle ein Stück liegt.
+func _file(prop: Prop) -> void:
+	var cell := _cell(prop.centre())
+	if prop.cell == cell:
+		return
+	if _cells.has(prop.cell):
+		_cells[prop.cell].erase(prop)
+	if not _cells.has(cell):
+		_cells[cell] = []
+	_cells[cell].append(prop)
+	prop.cell = cell
+
+
+func _drop(prop: Prop) -> void:
+	_cells[prop.cell].erase(prop)
+	_moving.erase(prop)
+	_alarmed.erase(prop)
+	for span: Dictionary in _spans.duplicate():
+		if span.a == prop or span.b == prop:
+			(span.view as Node).queue_free()
+			_spans.erase(span)
+	for neighbour in prop.line:
+		neighbour.line.erase(prop)
+	prop.queue_free()
+
+
+## Alle Stücke, die bis auf `radius` an `at` heranreichen
+func _near(at: Vector3, radius: float) -> Array[Prop]:
+	var found: Array[Prop] = []
+	var reach := ceili((radius + 3.0) / Battlefield.CELL)
+	var middle := _cell(at)
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			for prop: Prop in _cells.get(middle + Vector2i(x, y), []):
+				var off := prop.centre() - at
+				# Ein Mast steht mit dem Fuß im Weg, nicht mit seiner Mitte.
+				if prop.kind == "pole":
+					off = prop.position - at
+				if Vector2(off.x, off.z).length() < radius + prop.reach():
+					found.append(prop)
+	return found
+
+
+## Räumt eine Fläche, etwa für ein Gebäude.
+func clear(centre: Vector2, extent: Vector2) -> void:
+	var area := Rect2(centre - extent / 2.0, extent)
+	for prop in _near(Vector3(centre.x, 0.0, centre.y), extent.length() / 2.0):
+		if area.has_point(Vector2(prop.position.x, prop.position.z)):
+			_drop(prop)
+
+
+## Ein Fahrzeug fährt durch den Punkt `at`.
+func cross(at: Vector3, radius: float, way: Vector3, tracked: bool) -> void:
+	for prop in _near(at, radius):
+		_strike(prop, Force.TRACKS if tracked else Force.WHEELS, way)
+
+
+## Eine Explosion reißt alles im Umkreis mit, dahinter kommt nur noch die Druckwelle an.
+func blast(at: Vector3, radius: float) -> void:
+	for prop in _near(at, radius + 18.0):
+		var out := (prop.centre() - at) * Vector3(1, 0, 1)
+		var is_close := out.length() < radius + prop.reach()
+		_strike(prop, Force.BLAST if is_close else Force.NUDGE, out.normalized() if out else Vector3.RIGHT)
+
+
+## Eine Kugel oder ein kleines Geschoss schlägt bei `at` ein.
+func graze(at: Vector3, way: Vector3) -> void:
+	for prop in _near(at, 0.8):
+		_strike(prop, Force.SHOT, way)
+
+
+func _strike(prop: Prop, force: Force, way: Vector3) -> void:
+	if _now < prop.quiet_until or not prop.visible or not effects:
+		return
+	match prop.kind:
+		"toilet": _hit_toilet(prop, force, way)
+		"hydrant": _hit_hydrant(prop, force, way)
+		"firework": _hit_firework(prop, force, way)
+		"bale": _hit_bale(prop, force, way)
+		"pole":
+			if force >= Force.WHEELS:
+				_fell(prop, way, MOST_POLES_DOWN)
+		"snowman", "snow_head": _hit_snowman(prop, force, way)
+		"melon_stand": _hit_melons(prop, force, way)
+		"melon": _hit_melon(prop, force, way)
+		"scarecrow": _hit_scarecrow(prop, force, way)
+		"barrel": _hit_barrel(prop, force, way)
+		_: _hit_car(prop, force, way)
+	if force > Force.NUDGE:
+		prop.quiet_until = _now + 0.35
+	if prop.motion != Prop.Motion.REST or prop.is_flat:
+		_start(prop)
+
+
+func _start(prop: Prop) -> void:
+	if prop not in _moving:
+		_moving.append(prop)
+
+
+func _soon(seconds: float, run: Callable) -> void:
+	_later.append({at = _now + seconds, run = run})
+
+
+## Lässt die Zeit vergehen, gerufen von `Effects.advance`.
+func advance(delta: float) -> void:
+	_now += delta
+	var due := _later.filter(func(entry: Dictionary) -> bool: return entry.at <= _now)
+	_later = _later.filter(func(entry: Dictionary) -> bool: return entry.at > _now)
+	for entry in due:
+		entry.run.call()
+	var restless := false
+	for prop: Prop in _moving.duplicate():
+		restless = restless or prop.motion == Prop.Motion.TOPPLE
+		# Große Schritte zerlegen, sonst fliegt etwas durch den Boden.
+		var steps := ceili(delta / 0.034)
+		var goes_on := false
+		for i in steps:
+			goes_on = prop.advance(delta / steps, _field)
+		if prop.motion != Prop.Motion.FLY and prop.motion != Prop.Motion.TOPPLE and prop.position.y < Battlefield.WATER_LEVEL:
+			effects.splatter(prop.centre() + Vector3.UP * 0.6, Color(0.6, 0.72, 0.76), 14, 6.0, 0.1)
+			effects.sounds.play("splash", prop.position)
+			_drop(prop)
+			continue
+		_file(prop)
+		if not goes_on:
+			_moving.erase(prop)
+	if restless:
+		for span in _spans:
+			if (span.a as Prop).motion == Prop.Motion.TOPPLE or (span.b as Prop).motion == Prop.Motion.TOPPLE:
+				_string(span)
+	for car: Prop in _alarmed.keys():
+		var on := _now < _alarmed[car]
+		car.set_instance_shader_parameter("blink", 1.0 if on and fmod(_now, 0.62) < 0.31 else 0.0)
+		if not on:
+			_alarmed.erase(car)
+
+
+## Der erste Aufprall ist zu hören, danach rollt, was rollen kann.
+func _land(speed: float, prop: Prop) -> void:
+	if speed < 2.5:
+		return
+	var loud := clampf(speed / 9.0, 0.4, 1.4)
+	match prop.kind:
+		"toilet":
+			effects.sounds.play("bonk", prop.position, loud)
+			if not prop.is_empty:
+				prop.is_empty = true
+				_spill(prop.centre(), 26)
+		"bale":
+			effects.sounds.play("crunch", prop.position, loud)
+			prop.roll(prop.velocity)
+		"barrel":
+			effects.sounds.play("clank", prop.position, loud)
+			if prop.velocity.length() > 2.0:
+				prop.roll(prop.velocity)
+		"snow_head":
+			effects.sounds.play("crunch", prop.position, loud)
+			prop.roll(prop.velocity)
+		"melon":
+			_burst_melon(prop)
+		"pole":
+			effects.dust(prop.transform * Vector3(0.0, 7.0, 0.0), 4)
+		"hydrant":
+			effects.sounds.play("clank", prop.position, loud * 0.7)
+		"scarecrow":
+			effects.sounds.play("crunch", prop.position, loud)
+			effects.splatter(prop.centre(), Color(0.72, 0.57, 0.26), 10, 3.5, 0.13)
+		_:
+			effects.sounds.play("crush", prop.position, loud)
+			effects.dust(prop.position, 3)
+
+
+func _hit_car(car: Prop, force: Force, way: Vector3) -> void:
+	match force:
+		Force.NUDGE, Force.SHOT:
+			_alarm(car)
+			if force == Force.SHOT and not car.is_empty:
+				car.is_empty = true
+				effects.sounds.play("glass", car.position)
+				effects.splatter(car.position + Vector3.UP * 1.3, Color(0.6, 0.7, 0.72), 9, 4.0, 0.07)
+		Force.WHEELS:
+			if car.is_flat:
+				return
+			# Räder rollen nicht darüber, sie schieben es zur Seite.
+			var aside := Vector3.UP.cross(way) * (1.0 if way.cross(car.basis.x).y > 0.0 else -1.0)
+			car.launch(way * 4.5 + aside * 3.5 + Vector3.UP * 2.6, Vector3.UP * randf_range(-2.2, 2.2))
+			effects.sounds.play("crush", car.position, 0.6)
+			if not car.spent:
+				effects.sounds.play("horn", car.position)
+			_alarm(car)
+		Force.TRACKS:
+			if car.is_flat:
+				return
+			car.press()
+			effects.sounds.play("crush", car.position)
+			effects.crumple(car.position + Vector3.UP * 0.8)
+			if not car.spent:
+				effects.sounds.play("glass", car.position)
+				effects.splatter(car.position + Vector3.UP, Color(0.6, 0.7, 0.72), 22, 6.0, 0.08)
+			_silence(car, true)
+			car.spent = true
+		Force.BLAST:
+			if car.is_flat:
+				return
+			car.launch(way * randf_range(3.0, 7.0) + Vector3.UP * randf_range(7.5, 11.5), _any_axis() * randf_range(3.0, 6.0))
+			_silence(car, false)
+			if not car.spent:
+				car.spent = true
+				car.set_instance_shader_parameter("burnt", 1.0)
+				effects.pop(car.centre(), 0.9)
+				effects.burn(car, Vector3.UP * 0.7, 1.7, randf_range(12.0, 20.0), 16.0)
+
+
+func _alarm(car: Prop) -> void:
+	if car.spent or _alarmed.has(car):
+		return
+	var seconds := randf_range(ALARM_SECONDS.x, ALARM_SECONDS.y)
+	_alarmed[car] = _now + seconds
+	effects.sounds.last("car_alarm", car, seconds)
+
+
+func _silence(car: Prop, slowly: bool) -> void:
+	if not _alarmed.has(car):
+		return
+	_alarmed.erase(car)
+	car.set_instance_shader_parameter("blink", 0.0)
+	effects.sounds.hush("car_alarm", car)
+	if slowly:
+		effects.sounds.play("alarm_dying", car.position)
+
+
+## Chemisch blau
+func _spill(at: Vector3, count: int) -> void:
+	effects.sounds.play("splash", at)
+	effects.splatter(at, Color(0.05, 0.22, 0.62), count, 7.0, 0.14)
+	effects.puddle(at, 2.2)
+
+
+func _hit_toilet(toilet: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or toilet.is_flat:
+		return
+	match force:
+		Force.SHOT, Force.WHEELS:
+			if toilet.motion == Prop.Motion.REST and toilet.basis.y.y > 0.8:
+				toilet.topple(way)
+				effects.sounds.play("bonk", toilet.position, 0.6)
+		Force.TRACKS:
+			toilet.press()
+			effects.sounds.play("bonk", toilet.position)
+			toilet.is_empty = true
+			_spill(toilet.position + Vector3.UP * 0.6, 34)
+		Force.BLAST:
+			# Steil nach oben, die Drehung kommt von selbst.
+			toilet.launch(way * randf_range(2.0, 5.0) + Vector3.UP * randf_range(17.0, 23.0), _any_axis() * randf_range(5.0, 9.0))
+			for i in 12:
+				_soon(0.1 + i * 0.12, func() -> void:
+					if is_instance_valid(toilet) and toilet.motion == Prop.Motion.FLY:
+						effects.splatter(toilet.centre(), Color(0.05, 0.22, 0.62), 2, 2.0, 0.11))
+
+
+func _hit_hydrant(hydrant: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE:
+		return
+	if not hydrant.spent:
+		hydrant.spent = true
+		var source := Node3D.new()
+		source.position = hydrant.position
+		add_child(source)
+		var seconds := randf_range(26.0, 40.0)
+		effects.fountain(source, seconds)
+		effects.sounds.last("water", source, seconds)
+		effects.sounds.play("clank", hydrant.position)
+		effects.sounds.play("splash", hydrant.position)
+		_soon(seconds, source.queue_free)
+	hydrant.launch(way * randf_range(2.0, 6.0) + Vector3.UP * (12.0 if force == Force.BLAST else 8.0), _any_axis() * 9.0)
+
+
+func _hit_firework(booth: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE:
+		return
+	if force == Force.TRACKS and not booth.is_flat:
+		booth.press()
+		effects.sounds.play("timber", booth.position)
+	elif force == Force.WHEELS and booth.motion == Prop.Motion.REST and booth.basis.y.y > 0.8 and not booth.is_flat:
+		booth.topple(way)
+		effects.sounds.play("timber", booth.position)
+	if booth.spent:
+		return
+	booth.spent = true
+	effects.burn(booth, Vector3.UP * 0.8, 2.2, 16.0, 14.0)
+	_soon(6.0, booth.set_instance_shader_parameter.bind("burnt", 1.0))
+	var at := booth.position + Vector3.UP * 1.5
+	for i in ROCKETS:
+		# Erst ein paar, dann alles auf einmal, zum Schluss die Nachzügler
+		var share := i / float(ROCKETS - 1)
+		_soon(0.25 + 7.5 * (share + 0.12 * sin(share * TAU)) + randf() * 0.15, _send_rocket.bind(at))
+
+
+## Eine Rakete steigt auf, manche fliegt auch quer davon.
+func _send_rocket(from: Vector3) -> void:
+	var tilt := 1.1 if randf() < 0.25 else 0.4
+	var way := Vector3(randf_range(-tilt, tilt), 1.0, randf_range(-tilt, tilt)).normalized()
+	var seconds := randf_range(0.45, 0.8)
+	var color := Color.from_hsv(randf(), 0.75, 1.0)
+	_soon(seconds, effects.starburst.bind(effects.rocket(from, way * randf_range(34.0, 52.0), seconds), color))
+
+
+func _hit_bale(bale: Prop, force: Force, way: Vector3) -> void:
+	if bale.is_flat:
+		return
+	match force:
+		Force.NUDGE:
+			if bale.motion == Prop.Motion.REST and randf() < 0.4:
+				bale.roll(way * randf_range(1.5, 4.0))
+		Force.SHOT:
+			_ignite(bale)
+			bale.roll(way * randf_range(2.5, 5.0))
+		Force.WHEELS:
+			bale.roll(way * randf_range(6.0, 9.0))
+			effects.sounds.play("crunch", bale.position)
+		Force.TRACKS:
+			bale.press()
+			effects.sounds.play("crunch", bale.position, 1.4)
+			effects.splatter(bale.position + Vector3.UP * 0.7, Color(0.72, 0.57, 0.26), 30, 6.0, 0.16)
+		Force.BLAST:
+			_ignite(bale)
+			bale.launch(way * randf_range(6.0, 10.0) + Vector3.UP * randf_range(4.0, 8.0), Vector3.UP.cross(way) * 6.0)
+
+
+func _ignite(bale: Prop) -> void:
+	if bale.spent:
+		return
+	bale.spent = true
+	effects.burn(bale, Vector3.UP * 0.8, 1.9, randf_range(14.0, 22.0), 10.0)
+	_soon(8.0, func() -> void:
+		if is_instance_valid(bale):
+			bale.set_instance_shader_parameter("burnt", 1.0))
+
+
+## Ein Mast fällt und reißt seine Nachbarn mit.
+func _fell(pole: Prop, way: Vector3, rest: int) -> void:
+	if pole.spent:
+		return
+	pole.spent = true
+	pole.topple(way)
+	_start(pole)
+	effects.sounds.play("timber", pole.position)
+	effects.sounds.play("zap", pole.position)
+	effects.arc(pole.position + Vector3.UP * 8.3)
+	if rest == 0:
+		return
+	for next in pole.line:
+		var away := (next.position - pole.position).normalized()
+		_soon(randf_range(0.45, 0.65), func() -> void:
+			if is_instance_valid(next):
+				_fell(next, away + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)), rest - 1))
+
+
+func _hit_snowman(snowman: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or snowman.is_flat:
+		return
+	var white := Color(0.88, 0.92, 0.97)
+	effects.sounds.play("crunch", snowman.position)
+	if snowman.kind == "snow_head":
+		if force == Force.TRACKS:
+			snowman.press()
+			effects.splatter(snowman.centre(), white, 10, 4.0, 0.14)
+		else:
+			snowman.launch(way * 5.0 + Vector3.UP * (12.0 if force == Force.BLAST else 4.0), _any_axis() * 6.0)
+		return
+	if not snowman.spent:
+		# Den Kopf verliert er immer als Erstes.
+		snowman.spent = true
+		snowman.become("snow_body")
+		var head := _add("snow_head", snowman.position, snowman.rotation.y)
+		head.position.y += 1.55
+		head.quiet_until = _now + 0.6
+		head.launch(way * randf_range(2.0, 4.0) + Vector3.UP * {Force.SHOT: 3.0, Force.BLAST: 15.0}.get(force, 8.0), Vector3.UP.cross(way) * 5.0 + _any_axis())
+		_start(head)
+		if force == Force.SHOT:
+			effects.splatter(head.position, white, 8, 3.0, 0.1)
+			return
+	effects.splatter(snowman.position + Vector3.UP * 0.9, white, 34, 7.0, 0.2)
+	if force == Force.TRACKS or force == Force.WHEELS:
+		snowman.press()
+	else:
+		snowman.visible = false
+
+
+func _hit_melons(stand: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or stand.is_flat:
+		return
+	if not stand.spent:
+		stand.spent = true
+		stand.become("melon_table")
+		for i in 16:
+			var at := stand.transform * Vector3(randf_range(-0.5, 0.6), 1.1, randf_range(-1.4, 1.4))
+			var melon := _add("melon", at, randf() * TAU)
+			melon.position.y = at.y
+			melon.quiet_until = _now + 0.5
+			if force == Force.BLAST:
+				melon.launch(way * randf_range(1.0, 5.0) + _any_axis() * 3.0 + Vector3.UP * randf_range(7.0, 14.0), _any_axis() * 6.0)
+			else:
+				melon.roll(way * randf_range(2.0, 5.0) + _any_axis() * 2.5)
+			_start(melon)
+	match force:
+		Force.TRACKS:
+			stand.press()
+			effects.sounds.play("timber", stand.position)
+		Force.WHEELS:
+			if stand.motion == Prop.Motion.REST and stand.basis.y.y > 0.8:
+				stand.topple(way)
+				effects.sounds.play("timber", stand.position)
+		Force.BLAST:
+			stand.launch(way * 4.0 + Vector3.UP * 9.0, _any_axis() * 4.0)
+
+
+func _hit_melon(melon: Prop, force: Force, _way: Vector3) -> void:
+	if force > Force.NUDGE:
+		_burst_melon(melon)
+
+
+func _burst_melon(melon: Prop) -> void:
+	melon.visible = false
+	melon.motion = Prop.Motion.REST
+	effects.sounds.play("splash", melon.position, 0.4)
+	effects.splatter(melon.centre(), Color(0.62, 0.05, 0.06), 12, 4.5, 0.13)
+	effects.splatter(melon.centre(), Color(0.12, 0.3, 0.08), 5, 4.0, 0.16)
+
+
+func _hit_scarecrow(scarecrow: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or scarecrow.is_flat:
+		return
+	effects.splatter(scarecrow.position + Vector3.UP * 1.4, Color(0.72, 0.57, 0.26), 6 if force == Force.SHOT else 22, 5.0, 0.13)
+	match force:
+		Force.WHEELS:
+			scarecrow.topple(way)
+		Force.TRACKS:
+			scarecrow.press()
+			effects.sounds.play("crunch", scarecrow.position)
+		Force.BLAST:
+			scarecrow.launch(way * 5.0 + Vector3.UP * randf_range(13.0, 18.0), way * 11.0 + _any_axis() * 2.0)
+
+
+func _hit_barrel(barrel: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or barrel.is_flat:
+		return
+	effects.sounds.play("clank", barrel.position)
+	match force:
+		Force.SHOT:
+			barrel.roll(way * randf_range(2.0, 4.0))
+		Force.WHEELS:
+			barrel.roll((way + _any_axis() * 0.4) * randf_range(6.0, 9.0))
+		Force.TRACKS:
+			barrel.press()
+			effects.crumple(barrel.position + Vector3.UP * 0.4)
+		Force.BLAST:
+			barrel.launch(way * randf_range(4.0, 8.0) + Vector3.UP * randf_range(8.0, 15.0), _any_axis() * 8.0)
+
+
+static func _any_axis() -> Vector3:
+	return Vector3(randfn(0.0, 1.0), randfn(0.0, 0.4), randfn(0.0, 1.0)).normalized()

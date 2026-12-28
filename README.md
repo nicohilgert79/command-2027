@@ -73,6 +73,9 @@ Haubitzen schießen weiter, als sie sehen. Eine Drohne oder ein Schützenpanzer 
 Zeigst du mit der Maus auf besonderen Boden, steht über der Übersichtskarte, was er für die ausgewählte Einheit
 bedeutet. Fluggeräte spüren vom Gelände nichts.
 
+Autos, Heuballen, Strommasten und was sonst noch herumsteht, halten niemanden auf und geben keine Deckung. Drüberfahren
+lohnt sich trotzdem.
+
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
 Lieferungen aus den USA und aus Europa: Ab der zweiten Stufe des einen Wegs ist der andere verschlossen. Ihre eigenen

@@ -1,0 +1,355 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Autos, Strommasten, Feuerwerk und anderer Kleinkram, der im Weg steht.
+
+use std::f32::consts::TAU;
+
+use crate::battle::{debris, metal};
+use crate::dsp::*;
+
+/// Rauschen, das von `from` nach `to` Hertz wandert.
+fn sweep(rng: &mut Rng, seconds: f32, from: f32, to: f32, attack: f32, length: f32) -> Vec<f32> {
+    let mut filter = Filter::default();
+    times(seconds)
+        .map(|t| {
+            let cutoff = to + (from - to) * decay(t, length);
+            filter.step(rng.white(), cutoff, 1.1).band * hit(t, attack, length)
+        })
+        .collect()
+}
+
+/// Tiefer, kurzer Stoß.
+fn thud(pitch: f32, length: f32) -> Vec<f32> {
+    let mut phase = 0.0;
+    times(length * 5.0)
+        .map(|t| {
+            phase += pitch * (1.0 + decay(t, 0.02)) / RATE;
+            (phase * TAU).sin() * hit(t, 0.002, length)
+        })
+        .collect()
+}
+
+/// Ein Auto wird platt gewalzt: Blech knickt in mehreren Stößen ein.
+fn crush(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = debris(seed + 7, 1.3, 0.04, 0.22, 46, (500.0, 3600.0));
+    for i in 0..7 {
+        let at = i as f32 * 0.075 + rng.range(0.0, 0.04);
+        let base = rng.range(120.0, 330.0);
+        let sheet = metal(&mut rng, base, 0.07);
+        add(&mut sound, &sheet, at, rng.range(0.4, 0.8));
+        add(
+            &mut sound,
+            &sweep(&mut rng, 0.2, 2400.0, 300.0, 0.001, 0.045),
+            at,
+            0.9,
+        );
+    }
+    add(&mut sound, &thud(62.0, 0.16), 0.02, 0.9);
+    drive(&mut sound, 1.8);
+    fade_out(&mut sound, 0.4);
+    sound
+}
+
+fn glass(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = debris(seed + 3, 0.95, 0.01, 0.14, 60, (3200.0, 9500.0));
+    for _ in 0..14 {
+        let pitch = rng.range(2600.0, 7200.0);
+        let length = rng.range(0.012, 0.05);
+        let shard: Vec<f32> = times(length * 5.0)
+            .map(|t| sine(t, pitch) * hit(t, 0.0005, length))
+            .collect();
+        let at = -rng.range(0.03, 1.0).ln() * 0.13;
+        add(&mut sound, &shard, at, rng.range(0.05, 0.22));
+    }
+    fade_out(&mut sound, 0.3);
+    sound
+}
+
+/// Hupenton mit Obertönen, `pitch` je Zeitpunkt.
+fn honk(seconds: f32, pitch: impl Fn(f32) -> f32) -> Vec<f32> {
+    let mut phase = 0.0;
+    let mut horn = Filter::default();
+    times(seconds)
+        .map(|t| {
+            phase += pitch(t) / RATE;
+            let tone = ((phase * TAU).sin() * 3.0).tanh() + 0.4 * (phase * 3.0 * TAU).sin();
+            horn.step(tone, 2100.0, 0.8).band
+        })
+        .collect()
+}
+
+/// Autoalarm als Schleife: erst Wechselton, dann viermal hochgezogen.
+fn car_alarm() -> Vec<f32> {
+    let mut sound = vec![0.0; samples(2.4)];
+    for i in 0..8 {
+        let pitch = if i % 2 == 0 { 960.0 } else { 1240.0 };
+        let mut note = honk(0.145, |_| pitch);
+        for (j, value) in note.iter_mut().enumerate() {
+            let t = j as f32 / RATE;
+            *value *= (t / 0.004).min((0.145 - t) / 0.006).clamp(0.0, 1.0);
+        }
+        add(&mut sound, &note, i as f32 * 0.15, 0.6);
+    }
+    for i in 0..4 {
+        let mut note = honk(0.27, |t| 700.0 + 3600.0 * t);
+        for (j, value) in note.iter_mut().enumerate() {
+            let t = j as f32 / RATE;
+            *value *= (t / 0.01).min((0.27 - t) / 0.02).clamp(0.0, 1.0);
+        }
+        add(&mut sound, &note, 1.2 + i as f32 * 0.3, 0.6);
+    }
+    sound
+}
+
+/// Dem Alarm geht unter der Kette der Strom aus.
+fn alarm_dying() -> Vec<f32> {
+    let mut rng = Rng::new(61);
+    let mut sound = honk(1.1, |t| {
+        110.0 + 1050.0 * decay(t, 0.34) + 40.0 * sine(t, 13.0)
+    });
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        let gate = if sine(t, 9.0 + 14.0 * t) > -0.35 {
+            1.0
+        } else {
+            0.25
+        };
+        *value = (*value * gate + rng.white() * 0.05) * hit(t, 0.004, 0.55);
+    }
+    fade_out(&mut sound, 0.4);
+    sound
+}
+
+fn horn() -> Vec<f32> {
+    let mut sound = vec![0.0; samples(0.55)];
+    for pitch in [415.0, 523.0] {
+        let mut note = honk(0.5, |_| pitch);
+        for (i, value) in note.iter_mut().enumerate() {
+            let t = i as f32 / RATE;
+            // Zweimal kurz
+            let press = if (0.17..0.23).contains(&t) { 0.0 } else { 1.0 };
+            *value *= press * (t / 0.01).min((0.5 - t) / 0.03).clamp(0.0, 1.0);
+        }
+        add(&mut sound, &note, 0.0, 0.5);
+    }
+    low_pass(&mut sound, 3800.0);
+    reverb(&mut sound, 0.15, 0.6);
+    sound
+}
+
+fn splash(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(1.0)];
+    add(
+        &mut sound,
+        &sweep(&mut rng, 0.9, 3800.0, 700.0, 0.004, 0.16),
+        0.0,
+        1.0,
+    );
+    for _ in 0..26 {
+        let at = 0.03 - rng.range(0.03, 1.0).ln() * 0.17;
+        let pitch = rng.range(420.0, 1500.0);
+        // Blasen klingen, indem ihr Ton steigt.
+        let drop: Vec<f32> = times(0.06)
+            .map(|t| sine(t, pitch * (1.0 + t * 7.0)) * hit(t, 0.002, 0.012))
+            .collect();
+        add(&mut sound, &drop, at, rng.range(0.08, 0.35));
+    }
+    fade_out(&mut sound, 0.3);
+    sound
+}
+
+/// Fontäne aus einem Hydranten, als Schleife.
+fn water() -> Vec<f32> {
+    let mut rng = Rng::new(64);
+    let (mut hiss, mut body) = (Filter::default(), Filter::default());
+    let mut flutter = 0.0;
+    let sound: Vec<f32> = times(2.4)
+        .map(|_| {
+            flutter += (rng.white() - flutter) * 0.004;
+            let upper = hiss.step(rng.white(), 3300.0, 0.7).band;
+            let lower = body.step(rng.white(), 700.0, 0.8).band;
+            (upper + lower * 0.8) * (0.7 + flutter * 5.0)
+        })
+        .collect();
+    let mut sound = close_loop(sound, samples(2.0));
+    low_pass_loop(&mut sound, 6500.0);
+    sound
+}
+
+/// Feuerwerksrakete steigt pfeifend auf.
+fn whistle(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let top = rng.range(2600.0, 3600.0);
+    let mut phase = 0.0;
+    let mut filter = Filter::default();
+    let mut sound: Vec<f32> = times(0.7)
+        .map(|t| {
+            let pitch = top * (0.45 + 0.55 * (t / 0.5).min(1.0)) * (1.0 + 0.02 * sine(t, 37.0));
+            phase += pitch / RATE;
+            let air = filter.step(rng.white(), pitch, 1.6).band * 0.5;
+            ((phase * TAU).sin() * 0.45 + air) * (t / 0.03).min(1.0) * (1.0 - t / 0.75)
+        })
+        .collect();
+    fade_out(&mut sound, 0.15);
+    sound
+}
+
+/// Feuerwerk zerplatzt und prasselt nach.
+fn crackle(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(1.5)];
+    add(
+        &mut sound,
+        &sweep(&mut rng, 0.5, 5200.0, 260.0, 0.0008, 0.06),
+        0.0,
+        1.4,
+    );
+    add(&mut sound, &thud(88.0, 0.09), 0.0, 1.0);
+    for _ in 0..70 {
+        let at = 0.12 + rng.range(0.0, 1.0).powf(1.4) * 1.1;
+        let snap = sweep(&mut rng, 0.03, 7000.0, 2500.0, 0.0003, 0.004);
+        add(&mut sound, &snap, at, rng.range(0.1, 0.55));
+    }
+    echo(&mut sound, &mut rng, 0.5);
+    fade_out(&mut sound, 0.4);
+    sound
+}
+
+/// Hohler Kunststoff schlägt auf.
+fn bonk() -> Vec<f32> {
+    let mut rng = Rng::new(68);
+    let mut sound = vec![0.0; samples(0.8)];
+    for (at, gain) in [(0.0, 1.0), (0.21, 0.5), (0.34, 0.25)] {
+        for (pitch, length) in [(118.0, 0.09), (207.0, 0.06), (391.0, 0.03)] {
+            add(&mut sound, &thud(pitch, length), at, gain * 0.7);
+        }
+        add(
+            &mut sound,
+            &sweep(&mut rng, 0.1, 1800.0, 400.0, 0.0008, 0.015),
+            at,
+            gain * 0.7,
+        );
+    }
+    fade_out(&mut sound, 0.2);
+    sound
+}
+
+/// Leeres Fass scheppert.
+fn clank(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(1.1)];
+    for (at, gain) in [(0.0, 1.0), (0.17, 0.55), (0.3, 0.35), (0.4, 0.2)] {
+        let base = rng.range(205.0, 260.0);
+        add(&mut sound, &metal(&mut rng, base, 0.13), at, gain);
+        add(&mut sound, &thud(96.0, 0.05), at, gain * 0.6);
+    }
+    fade_out(&mut sound, 0.3);
+    sound
+}
+
+/// Schnee oder Stroh wird zusammengedrückt.
+fn crunch(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(0.6)];
+    for _ in 0..60 {
+        let at = rng.range(0.0, 1.0).powf(1.3) * 0.4;
+        let tone = rng.range(700.0, 3200.0);
+        let grain = sweep(&mut rng, 0.05, tone, tone * 0.6, 0.002, 0.009);
+        add(&mut sound, &grain, at, rng.range(0.2, 0.7));
+    }
+    add(&mut sound, &thud(74.0, 0.07), 0.0, 0.6);
+    fade_out(&mut sound, 0.2);
+    sound
+}
+
+/// Holzmast bricht, ächzt und schlägt auf.
+fn timber(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(1.9)];
+    for (at, gain) in [(0.0, 1.0), (0.05, 0.7), (0.13, 0.5)] {
+        add(
+            &mut sound,
+            &sweep(&mut rng, 0.2, 3600.0, 500.0, 0.0005, 0.022),
+            at,
+            gain * 1.5,
+        );
+    }
+    let mut filter = Filter::default();
+    let mut phase = 0.0;
+    let creak: Vec<f32> = times(0.95)
+        .map(|t| {
+            phase += (34.0 + 46.0 * t) / RATE;
+            // Ruckeln: kurze Stöße, die immer dichter folgen
+            let jerk = (1.0 - phase.fract()).powi(9);
+            filter
+                .step(jerk * rng.range(0.6, 1.0), 820.0 + 500.0 * t, 5.0)
+                .band
+                * hit(t, 0.1, 0.6)
+        })
+        .collect();
+    add(&mut sound, &creak, 0.12, 1.6);
+    add(&mut sound, &thud(58.0, 0.14), 1.15, 1.2);
+    add(
+        &mut sound,
+        &sweep(&mut rng, 0.4, 900.0, 200.0, 0.002, 0.07),
+        1.15,
+        1.0,
+    );
+    fade_out(&mut sound, 0.4);
+    sound
+}
+
+/// Funken aus einer gerissenen Leitung.
+fn zap() -> Vec<f32> {
+    let mut rng = Rng::new(74);
+    let mut filter = Filter::default();
+    let mut sound: Vec<f32> = times(0.7)
+        .map(|t| {
+            let hum = sine(t, 100.0) + 0.5 * sine(t, 300.0);
+            let arc = if hum + rng.range(-0.4, 0.4) > 0.25 {
+                1.0
+            } else {
+                0.06
+            };
+            let crack = filter.step(rng.white(), 4200.0, 0.8).band * arc;
+            (crack + hum * 0.16) * hit(t, 0.002, 0.2)
+        })
+        .collect();
+    fade_out(&mut sound, 0.2);
+    sound
+}
+
+pub fn once() -> Vec<(String, Vec<f32>)> {
+    let sounds = [
+        ("crush_1", crush(51)),
+        ("crush_2", crush(52)),
+        ("glass_1", glass(54)),
+        ("glass_2", glass(55)),
+        ("alarm_dying", alarm_dying()),
+        ("horn", horn()),
+        ("splash_1", splash(62)),
+        ("splash_2", splash(63)),
+        ("whistle_1", whistle(65)),
+        ("whistle_2", whistle(66)),
+        ("crackle_1", crackle(57)),
+        ("crackle_2", crackle(58)),
+        ("bonk", bonk()),
+        ("clank_1", clank(69)),
+        ("clank_2", clank(70)),
+        ("crunch_1", crunch(71)),
+        ("crunch_2", crunch(72)),
+        ("timber_1", timber(73)),
+        ("timber_2", timber(75)),
+        ("zap", zap()),
+    ];
+    sounds
+        .into_iter()
+        .map(|(name, sound)| (name.into(), sound))
+        .collect()
+}
+
+pub fn looped() -> Vec<(String, Vec<f32>)> {
+    vec![("car_alarm".into(), car_alarm()), ("water".into(), water())]
+}

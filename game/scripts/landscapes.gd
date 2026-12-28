@@ -13,6 +13,9 @@ const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord"]
 ## Bewuchs nach Arten aus `Flora`, mehrfach genannte sind häufiger: `trees` bilden Wälder,
 ## `undergrowth` wächst darunter, `bank` am Wasser, `open` verstreut auf freiem Feld in `open_share` der
 ## Zellen, `avenue` in Reihen an Straßen. `crop` steht auf bestellten Feldern.
+##
+## Kleinkram aus `PropFactory` mit seiner Zahl: `roadside` steht an Straßen, `meadow` auf freiem Feld,
+## `poles` sind Stromleitungen.
 const LOOKS: Dictionary[String, Dictionary] = {
 	"temperate": {
 		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
@@ -24,6 +27,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		trees = ["spruce", "spruce", "pine", "oak", "birch"], tree_count = 1500,
 		undergrowth = ["fern", "fern", "hazel", "stump", "log"], bank = ["reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "willow"],
 		open = ["hazel", "hedge", "fruit", "oak", "birch", "hazel"], open_share = 0.022, avenue = "fruit", crop = "",
+		roadside = {"car": 13, "toilet": 3, "firework": 1, "hydrant": 3}, meadow = {"bale": 5, "toilet": 2, "barrel": 2}, poles = true,
 		grass_count = 1100, grass_fresh = Color(0.25, 0.31, 0.11), grass_withered = Color(0.42, 0.4, 0.19), grass_height = 1.0,
 		mud = Color(0.36, 0.29, 0.2), dust = 0.7,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -43,6 +47,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		trees = ["oak", "poplar", "birch", "oak"], tree_count = 700,
 		undergrowth = ["hazel", "shrub", "stump"], bank = ["reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "reed", "willow"],
 		open = ["shrub", "hazel", "shrub", "fruit", "hedge"], open_share = 0.016, avenue = "poplar", crop = "sunflower",
+		roadside = {"car": 11, "toilet": 2, "firework": 1, "hydrant": 2}, meadow = {"bale": 9, "toilet": 2, "barrel": 2}, poles = true,
 		grass_count = 1200, grass_fresh = Color(0.37, 0.37, 0.15), grass_withered = Color(0.56, 0.47, 0.21), grass_height = 1.25,
 		mud = Color(0.2, 0.165, 0.125), dust = 1.0,
 		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
@@ -62,6 +67,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		trees = ["palm", "palm", "palm", "acacia"], tree_count = 220,
 		undergrowth = ["shrub", "bunchgrass", "bunchgrass"], bank = ["reed", "reed", "reed", "palm"],
 		open = ["thorn", "bunchgrass", "thorn", "bunchgrass", "bunchgrass", "acacia"], open_share = 0.075, avenue = "", crop = "",
+		roadside = {"car": 10, "melon_stand": 4, "toilet": 2, "firework": 1}, meadow = {"barrel": 7, "toilet": 2}, poles = true,
 		grass_count = 0, grass_fresh = Color(0.36, 0.36, 0.18), grass_withered = Color(0.5, 0.43, 0.25), grass_height = 1.3,
 		mud = Color(0.6, 0.48, 0.32), dust = 1.7,
 		camo = Color(0.6, 0.5, 0.35, 0.82), cover = Color(0.66, 0.54, 0.36, 0.45), weather = "sand",
@@ -81,6 +87,7 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		trees = ["spruce", "spruce", "spruce", "pine", "bare"], tree_count = 1300,
 		undergrowth = ["log", "stump", "dwarf_birch"], bank = [],
 		open = ["dwarf_birch", "dwarf_birch", "dwarf_birch", "spruce", "bare", "log"], open_share = 0.032, avenue = "", crop = "",
+		roadside = {"car": 8, "snowman": 3, "toilet": 2, "firework": 1}, meadow = {"snowman": 7, "barrel": 5, "toilet": 1}, poles = true,
 		grass_count = 0, grass_fresh = Color(0.5, 0.45, 0.33), grass_withered = Color(0.56, 0.5, 0.38), grass_height = 0.8,
 		mud = Color(0.53, 0.55, 0.59), dust = 0.9,
 		camo = Color(0.76, 0.79, 0.82, 0.88), cover = Color(0.82, 0.86, 0.92, 0.85), weather = "snow",
@@ -114,6 +121,15 @@ static func rows(map: String) -> PackedStringArray:
 		if not line.begins_with("!"):
 			result.append(line)
 	return result
+
+
+## Richtung zu einer Nachbarzelle mit diesem Zeichen, sonst (0, 0)
+static func beside(cells: PackedStringArray, cell: Vector2i, symbol: String) -> Vector2i:
+	for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var at := cell + side
+		if at.y >= 0 and at.y < cells.size() and at.x >= 0 and at.x < cells[0].length() and cells[at.y][at.x] == symbol:
+			return side
+	return Vector2i.ZERO
 
 
 static func look(map: String) -> Dictionary:

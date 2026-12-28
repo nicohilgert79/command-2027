@@ -69,7 +69,7 @@ fn bang(seed: u32, bang: &Bang) -> Vec<f32> {
 }
 
 /// Trümmer, die nach und nach aufschlagen: `count` kurze Geräusche, die meisten am Anfang.
-fn debris(
+pub fn debris(
     seed: u32,
     seconds: f32,
     start: f32,

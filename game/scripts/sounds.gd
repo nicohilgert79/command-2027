@@ -21,6 +21,18 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"ricochet": {files = 3, volume = -13.0, reach = 15.0, voices = 4},
 	"dirt": {files = 2, volume = -12.0, reach = 15.0, voices = 4},
 	"collapse": {files = 1, volume = 0.0, reach = 42.5, voices = 2},
+	"crush": {files = 2, volume = -5.0, reach = 24.0, voices = 3},
+	"glass": {files = 2, volume = -11.0, reach = 20.0, voices = 3},
+	"alarm_dying": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
+	"horn": {files = 1, volume = -11.0, reach = 24.0, voices = 2},
+	"splash": {files = 2, volume = -9.0, reach = 20.0, voices = 3},
+	"whistle": {files = 2, volume = -14.0, reach = 26.0, voices = 4},
+	"crackle": {files = 2, volume = -8.0, reach = 34.0, voices = 6},
+	"bonk": {files = 1, volume = -6.0, reach = 22.0, voices = 2},
+	"clank": {files = 2, volume = -10.0, reach = 20.0, voices = 3},
+	"crunch": {files = 2, volume = -10.0, reach = 18.0, voices = 3},
+	"timber": {files = 2, volume = -5.0, reach = 26.0, voices = 3},
+	"zap": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
 }
 
 ## Töne der Oberfläche: Zahl der Fassungen, Lautstärke in dB und bei Meldungen eine Pause in Sekunden,
@@ -49,6 +61,8 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"plane": {volume = -17.0, reach = 55.0, voices = 2},
 	"pump": {volume = -27.0, reach = 20.0, voices = 3},
 	"fire": {volume = -23.0, reach = 24.0, voices = 4},
+	"car_alarm": {volume = -25.0, reach = 26.0, voices = 2},
+	"water": {volume = -25.0, reach = 20.0, voices = 2},
 }
 
 const SIGNAL_VOICES := 6
@@ -75,8 +89,9 @@ var _next_share := 0.0
 ## Kennung, denn er kann jederzeit verschwinden.
 var _loops: Dictionary[String, Array] = {}
 var _sources: Dictionary[AudioStreamPlayer3D, int] = {}
-## Kennungen brennender Wracks und das Ende des Feuers in Sekunden.
-var _fires: Dictionary[int, float] = {}
+## Je Dauerklang, der von selbst endet: Kennungen der Quellen und bis wann sie klingen, etwa bei
+## brennenden Wracks.
+var _lasting: Dictionary[String, Dictionary] = {"fire": {}, "car_alarm": {}, "water": {}}
 var _ambience := AudioStreamPlayer.new()
 var _listener := AudioListener3D.new()
 
@@ -118,7 +133,8 @@ func _ready() -> void:
 
 ## Beginnt eine Partie in der Landschaft `landscape`.
 func reset(landscape: String) -> void:
-	_fires.clear()
+	for sources: Dictionary in _lasting.values():
+		sources.clear()
 	_sources.clear()
 	silence()
 	_ambience.stream = load(FOLDER % ("ambience_" + landscape))
@@ -168,7 +184,16 @@ func signal_with(title: String) -> void:
 
 ## An `node` brennt es noch so viele Sekunden.
 func burn(node: Node3D, seconds: float) -> void:
-	_fires[node.get_instance_id()] = _now + seconds
+	last("fire", node, seconds)
+
+
+## Der Dauerklang `title` begleitet `node` noch so viele Sekunden.
+func last(title: String, node: Node3D, seconds: float) -> void:
+	_lasting[title][node.get_instance_id()] = _now + seconds
+
+
+func hush(title: String, node: Node3D) -> void:
+	_lasting[title].erase(node.get_instance_id())
 
 
 func _process(delta: float) -> void:
@@ -210,11 +235,13 @@ func _share_out() -> void:
 	for structure: StructureView in world.structures.values() if running else []:
 		if structure.is_pumping():
 			wanted["pump"].append(structure)
-	for id: int in _fires.keys():
-		if not is_instance_id_valid(id) or _fires[id] < _now:
-			_fires.erase(id)
-		elif running:
-			wanted["fire"].append(instance_from_id(id))
+	for title in _lasting:
+		var sources := _lasting[title]
+		for id: int in sources.keys():
+			if not is_instance_id_valid(id) or sources[id] < _now:
+				sources.erase(id)
+			elif running:
+				wanted[title].append(instance_from_id(id))
 	var ear := _listener.global_position
 	for title in LOOPS:
 		var voices := _loops[title]

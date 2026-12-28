@@ -38,6 +38,7 @@ var grass_share := 1.0:
 			tile.multimesh.visible_instance_count = int(tile.multimesh.instance_count * value)
 
 var forest: Forest
+var props: Props
 ## Schneefall oder Sandschleier, je nach Landschaft auch `null`.
 var weather: Weather
 var show_weather := true:
@@ -109,7 +110,14 @@ func build(map: String) -> void:
 	_add_water()
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)
-	_add_plants(rows, wooded, plots)
+	var kept := _kept_free(rows)
+	for plot in plots:
+		for y in range(plot.position.y, plot.end.y):
+			for x in range(plot.position.x, plot.end.x):
+				kept[Vector2i(x, y)] = true
+	_add_plants(rows, wooded, plots, kept)
+	props = Props.new(self, rows, kept, plots, _random.randi())
+	add_child(props)
 	_add_grass()
 	weather = null
 	if look.weather:
@@ -129,6 +137,7 @@ func level(centre: Vector2, extent: Vector2) -> Vector3:
 	_built.fill_rect(area, Color(1, 1, 0))
 	_built_changed = true
 	forest.clear(centre, extent + Vector2.ONE * 1.5)
+	props.clear(centre, extent + Vector2.ONE * 3.0)
 	return Vector3(centre.x, terrain.flatten(centre, extent), centre.y)
 
 
@@ -357,18 +366,7 @@ func _kept_free(rows: PackedStringArray) -> Dictionary[Vector2i, bool]:
 
 
 ## Unterholz, Ufer, verstreute Bäume und Büsche, Baumreihen und Felder.
-func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[Rect2i]) -> void:
-	var kept := _kept_free(rows)
-	for plot in plots:
-		for y in range(plot.position.y, plot.end.y):
-			for x in range(plot.position.x, plot.end.x):
-				kept[Vector2i(x, y)] = true
-	var near := func(cell: Vector2i, symbol: String) -> Vector2i:
-		for side: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
-			var at := cell + side
-			if at.y >= 0 and at.y < rows.size() and at.x >= 0 and at.x < rows[0].length() and rows[at.y][at.x] == symbol:
-				return side
-		return Vector2i.ZERO
+func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[Rect2i], kept: Dictionary[Vector2i, bool]) -> void:
 	var anywhere := func(cell: Vector2i) -> Vector2: return (Vector2(cell) + Vector2(_random.randf(), _random.randf())) * CELL
 	var under: Array[Transform3D] = []
 	for cell in wooded:
@@ -382,10 +380,10 @@ func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
 			if rows[y][x] == "~":
-				if look.bank and near.call(cell, "~") and _random.randf() < 0.75:
+				if look.bank and Landscapes.beside(rows, cell, "~") and _random.randf() < 0.75:
 					# Nur an der Seite zum Ufer
 					for symbol: String in [".", "f", "^"]:
-						var shore: Vector2i = near.call(cell, symbol)
+						var shore := Landscapes.beside(rows, cell, symbol)
 						if shore:
 							for i in 3:
 								var at := (Vector2(cell) + Vector2.ONE * 0.5 + Vector2(shore) * _random.randf_range(0.35, 0.75)
@@ -395,7 +393,7 @@ func _add_plants(rows: PackedStringArray, wooded: Array[Vector2i], plots: Array[
 				continue
 			if rows[y][x] not in [".", "^"] or kept.has(cell):
 				continue
-			var road: Vector2i = near.call(cell, "=")
+			var road := Landscapes.beside(rows, cell, "=")
 			if road:
 				if look.avenue and rows[y][x] == "." and (x + y) % 3 == 0 and _random.randf() < 0.7:
 					avenue.append(_tree_place((Vector2(cell) + Vector2.ONE * 0.5 - Vector2(road) * 0.28) * CELL, _random.randf_range(0.7, 0.95)))
