@@ -70,10 +70,10 @@ const LANDMARKS: Dictionary[String, Dictionary] = {
 
 ## Je Fraktion in der Reihenfolge von `RtsSimulation.faction_names`: Flagge und Eigenart.
 const FACTIONS: Array[Dictionary] = [
-	{flag = preload("res://assets/icons/flag_usa.svg"), text = "Die widerstandsfähigsten Fahrzeuge."},
-	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Schnelle, genaue Kanonen, dafür teure Schützenpanzer."},
-	{flag = preload("res://assets/icons/flag_china.svg"), text = "Die schnellsten Fahrzeuge."},
-	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Billig und schnell gebaut, lädt langsamer nach."},
+	{flag = preload("res://assets/icons/flag_usa.svg"), text = "Der widerstandsfähigste Kampfpanzer zu Beginn."},
+	{flag = preload("res://assets/icons/flag_europe.svg"), text = "Genaue Kanonen, zäher Schützenpanzer."},
+	{flag = preload("res://assets/icons/flag_china.svg"), text = "Schnellster Panzer, streut aber stärker."},
+	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Günstig, schnell gebaut, streut aber stärker."},
 	{flag = preload("res://assets/icons/flag_ukraine.svg"), text = "Beginnt mit altem Gerät und rüstet auf westliches um."},
 ]
 

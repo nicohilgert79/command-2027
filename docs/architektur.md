@@ -404,10 +404,10 @@ Was dabei zählt, von stark nach schwach:
 
 | Fraktion | Charakter |
 |---|---|
-| USA | die meisten Trefferpunkte |
-| Europa | schnelle, genaue Kanone, weitreichender Schützenpanzer, der am teuersten ist und am längsten braucht |
-| China | die schnellsten Fahrzeuge |
-| Russland | am billigsten und am schnellsten gebaut, lädt langsamer nach |
+| USA | der Kampfpanzer mit den meisten Trefferpunkten zu Beginn |
+| Europa | schnelle, genaue Kanone, zäher und weitreichender Schützenpanzer, der am längsten braucht |
+| China | der schnellste Kampfpanzer, streut mehr als westliches Gerät |
+| Russland | günstig und schnell gebaut, streut mehr als westliches Gerät |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
 Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ gewinnt gegen „Leicht“ neun von zehn Partien,
