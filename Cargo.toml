@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sim", "crates/headless", "crates/bridge"]
+members = ["crates/sim", "crates/net", "crates/relay", "crates/headless", "crates/bridge"]
 
 [workspace.package]
 version = "0.1.0"
@@ -14,6 +14,8 @@ fixed = { version = "1.31", features = ["serde"] }
 godot = { version = "0.5.6", features = ["api-4-7"] }
 postcard = { version = "1.1", default-features = false, features = ["alloc"] }
 ron = "0.12"
+rts-net = { path = "crates/net" }
+rts-relay = { path = "crates/relay" }
 rts-sim = { path = "crates/sim" }
 serde = { version = "1.0", features = ["derive"] }
 

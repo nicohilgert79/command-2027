@@ -241,6 +241,7 @@ name = "rts-bridge"
 version = "0.1.0"
 dependencies = [
  "godot",
+ "rts-net",
  "rts-sim",
 ]
 
@@ -250,6 +251,20 @@ version = "0.1.0"
 dependencies = [
  "rts-sim",
 ]
+
+[[package]]
+name = "rts-net"
+version = "0.1.0"
+dependencies = [
+ "postcard",
+ "rts-relay",
+ "rts-sim",
+ "serde",
+]
+
+[[package]]
+name = "rts-relay"
+version = "0.1.0"
 
 [[package]]
 name = "rts-sim"

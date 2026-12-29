@@ -400,9 +400,8 @@ impl RtsSimulation {
         let players = ids.map_while(|id| Some((id, world.player(id)?)));
         players
             .map(|(id, player)| {
-                let levels = &game.game.setup().computers;
-                let level = levels.get(usize::from(id.0)).copied().flatten();
-                let level = level.and_then(|o| Difficulty::ALL.iter().position(|d| *d == o.level));
+                let level = game.game.level(id);
+                let level = level.and_then(|l| Difficulty::ALL.iter().position(|d| *d == l));
                 let faction = Faction::ALL.iter().position(|f| *f == player.faction);
                 vdict! {
                     "faction" => index(faction),

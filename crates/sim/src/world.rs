@@ -60,7 +60,7 @@ pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
 
 use crate::hash::StateHasher;
-use crate::map::{Area, Facing, Gait, Map};
+use crate::map::{Area, CELL_SIZE, Facing, Gait, Map};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rng::Rng;
 use crate::rules::{Armor, DataError, Faction, Role, Rules};
@@ -233,6 +233,24 @@ pub enum Command {
 }
 
 impl Command {
+    /// Alle Orte, die in diesem Befehl stehen
+    fn places(&self) -> [Option<Vec2>; 2] {
+        match self {
+            Self::Move { to, .. } | Self::Patrol { to, .. } | Self::Rally { to, .. } => {
+                [Some(*to), None]
+            }
+            Self::Bombard { at, .. } | Self::Build { at, .. } | Self::Strike { at, .. } => {
+                [Some(*at), None]
+            }
+            Self::Append {
+                task: Task::Move { to, .. },
+                ..
+            } => [Some(*to), None],
+            Self::Fortify { from, to, .. } => [Some(*from), Some(*to)],
+            _ => [None, None],
+        }
+    }
+
     /// Verlangt er, auf etwas zu schießen?
     fn is_hostile(&self) -> bool {
         match self {
@@ -868,9 +886,20 @@ impl World {
         contacts
     }
 
+    /// Liegt der Ort auf der Karte oder knapp daneben? Ein Befehl aus dem Netz kann alles enthalten.
+    fn is_near(&self, at: Vec2) -> bool {
+        const MARGIN_M: i32 = 64;
+        let edge = Fx::from_num(MARGIN_M);
+        let end = |cells: i32| Fx::from_num(cells * CELL_SIZE + MARGIN_M);
+        (-edge..=end(self.map.width())).contains(&at.x)
+            && (-edge..=end(self.map.height())).contains(&at.y)
+    }
+
     fn apply(&mut self, PlayerCommand { player, command }: &PlayerCommand) {
         let player = *player;
-        if self.is_forbidden(command) {
+        if self.is_forbidden(command)
+            || !command.places().iter().flatten().all(|p| self.is_near(*p))
+        {
             return;
         }
         if let Some(units) = command.replaces_plans_of() {

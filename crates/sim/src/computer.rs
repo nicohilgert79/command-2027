@@ -218,6 +218,10 @@ impl Computer {
         self.player
     }
 
+    pub fn level(&self) -> Difficulty {
+        self.level
+    }
+
     /// Seit welchem Tick er welche Strategie verfolgt, die jetzige zuletzt
     pub fn history(&self) -> &[(u32, Strategy)] {
         &self.history

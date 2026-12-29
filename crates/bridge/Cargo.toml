@@ -12,6 +12,7 @@ crate-type = ["cdylib"]
 
 [dependencies]
 godot.workspace = true
+rts-net.workspace = true
 rts-sim.workspace = true
 
 [lints]

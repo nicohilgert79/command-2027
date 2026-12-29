@@ -62,11 +62,32 @@ pub struct Setup {
     pub computers: Vec<Option<Opponent>>,
 }
 
-/// Befehle eines Ticks
+/// Was außer den Befehlen in eine laufende Partie eingreift
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Change {
+    /// Von jetzt an gibt dieser Computer die Befehle eines Spielers, bei `None` wieder ein Mensch.
+    Computer(PlayerId, Option<Opponent>),
+}
+
+/// Alles, was in einem Tick zu tun ist. Bei gleicher Aufstellung und gleichen Zügen verläuft eine Partie
+/// überall gleich.
+#[derive(Clone, Debug, Default, PartialEq, Serialize, Deserialize)]
+pub struct Turn {
+    pub commands: Vec<PlayerCommand>,
+    pub changes: Vec<Change>,
+}
+
+impl Turn {
+    fn is_empty(&self) -> bool {
+        self.commands.is_empty() && self.changes.is_empty()
+    }
+}
+
+/// Zug eines Ticks
 #[derive(Clone, Debug, Serialize, Deserialize)]
 struct Entry {
     tick: u32,
-    commands: Vec<PlayerCommand>,
+    turn: Turn,
 }
 
 /// Eine laufende Partie oder die Wiederholung einer früheren
@@ -118,6 +139,12 @@ impl Game {
         history.map_or(&[], Vec::as_slice)
     }
 
+    /// Stufe des Computers, der gerade auf diesem Platz sitzt
+    pub fn level(&self, player: PlayerId) -> Option<Difficulty> {
+        let computer = self.computers.iter().find(|c| c.player() == player);
+        computer.map(Computer::level)
+    }
+
     /// Seit welchem Tick dieser Computer welche Strategie verfolgt. Bei Menschen leer.
     pub fn strategies(&self, player: PlayerId) -> &[(u32, Strategy)] {
         let computer = self.computers.iter().find(|c| c.player() == player);
@@ -136,30 +163,58 @@ impl Game {
     /// Rechnet einen Tick. Eine Wiederholung nimmt keine Befehle an, sie kennt ihre schon, und an ihrem
     /// Ende bleibt sie stehen. Liefert, ob es weiterging.
     pub fn step(&mut self, commands: Vec<PlayerCommand>) -> bool {
+        self.play(Turn {
+            commands,
+            changes: Vec::new(),
+        })
+    }
+
+    /// Wie [`Self::step`], aber auch mit Wechseln zwischen Mensch und Computer
+    pub fn play(&mut self, turn: Turn) -> bool {
         let tick = self.world.tick();
-        let mut commands = match &mut self.replay {
+        let turn = match &mut self.replay {
             Some((end, _)) if tick >= *end => return false,
             Some((_, next)) => match self.log.get(*next).filter(|e| e.tick == tick) {
                 Some(entry) => {
                     *next += 1;
-                    entry.commands.clone()
+                    entry.turn.clone()
                 }
-                None => Vec::new(),
+                None => Turn::default(),
             },
             None => {
-                if !commands.is_empty() {
-                    let commands = commands.clone();
-                    self.log.push(Entry { tick, commands });
+                if !turn.is_empty() {
+                    let turn = turn.clone();
+                    self.log.push(Entry { tick, turn });
                 }
-                commands
+                turn
             }
         };
+        for Change::Computer(player, opponent) in turn.changes {
+            self.seat(player, opponent);
+        }
+        let mut commands = turn.commands;
         for computer in &mut self.computers {
             commands.extend(computer.commands(&self.world));
         }
         self.world.step(&commands);
         self.measure();
         true
+    }
+
+    /// Setzt einen Computer oder einen Menschen auf diesen Platz.
+    fn seat(&mut self, player: PlayerId, opponent: Option<Opponent>) {
+        if self.world.player(player).is_none() {
+            return;
+        }
+        self.computers.retain(|c| c.player() != player);
+        self.world.subsidize(player, 0);
+        if let Some(opponent) = opponent {
+            let seed = self.setup.scenario.seed;
+            let computer = opponent.join(&mut self.world, player, seed);
+            self.computers.push(computer);
+        }
+        // Die Reihenfolge ihrer Befehle soll nicht davon abhängen, wer wann kam.
+        self.computers.sort_by_key(|c| c.player().0);
     }
 
     /// Hält in festen Abständen fest, wie stark die Truppen sind.

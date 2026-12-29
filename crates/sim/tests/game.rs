@@ -6,7 +6,12 @@ mod common;
 use std::sync::Arc;
 
 use common::{by, metres, rules, scenario, units_of};
-use rts_sim::{Command, Difficulty, Game, PlayerCommand, Setup};
+use rts_sim::map::Facing;
+use rts_sim::world::Task;
+use rts_sim::{
+    Change, Command, Difficulty, EntityId, Fx, Game, Opponent, PlayerCommand, PlayerId, Setup,
+    Turn, Vec2,
+};
 
 const MAP: &str = include_str!("../../../game/data/maps/kleinstadt.txt");
 
@@ -104,4 +109,132 @@ fn broken_or_foreign_files_are_refused() {
         .unwrap_err()
         .0;
     assert!(error.contains("anderen Version"));
+}
+
+#[test]
+fn a_computer_can_take_over_and_hand_back() {
+    let mut original = game();
+    play(&mut original, 600);
+    let opponent = Some(Opponent::from(Difficulty::Hard));
+    let change = |opponent| Turn {
+        commands: Vec::new(),
+        changes: vec![Change::Computer(PlayerId(0), opponent)],
+    };
+    assert_eq!(original.level(PlayerId(0)), None);
+    original.play(change(opponent));
+    assert_eq!(original.level(PlayerId(0)), Some(Difficulty::Hard));
+    let before = original.world().structures().len();
+    play(&mut original, 1800);
+    assert!(original.world().structures().len() > before, "er baut");
+    original.play(change(None));
+    assert_eq!(original.level(PlayerId(0)), None);
+    play(&mut original, 300);
+    // Wer nicht mitspielt, bekommt auch keinen Computer.
+    original.play(Turn {
+        commands: Vec::new(),
+        changes: vec![Change::Computer(PlayerId(9), opponent)],
+    });
+    let mut replay = original.replay().unwrap();
+    while replay.step(Vec::new()) {}
+    assert_eq!(replay.world().state_hash(), original.world().state_hash());
+}
+
+/// Aus dem Netz kann alles kommen. Nichts davon darf die Partie anhalten.
+#[test]
+fn nonsense_does_no_harm() {
+    let mut game = game();
+    let ids: Vec<EntityId> = game.world().units().iter().map(|u| u.id).collect();
+    let far = [
+        Fx::MIN,
+        Fx::MAX,
+        Fx::ZERO,
+        Fx::from_num(-1),
+        Fx::from_num(1 << 20),
+    ];
+    let places = far
+        .iter()
+        .flat_map(|x| far.iter().map(|y| Vec2::new(*x, *y)));
+    let places: Vec<Vec2> = places.collect();
+    let units = [ids, vec![EntityId(u32::MAX); 50], Vec::new()].concat();
+    for (i, at) in places.into_iter().enumerate() {
+        let (units, structure) = (units.clone(), EntityId(u32::MAX - 1));
+        let kind = [usize::MAX, 0, 3][i % 3];
+        let to = at;
+        for command in [
+            Command::Move {
+                units: units.clone(),
+                to,
+                attack: true,
+            },
+            Command::Bombard {
+                units: units.clone(),
+                at,
+            },
+            Command::Patrol {
+                units: units.clone(),
+                to,
+                more: i % 2 == 0,
+            },
+            Command::Build {
+                units: units.clone(),
+                kind,
+                at,
+                facing: Facing::North,
+            },
+            Command::Fortify {
+                units: units.clone(),
+                kind,
+                from: Vec2::default(),
+                to,
+            },
+            Command::Append {
+                units: units.clone(),
+                task: Task::Move { to, attack: false },
+            },
+            Command::Escort {
+                units: units.clone(),
+                target: structure,
+            },
+            Command::Board {
+                units: units.clone(),
+                carrier: structure,
+            },
+            Command::Supply {
+                units,
+                at: structure,
+            },
+            Command::Produce { structure, kind },
+            Command::Cancel {
+                structure,
+                index: usize::MAX,
+            },
+            Command::Rally { structure, to },
+            Command::Extend {
+                structure,
+                annex: usize::MAX,
+            },
+            Command::Research {
+                upgrade: usize::MAX,
+            },
+            Command::Develop {
+                structure,
+                project: usize::MAX,
+            },
+            Command::Donate {
+                to: PlayerId(200),
+                supplies: u32::MAX,
+            },
+            Command::Donate {
+                to: PlayerId(0),
+                supplies: u32::MAX,
+            },
+            Command::Strike {
+                weapon: usize::MAX,
+                at,
+            },
+        ] {
+            game.step(vec![by(0, command.clone()), by(77, command)]);
+        }
+    }
+    play(&mut game, 60);
 }
