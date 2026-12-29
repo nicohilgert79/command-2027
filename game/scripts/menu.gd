@@ -12,11 +12,18 @@ signal load_requested(file: String)
 signal replay_requested(file: String)
 signal leave_requested
 signal handbook_requested
+## Runde mit anderen Menschen: die Partie anhalten oder weiterlaufen lassen, sie für alle beenden, die Runde
+## verlassen
+signal hold_requested
+signal reopen_requested
+signal quit_round_requested
 
 const SHADE := Color(0.01, 0.015, 0.015, 0.45)
 const MUTED := Color(0.75, 0.8, 0.74)
 
 var lobby := Lobby.new()
+var online_page := OnlinePage.new()
+var online: Online
 var saves_page := SavesPage.new()
 var settings_page := SettingsPage.new()
 var editor := MapEditor.new()
@@ -39,7 +46,7 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", shade)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_add_home()
-	for page: Array in [["Gefecht", lobby], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Einstellungen", settings_page]]:
+	for page: Array in [["Gefecht", lobby], ["Mehrspieler", online_page], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Einstellungen", settings_page]]:
 		_add_page(page[0], page[1])
 	lobby.start_requested.connect(start_requested.emit)
 	editor.saved.connect(func() -> void: lobby.list_maps())
@@ -151,7 +158,10 @@ func _add_page(title: String, page: Control) -> void:
 	back.focus_mode = Control.FOCUS_NONE
 	back.pressed.connect(go_back)
 	line.add_child(back)
-	line.add_child(heading(title))
+	var head := heading(title)
+	line.add_child(head)
+	if page == lobby:
+		page.visibility_changed.connect(func() -> void: head.text = "Gemeinsamer Raum" if online and online.is_open() else title)
 	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	lines.add_child(page)
 	margin.hide()
@@ -162,7 +172,16 @@ func _fill_home() -> void:
 	for button in _buttons.get_children():
 		_buttons.remove_child(button)
 		button.queue_free()
-	if can_resume:
+	if online and online.is_open():
+		if can_resume:
+			_add_choice("Weiterspielen", resume_requested.emit, true)
+			_add_choice("Partie anhalten" if online.network.standing().paused_by < 0 else "Partie weiterlaufen lassen", hold_requested.emit)
+			if online.is_host():
+				_add_choice("Partie beenden, zurück in den Raum", reopen_requested.emit)
+		else:
+			_add_choice("Zurück in den Raum", open_page.bind(lobby), true)
+		_add_choice("Runde für alle beenden" if online.is_host() else "Runde verlassen", quit_round_requested.emit)
+	elif can_resume:
 		_add_choice("Weiterspielen", resume_requested.emit, true)
 		_add_choice("Speichern und Laden", _open_saves)
 		_add_choice("Zurück zum Editor" if is_trying else "Gefecht beenden", leave_requested.emit)
@@ -176,6 +195,7 @@ func _fill_home() -> void:
 			var clock := "%d:%02d" % [_latest.seconds / 60, _latest.seconds % 60]
 			_add_choice("Fortsetzen", func() -> void: load_requested.emit(_latest.file), true).tooltip_text = "%s, %s Minuten\n%s" % [_latest.map, clock, Saves.when(_latest)]
 		_add_choice("Gefecht", open_page.bind(lobby), _latest.is_empty())
+		_add_choice("Mehrspieler", open_page.bind(online_page))
 		_add_choice("Spielstände und Wiederholungen", _open_saves)
 		_add_choice("Karten-Editor", open_page.bind(editor))
 	_add_choice("Feldhandbuch  [%s]" % Keys.label(&"handbook"), handbook_requested.emit)

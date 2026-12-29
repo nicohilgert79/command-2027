@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -30,6 +30,7 @@ func _run() -> void:
 	Saves.folder = _folder
 	Landscapes.own_folder = _folder
 	Lobby.file = _folder.path_join("gefecht.cfg")
+	Online.file = _folder.path_join("mehrspieler.cfg")
 	MapEditor.draft_file = _folder.path_join("entwurf.karte")
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
@@ -97,6 +98,10 @@ func _run() -> void:
 				await _test_settings()
 			"terms":
 				await _test_terms()
+			"online":
+				await _test_online()
+			"guest":
+				await _test_guest()
 			"pilots":
 				await _test_pilots()
 			"landmarks":
@@ -1717,6 +1722,306 @@ func _test_terms() -> void:
 		_advance(1)
 	_check(_simulation.winner() >= 0 and hud.results.visible and "Zeit ist um" in hud.results._message.text, "das Zeitlimit beendet die Partie: %s" % hud.results._message.text)
 	hud.results.hide()
+
+
+## Zweiter Mensch am anderen Ende der Leitung, ohne Bild
+class Partner:
+	extends Node
+	var network := RtsNetwork.new()
+	var simulation := RtsSimulation.new()
+	var notices: Array[Dictionary] = []
+	var lobby := {}
+	var seats: Array = []
+	var clock := 0.0
+	## Antwortet sein Rechner gerade?
+	var is_awake := true
+
+	func _init(files: Dictionary) -> void:
+		simulation.load_rules(files)
+
+	func _process(delta: float) -> void:
+		if not is_awake:
+			return
+		for notice: Dictionary in network.poll():
+			notices.append(notice)
+			match notice.type:
+				"shared":
+					if notice.topic == Online.Topic.LOBBY:
+						lobby = JSON.parse_string(notice.text)
+					elif notice.topic == Online.Topic.SEATS:
+						seats = JSON.parse_string(notice.text)
+				"start", "resume":
+					simulation.open_online(network)
+					simulation.viewer = network.player()
+					network.loaded()
+		simulation.advance(delta)
+
+	func heard(type: String) -> Array[Dictionary]:
+		return notices.filter(func(notice: Dictionary) -> bool: return notice.type == type)
+
+
+## Ein Kabel zwischen Gast und Gastgeber, das sich durchtrennen lässt
+class Wire:
+	extends Node
+	var port: int
+	var _far: int
+	var _server := TCPServer.new()
+	var _pairs: Array[Array] = []
+
+	func _init(far: int) -> void:
+		_far = far
+		for i in 20:
+			port = 27200 + (OS.get_process_id() + i) % 700
+			if _server.listen(port, "127.0.0.1") == OK:
+				break
+
+	func _process(_delta: float) -> void:
+		while _server.is_connection_available():
+			var far := StreamPeerTCP.new()
+			far.connect_to_host("127.0.0.1", _far)
+			_pairs.append([_server.take_connection(), far])
+		for pair in _pairs:
+			for end: StreamPeerTCP in pair:
+				end.poll()
+			if pair.all(func(end: StreamPeerTCP) -> bool: return end.get_status() == StreamPeerTCP.STATUS_CONNECTED):
+				for ends: Array in [[pair[0], pair[1]], [pair[1], pair[0]]]:
+					var waiting: int = ends[0].get_available_bytes()
+					if waiting > 0:
+						ends[1].put_data(ends[0].get_data(waiting)[1])
+
+	func cut() -> void:
+		for pair in _pairs:
+			for end: StreamPeerTCP in pair:
+				end.disconnect_from_host()
+		_pairs.clear()
+
+
+func _partner() -> Partner:
+	var files := {}
+	for file: String in _main.RULE_FILES:
+		files[file] = FileAccess.get_file_as_string("res://data/%s.ron" % file)
+	var partner := Partner.new(files)
+	root.add_child(partner)
+	return partner
+
+
+## Wartet, bis etwas eintritt, höchstens aber `seconds`. Hier läuft die echte Uhr, denn das Netz kennt keine andere.
+func _until(done: Callable, seconds := 12.0) -> bool:
+	var end := Time.get_ticks_msec() + roundi(seconds * 1000.0)
+	while not done.call() and Time.get_ticks_msec() < end:
+		await process_frame
+	return done.call()
+
+
+## Spielt so viele Ticks weiter.
+func _play_on(ticks: int) -> bool:
+	var goal := _simulation.tick() + ticks
+	return await _until(func() -> bool: return _simulation.tick() >= goal, 5.0 + ticks / 20.0)
+
+
+## Runde als Gastgeber: Raum, Wünsche, Beginn, Gespräch, Markierung, Pause, Ausfall und Rückkehr
+func _test_online() -> void:
+	var hud: Hud = _main._hud
+	var lobby: Lobby = hud.menu.lobby
+	var online: Online = _main._online
+	hud.show_menu("")
+	lobby.list_maps(_write_map("runde"))
+	var alone := lobby.seats.duplicate(true)
+	hud.menu.open_page(hud.menu.online_page)
+	await process_frame
+	_check(root.get_visible_rect().encloses(hud.menu.online_page.get_global_rect()), "die Seite passt auf den Bildschirm")
+	hud.menu.online_page._name.text_changed.emit("Anna")
+	hud.menu.online_page._open.pressed.emit()
+	_check(await _until(func() -> bool: return lobby.is_visible_in_tree()), "die Runde öffnet ihren Raum")
+	_check(online.is_host() and lobby._own_seat() == 0 and lobby.seats.slice(1).all(func(seat: Dictionary) -> bool: return seat.who == Lobby.FREE), "alle anderen Plätze sind offen")
+	_check(lobby._start.disabled, "allein geht es nicht los")
+
+	var partner := _partner()
+	partner.network.search(true, PackedStringArray())
+	_check(await _until(func() -> bool:
+		return partner.network.found(partner.simulation).any(func(game: Dictionary) -> bool: return game.host == "Anna" and game.is_same_version)), "sie ist im Netz zu finden")
+	var port: int = online.network.room().port
+	partner.network.join(partner.simulation, "127.0.0.1:%d" % port, "Bernd", PackedInt64Array())
+	_check(await _until(func() -> bool: return partner.lobby.has("seats") and lobby.seats[1].name == "Bernd"), "der Gast bekommt den ersten offenen Platz")
+	await process_frame
+	_check(root.get_visible_rect().encloses(lobby.get_global_rect()), "der Raum passt auf den Bildschirm")
+	_check(lobby._start.disabled and "Bernd" in lobby._problem.text, "der Gastgeber wartet, bis der Gast bereit ist: %s" % lobby._problem.text)
+	partner.network.wish(JSON.stringify({faction = 4, team = 2, start = 3, color = 0, ready = false}))
+	_check(await _until(func() -> bool: return lobby.seats[1].faction == 4 and lobby.seats[1].start == 3), "er wählt Nation und Startplatz")
+	_check(lobby.seats[1].color != 0 and lobby.seats[0].color == 0, "eine vergebene Farbe bekommt er nicht")
+	partner.network.wish("{\"faction\": \"Unsinn\", \"start\": 99, \"team\": -7, \"ready\": true}")
+	_check(await _until(func() -> bool: return lobby.seats[1].ready), "und meldet sich bereit")
+	_check(lobby.seats[1].team == 0 and lobby.seats[1].faction == -1, "Unsinn richtet nichts an")
+	lobby.seats[2].who = Lobby.MEDIUM
+	lobby.seats[0].team = 1
+	lobby.seats[1].team = 1
+	lobby._refresh()
+	partner.network.chat("Hallo!", false)
+	_check(await _until(func() -> bool: return lobby.chat._lines.get_child_count() == 1), "im Raum lässt sich reden")
+
+	lobby.rules.take({supplies = 2, tempo = 2})
+	lobby._start.pressed.emit()
+	_check(await _until(func() -> bool: return _simulation.is_online() and partner.simulation.tick() > 30), "die Partie beginnt auf beiden Rechnern")
+	_check(Sides.title(1) == "Bernd" and Sides.title(0) == "Du" and Sides.are_allied(0, 1), "der Verbündete heißt, wie er sich nennt")
+	_check(_simulation.supplies(0) == 16000 and partner.network.player() == 1 and partner.simulation.supplies(1) == 16000, "die Regeln gelten für beide")
+	_check(Saves.list().all(func(notes: Dictionary) -> bool: return notes.file != Saves.AUTO), "gespeichert wird unterwegs nicht")
+
+	# Befehle beider Seiten kommen auf beiden Seiten an, aber nur für die eigenen Einheiten.
+	var mine := _with_role("main_battle_tank", 0)
+	var theirs := _with_role("main_battle_tank", 1)
+	var from := [mine.position, theirs.position]
+	_simulation.order_move(0, PackedInt32Array([mine.id, theirs.id]), Vector2(mine.position.x + 30.0, mine.position.z + 20.0), false)
+	await _play_on(60)
+	_check(mine.position.distance_to(from[0]) > 5.0 and theirs.position.distance_to(from[1]) < 1.0, "jeder befiehlt nur seinen Einheiten")
+	partner.simulation.order_move(1, PackedInt32Array([theirs.id]), Vector2(theirs.position.x - 30.0, theirs.position.z - 20.0), false)
+	_check(await _until(func() -> bool: return theirs.position.distance_to(from[1]) > 5.0), "auch die des Gastes kommen an")
+
+	partner.network.mark(Vector2(100, 100))
+	partner.network.chat("Dorthin!", true)
+	_check(await _until(func() -> bool: return _commander._hints.size() == 1 and hud.chat._lines.get_child_count() == 1), "Markierung und Nachricht des Verbündeten erscheinen")
+	_check(_commander._hints[0].title == "Bernd", "mit seinem Namen")
+	await _press(KEY_ENTER)
+	_check(hud.chat.is_typing() and not _main.get_node("CameraRig").enabled, "Enter öffnet das Feld, die Kamera hört solange nicht auf Tasten")
+	hud.chat._entry.text = "Ich komme"
+	hud.chat._entry.text_submitted.emit(hud.chat._entry.text)
+	_check(await _until(func() -> bool: return partner.heard("chat").any(func(notice: Dictionary) -> bool: return notice.text == "Ich komme" and notice.allies)), "die Antwort kommt an")
+	_check(not hud.chat.is_typing() and _main.get_node("CameraRig").enabled, "danach gehören die Tasten wieder dem Gefecht")
+	hud.toggle_players()
+	await _play_on(2)
+	_check(_simulation.players().size() == 3 and hud.players.visible, "die Liste zeigt alle Spieler")
+	hud.toggle_players()
+
+	# Das Menü hält die Partie nicht an, eine Pause schon.
+	_main._toggle_pause()
+	_check(await _play_on(20), "im Menü geht die Partie weiter")
+	_main._toggle_pause()
+	partner.network.pause(true)
+	_check(await _until(func() -> bool: return hud.waiting.visible and "Bernd" in hud.waiting._text.text), "eine Pause sagt, von wem sie kommt")
+	await create_timer(0.6).timeout  # Der Vorrat an Zügen läuft noch aus.
+	var before := _simulation.tick()
+	await create_timer(0.4).timeout
+	_check(_simulation.tick() == before, "und hält alle an")
+	hud.waiting.resume_requested.emit()
+	_check(await _play_on(20), "jeder darf sie beenden")
+	await _press(KEY_BRACKETRIGHT)
+	_check(await _until(func() -> bool: return partner.network.standing().tempo == 125), "das Tempo gilt für alle")
+	await _press(KEY_F8)
+	_check(Saves.list().is_empty(), "schnell speichern geht hier nicht")
+
+	# Der Gast verschwindet und kommt wieder.
+	var key := partner.network.key()
+	partner.free()
+	_check(await _until(func() -> bool: return hud.waiting.visible and "übernimmt der Computer" in hud.waiting._text.text), "wer fehlt, auf den wird gewartet: %s" % hud.waiting._text.text)
+	online.network.replace(1)
+	_check(await _until(func() -> bool: return _simulation.players()[1].computer >= 0), "oder der Computer übernimmt sofort")
+	partner = _partner()
+	partner.network.join(partner.simulation, "127.0.0.1:%d" % port, "Bernd", key)
+	_check(await _until(func() -> bool: return partner.simulation.tick() > 0 and _simulation.players()[1].computer < 0), "kommt er zurück, bekommt er seinen Platz wieder")
+	await _play_on(30)
+	_check(absi(partner.simulation.tick() - _simulation.tick()) < 20, "und ist auf demselben Stand")
+
+	# Zurück in den Raum und noch einmal
+	hud.menu.reopen_requested.emit()
+	_check(await _until(func() -> bool: return lobby.is_visible_in_tree()), "danach treffen sich alle wieder im Raum")
+	_check(partner.heard("reopened").size() == 1 and not lobby.seats[1].ready, "bereit ist dann noch niemand")
+
+	# Die nächste Partie gegeneinander, diesmal bis zum Ende: Der andere gibt seine Zentrale auf.
+	lobby.seats[2].who = Lobby.FREE
+	lobby.seats[0].team = 0
+	lobby.rules.take({goal = 1})
+	partner.network.wish(JSON.stringify({faction = 1, team = 0, start = 1, color = 1, ready = true}))
+	await _until(func() -> bool: return lobby.seats[1].ready)
+	lobby._refresh()
+	lobby._start.pressed.emit()
+	_check(await _until(func() -> bool: return _simulation.is_online() and partner.simulation.tick() in range(20, 200)), "eine zweite Partie im selben Raum")
+	partner.simulation.order_sell(1, partner.simulation.structures().filter(func(structure: Dictionary) -> bool: return structure.player == 1)[0].id)
+	_check(await _until(func() -> bool: return hud.results.visible, 20.0), "sie endet mit der Auswertung")
+	_check(hud.results._title.text == "Sieg" and not hud.waiting.visible, "gewonnen: %s" % hud.results._title.text)
+	hud.results.closed.emit()
+	hud.results.hide()
+	_check(await _until(func() -> bool: return lobby.is_visible_in_tree() and partner.heard("reopened").size() == 2), "danach geht es zurück in den Raum")
+	_check(FileAccess.file_exists(Saves.path_of(Saves.LAST)), "eine Aufzeichnung bleibt")
+	partner.network.leave()
+	_check(await _until(func() -> bool: return lobby.seats[1].person < 0), "wer geht, macht seinen Platz frei")
+	hud.menu.quit_round_requested.emit()
+	await process_frame
+	_check(not online.is_open() and lobby.seats.size() == alone.size() and lobby.seats[1].who == alone[1].who, "allein gilt wieder die alte Aufstellung")
+	partner.free()
+
+
+## Dieselbe Runde als Gast: Der andere bestimmt, und wenn er verschwindet, geht es allein weiter.
+func _test_guest() -> void:
+	var hud: Hud = _main._hud
+	var lobby: Lobby = hud.menu.lobby
+	var online: Online = _main._online
+	var cells := FileAccess.get_file_as_string(_write_map("fremd"))
+	var partner := _partner()
+	_check(partner.network.host(partner.simulation, "Anna", "").is_empty(), "jemand eröffnet eine Runde")
+	await _until(func() -> bool: return partner.heard("welcome").size() == 1)
+	var share := func(me: int, ready: bool) -> void:
+		var seats := [
+			{who = -1, person = 0, name = "Anna", faction = 0, team = 0, start = 0, color = 0, stance = -1, focus = -1, ready = false},
+			{who = -1, person = me, name = "Du da", faction = 2, team = 0, start = 1, color = 1, stance = -1, focus = -1, ready = ready},
+			{who = 1, person = -1, name = "", faction = 3, team = 0, start = 2, color = 2, stance = -1, focus = -1, ready = false}]
+		partner.network.share(Online.Topic.LOBBY, JSON.stringify({seats = seats, rules = {truce = 1}}))
+	partner.network.share(Online.Topic.MAP, cells)
+	hud.show_menu("")
+	hud.menu.open_page(hud.menu.online_page)
+	online.player_name = "Bernd"
+	var wire := Wire.new(partner.network.room().port)
+	root.add_child(wire)
+	hud.menu.online_page._address.text = "127.0.0.1:%d" % wire.port
+	hud.menu.online_page._join.pressed.emit()
+	_check(await _until(func() -> bool: return lobby.is_visible_in_tree() and partner.network.people().size() == 2), "über die Adresse geht es in den Raum")
+	var me: int = online.network.me()
+	share.call(me, false)
+	_check(await _until(func() -> bool: return lobby.seats.size() == 3 and lobby._own_seat() == 1), "der Gast sieht die Aufstellung und seinen Platz")
+	_check("Vier Ecken" in lobby._caption.text and not lobby._maps.visible and lobby.rules.locked, "samt der fremden Karte, aber ohne Auswahl")
+	_check(lobby.rules.values.truce == 1, "und den Regeln")
+	lobby._start.pressed.emit()
+	_check(await _until(func() -> bool: return partner.heard("wish").any(func(notice: Dictionary) -> bool: return JSON.parse_string(notice.text).ready)), "er meldet sich bereit")
+	share.call(me, true)
+	await _until(func() -> bool: return "warte" in lobby._start.text)
+	var seats: Array[Dictionary] = Online.clean_seats([
+		{faction = 0, start = 0, color = 0, computer = -1, person = 0, name = "Anna"},
+		{faction = 2, start = 1, color = 1, computer = -1, person = me, name = "Bernd"},
+		{faction = 3, start = 2, color = 2, computer = 1}])
+	partner.network.share(Online.Topic.SEATS, JSON.stringify(seats))
+	var problem := partner.network.start(partner.simulation, FileAccess.get_file_as_string("res://data/skirmish.ron"), cells, seats, {}, 5, PackedInt32Array([0, me, -1]))
+	_check(problem.is_empty() and await _until(func() -> bool: return _simulation.is_online() and _simulation.tick() > 30), "der Gastgeber beginnt, und die Partie öffnet sich")
+	_check(_main._own == 1 and _main._me == 1 and Sides.own == 1 and Sides.title(0) == "Anna", "er spielt den zweiten Platz")
+	var tank := _with_role("main_battle_tank", 1)
+	_commander.pick(tank)
+	var from := tank.position
+	_commander.order_to(Vector2(from.x + 25.0, from.z - 25.0))
+	await _play_on(60)
+	_check(tank.position.distance_to(from) > 5.0, "seine Einheiten hören auf ihn")
+	await _press(KEY_BRACKETRIGHT)
+	_check(online.network.standing().tempo == 100, "das Tempo bestimmt der Gastgeber")
+
+	# Die Leitung reißt. Das Spiel verbindet sich von selbst wieder und holt auf.
+	_check(online.can_return(), "der Ausweis für die Rückkehr liegt bereit")
+	wire.cut()
+	_check(await _until(func() -> bool: return hud.waiting.visible and "abgebrochen" in hud.waiting._text.text), "ein Abbruch wird gemeldet")
+	_check(partner.network.people().size() == 2, "der Gastgeber hält den Platz frei")
+	_check(await _until(func() -> bool: return online.lost_for < 0.0 and _simulation.is_online() and partner.simulation.tick() - _simulation.tick() < 15 and partner.network.standing().is_running), "die Verbindung kommt von selbst wieder")
+	_check(await _play_on(30) and not hud.waiting.visible and _main._own == 1 and _main._running, "und die Partie geht weiter")
+	_check(_with_role("main_battle_tank", 1) != null and _simulation.players()[1].computer < 0, "mit denselben Einheiten")
+
+	# Der Gastgeber beendet die Runde. Die Partie muss damit nicht vorbei sein.
+	var before := _simulation.tick()
+	partner.network.leave()
+	_check(await _until(func() -> bool: return not _simulation.is_online() and not online.is_open()), "ohne Gastgeber gibt es keine Runde mehr")
+	_check(_main._running and _simulation.players()[0].computer >= 0 and _simulation.players()[1].computer < 0, "der Computer übernimmt für ihn, und es geht allein weiter")
+	_check(await _play_on(30) and _simulation.tick() > before, "die Partie läuft")
+	_check(not online.can_return(), "zurück gibt es kein Ziel mehr")
+	online.join("K7Q X4M")
+	_check(online._target == {code = "K7Q X4M"}, "sechs passende Zeichen sind ein Raumcode")
+	online.join("192.168.1.20")
+	_check(online._target == {address = "192.168.1.20:27027"}, "alles andere eine Adresse")
+	online.leave()
+	wire.free()
+	partner.free()
 
 
 ## Angriffsdrohnen: Vorrat am Boden, Start, Bild aus der Kamera und Störung.

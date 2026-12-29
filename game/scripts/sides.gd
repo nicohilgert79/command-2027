@@ -21,7 +21,7 @@ const NEUTRAL := Color(0.8, 0.75, 0.6)
 const MOST := 8
 
 ## Je Spieler `faction`, `team`, `start`, `computer` (Stufe oder -1) und `color`, ein Index in
-## den ersten acht `COLORS`
+## den ersten acht `COLORS`. In einer gemeinsamen Partie auch `name`.
 static var seats: Array[Dictionary] = []
 ## Wer davon an diesem Rechner sitzt, -1 beim Zuschauen
 static var own := 0
@@ -70,8 +70,17 @@ static func are_allied(a: int, b: int) -> bool:
 	return a == b or a < seats.size() and b < seats.size() and seats[a].team == seats[b].team
 
 
+## Menschen heißen in einer gemeinsamen Partie, wie sie sich genannt haben.
 static func title(player: int) -> String:
-	return "Du" if player == own else "Spieler %d" % (player + 1)
+	if player == own:
+		return "Du"
+	var chosen: String = seats[player].get("name", "") if player >= 0 and player < seats.size() else ""
+	return chosen if chosen else "Spieler %d" % (player + 1)
+
+
+## Hält noch ein Mensch zu diesem Spieler, mit dem er reden könnte?
+static func has_human_ally() -> bool:
+	return range(seats.size()).any(func(other: int) -> bool: return other != own and seats[other].get("person", -1) >= 0 and are_allied(other, own))
 
 
 ## Alle Gegner dieses Spielers. Wer nur zuschaut, hat keine.

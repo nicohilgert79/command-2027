@@ -3,7 +3,6 @@ extends Node3D
 ## Verbindet Simulation, Darstellung und Bedienung.
 
 ## Wer an diesem Rechner spielt, sitzt immer auf dem ersten Platz.
-const PLAYER := 0
 ## Steht statt eines Spielers, wenn jemand nur zuschaut.
 const NOBODY := 255
 ## Ticks zwischen zwei automatischen Spielständen
@@ -15,6 +14,8 @@ const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
 const PLAN_INTERVAL := 15
 const TEMPOS: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+## So lange dürfen nach dem Ende durch den Gastgeber noch Züge laufen.
+const CLOSING_TIME := 2.0
 ## So viele Sekunden vor dem Zeitlimit kommt eine Ansage.
 const LAST_CALLS: Array[int] = [600, 300, 60]
 
@@ -37,7 +38,9 @@ var _factions: Array[int] = []
 ## Karte der nächsten Partie, eine aus `Landscapes.all`.
 var map := Landscapes.MAPS[0]
 ## Spieler, dessen Vorräte und Meldungen zu sehen sind, sonst `NOBODY`
-var _me := PLAYER
+var _me := 0
+## Platz dieses Spielers in der Partie. In einer gemeinsamen Partie hat jeder einen anderen.
+var _own := 0
 ## Gibt niemand mehr Befehle, weil das eine Wiederholung ist oder der Spieler nur zuschaut?
 var _watching := false
 ## Die Partie kam aus dem Menü und wird deshalb gesichert.
@@ -60,6 +63,11 @@ var _plan_for := -1
 var _plan_tick := 0
 ## Das Feldhandbuch hat die Partie angehalten und setzt sie beim Schließen fort.
 var _reading := false
+
+## Runde mit anderen Menschen
+var _online := Online.new()
+## Sekunden, seit der Gastgeber die Partie beendet hat, während hier noch die letzten Züge laufen, sonst -1
+var _closing := -1.0
 
 @onready var _sounds: Sounds = $Sounds
 @onready var _speech: Speech = $Speech
@@ -101,7 +109,7 @@ func _ready() -> void:
 	_commander.world = _world
 	_commander.simulation = _simulation
 	_commander.ghost = $BuildGhost
-	_commander.player = PLAYER
+	_commander.player = _me
 	_hud.minimap.camera = _camera
 	_hud.minimap.world = _world
 	_hud.drone_picture.world = _world
@@ -113,6 +121,7 @@ func _ready() -> void:
 	_hud.strike_requested.connect(_commander.aim)
 	_hud.handbook.closed.connect(_close_handbook)
 	_connect_menu()
+	_connect_online()
 	_apply_settings()
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
 	start(1, 3, 1)
@@ -130,6 +139,9 @@ func _connect_menu() -> void:
 	menu.settings_page.changed.connect(_apply_settings)
 	menu.start_requested.connect(func(wanted: String, seats: Array[Dictionary], terms: Dictionary) -> void:
 		map = wanted
+		if _online.is_open():
+			_begin_online(seats, terms)
+			return
 		begin(seats, terms)
 		_keeps = _running)
 	menu.test_requested.connect(_try_map)
@@ -141,14 +153,150 @@ func _connect_menu() -> void:
 			_replay())
 	menu.leave_requested.connect(_leave)
 	menu.handbook_requested.connect(_open_handbook)
-	_hud.players.donation_requested.connect(func(to: int, supplies: int) -> void: _simulation.order_donate(PLAYER, to, supplies))
+	_hud.players.donation_requested.connect(func(to: int, supplies: int) -> void: _simulation.order_donate(_own, to, supplies))
 	_hud.watch.view_requested.connect(_watch)
 	_hud.watch.leave_requested.connect(_leave)
-	_hud.results.closed.connect(_hud.show_menu.bind("Bereit für das nächste Gefecht?"))
+	_hud.results.closed.connect(func() -> void:
+		if _online.is_open():
+			_return_to_room()
+		else:
+			_hud.show_menu("Bereit für das nächste Gefecht?"))
 	_hud.results.replay_requested.connect(_replay)
 	_hud.results.watch_requested.connect(func() -> void:
 		_watch(-1)
 		_set_running(true))
+
+
+func _connect_online() -> void:
+	var menu := _hud.menu
+	_online.simulation = _simulation
+	_online.recall()
+	add_child(_online)
+	menu.online = _online
+	menu.online_page.online = _online
+	_hud.players.online = _online
+	_hud.waiting.online = _online
+	_online.entered.connect(func() -> void:
+		menu.lobby.enter(_online)
+		_hud.show_menu(GREETING)
+		menu.open_page(menu.lobby))
+	_online.ended.connect(_end_round)
+	_online.people_changed.connect(menu.lobby.seat_people)
+	_online.lobby_shared.connect(menu.lobby.follow)
+	_online.map_shared.connect(menu.lobby.show_map)
+	_online.wished.connect(menu.lobby.grant)
+	_online.started.connect(_open_online)
+	_online.reopened.connect(func() -> void: _closing = 0.0)
+	_online.chatted.connect(_hear)
+	_online.marked.connect(_show_mark)
+	_commander.mark_requested.connect(_mark)
+	_hud.minimap.mark_requested.connect(_mark)
+	menu.lobby.chat.said.connect(_online.network.chat)
+	_hud.chat.said.connect(_online.network.chat)
+	# Wer schreibt, verschiebt mit den Buchstaben nicht die Kamera.
+	_hud.chat.typing_changed.connect(func(is_typing: bool) -> void: _camera.enabled = _running and not is_typing)
+	menu.hold_requested.connect(func() -> void:
+		_online.network.pause(_online.network.standing().paused_by < 0)
+		_toggle_pause())
+	menu.reopen_requested.connect(_online.network.reopen)
+	menu.quit_round_requested.connect(_quit_round)
+	_hud.waiting.resume_requested.connect(_online.network.pause.bind(false))
+	_hud.waiting.replace_requested.connect(_online.network.replace)
+	_hud.waiting.alone_requested.connect(_play_alone)
+	_hud.waiting.leave_requested.connect(_quit_round)
+
+
+## Der Gastgeber beginnt, auch für alle anderen.
+func _begin_online(seats: Array[Dictionary], terms: Dictionary) -> void:
+	var problem := _online.start(_fill_scenario(terms), Landscapes.read(map), seats, terms, match_seed if match_seed >= 0 else randi())
+	if problem:
+		_hud.show_menu(problem)
+
+
+## Baut auf, was der Gastgeber begonnen hat, oder den Stand, mit dem es nach einer Unterbrechung weitergeht.
+func _open_online(seats: Array[Dictionary]) -> void:
+	var problem := _simulation.open_online(_online.network)
+	if problem or seats.size() != _simulation.players().size():
+		_online.leave()
+		_end_round(problem if problem else "Die Angaben des Gastgebers sind unvollständig.", false)
+		return
+	_keeps = false
+	_closing = -1.0
+	_open(seats, _online.network.player())
+	_online.network.loaded()
+
+
+## Die Runde ist vorbei: beendet, ausgeschlossen, oder die Verbindung kam nicht wieder zustande.
+func _end_round(text: String, was_playing: bool) -> void:
+	_hud.menu.lobby.enter(null)
+	_closing = -1.0
+	if was_playing and not _is_over and _simulation.is_online():
+		_play_alone()
+		_hud.notify("%s Du spielst allein weiter." % text)
+		return
+	if _hud.results.visible:
+		return
+	if _running:
+		_leave()
+	_hud.show_menu(GREETING)
+	_hud.menu.open_page(_hud.menu.online_page)
+	_hud.menu.online_page.tell(text)
+
+
+## Trennt sich von den anderen und spielt gegen und mit dem Computer weiter.
+func _play_alone() -> void:
+	_simulation.go_offline()
+	_online.leave()
+	_hud.menu.lobby.enter(null)
+	_tempo = 1.0
+	_keeps = true
+	_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
+	_set_running(true)
+
+
+func _quit_round() -> void:
+	_online.leave()
+	_hud.menu.lobby.enter(null)
+	_closing = -1.0
+	_leave()
+
+
+## Nach der Partie treffen sich alle wieder im Raum.
+func _return_to_room() -> void:
+	if _online.is_host() and not _online.is_reopened:
+		_online.network.reopen()
+	_closing = -1.0
+	_online.is_playing = false
+	_set_running(false)
+	_hud.watch.hide()
+	_hud.show_menu(GREETING)
+	_hud.menu.lobby.regroup()
+	_hud.menu.open_page(_hud.menu.lobby)
+
+
+func _hear(from: int, allies: bool, text: String) -> void:
+	var player := _online.player_of(from) if _online.is_playing else -1
+	var color := Sides.color(player) if player >= 0 else Menu.MUTED
+	var who := _online.name_of(from)
+	_hud.menu.lobby.chat.add(who, color, text, allies)
+	if _online.is_playing:
+		_hud.chat.add(who, color, text, allies)
+	if from != _online.network.me():
+		_sounds.signal_with("click")
+
+
+func _mark(at: Vector2) -> void:
+	if _online.is_playing:
+		_online.network.mark(at)
+
+
+func _show_mark(from: int, at: Vector2) -> void:
+	var player := _online.player_of(from)
+	if player < 0:
+		return
+	_hud.minimap.point_out(at, Sides.color(player))
+	_commander.point_out(at, Sides.color(player), Sides.title(player) if player != _own else "")
+	_sounds.signal_with("select" if player == _own else "promoted")
 
 
 func _connect_panel() -> void:
@@ -158,9 +306,9 @@ func _connect_panel() -> void:
 	panel.ranks = _simulation.ranks()
 	panel.project_types = _simulation.project_types()
 	panel.project_requested.connect(func(project: int) -> void:
-		_simulation.order_develop(PLAYER, _commander.selected_structure().id, project))
+		_simulation.order_develop(_own, _commander.selected_structure().id, project))
 	panel.project_cancelled.connect(func() -> void:
-		_simulation.order_abandon(PLAYER, _commander.selected_structure().id))
+		_simulation.order_abandon(_own, _commander.selected_structure().id))
 	panel.smoke_requested.connect(_commander.smoke)
 	_hud.handbook.simulation = _simulation
 	_hud.handbook.unit_types = _world.unit_types
@@ -175,7 +323,7 @@ func _connect_panel() -> void:
 	_hud.development.upgrades = _simulation.upgrade_types()
 	_hud.development.weapon_types = _world.weapon_types
 	_hud.development.portraits = _portraits
-	_hud.development.research_requested.connect(func(upgrade: int) -> void: _simulation.order_research(PLAYER, upgrade))
+	_hud.development.research_requested.connect(func(upgrade: int) -> void: _simulation.order_research(_own, upgrade))
 	panel.mission_requested.connect(_commander.prepare)
 	panel.retreat_requested.connect(_commander.retreat)
 	panel.stop_requested.connect(_commander.stop)
@@ -184,17 +332,17 @@ func _connect_panel() -> void:
 	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)
 	panel.produce_requested.connect(func(kind: int) -> void:
-		_simulation.order_produce(PLAYER, _commander.selected_structure().id, kind))
+		_simulation.order_produce(_own, _commander.selected_structure().id, kind))
 	panel.cancel_requested.connect(func(index: int) -> void:
-		_simulation.order_cancel(PLAYER, _commander.selected_structure().id, index))
+		_simulation.order_cancel(_own, _commander.selected_structure().id, index))
 	panel.pipeline_requested.connect(func() -> void:
-		_simulation.order_pipeline(PLAYER, _commander.selected_structure().id)
+		_simulation.order_pipeline(_own, _commander.selected_structure().id)
 		_plan_tick = -PLAN_INTERVAL)
 	panel.extend_requested.connect(func(annex: int) -> void:
-		_simulation.order_extend(PLAYER, _commander.selected_structure().id, annex))
+		_simulation.order_extend(_own, _commander.selected_structure().id, annex))
 	panel.development_requested.connect(_hud.toggle_development)
 	panel.sell_requested.connect(func() -> void:
-		_simulation.order_sell(PLAYER, _commander.selected_structure().id))
+		_simulation.order_sell(_own, _commander.selected_structure().id))
 
 
 ## Je Fraktion ein Bild ihres Kampfpanzers.
@@ -254,16 +402,20 @@ func _try_map(wanted: String, watches: bool) -> void:
 ## `MatchRules.resolve`. Was dort fehlt, ist wie üblich. Sitzt auf dem ersten Platz ein Computer oder gilt
 ## `watches`, schaut der Spieler zu.
 func begin(seats: Array[Dictionary], terms := {}, watches := false) -> void:
-	var scenario := _scenario
-	if terms.has("supplies"):
-		scenario = RegEx.create_from_string("\\bsupplies: *\\d+").sub(scenario, "supplies: %d" % terms.supplies)
 	_tempo = terms.get("tempo", 100) / 100.0
-	var error := _simulation.start(scenario, Landscapes.read(map), seats, terms, match_seed if match_seed >= 0 else randi())
+	var error := _simulation.start(_fill_scenario(terms), Landscapes.read(map), seats, terms, match_seed if match_seed >= 0 else randi())
 	if error:
 		_hud.show_menu(error)
 		return
 	_keeps = false
-	_open(seats, PLAYER if seats[0].computer < 0 and not watches else -1)
+	_open(seats, _own if seats[0].computer < 0 and not watches else -1)
+
+
+## Das Szenario mit dem gewählten Nachschub zu Beginn
+func _fill_scenario(terms: Dictionary) -> String:
+	if not terms.has("supplies"):
+		return _scenario
+	return RegEx.create_from_string("\\bsupplies: *\\d+").sub(_scenario, "supplies: %d" % terms.supplies)
 
 
 ## Baut alles für die Partie auf, die gerade in der Simulation liegt. `own` ist der Platz des Spielers oder
@@ -277,6 +429,7 @@ func _open(seats: Array[Dictionary], own: int) -> void:
 		_factions.append(players[player].faction)
 	_watching = own < 0 or _simulation.is_replay()
 	_me = own if own >= 0 else NOBODY
+	_own = maxi(own, 0)
 	_is_over = false
 	_simulation.look_as(own)
 	var cells := _simulation.map_text()
@@ -329,7 +482,7 @@ func _watch(player: int) -> void:
 	_commander.player = NOBODY
 	_hud.show_stores(player >= 0)
 	if not _hud.watch.visible:
-		_hud.watch.open(false, _faction_titles(), player)
+		_hud.watch.open(false, _faction_titles(), player, _online.is_playing)
 	_world.sync(_simulation)
 	_fog.show_light(_simulation.fog())
 
@@ -394,12 +547,27 @@ func _keep_record() -> void:
 
 
 func _process(delta: float) -> void:
-	if not _running:
+	var is_shared := _simulation.is_online() and not _is_over
+	_hud.waiting.update(is_shared and not _hud.menu.visible)
+	if _closing >= 0.0:
+		_closing += delta
+		if is_shared and _closing > CLOSING_TIME:
+			_is_over = true
+			_return_to_room()
+			_hud.menu.lobby.chat.add("", Color.WHITE, "Der Gastgeber hat die Partie beendet.")
+			return
+	# Mit anderen Menschen geht die Partie auch weiter, während jemand im Menü blättert.
+	if not _running and not is_shared:
 		if _simulation.winner() >= 0:
 			_world.effects.advance(delta)
 		return
-	delta *= _hud.watch.speed if _watching else _tempo
-	_simulation.advance(delta)
+	if is_shared:
+		_simulation.advance(delta)
+		_tempo = _online.network.standing().get("tempo", 100) / 100.0
+		delta *= _tempo
+	else:
+		delta *= _hud.watch.speed if _watching else _tempo
+		_simulation.advance(delta)
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
 	var produced: Array[int] = []
 	for event: Dictionary in _simulation.take_events():
@@ -446,7 +614,8 @@ func _process(delta: float) -> void:
 			_report(preload("res://assets/icons/done.svg"), "%s bereit", _world.vehicles[id])
 	_world.effects.advance(delta)
 	_fog.show_light(_simulation.fog())
-	_update_interface()
+	if _running:
+		_update_interface()
 
 	if _keeps and _simulation.tick() >= _next_save:
 		_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
@@ -468,7 +637,9 @@ func _check_outcome() -> void:
 			return
 	if winner >= 0:
 		_set_running(false)
+		_hud.hide_menu()
 		_is_over = true
+		_keeps = _keeps or _simulation.is_online()
 		_keep_record()
 		_reveal()
 		_show_results(winner, false)
@@ -476,11 +647,16 @@ func _check_outcome() -> void:
 	if _watching or _simulation.tick() % ROLL_CALL > 0:
 		return
 	var players := _simulation.players()
-	if players[PLAYER].is_alive:
+	if players[_own].is_alive:
 		return
-	if range(players.size()).any(func(p: int) -> bool: return players[p].is_alive and Sides.are_allied(p, PLAYER)):
-		_watch(PLAYER)
+	if range(players.size()).any(func(p: int) -> bool: return players[p].is_alive and Sides.are_allied(p, _own)):
+		_watch(_own)
 		_hud.notify("Deine Truppen sind geschlagen. Deine Verbündeten kämpfen weiter.")
+		_tell("beaten", "lost")
+	elif _online.is_playing:
+		# Die anderen brauchen diesen Rechner noch nicht zu vertreten, er rechnet einfach weiter mit.
+		_watch(-1)
+		_hud.notify("Deine Truppen sind geschlagen. Du siehst den anderen zu.")
 		_tell("beaten", "lost")
 	else:
 		_set_running(false)
@@ -506,10 +682,10 @@ func _show_results(winner: int, can_watch: bool) -> void:
 		_sounds.signal_with("victory")
 		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], names, records, histories, plans, best, can_watch)
 		return
-	var own := records[PLAYER]
+	var own := records[_own]
 	if own.best_kind >= 0:
 		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
-	var won := winner >= 0 and Sides.are_allied(winner, PLAYER)
+	var won := winner >= 0 and Sides.are_allied(winner, _own)
 	_sounds.signal_with("victory" if won else "defeat")
 	_speech.tell("victory" if won else "defeat")
 	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
@@ -518,15 +694,15 @@ func _show_results(winner: int, can_watch: bool) -> void:
 
 ## Warum die Partie für den Spieler so ausging
 func _explain_outcome(won: bool, clock: String) -> String:
-	var foes := Sides.foes_of(PLAYER)
+	var foes := Sides.foes_of(_own)
 	var us := "Ihr habt" if foes.size() < _factions.size() - 1 else "Du hast"
 	var them := "Der Gegner hat" if foes.size() == 1 else "Die Gegner haben"
 	var players := _simulation.players()
-	var is_undecided: bool = players[PLAYER].is_alive and foes.any(func(foe: int) -> bool: return players[foe].is_alive)
+	var is_undecided: bool = players[_own].is_alive and foes.any(func(foe: int) -> bool: return players[foe].is_alive)
 	if is_undecided:
 		var best := foes.map(func(foe: int) -> int: return _simulation.score(foe)).max() as int
 		return "Die Zeit ist um. %s Gegner im Wert von %s Nachschub zerstört, %s %s." % [
-			us, Hud.format_number(_simulation.score(PLAYER)), "der Gegner" if foes.size() == 1 else "das beste andere Team", Hud.format_number(best)]
+			us, Hud.format_number(_simulation.score(_own)), "der Gegner" if foes.size() == 1 else "das beste andere Team", Hud.format_number(best)]
 	var loss := "keine Kommandozentrale mehr" if _simulation.terms().goal == 1 else "nichts mehr" if won else "alles verloren"
 	return "%s nach %s Minuten %s." % [them if won else us, clock, loss]
 
@@ -588,6 +764,11 @@ func _input(event: InputEvent) -> void:
 
 
 func _unhandled_key_input(event: InputEvent) -> void:
+	var key := event as InputEventKey
+	if key.pressed and not key.echo and key.physical_keycode in [KEY_ENTER, KEY_KP_ENTER] and not key.alt_pressed and _running and _online.is_playing:
+		_hud.chat.write(not key.shift_pressed and Sides.has_human_ally())
+		get_viewport().set_input_as_handled()
+		return
 	if event.is_action_pressed("handbook"):
 		if _hud.handbook.visible:
 			_hud.handbook.close()
@@ -611,10 +792,10 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_change_tempo(1)
 	if event.is_action_pressed("slower") and _running:
 		_change_tempo(-1)
-	if event.is_action_pressed("quick_save") and _running and not _simulation.is_replay():
+	if event.is_action_pressed("quick_save") and _running and not _simulation.is_replay() and not _is_shared():
 		if _save(Saves.QUICK):
 			_hud.notify("Gespeichert. %s kehrt hierher zurück." % Keys.label(&"quick_load"))
-	if event.is_action_pressed("quick_load") and not Saves.read_notes(Saves.QUICK).is_empty():
+	if event.is_action_pressed("quick_load") and not _online.is_open() and not Saves.read_notes(Saves.QUICK).is_empty():
 		_load(Saves.QUICK)
 	if event.is_action_pressed("menu"):
 		if _hud.menu.visible and _hud.menu.go_back():
@@ -626,12 +807,24 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_toggle_pause()
 
 
+## Meldet, dass etwas mit anderen zusammen nicht geht.
+func _is_shared() -> bool:
+	if _online.is_playing:
+		_hud.notify("In einer gemeinsamen Partie geht das nicht.")
+	return _online.is_playing
+
+
 func _change_tempo(step: int) -> void:
-	if _watching:
+	if _online.is_playing and not _online.is_host():
+		_hud.notify("Das Tempo bestimmt der Gastgeber.")
+		return
+	if _watching and not _online.is_playing:
 		return
 	var next := TEMPOS.find(_tempo) + step
 	if next >= 0 and next < TEMPOS.size():
 		_tempo = TEMPOS[next]
+		if _online.is_playing:
+			_online.network.set_tempo(roundi(_tempo * 100.0))
 	_hud.notify("Spieltempo %d %%" % roundi(_tempo * 100.0))
 
 
@@ -654,7 +847,8 @@ func _toggle_pause() -> void:
 	if not _world.structure_types.is_empty() and not _is_over and not _hud.results.visible and (_running or _hud.menu.can_resume):
 		_set_running(not _running)
 		if not _running:
-			_hud.show_menu("Pause. Esc setzt fort.", true)
+			_hud.chat.stop()
+			_hud.show_menu("Die Partie läuft weiter. Esc kehrt zurück." if _online.is_playing else "Pause. Esc setzt fort.", true)
 
 
 ## Schlägt nach, was ausgewählt ist, und hält so lange das Gefecht an.
@@ -666,14 +860,14 @@ func _open_handbook() -> void:
 	_reading = _running
 	if _running:
 		_set_running(false)
-	var foes := Sides.foes_of(PLAYER)
+	var foes := Sides.foes_of(_own)
 	var enemy := _factions[foes[0] if foes else 1]
 	if structure:
-		_hud.handbook.open_structure(structure.kind, _factions[PLAYER], enemy)
+		_hud.handbook.open_structure(structure.kind, _factions[_own], enemy)
 	elif units:
 		_hud.handbook.open_unit(units[0].kind, enemy)
 	else:
-		_hud.handbook.open(_factions[PLAYER], enemy)
+		_hud.handbook.open(_factions[_own], enemy)
 
 
 func _close_handbook() -> void:
@@ -722,7 +916,7 @@ func _set_running(value: bool) -> void:
 func _update_interface() -> void:
 	_camera.covered = maxf(_hud.panel.size.y if _hud.panel.visible else 0.0, _hud.minimap.size.y) + 16.0
 	if _hud.players.visible:
-		_hud.players.update(_simulation.players(), _simulation.faction_names(), _simulation.difficulty_names(), _simulation.supplies(PLAYER) if not _watching else 0)
+		_hud.players.update(_simulation.players(), _simulation.faction_names(), _simulation.difficulty_names(), _simulation.supplies(_own) if not _watching else 0)
 	if _me == NOBODY:
 		_hud.panel.show_selection(_commander.selection(), null, {}, null)
 		_show_ground()

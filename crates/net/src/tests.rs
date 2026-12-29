@@ -433,6 +433,10 @@ fn a_lost_player_is_awaited_then_replaced_and_may_return() {
     );
     assert_eq!(level(&table, 1), None);
     assert!(table.players[0].client.standing().is_running());
+    let standing = table.players[0].client.standing().clone();
+    assert_eq!(table.player(bernd).client.standing(), &standing);
+    let behind = table.players[0].tick() - table.player(bernd).tick();
+    assert!(behind < 15, "er holt auf, zurück liegt er {behind}");
     table.player(bernd).order(150, 150);
     table.run(3);
     table.assert_same();

@@ -66,6 +66,12 @@ const ORDERS: Array[Dictionary] = [
 		[&"development", "Entwicklung öffnen, bezahlt mit Punkten für zerstörte Gegner"],
 		[[&"strike_1", &"strike_2", &"strike_3", &"strike_4"], "Schlag auslösen, danach das Ziel anklicken. Die Knöpfe dafür erscheinen rechts"],
 	]},
+	{title = "Mit anderen Menschen", lines = [
+		["Enter", "Den Verbündeten schreiben, ohne menschliche Verbündete allen"],
+		["Umschalt + Enter", "Allen schreiben"],
+		["Alt + Klick", "Verbündeten eine Stelle zeigen, im Gelände oder auf der Übersichtskarte"],
+		["Esc", "Menü. Die Partie läuft weiter, anhalten lässt sie sich dort für alle"],
+	]},
 	{title = "Kamera", lines = [
 		[[&"camera_up", &"camera_left", &"camera_down", &"camera_right"], "Verschieben, ebenso mit den Pfeiltasten, am Bildschirmrand oder mit gedrückter mittlerer Maustaste"],
 		[[&"camera_turn_left", &"camera_turn_right"], "Drehen"],

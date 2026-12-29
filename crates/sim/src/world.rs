@@ -886,9 +886,10 @@ impl World {
         contacts
     }
 
-    /// Liegt der Ort auf der Karte oder knapp daneben? Ein Befehl aus dem Netz kann alles enthalten.
+    /// Lässt sich mit diesem Ort rechnen? Neben die Karte darf man klicken, dann gilt ihr Rand. Ein Befehl aus dem
+    /// Netz kann aber alles enthalten, und bei sehr fernen Orten liefen die Quadrate der Abstände über.
     fn is_near(&self, at: Vec2) -> bool {
-        const MARGIN_M: i32 = 64;
+        const MARGIN_M: i32 = 1000;
         let edge = Fx::from_num(MARGIN_M);
         let end = |cells: i32| Fx::from_num(cells * CELL_SIZE + MARGIN_M);
         (-edge..=end(self.map.width())).contains(&at.x)

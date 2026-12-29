@@ -17,6 +17,7 @@ var _view := OptionButton.new()
 var _progress := ProgressBar.new()
 var _clock := Menu.note("")
 var _speeds: Array[Button] = []
+var _leave := Button.new()
 
 
 func _init() -> void:
@@ -52,17 +53,21 @@ func _init() -> void:
 	_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	line.add_child(_progress)
 	line.add_child(_clock)
-	var leave := Button.new()
-	leave.text = "Beenden"
-	leave.focus_mode = Control.FOCUS_NONE
-	leave.pressed.connect(leave_requested.emit)
-	line.add_child(leave)
+	_leave.text = "Beenden"
+	_leave.focus_mode = Control.FOCUS_NONE
+	_leave.pressed.connect(leave_requested.emit)
+	line.add_child(_leave)
 	hide()
 
 
-## `names` nennt die Fraktion jedes Spielers.
-func open(is_replay: bool, names: PackedStringArray, view: int) -> void:
+## `names` nennt die Fraktion jedes Spielers. Mit `is_shared` spielen andere Menschen noch: Dann bestimmt keiner
+## allein das Tempo, und zu sehen ist nur, was die Verbündeten sehen.
+func open(is_replay: bool, names: PackedStringArray, view: int, is_shared := false) -> void:
 	_title.text = "Wiederholung" if is_replay else "Zuschauer"
+	for button in _speeds:
+		button.visible = not is_shared
+	_view.visible = not is_shared
+	_leave.visible = not is_shared
 	_progress.visible = is_replay
 	_clock.visible = is_replay
 	_view.clear()

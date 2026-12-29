@@ -149,6 +149,8 @@ fn nonsense_does_no_harm() {
         Fx::MAX,
         Fx::ZERO,
         Fx::from_num(-1),
+        Fx::from_num(-999),
+        Fx::from_num(1200),
         Fx::from_num(1 << 20),
     ];
     let places = far

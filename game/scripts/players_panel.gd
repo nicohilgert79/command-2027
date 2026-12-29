@@ -5,6 +5,9 @@ extends PanelContainer
 
 signal donation_requested(to: int, supplies: int)
 
+## Runde mit anderen Menschen oder null
+var online: Online
+
 const GIFTS: Array[int] = [500, 2000]
 
 var _rows := VBoxContainer.new()
@@ -24,7 +27,7 @@ func _init() -> void:
 ## `players` stammt aus `RtsSimulation.players`, `names` nennt die Fraktionen und `supplies` ist der eigene
 ## Nachschub.
 func update(players: Array[Dictionary], names: PackedStringArray, levels: PackedStringArray, supplies: int) -> void:
-	var state := str(players.map(func(player: Dictionary) -> bool: return player.is_alive), Sides.own, GIFTS.map(func(gift: int) -> bool: return supplies >= gift))
+	var state := str(players.map(func(player: Dictionary) -> Array: return [player.is_alive, player.computer]), _links(), Sides.own, GIFTS.map(func(gift: int) -> bool: return supplies >= gift))
 	if state == _shown and _rows.get_child_count() == players.size() + 1:
 		return
 	_shown = state
@@ -40,6 +43,19 @@ func update(players: Array[Dictionary], names: PackedStringArray, levels: Packed
 		return [team_a, a] < [team_b, b])
 	for player: int in order:
 		_rows.add_child(_row(player, players, names, levels, supplies))
+
+
+## Zustand der Verbindung je Spieler, leer ohne Menschen am anderen Ende
+func _links() -> PackedStringArray:
+	var links := PackedStringArray()
+	links.resize(Sides.seats.size())
+	if online and online.is_playing:
+		for person: Dictionary in online.network.people():
+			var player := online.player_of(person.id)
+			if player >= 0 and player != Sides.own:
+				# Auf zehn Millisekunden genau, sonst baute sich die Liste ständig neu auf.
+				links[player] = "%d ms" % maxi(snappedi(person.delay, 10), 10) if person.is_here else "getrennt"
+	return links
 
 
 func _row(player: int, players: Array[Dictionary], names: PackedStringArray, levels: PackedStringArray, supplies: int) -> Control:
@@ -65,7 +81,7 @@ func _row(player: int, players: Array[Dictionary], names: PackedStringArray, lev
 	var is_ally := player != Sides.own and Sides.are_allied(player, Sides.own)
 	var kind := "besiegt"
 	if state.is_alive:
-		kind = "Computer, %s" % levels[state.computer] if state.computer >= 0 else ""
+		kind = "Computer, %s" % levels[state.computer] if state.computer >= 0 else _links()[player]
 	var note := Menu.note(kind)
 	note.custom_minimum_size.x = 172
 	line.add_child(note)

@@ -32,6 +32,8 @@ var menu := Menu.new()
 var players := PlayersPanel.new()
 var watch := WatchBar.new()
 var drone_picture := DronePicture.new()
+var chat := Chat.new(true)
+var waiting := WaitPanel.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
@@ -60,6 +62,8 @@ func _ready() -> void:
 	move_child(drone_picture, minimap.get_index())
 	drone_picture.jump_requested.connect(jump_requested.emit)
 	_add_subtitle()
+	_add_chat()
+	add_child(waiting)
 	add_child(menu)
 	add_child(results)
 	add_child(handbook)
@@ -100,6 +104,18 @@ func _add_subtitle() -> void:
 	add_child(_subtitle)
 
 
+## Unten links über der Leiste, wo sonst nichts steht
+func _add_chat() -> void:
+	chat.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	chat.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	chat.offset_left = 16.0
+	chat.offset_right = 16.0 + 520.0
+	chat.offset_bottom = -250.0
+	chat.offset_top = -250.0
+	add_child(chat)
+	menu.visibility_changed.connect(func() -> void: chat.visible = not menu.visible)
+
+
 ## Zahl mit Punkt als Tausendertrennung.
 static func format_number(value: int) -> String:
 	var text := str(value)
@@ -131,6 +147,7 @@ func reset(faction: int) -> void:
 	development.reset(faction)
 	players.hide()
 	watch.hide()
+	chat.clear()
 	drone_picture.forget()
 	_players.visible = Sides.seats.size() > 2
 	for button in _strikes.get_children():

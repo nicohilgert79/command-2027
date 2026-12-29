@@ -237,6 +237,8 @@ impl Host {
             self.tell(id, &ToGuest::Shared { topic, content });
         }
         self.tell_people();
+        // Ändert sich nichts, erführe er es sonst nie, vor allem nicht das Tempo.
+        self.tell(id, &ToGuest::Standing(self.standing.clone()));
         if self.game.is_some() {
             self.want_state();
         }

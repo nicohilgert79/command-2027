@@ -249,10 +249,8 @@ impl Client {
                 self.standing = standing;
                 Notice::Standing
             }
-            ToGuest::Reopened => {
-                self.expect(Vec::new());
-                Notice::Reopened
-            }
+            // Wer etwas zurückliegt, spielt die letzten Züge noch zu Ende.
+            ToGuest::Reopened => Notice::Reopened,
             ToGuest::Chat { from, allies, text } => Notice::Chat { from, allies, text },
             ToGuest::Mark { from, at } => Notice::Mark { from, at },
         })

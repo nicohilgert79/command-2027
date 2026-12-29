@@ -24,12 +24,15 @@ use rts_sim::world::{
     Refusal, SMOKE_RELOAD, Stage, Structure, Task, Terms, Unit, View,
 };
 use rts_sim::{
-    Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map, Opponent,
-    PlayerCommand, PlayerId, Rules, Scenario, Setup, Stance, TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Bonus, Change, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map,
+    Opponent, PlayerCommand, PlayerId, Rules, Scenario, Setup, Stance, TICKS_PER_SECOND, Turn,
+    Vec2, World,
 };
 
+mod network;
 mod trials;
 
+use network::{Line, RtsNetwork};
 use trials::Trials;
 
 struct RtsExtension;
@@ -81,6 +84,8 @@ struct RtsSimulation {
     rules: Option<Arc<Rules>>,
     game: Option<Session>,
     trials: Option<Trials>,
+    /// Verbindung zu den anderen, wenn die Partie über das Netz läuft
+    line: Option<Line>,
 }
 
 #[godot_api]
@@ -220,8 +225,44 @@ impl RtsSimulation {
         terms: VarDictionary,
         seed: u32,
     ) -> GString {
-        let game = self.set_up(&scenario, map, &seats, &terms, seed);
+        let setup = set_up(&scenario, map, &seats, &terms, seed);
+        let game = setup.and_then(|setup| Game::new(self.known_rules()?, setup));
         self.open(game)
+    }
+
+    /// Baut die Partie auf, die der Gastgeber begonnen hat oder deren Stand er geschickt hat. Danach laufen
+    /// alle Befehle und Züge über `network`. Ist alles zu sehen, folgt [`RtsNetwork::loaded`].
+    #[func]
+    fn open_online(&mut self, network: Gd<RtsNetwork>) -> GString {
+        let network = network.bind();
+        let game = self.known_rules().and_then(|rules| network.build(rules));
+        let problem = self.open(game);
+        if problem.is_empty() {
+            self.line = network.line();
+        }
+        problem
+    }
+
+    /// Trennt die Partie vom Netz. Alle anderen Menschen vertritt von jetzt an der Computer.
+    #[func]
+    fn go_offline(&mut self) {
+        let (Some(line), Some(game)) = (self.line.take(), &mut self.game) else {
+            return;
+        };
+        let line = line.borrow();
+        let others = line.seats().iter().filter(|(who, _)| *who != line.me());
+        let others = others.filter(|(_, player)| game.game.level(*player).is_none());
+        let deputy = Some(Opponent::from(Difficulty::Medium));
+        let changes = others.map(|(_, player)| Change::Computer(*player, deputy));
+        game.game.play(Turn {
+            commands: Vec::new(),
+            changes: changes.collect(),
+        });
+    }
+
+    #[func]
+    fn is_online(&self) -> bool {
+        self.line.is_some()
     }
 
     /// Startplätze einer Karte in Metern
@@ -414,19 +455,38 @@ impl RtsSimulation {
             .collect()
     }
 
-    /// Lässt die Simulation um `delta` Sekunden weiterlaufen.
+    /// Lässt die Simulation um `delta` Sekunden weiterlaufen. Über das Netz bestimmt der Gastgeber das Tempo,
+    /// und ohne seinen nächsten Zug steht sie still.
     #[func]
     fn advance(&mut self, delta: f64) {
         let viewer = self.viewer;
         let Some(game) = &mut self.game else { return };
-        game.clock = (game.clock + delta * f64::from(TICKS_PER_SECOND)).min(MAX_CATCH_UP);
+        let mut line = self.line.as_ref().map(|line| line.borrow_mut());
+        let ticks = match &mut line {
+            Some(line) => line.beat(delta),
+            None => delta * f64::from(TICKS_PER_SECOND),
+        };
+        game.clock = (game.clock + ticks).min(MAX_CATCH_UP);
         while game.clock >= 1.0 {
+            let turn = match &mut line {
+                Some(line) => line.next_turn(game.world().tick()),
+                None => Some(Turn {
+                    commands: std::mem::take(&mut game.commands),
+                    changes: Vec::new(),
+                }),
+            };
+            let Some(turn) = turn else {
+                game.clock = 1.0;
+                break;
+            };
             game.clock -= 1.0;
             game.previous = poses(game.world());
-            let commands = std::mem::take(&mut game.commands);
             let known = game.known_structures(viewer);
-            if !game.game.step(commands) {
+            if !game.game.play(turn) {
                 break;
+            }
+            if let Some(line) = &line {
+                line.done(game.world().tick(), || game.world().state_hash());
             }
             let view = game.view(viewer);
             let events = game.world().events().iter();
@@ -435,6 +495,10 @@ impl RtsSimulation {
                 .map(|e| event_to_dict(game.world(), e))
                 .collect();
             game.events.extend(noticed);
+        }
+        if let Some(line) = line.as_mut().filter(|line| line.is_state_wanted()) {
+            let state = game.game.save().unwrap_or_default();
+            line.send_state(game.world().tick(), state);
         }
         let step = FADE_SPEED * delta as f32;
         let wanted = game.brightness(viewer);
@@ -1803,49 +1867,6 @@ impl RtsSimulation {
         self.rules.clone().ok_or_else(missing)
     }
 
-    fn set_up(
-        &self,
-        scenario: &str,
-        map: String,
-        seats: &Array<VarDictionary>,
-        terms: &VarDictionary,
-        seed: u32,
-    ) -> Result<Game, DataError> {
-        let rules = self.known_rules()?;
-        let mut scenario = Scenario::from_ron(scenario)?;
-        scenario.seed = seed.into();
-        scenario.terms = to_terms(terms);
-        let mut computers = vec![None; scenario.players.len()];
-        if !seats.is_empty() {
-            scenario.players.clear();
-            computers.clear();
-        }
-        for (player, seat) in seats.iter_shared().enumerate() {
-            let number = |key: &str| seat.get(key).and_then(|v| v.try_to::<i64>().ok());
-            let wanted = number("faction").and_then(|i| usize::try_from(i).ok());
-            let faction = wanted.and_then(|i| Faction::ALL.get(i));
-            let error = || DataError(format!("Spieler {}: Fraktion fehlt", player + 1));
-            scenario.players.push(*faction.ok_or_else(error)?);
-            let team = number("team").and_then(|t| u8::try_from(t).ok());
-            scenario.teams.push(team.unwrap_or(0));
-            let start = number("start").and_then(|s| usize::try_from(s).ok());
-            scenario.starts.push(start.unwrap_or(player));
-            let choice = |key: &str| number(key).and_then(|i| usize::try_from(i).ok());
-            let level = choice("computer").and_then(|l| Difficulty::ALL.get(l));
-            computers.push(level.map(|level| Opponent {
-                level: *level,
-                stance: choice("stance").and_then(|s| Stance::ALL.get(s)).copied(),
-                focus: choice("focus").and_then(|f| Focus::ALL.get(f)).copied(),
-            }));
-        }
-        let setup = Setup {
-            scenario,
-            map,
-            computers,
-        };
-        Game::new(rules, setup)
-    }
-
     /// Zeigt diese Partie von jetzt an.
     fn open(&mut self, game: Result<Game, DataError>) -> GString {
         let game = match game {
@@ -1862,11 +1883,15 @@ impl RtsSimulation {
         };
         session.fog = session.brightness(self.viewer);
         self.game = Some(session);
+        self.line = None;
         GString::new()
     }
 
     fn order(&mut self, player: u8, command: Command) {
-        if let Some(game) = &mut self.game {
+        if let Some(line) = &self.line {
+            // Für wen er gilt, weiß der Gastgeber.
+            line.borrow().order(command);
+        } else if let Some(game) = &mut self.game {
             let player = PlayerId(player);
             game.commands.push(PlayerCommand { player, command });
         }
@@ -2173,6 +2198,47 @@ fn annex_to_dict(annex: &Annex) -> VarDictionary {
         "air_watch" => perks.air_watch_m,
         "strike_haste" => perks.strike_haste,
     }
+}
+
+/// Aufstellung aus denselben Angaben wie bei `RtsSimulation::start`
+fn set_up(
+    scenario: &str,
+    map: String,
+    seats: &Array<VarDictionary>,
+    terms: &VarDictionary,
+    seed: u32,
+) -> Result<Setup, DataError> {
+    let mut scenario = Scenario::from_ron(scenario)?;
+    scenario.seed = seed.into();
+    scenario.terms = to_terms(terms);
+    let mut computers = vec![None; scenario.players.len()];
+    if !seats.is_empty() {
+        scenario.players.clear();
+        computers.clear();
+    }
+    for (player, seat) in seats.iter_shared().enumerate() {
+        let number = |key: &str| seat.get(key).and_then(|v| v.try_to::<i64>().ok());
+        let wanted = number("faction").and_then(|i| usize::try_from(i).ok());
+        let faction = wanted.and_then(|i| Faction::ALL.get(i));
+        let error = || DataError(format!("Spieler {}: Fraktion fehlt", player + 1));
+        scenario.players.push(*faction.ok_or_else(error)?);
+        let team = number("team").and_then(|t| u8::try_from(t).ok());
+        scenario.teams.push(team.unwrap_or(0));
+        let start = number("start").and_then(|s| usize::try_from(s).ok());
+        scenario.starts.push(start.unwrap_or(player));
+        let choice = |key: &str| number(key).and_then(|i| usize::try_from(i).ok());
+        let level = choice("computer").and_then(|l| Difficulty::ALL.get(l));
+        computers.push(level.map(|level| Opponent {
+            level: *level,
+            stance: choice("stance").and_then(|s| Stance::ALL.get(s)).copied(),
+            focus: choice("focus").and_then(|f| Focus::ALL.get(f)).copied(),
+        }));
+    }
+    Ok(Setup {
+        scenario,
+        map,
+        computers,
+    })
 }
 
 /// Abmachungen aus `goal`, `disclosure`, `strikes`, `truce` und `limit`. Was fehlt, ist wie üblich.

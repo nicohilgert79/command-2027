@@ -7,6 +7,8 @@ extends Control
 ## `what` ist ein Ton aus `Sounds.SIGNALS`. `occasion` ist der Anlass, zu dem `units` antworten, oder eine Meldung
 ## aus `Speech.REPORTS`.
 signal acted(what: String, occasion: String, units: Array)
+## Alt und Klick: Diese Stelle möchte der Spieler seinen Verbündeten zeigen.
+signal mark_requested(at: Vector2)
 
 ## Befehle, die auf ein Ziel warten: Der nächste Linksklick gibt es an.
 enum Mission { NONE, ATTACK, PATROL, ESCORT }
@@ -31,6 +33,8 @@ const CURSORS: Dictionary[Act, Array] = {
 }
 
 const DRAG_THRESHOLD := 8.0
+## So lange ist zu sehen, was jemand zeigt.
+const HINT_SECONDS := 8.0
 ## So weit muss man die Maus in Metern ziehen, damit sich ein neues Gebäude dreht.
 const TURN_THRESHOLD := 7.0
 const PICK_RADIUS := 34.0
@@ -118,6 +122,8 @@ var _last_group := 0
 var _last_group_press := 0
 ## Angekündigte Schläge: `at`, `radius`, `color` und die Restzeit `left` in Sekunden.
 var _warnings: Array[Dictionary] = []
+## Stellen, die jemand zeigt: `at`, `color`, `title` und die Restzeit `left` in Sekunden
+var _hints: Array[Dictionary] = []
 
 
 func _ready() -> void:
@@ -130,6 +136,7 @@ func _ready() -> void:
 func reset() -> void:
 	_groups.clear()
 	_warnings.clear()
+	_hints.clear()
 	_dragging = false
 	cancel()
 
@@ -185,6 +192,26 @@ func aim(weapon: int) -> void:
 ## Zeigt am Boden, wo ein Schlag einschlagen wird.
 func warn(at: Vector2, weapon: int, own: bool) -> void:
 	_warnings.append({at = at, radius = _reach(weapon), color = LINE_COLOR if own else Color(1.0, 0.35, 0.25), left = 8.0})
+
+
+## Jemand zeigt diese Stelle.
+func point_out(at: Vector2, color: Color, title: String) -> void:
+	_hints.append({at = at, color = color, title = title, left = HINT_SECONDS})
+
+
+func _draw_hints() -> void:
+	for hint in _hints:
+		var tip := world.battlefield.ground(hint.at.x, hint.at.y) + Vector3.UP * 1.5
+		if camera.camera.is_position_behind(tip):
+			continue
+		var at := camera.camera.unproject_position(tip) + Vector2.UP * (8.0 + 7.0 * absf(sin(hint.left * 4.0)))
+		var color := Color((hint.color as Color).lightened(0.2), minf(hint.left, 1.0))
+		for ring: Array in [[Color(0, 0, 0, 0.6 * color.a), 3.0], [color, 0.0]]:
+			var wide: float = ring[1]
+			draw_colored_polygon(PackedVector2Array([at + Vector2(0, wide * 1.6), at + Vector2(-13 - wide, -20 - wide), at + Vector2(13 + wide, -20 - wide)]), ring[0])
+		var width := BOLD.get_string_size(hint.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17).x
+		draw_string_outline(BOLD, at + Vector2(-width / 2.0, -30), hint.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, 6, Color(0, 0, 0, 0.8 * color.a))
+		draw_string(BOLD, at + Vector2(-width / 2.0, -30), hint.title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, color)
 
 
 ## Ein Geschoss ist eingeschlagen, die Ankündigung dort hat sich erledigt.
@@ -296,6 +323,9 @@ func _process(delta: float) -> void:
 		for warning in _warnings:
 			warning.left -= delta
 		_warnings = _warnings.filter(func(warning: Dictionary) -> bool: return warning.left > 0.0)
+	for hint in _hints:
+		hint.left -= delta
+	_hints = _hints.filter(func(hint: Dictionary) -> bool: return hint.left > 0.0)
 	if enabled and placing >= 0:
 		if _ids(selection(), "builds").is_empty():
 			placing = -1
@@ -310,7 +340,11 @@ func _gui_input(event: InputEvent) -> void:
 		_turn((event as InputEventMouseMotion).position)
 	var button := event as InputEventMouseButton
 	if button and enabled:
-		if button.button_index == MOUSE_BUTTON_LEFT:
+		if button.button_index == MOUSE_BUTTON_LEFT and button.alt_pressed and not _dragging and _anchor == Vector2.INF:
+			if button.pressed:
+				mark_requested.emit(_ground(button.position))
+			accept_event()
+		elif button.button_index == MOUSE_BUTTON_LEFT:
 			_left_button(button)
 			accept_event()
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
@@ -859,6 +893,7 @@ func _draw() -> void:
 	if not enabled:
 		return
 	_draw_marks()
+	_draw_hints()
 	_draw_plans()
 	for vehicle: VehicleView in world.vehicles.values():
 		if _needs_bar(vehicle) and _is_on_screen(vehicle):

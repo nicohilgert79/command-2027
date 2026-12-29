@@ -15,7 +15,7 @@ Bildrate flüssig.
 
 ## Determinismus
 
-Im Mehrspielermodus sollen wie beim Vorbild nur Befehle übertragen werden (Lockstep). Dafür muss
+Im Mehrspielermodus werden wie beim Vorbild nur Befehle übertragen (Lockstep). Dafür muss
 jeder Rechner exakt dasselbe Ergebnis liefern. Im Original hing das an einer Einstellung der
 x86-Gleitkommaeinheit, die es auf Apple Silicon nicht gibt. Im Kern gelten deshalb diese Regeln:
 
@@ -37,7 +37,8 @@ Computerstufen), die Welt und alle Befehle seit dem Anfang. Daraus folgt der Res
   verhindert, dass jemand einen Stand mit anderen Werten weiterspielt, eine zweite prüft den Zustand nach dem Laden. Wer den
   Zustand oder das Verhalten der Simulation ändert, erhöht `FORMAT`.
 - **Wiederholung:** dieselbe Aufstellung noch einmal, die Befehle kommen aus der Aufzeichnung statt von Spielern und Computern.
-- **Mehrspieler:** Auch über das Netz soll später nur diese Liste von Befehlen wandern.
+- **Mehrspieler:** Auch über das Netz wandert nur diese Liste, je Tick ein `Turn` mit Befehlen und Wechseln zwischen
+  Mensch und Computer.
 
 In Godot legt `Saves` je Spielstand eine Datei mit einem Kopf (Name, Karte, Farben) und diesen Bytes ab.
 
@@ -62,6 +63,34 @@ Siegbedingung, Kenntnis der Karte und Verbot von Schlägen. Die Vorgabe ergibt d
 
 Das Spieltempo steht nicht in der Simulation, `main.gd` rechnet nur mehr oder weniger Ticks je Sekunde.
 `MatchRules` ist die Bedienung dazu, die Brücke übersetzt sie in `to_terms`.
+
+## Mehrspieler
+
+`crates/net` kennt weder Godot noch Grafik. Einer eröffnet die Runde, sein Rechner führt sie als `Host`: Er nimmt Befehle
+an, ordnet sie einem Tick zu und schickt jedem denselben `Turn`. Alle, auch der Gastgeber selbst, sind `Client` und rechnen
+die Partie aus diesen Zügen. Über die Leitung gehen darum nur wenige Bytes je Tick, egal wie groß die Schlacht ist.
+
+- **`Host` ist eine Zustandsmaschine** ohne Uhr und ohne Netz: Nachrichten hinein, Nachrichten heraus, die Zeit kommt als
+  Zahl. So lassen sich Ausfälle und langsame Rechner in Sekundenbruchteilen testen. `Server` gibt ihm Uhr und
+  Verbindungen, ein lesender und ein schreibender Thread je Gast.
+- **Takt:** Jeder hält einen kleinen Vorrat an Zügen. Er wächst, wenn die Leitung stockt, und schrumpft langsam wieder.
+  `beat` spielt etwas schneller oder langsamer, statt zu springen. Liegt jemand 45 Ticks zurück, warten alle auf ihn.
+- **Vertrauen:** Für wen ein Befehl gilt, bestimmt der Gastgeber anhand der Verbindung, nicht der Absender. Unzulässige
+  Befehle bleiben in `World::apply` wirkungslos, zu große Nachrichten beenden die Verbindung.
+- **Abweichung:** Alle 90 Ticks geht eine Prüfsumme an den Gastgeber. Wer abweicht, bekommt dessen Spielstand.
+- **Ausfall:** Fehlt jemand, hält die Partie eine Minute an, danach setzt `Change::Computer` einen Vertreter ein. Mit dem
+  Ausweis (`Key`) aus der Begrüßung bekommt er den Platz zurück, dazu den Spielstand und alle Züge seitdem.
+- **Gleiche Version:** `build.rs` bildet eine Prüfsumme über den Quelltext von Simulation und Protokoll, dazu kommt eine über
+  die Spieldaten. Nur wer in beidem übereinstimmt, darf herein.
+- **Suche:** `beacon` fragt per UDP reihum in jedes Netz des Rechners, Gastgeber antworten.
+
+`RtsNetwork` (`crates/bridge/src/network.rs`) reicht das an GDScript weiter, `RtsSimulation::open_online` hängt die Partie
+daran. In Godot führt `Online` die Runde und verbindet sich nach einem Abbruch von selbst neu. `Lobby` ist zugleich der
+gemeinsame Raum: Die Seite des Gastgebers ist maßgeblich und verteilt ihren Zustand als JSON, ein Gast schickt nur Wünsche.
+Alles, was so ankommt, geht durch `Online.clean_seats`. Speichern gibt es unterwegs nicht, die Aufzeichnung am Ende schon.
+
+Gegen Gegner, die ihr Spiel verändern, um die ganze Karte zu sehen, schützt dieses Verfahren nicht, denn jeder Rechner kennt
+die ganze Partie. Das gilt für jedes Spiel dieser Bauart.
 
 ## Tasten und Einstellungen
 

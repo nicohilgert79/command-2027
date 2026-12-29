@@ -5,6 +5,8 @@ extends PanelContainer
 ## Linksklick springt dorthin, Rechtsklick gibt der Auswahl einen Befehl.
 
 signal order_requested(to: Vector2)
+## Alt und Klick zeigt den anderen diese Stelle.
+signal mark_requested(at: Vector2)
 
 const SHADER := preload("res://scripts/minimap.gdshader")
 ## Größte Breite und Höhe in Pixeln.
@@ -43,7 +45,12 @@ func reset(overview: Image, size: Vector2, light: Texture2D) -> void:
 
 ## Lässt die Stelle eine Weile aufblinken.
 func alarm(at: Vector2) -> void:
-	_alarms.append({at = at, age = 0.0})
+	_alarms.append({at = at, age = 0.0, color = Color(1.0, 0.25, 0.15)})
+
+
+## Eine Stelle, die jemand zeigt, blinkt in seiner Farbe.
+func point_out(at: Vector2, color: Color) -> void:
+	_alarms.append({at = at, age = 0.0, color = color})
 
 
 ## Der letzte Ort, an dem es eine Warnung gab, oder `null`.
@@ -69,8 +76,10 @@ func _on_input(event: InputEvent) -> void:
 	var at := (mouse.position / _ground.size).clamp(Vector2.ZERO, Vector2.ONE) * _size
 	if button and button.pressed and button.button_index == MOUSE_BUTTON_RIGHT:
 		order_requested.emit(at)
+	elif button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT and button.alt_pressed:
+		mark_requested.emit(at)
 	elif (button and button.pressed and button.button_index == MOUSE_BUTTON_LEFT
-			or motion and motion.button_mask & MOUSE_BUTTON_MASK_LEFT):
+			or motion and motion.button_mask & MOUSE_BUTTON_MASK_LEFT and not motion.alt_pressed):
 		camera.jump_to(at)
 	_ground.accept_event()
 
@@ -112,7 +121,7 @@ func _draw_marks() -> void:
 		if alarm.age < ALARM_SECONDS:
 			var pulse := fmod(alarm.age * 1.6, 1.0)
 			_marks.draw_arc(_point(alarm.at), 4.0 + 18.0 * pulse, 0.0, TAU, 24,
-				Color(1.0, 0.25, 0.15, 1.0 - pulse), 2.0, true)
+				Color(alarm.color, 1.0 - pulse), 2.0, true)
 	_marks.draw_polyline(_view_outline(), Color(1, 1, 1, 0.85), 1.5, true)
 
 

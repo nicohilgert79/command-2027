@@ -269,6 +269,14 @@ auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache und Umgebung einz
 der letzten Kommandozentrale schon das Ende ist, ob die Karte bekannt oder ganz aufgedeckt ist und ob es Schläge gibt.
 Friedenszeit und Restzeit zeigt die Uhr oben rechts.
 
+**Mehrspieler:** Bis zu acht Menschen spielen über „Mehrspieler“ zusammen oder gegeneinander, freie Plätze übernimmt auf
+Wunsch der Computer. Wer eine Runde eröffnet, bestimmt Karte und Regeln, eigene Karten bekommen die anderen dabei
+mitgeschickt. In demselben Netz erscheint die Runde bei allen von selbst in der Liste, sonst tritt man über die Adresse bei.
+Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Bricht eine Verbindung ab, wartet die Partie eine
+Minute, dann vertritt ein Computer den Fehlenden, bis er zurück ist. Endet das Spiel des Gastgebers, können die anderen
+allein weiterspielen. Fragt die Firewall beim ersten Mal nach, muss der Gastgeber das Spiel zulassen (TCP-Port 27027, für
+die Suche UDP 27028 bis 27031).
+
 **Einstellungen:** Jede Taste lässt sich umlegen, und Befehle gehen wahlweise mit der linken statt der rechten Maustaste.
 Schatten, Effekte, Kantenglättung, Bewuchs, Wetter, Bildrate, Helligkeit und Bildschirm sind einzeln wählbar, dazu gibt es
 drei Voreinstellungen. Für bessere Lesbarkeit sorgen Farben für Farbenblinde, größere Untertitel und Lebensbalken, die
@@ -340,6 +348,8 @@ Ob ein fertiges Paket vollständig ist, prüft es selbst: `"./Command 2027.x86_6
 | Ordner | Inhalt |
 |---|---|
 | `crates/sim` | Simulationskern in Rust, ohne Godot und ohne Fließkommazahlen |
+| `crates/net` | Runden mit mehreren Menschen: Raum, gemeinsamer Takt, Suche im eigenen Netz |
+| `crates/relay` | Vermittlungsserver für Partien über das Internet |
 | `crates/bridge` | Verbindung zu Godot |
 | `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer, Prüfung der Karten |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
