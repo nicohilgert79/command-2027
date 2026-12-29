@@ -35,6 +35,12 @@ func fill(value: Settings) -> void:
 	for area: Array in [["Lautstärke", "volume", "Alles zusammen"], ["– Gefecht", "battle_volume", "Waffen, Fahrzeuge und Explosionen"],
 			["– Sprache", "voice_volume", "Funksprüche und Lagemeldungen"], ["– Umgebung", "ambience_volume", "Wind, Vögel, Brandung"]]:
 		_add(area[0], _slider(0.0, 100.0, 5.0, (settings.get(area[1]) as float) * 100.0, func(percent: float) -> void: _change(area[1], percent / 100.0)), area[2])
+	var subtitles := OptionButton.new()
+	for title in Settings.SUBTITLES:
+		subtitles.add_item(title)
+	subtitles.select(settings.subtitles)
+	subtitles.item_selected.connect(func(index: int) -> void: _change("subtitles", index))
+	_add("Untertitel", subtitles, "Funksprüche auf Deutsch mitlesen")
 	_add("Tempo der Kamera", _slider(50.0, 200.0, 10.0, settings.scroll_speed * 100.0, func(percent: float) -> void: _change("scroll_speed", percent / 100.0)))
 	var edge := CheckBox.new()
 	_switch(edge, settings.edge_scroll, func(on: bool) -> void: _change("edge_scroll", on))

@@ -26,6 +26,8 @@ var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
 var _next_alarm := 0
 var _power_short := false
+## Schläge, die gerade nachladen
+var _loading := {}
 var _settings := Settings.new()
 ## Fraktion jedes Spielers der laufenden Partie
 var _factions: Array[int] = []
@@ -51,6 +53,7 @@ var _plan_tick := 0
 var _reading := false
 
 @onready var _sounds: Sounds = $Sounds
+@onready var _speech: Speech = $Speech
 @onready var _battlefield: Battlefield = $Battlefield
 @onready var _world: WorldView = $World
 @onready var _fog: Fog = $Fog
@@ -75,7 +78,10 @@ func _ready() -> void:
 	_world.effects.sounds = _sounds
 	_sounds.camera = _camera
 	_sounds.world = _world
-	_commander.acted.connect(_sounds.signal_with)
+	_commander.acted.connect(_react)
+	_speech.said.connect(func(text: String, seconds: float, is_foreign: bool) -> void:
+		if _settings.subtitles == Settings.Subtitles.ALL or is_foreign and _settings.subtitles == Settings.Subtitles.FOREIGN:
+			_hud.show_subtitle(text, seconds))
 	_world.unit_types = _simulation.unit_types()
 	_world.structure_types = _simulation.structure_types()
 	_world.weapon_types = _simulation.weapon_types()
@@ -191,6 +197,7 @@ func _faction_pictures() -> Array[Texture2D]:
 
 
 func _apply_settings() -> void:
+	_speech.enabled = _settings.volume * _settings.voice_volume > 0.0
 	_settings.apply(get_window(), ($Environment as WorldEnvironment).environment, $Sun, _battlefield, _camera)
 	_hold_mouse()
 
@@ -265,6 +272,8 @@ func _open(seats: Array[Dictionary], own: int) -> void:
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
 	_world.effects.reset()
 	_sounds.reset(Landscapes.about(cells).landscape)
+	_speech.reset()
+	_loading.clear()
 	_camera.terrain = _battlefield.terrain
 	_fog.reset(_battlefield.size, _simulation.fog())
 	_hud.minimap.reset(_battlefield.overview, _battlefield.size, _fog.light_map)
@@ -411,7 +420,8 @@ func _process(delta: float) -> void:
 	_world.sync(_simulation, delta)
 	for id in produced:
 		if _world.vehicles.has(id):
-			_sounds.signal_with("done")
+			if not _speech.call_in("ready", _world.vehicles[id]):
+				_sounds.signal_with("done")
 			_report(preload("res://assets/icons/done.svg"), "%s bereit", _world.vehicles[id])
 	_world.effects.advance(delta)
 	_fog.show_light(_simulation.fog())
@@ -450,7 +460,7 @@ func _check_outcome() -> void:
 	if range(players.size()).any(func(p: int) -> bool: return players[p].is_alive and Sides.are_allied(p, PLAYER)):
 		_watch(PLAYER)
 		_hud.notify("Deine Truppen sind geschlagen. Deine Verbündeten kämpfen weiter.")
-		_sounds.signal_with("lost")
+		_tell("beaten", "lost")
 	else:
 		_set_running(false)
 		_show_results(-1, true)
@@ -480,14 +490,42 @@ func _show_results(winner: int, can_watch: bool) -> void:
 	var foes := "Der Gegner hat" if Sides.foes_of(PLAYER).size() == 1 else "Die Gegner haben"
 	var losers := "Ihr habt" if Sides.foes_of(PLAYER).size() < _factions.size() - 1 else "Du hast"
 	_sounds.signal_with("victory" if won else "defeat")
+	_speech.tell("victory" if won else "defeat")
 	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
 		"%s nach %s Minuten %s." % [foes if won else losers, clock, "nichts mehr" if won else "alles verloren"], names, records, histories, best, can_watch)
+
+
+## Antwort auf Auswahl und Befehle: möglichst gesprochen, sonst als Ton. Ablehnen und Bauen hört man immer auch.
+func _react(tone: String, occasion: String, units: Array) -> void:
+	var is_spoken := false
+	if occasion in Speech.REPORTS:
+		is_spoken = _speech.tell(occasion)
+	elif occasion:
+		is_spoken = _speech.answer(occasion, units)
+	if not is_spoken or tone in ["deny", "place"]:
+		_sounds.signal_with(tone)
+
+
+## Lagemeldung, ohne Aufnahme als Ton
+func _tell(report: String, tone: String) -> void:
+	if not _speech.tell(report):
+		_sounds.signal_with(tone)
+
+
+## Meldet, sobald ein Schlag nachgeladen ist.
+func _watch_strikes(strikes: Array[Dictionary]) -> void:
+	for strike in strikes:
+		if strike.seconds > 0.0:
+			_loading[strike.weapon] = true
+		elif _loading.erase(strike.weapon):
+			_speech.tell("strike_ready")
 
 
 func _promote(event: Dictionary) -> void:
 	if _world.vehicles.has(event.unit):
 		var rank: Dictionary = _hud.panel.ranks[event.rank - 1]
 		_report(UpgradeCard.STAR, "%%s: %s" % rank.name, _world.vehicles[event.unit])
+		_speech.call_in("promoted", _world.vehicles[event.unit])
 		_sounds.signal_with("promoted")
 
 
@@ -600,6 +638,8 @@ func _set_running(value: bool) -> void:
 	_commander.enabled = value
 	if value:
 		_hud.hide_menu()
+		if _simulation.tick() == 0 and not _watching:
+			_speech.tell("start")
 	else:
 		_hud.panel.hide()
 		_hud.development.hide()
@@ -623,13 +663,17 @@ func _update_interface() -> void:
 	var is_powered := _simulation.is_powered(_me)
 	if power.x < power.y and not _power_short:
 		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, %s." % ("Stellungen und Werkstätten laufen mit Notstrom" if is_powered else "Flugabwehr und Werkstätten ruhen"))
-		_sounds.signal_with("lost")
+		_tell("power_short", "lost")
+	elif power.x >= power.y and _power_short:
+		_speech.tell("power_back")
 	_power_short = power.x < power.y
 	_hud.panel.power_short = _power_short
 	_hud.panel.backed_up = is_powered
 	_world.show_blackout(_me, not is_powered)
 	_hud.show_development(_simulation.points(_me), _simulation.upgrade_states(_me))
-	_hud.show_strikes(_simulation.strikes(_me), _world.weapon_types, _commander.aiming)
+	var strikes := _simulation.strikes(_me)
+	_hud.show_strikes(strikes, _world.weapon_types, _commander.aiming)
+	_watch_strikes(strikes)
 	var structure := _commander.selected_structure()
 	_hud.panel.mission = _commander.mission
 	_hud.panel.project_states = _simulation.project_states(_me)
@@ -659,10 +703,10 @@ func _report_pipeline(event: Dictionary) -> void:
 	var at := Vector2(well.position.x, well.position.z)
 	if event.connected:
 		_hud.report(preload("res://assets/icons/done.svg"), "Pipeline in Betrieb", at)
-		_sounds.signal_with("done")
+		_tell("pipeline_on", "done")
 	else:
 		_hud.report(preload("res://assets/icons/alert.svg"), "Pipeline unterbrochen", at, Hud.BAD)
-		_sounds.signal_with("lost")
+		_tell("pipeline_off", "lost")
 
 
 func _report_landmark(event: Dictionary) -> void:
@@ -672,23 +716,24 @@ func _report_landmark(event: Dictionary) -> void:
 	var at := Vector2(landmark.position.x, landmark.position.z)
 	if event.player == _me:
 		_hud.report(preload("res://assets/icons/done.svg"), "%s besetzt" % landmark.type.name, at)
-		_sounds.signal_with("done")
+		_tell("captured", "done")
 	elif event.previous == _me:
 		_hud.report(preload("res://assets/icons/lost.svg"), "%s verloren" % landmark.type.name, at, Hud.BAD)
-		_sounds.signal_with("lost")
+		_tell("capture_lost", "lost")
 	elif Sides.are_allied(event.player, _me):
 		_hud.report(preload("res://assets/icons/done.svg"), "Verbündete haben etwas besetzt: %s" % landmark.type.name, at)
 	elif _me == NOBODY:
 		_hud.report(preload("res://assets/icons/done.svg"), "%s hat besetzt: %s" % [Sides.title(event.player), landmark.type.name], at)
 	else:
 		_hud.report(preload("res://assets/icons/alert.svg"), "Der Gegner hat etwas besetzt: %s" % landmark.type.name, at, Hud.BAD)
+		_speech.tell("enemy_captured")
 
 
 func _report_donation(event: Dictionary) -> void:
 	var amount := Hud.format_number(event.supplies)
 	if event.to == _me:
 		_hud.notify("%s schenkt dir %s Nachschub." % [Sides.title(event.from), amount])
-		_sounds.signal_with("done")
+		_tell("donated", "done")
 	elif event.from == _me:
 		_hud.notify("%s Nachschub an %s übergeben." % [amount, Sides.title(event.to)])
 
@@ -707,6 +752,7 @@ func _celebrate(index: int) -> void:
 	var upgrade := _hud.development.upgrades[index]
 	_hud.notify("Entwickelt: %s" % upgrade.name)
 	_sounds.signal_with("promoted")
+	_speech.tell("developed")
 	for structure: StructureView in _world.structures.values():
 		if structure.player == _me:
 			_hud.report(UpgradeCard.STAR, "%s entwickelt" % upgrade.name, Vector2(structure.position.x, structure.position.z), UpgradeCard.GOLD)
@@ -715,7 +761,7 @@ func _celebrate(index: int) -> void:
 
 func _report_project(index: int) -> void:
 	var project := _hud.panel.project_types[index]
-	_sounds.signal_with("done")
+	_tell("researched", "done")
 	for structure: StructureView in _world.structures.values():
 		if structure.player == _me and structure.kind == project.structure:
 			_hud.report(CommandPanel.PROJECT_ICONS[project.id], "%s erforscht" % project.name, Vector2(structure.position.x, structure.position.z))
@@ -731,9 +777,11 @@ func _announce_strike(event: Dictionary) -> void:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s: %s unterwegs" % [Sides.title(event.player), weapon.name], event.position)
 	elif own:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s unterwegs" % weapon.name, event.position)
+		_speech.tell("strike_own")
 	else:
 		_hud.notify("Achtung, Beschuss: %s!" % weapon.name)
 		_sounds.signal_with("siren")
+		_speech.tell("strike_incoming")
 		_hud.minimap.alarm(event.position)
 		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss: %s" % weapon.name, event.position, Hud.BAD)
 
@@ -743,6 +791,8 @@ func _report_jamming(event: Dictionary) -> void:
 	if _me == NOBODY or not own and Sides.are_allied(event.player, _me):
 		return
 	_hud.report(preload("res://assets/icons/jammed.svg"), "Dein Drohnenschlag ist gestört" if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
+	if own:
+		_speech.tell("strike_jammed")
 
 
 ## Meldet ein fertiges Gebäude oder seinen Ausbau.
@@ -751,7 +801,7 @@ func _announce(id: int, is_annex := false) -> void:
 	if structure and structure.player == _me:
 		var title: String = structure.planned_annex().name if is_annex else structure.type.name
 		_hud.report(preload("res://assets/icons/done.svg"), "%s fertiggestellt" % title, Vector2(structure.position.x, structure.position.z))
-		_sounds.signal_with("done")
+		_tell("annex_built" if is_annex else "built", "done")
 
 
 ## Meldet den Verlust eigener Einheiten und Gebäude.
@@ -763,7 +813,7 @@ func _mourn(id: int, is_decoy := false) -> void:
 		_hud.report(preload("res://assets/icons/decoy.svg"), "Attrappe zerstört", Vector2(lost.position.x, lost.position.z))
 	elif lost and lost.player == _me:
 		_report(preload("res://assets/icons/lost.svg"), "%s verloren", lost, Hud.BAD)
-		_sounds.signal_with("lost")
+		_tell("unit_lost" if lost is VehicleView else "building_lost", "lost")
 
 
 func _report(symbol: Texture2D, text: String, view: EntityView, color := Hud.GOOD) -> void:
@@ -772,24 +822,33 @@ func _report(symbol: Texture2D, text: String, view: EntityView, color := Hud.GOO
 
 ## Meldet Treffer auf eigene Gebäude und Transporter, die man vielleicht gerade nicht im Blick hat.
 func _warn(hit: int) -> void:
+	var own: VehicleView = _world.vehicles.get(hit)
+	if own and own.player == _me and own.type.armed and not own.is_decoy and not own.aboard:
+		_speech.call_in("hit", own)
 	if _simulation.tick() < _next_alarm:
 		return
 	var text := ""
+	var report := ""
 	var target: EntityView = null
 	if _world.structures.has(hit) and _world.structures[hit].player == _me:
 		target = _world.structures[hit]
 		text = "Deine Basis wird angegriffen!"
+		report = "base_attacked"
 	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == _me and _world.vehicles[hit].type.hauls:
 		target = _world.vehicles[hit]
 		text = "Deine Transporter werden angegriffen!"
+		report = "haulers_attacked"
 	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == _me and _world.vehicles[hit] is TransportView:
 		target = _world.vehicles[hit]
 		text = "Dein Transportflugzeug wird beschossen!"
+		report = "plane_attacked"
 	elif _world.pipes.has(hit) and _world.pipes[hit].player == _me:
 		target = _world.pipes[hit]
 		text = "Deine Pipeline wird angegriffen!"
+		report = "pipeline_attacked"
 	if target:
 		_hud.notify(text)
 		_sounds.signal_with("alarm")
+		_speech.tell(report)
 		_hud.minimap.alarm(Vector2(target.position.x, target.position.z))
 		_next_alarm = _simulation.tick() + ALARM_PAUSE

@@ -18,6 +18,8 @@ const BAD := Color(1.0, 0.52, 0.42)
 const CAUTION := Color(1.0, 0.82, 0.4)
 
 var _notice_tween: Tween
+var _subtitle_tween: Tween
+var _subtitle := Label.new()
 ## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
 var _deliveries: Array[Vector2i] = []
 ## Knöpfe für Schläge nach Waffe.
@@ -53,6 +55,7 @@ func _ready() -> void:
 	add_child(watch)
 	add_child(_ground_info)
 	move_child(_ground_info, minimap.get_index())
+	_add_subtitle()
 	add_child(menu)
 	add_child(results)
 	add_child(handbook)
@@ -63,6 +66,20 @@ func _ready() -> void:
 	_idle.pressed.connect(idle_requested.emit)
 	_points.pressed.connect(toggle_development)
 	_points.tooltip_text = "Punkte für zerstörte Gegner. Öffnet die Entwicklung  [%s]" % ActionButton.key_name(KEY_R)
+
+
+func _add_subtitle() -> void:
+	_subtitle.set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	_subtitle.grow_horizontal = Control.GROW_DIRECTION_BOTH
+	_subtitle.grow_vertical = Control.GROW_DIRECTION_BEGIN
+	_subtitle.offset_bottom = -28.0
+	_subtitle.offset_top = -28.0
+	_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_subtitle.modulate.a = 0.0
+	_subtitle.add_theme_font_size_override("font_size", 19)
+	_subtitle.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
+	_subtitle.add_theme_constant_override("outline_size", 7)
+	add_child(_subtitle)
 
 
 ## Zahl mit Punkt als Tausendertrennung.
@@ -210,6 +227,17 @@ func notify(text: String) -> void:
 	_notice_tween = create_tween()
 	_notice_tween.tween_interval(2.5)
 	_notice_tween.tween_property(_notice, "modulate:a", 0.0, 0.8)
+
+
+## Was gerade gesprochen wird, zum Mitlesen
+func show_subtitle(text: String, seconds: float) -> void:
+	_subtitle.text = "„%s“" % text
+	_subtitle.modulate.a = 1.0
+	if _subtitle_tween:
+		_subtitle_tween.kill()
+	_subtitle_tween = create_tween()
+	_subtitle_tween.tween_interval(maxf(seconds, 1.2) + 0.6)
+	_subtitle_tween.tween_property(_subtitle, "modulate:a", 0.0, 0.3)
 
 
 ## Zeile links oben. Ein Klick darauf springt dorthin, wo es passiert ist.

@@ -4,7 +4,9 @@ extends Control
 ## Auswahl und Befehle mit Maus und Tastatur, dazu Auswahlrahmen und Zustandsbalken.
 
 ## Etwas ist geschehen, das man hören soll: "select", "order", "place" oder "deny".
-signal acted(what: String)
+## `what` ist ein Ton aus `Sounds.SIGNALS`. `occasion` ist der Anlass, zu dem `units` antworten, oder eine Meldung
+## aus `Speech.REPORTS`.
+signal acted(what: String, occasion: String, units: Array)
 
 ## Befehle, die auf ein Ziel warten: Der nächste Linksklick gibt es an.
 enum Mission { NONE, ATTACK, PATROL, ESCORT }
@@ -194,12 +196,12 @@ func order_to(to: Vector2) -> void:
 		_strike(to)
 	elif own:
 		simulation.order_rally(player, own.id, to)
-		acted.emit("order")
+		_respond("order")
 	elif mission != Mission.NONE:
 		_fulfil(to, null, Input.is_key_pressed(KEY_SHIFT))
 	elif not selection().is_empty():
 		_send(_ids(selection()), to, false, Input.is_key_pressed(KEY_SHIFT))
-		acted.emit("order")
+		_respond("order", "move", selection())
 
 
 ## Der nächste Linksklick gibt das Ziel dieses Befehls an, ein zweites Mal bricht er ab.
@@ -213,7 +215,7 @@ func prepare(wanted: Mission) -> void:
 ## Schaltet einen Dauerbefehl der Auswahl: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`.
 func set_habit(habit: int, on: bool) -> void:
 	simulation.order_habit(player, _ids(selection(), "builds" if habit == RtsSimulation.TENDS else "armed"), habit, on)
-	acted.emit("order")
+	_respond("order", "hold" if habit == RtsSimulation.HOLDS and on else "", selection())
 
 
 func stop() -> void:
@@ -223,12 +225,13 @@ func stop() -> void:
 ## Zur nächsten Werkstatt oder zum nächsten Lazarett.
 func retreat() -> void:
 	simulation.order_retreat(player, _ids(selection()))
-	acted.emit("order")
+	_respond("order", "retreat", selection())
 
 
 ## Nebelwerfer aller ausgewählten Fahrzeuge, die welche haben
 func smoke() -> void:
 	simulation.order_smoke(player, _ids(selection(), "has_smoke"))
+	_respond("order", "smoke", _filter(selection(), func(v: VehicleView) -> bool: return v.type.has_smoke))
 
 
 ## Trupps verlassen die ausgewählten Fahrzeuge, den ausgewählten Bunker oder das ausgewählte Haus.
@@ -242,7 +245,7 @@ func unload() -> void:
 	for carrier in carriers:
 		if world.crews.has(carrier.id):
 			simulation.order_unload(player, carrier.id)
-			acted.emit("order")
+			_respond("order", "unload", world.crews[carrier.id])
 
 
 ## Gibt den wartenden Befehl mit dem Ziel `to`, beim Begleiten zählt die Einheit `ward`. Mit `more`
@@ -257,10 +260,10 @@ func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
 		Mission.ESCORT:
 			more = false
 			if not ward or not _is_friend(ward) or units == PackedInt32Array([ward.id]):
-				acted.emit("deny")
+				_respond("deny", "deny", selection())
 				return
 			simulation.order_escort(player, units, ward.id)
-	acted.emit("order")
+	_respond("order", (Mission.find_key(mission) as String).to_lower(), selection())
 	if not more:
 		mission = Mission.NONE
 
@@ -385,7 +388,7 @@ func _click(at: Vector2, add: bool) -> void:
 	var held: EntityView = structure if structure else _house_at(at)
 	if held and held.player == player and not add:
 		held.selected = true
-		acted.emit("select")
+		_respond("select")
 
 
 ## Strg und Klick: Die Auswahl schießt auf das, was dort steht, oder einfach auf den Boden.
@@ -398,9 +401,9 @@ func _bombard(at: Vector2) -> void:
 		simulation.order_bombard(player, _ids(units, "armed"), _ground(at))
 	else:
 		if not units.is_empty():
-			acted.emit("deny")
+			_respond("deny", "deny", units)
 		return
-	acted.emit("order")
+	_respond("order", "attack", _armed(units))
 
 
 ## Gegner an dieser Stelle, auf den man schießen kann, sonst `null`. Auf Gräben und Minen schießt
@@ -483,7 +486,7 @@ func _order_at(at: Vector2, later: bool) -> void:
 	var own := selected_structure()
 	if own:
 		simulation.order_rally(player, own.id, _ground(at))
-		acted.emit("order")
+		_respond("order")
 		return
 	var units := selection()
 	if units.is_empty():
@@ -491,9 +494,9 @@ func _order_at(at: Vector2, later: bool) -> void:
 	var target := _target_at(at)
 	var carrier := _carrier_at(at)
 	if target and not carrier and not _can_hit(units, target):
-		acted.emit("deny")
+		_respond("deny", "deny", units)
 		return
-	acted.emit("order")
+	_confirm(_act_at(at, false), units)
 	if carrier and not later:
 		var squads := _squads(units)
 		simulation.order_board(player, squads, carrier.id)
@@ -534,28 +537,50 @@ func _order_at(at: Vector2, later: bool) -> void:
 		simulation.order_move(player, others, _ground(at), false)
 
 
+## Wer den Rechtsklick ausführt, bestätigt ihn, passend zu dem, was er tut.
+func _confirm(act: Act, units: Array[VehicleView]) -> void:
+	var squads := _filter(units, func(v: VehicleView) -> bool: return v.type.infantry)
+	match act:
+		Act.ATTACK:
+			_respond("order", "attack", _armed(units))
+		Act.ENTER:
+			_respond("order", "board" if squads else "retreat", squads if squads else units)
+		Act.CAPTURE:
+			_respond("order", "capture", squads)
+		Act.SUPPLY:
+			_respond("order", "supply", _filter(units, func(v: VehicleView) -> bool: return v.type.hauls))
+		Act.REPAIR:
+			_respond("order", "repair", _filter(units, func(v: VehicleView) -> bool: return v.type.builds))
+		_:
+			_respond("order", "move", units)
+
+
+func _respond(tone: String, occasion := "", units: Array = []) -> void:
+	acted.emit(tone, occasion, units.filter(func(unit: VehicleView) -> bool: return unit != null))
+
+
 func _build(again: bool) -> void:
 	var from := _anchor
 	_anchor = Vector2.INF
 	if _spot.problem or _draws_line() and _line.pieces.is_empty():
-		acted.emit("deny")
+		_respond("deny", "no_site")
 		return
 	var engineers := _ids(selection(), "builds")
 	if _draws_line():
 		simulation.order_fortify(player, engineers, placing, from, _spot.position)
 	else:
 		simulation.order_build(player, engineers, placing, _spot.position, _facing)
-	acted.emit("place")
+	_respond("place", "build", _filter(selection(), func(v: VehicleView) -> bool: return v.type.builds))
 	if not again:
 		placing = -1
 
 
 func _strike(at: Vector2) -> void:
 	if simulation.strike_problem(player, aiming, at):
-		acted.emit("deny")
+		_respond("deny")
 		return
 	simulation.order_strike(player, aiming, at)
-	acted.emit("order")
+	_respond("order")
 	aiming = -1
 
 
@@ -630,7 +655,7 @@ func _remember_group(number: int) -> void:
 			_groups.erase(id)
 	for vehicle in members:
 		_groups[vehicle.id] = number
-	acted.emit("select")
+	_respond("select")
 
 
 ## Nummer der Gruppe einer Einheit, 0 ohne Gruppe.
@@ -659,7 +684,7 @@ func _select(picked: Array[VehicleView], add: bool) -> void:
 	for house: House in world.houses.values():
 		house.selected = false
 	if not picked.is_empty():
-		acted.emit("select")
+		_respond("select", "select", picked)
 
 
 func _mine() -> Array[VehicleView]:

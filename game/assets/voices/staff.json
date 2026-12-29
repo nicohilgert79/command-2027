@@ -1,0 +1,102 @@
+{
+	"language": "de",
+	"crews": {
+		"staff": {
+			"description": "Native German speaker, standard High German without foreign accent. A German female staff officer around forty in a command post, clear, calm, authoritative mezzo voice, neutral and precise like a professional situation report, each sentence crisp and easy to understand. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Gefechtsstand bereit. Unsere Basis wird angegriffen. Strommangel, wir brauchen mehr Kraftwerke. Bau abgeschlossen. Achtung, Beschuss! Sofort Deckung suchen. Forschung abgeschlossen.",
+			"radio": "staff",
+			"lines": {
+				"start": [
+					"Gefechtsstand bereit. Viel Erfolg.",
+					"Verbindung steht. Wir warten auf Befehle."
+				],
+				"base_attacked": [
+					"Unsere Basis wird angegriffen.",
+					"Angriff auf unsere Basis."
+				],
+				"haulers_attacked": [
+					"Unsere Transporter werden angegriffen."
+				],
+				"plane_attacked": [
+					"Unser Transportflugzeug wird beschossen."
+				],
+				"pipeline_attacked": [
+					"Unsere Pipeline wird angegriffen."
+				],
+				"power_short": [
+					"Strommangel. Wir brauchen mehr Kraftwerke.",
+					"Achtung, Strommangel."
+				],
+				"power_back": [
+					"Stromversorgung wiederhergestellt."
+				],
+				"built": [
+					"Bau abgeschlossen.",
+					"Gebäude fertiggestellt."
+				],
+				"annex_built": [
+					"Ausbau abgeschlossen."
+				],
+				"researched": [
+					"Forschung abgeschlossen."
+				],
+				"developed": [
+					"Neue Entwicklung einsatzbereit."
+				],
+				"unit_lost": [
+					"Einheit verloren.",
+					"Wir haben eine Einheit verloren."
+				],
+				"building_lost": [
+					"Gebäude verloren.",
+					"Wir haben ein Gebäude verloren."
+				],
+				"captured": [
+					"Gebäude besetzt.",
+					"Wir haben ein Gebäude besetzt."
+				],
+				"capture_lost": [
+					"Der Gegner hat uns ein Gebäude abgenommen."
+				],
+				"enemy_captured": [
+					"Der Gegner hat ein Gebäude besetzt."
+				],
+				"pipeline_on": [
+					"Pipeline in Betrieb."
+				],
+				"pipeline_off": [
+					"Pipeline unterbrochen."
+				],
+				"donated": [
+					"Verbündete schicken Nachschub."
+				],
+				"strike_incoming": [
+					"Achtung, Beschuss! Sofort Deckung suchen!",
+					"Achtung! Schwerer Beschuss!"
+				],
+				"strike_own": [
+					"Schlag ist unterwegs."
+				],
+				"strike_ready": [
+					"Schlag einsatzbereit."
+				],
+				"strike_jammed": [
+					"Unser Drohnenschlag ist gestört."
+				],
+				"no_site": [
+					"Hier können wir nicht bauen."
+				],
+				"beaten": [
+					"Unsere Truppen sind geschlagen. Die Verbündeten kämpfen weiter."
+				],
+				"victory": [
+					"Sieg! Das Gefecht ist gewonnen."
+				],
+				"defeat": [
+					"Niederlage. Wir haben das Gefecht verloren."
+				]
+			},
+			"units": {}
+		}
+	}
+}

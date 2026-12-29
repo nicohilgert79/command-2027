@@ -361,6 +361,15 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   (`default_bus_layout.tres`). Zu hören ist nur, was der Spieler auch sieht. Kanonen, Haubitzen und große
   Explosionen haben für die Ferne eigene Fassungen (`carries` in `Sounds.BATTLE`), in denen nur das Grollen bleibt.
   `Settings` regelt Gefecht, Sprache und Umgebung getrennt.
+- **Sprache:** `Speech` spielt Funksprüche in der Landessprache der Einheit und Lagemeldungen auf Deutsch. Die
+  Satzlisten `game/assets/voices/*.json` ordnen jeden Satz einer Rolle (`armor`, `infantry`, `engineers`, `pilots`,
+  `drones`, `staff`) und einem Anlass zu, auf Wunsch eigens für eine Einheit (`units`). Die Aufnahme heißt wie der Satz:
+  `europe/armor/select_1.ogg`. In anderen Sprachen als Deutsch ist ein Satz ein Paar aus Original und Untertitel.
+  `Commander.acted` nennt den Anlass und wer antwortet, `Main._react` nimmt einen Ton, wenn es keine Aufnahme gibt.
+  Eine neue Sprache braucht deshalb nur eine Satzliste und Aufnahmen, keinen Code.
+- **Aufnahmen** macht `art/voices.py` mit ElevenLabs: Stimmen entwerfen, sprechen lassen, zur Kontrolle zurück in
+  Text wandeln, Funkklang darüberlegen. Der Schlüssel liegt außerhalb des Projekts, die Rohfassungen in
+  `hoerproben/` (nicht eingecheckt). Für die Aufnahmen gilt `game/assets/voices/LIZENZ.md`, nicht die GPL.
 - **Klangerzeugung** (`art/sounds`): Ein Knall (`battle.rs`, `Bang`) besteht aus Druckfront, Körper, Grundton und
   Grollen, danach kommt der Nachhall im Freien. Der Körper zwischen 120 und 700 Hz muss bleiben, sonst hört man
   über kleine Lautsprecher nur ein Prasseln. Blech (`buckle`) ist Rauschen durch stark gedämpfte Hohlräume. Reine
@@ -526,7 +535,7 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen, ebenso die
   Bordkanonen der Flugzeuge.
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
-- Musik und Sprachausgabe fehlen. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
+- Musik fehlt, und nur Europas Einheiten sprechen bisher. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
   Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst

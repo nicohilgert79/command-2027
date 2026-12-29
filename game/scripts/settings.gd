@@ -22,6 +22,11 @@ var battle_volume := 1.0
 var voice_volume := 1.0
 var ambience_volume := 1.0
 
+## Welche Sprache unten im Bild mitzulesen ist
+enum Subtitles { NONE, FOREIGN, ALL }
+const SUBTITLES: Array[String] = ["Aus", "Nur Fremdsprachen", "Alles"]
+var subtitles := Subtitles.FOREIGN
+
 ## Grundlautstärke je Bereich, wie sie in `default_bus_layout.tres` abgestimmt ist
 static var _levels: Dictionary[StringName, float] = {}
 
@@ -44,6 +49,7 @@ func _init() -> void:
 		battle_volume = clampf(file.get_value("ton", "gefecht", battle_volume), 0.0, 1.0)
 		voice_volume = clampf(file.get_value("ton", "sprache", voice_volume), 0.0, 1.0)
 		ambience_volume = clampf(file.get_value("ton", "umgebung", ambience_volume), 0.0, 1.0)
+		subtitles = clampi(file.get_value("ton", "untertitel", subtitles), 0, SUBTITLES.size() - 1) as Subtitles
 
 
 func save() -> void:
@@ -57,6 +63,7 @@ func save() -> void:
 	file.set_value("ton", "gefecht", battle_volume)
 	file.set_value("ton", "sprache", voice_volume)
 	file.set_value("ton", "umgebung", ambience_volume)
+	file.set_value("ton", "untertitel", subtitles)
 	file.save(FILE)
 
 

@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "scenery", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "scenery", "results", "sounds", "voices", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -73,6 +73,8 @@ func _run() -> void:
 				await _test_results()
 			"sounds":
 				await _test_sounds()
+			"voices":
+				await _test_voices()
 			"damage":
 				await _test_damage()
 			"props":
@@ -185,6 +187,107 @@ func _test_sounds() -> void:
 		return playing[0].stream.resource_path.get_file() if playing else ""
 	_check(heard.call(40.0).begins_with("cannon_") and not heard.call(40.0).contains("far"), "nah knallt eine Kanone hell")
 	_check(heard.call(250.0).begins_with("cannon_far_") and heard.call(600.0) == "", "von fern grollt sie nur, und ganz weit weg ist sie still")
+
+
+## Funksprüche: jede Aufnahme gehört zu einem Satz, und wer antwortet, passt zu Einheit und Befehl.
+func _test_voices() -> void:
+	var speech: Speech = _main.get_node("Speech")
+	for book in Speech.BOOKS + [Speech.STAFF]:
+		var wanted := {}
+		var crews: Dictionary = speech._book(book).get("crews", {})
+		for crew: String in crews:
+			for owner: String in [""] + crews[crew].units.keys():
+				var lines: Dictionary = crews[crew].units[owner] if owner else crews[crew].lines
+				for occasion: String in lines:
+					for i: int in lines[occasion].size():
+						wanted["%s/%s%s_%d.ogg" % [crew, owner + "_" if owner else "", occasion, i + 1]] = true
+			for unit: String in crews[crew].units:
+				_check(_world.unit_types.any(func(t: Dictionary) -> bool: return t.id == unit and Speech.CREWS[t.category] == crew), "%s spricht für %s" % [crew, unit])
+		var missing := wanted.keys().filter(func(file: String) -> bool: return not ResourceLoader.exists("%s%s/%s" % [Speech.FOLDER, book, file]))
+		_check(missing.is_empty() or missing.size() == wanted.size(), "%s: %d Sätze, ohne Aufnahme %s" % [book, wanted.size(), missing.slice(0, 5)])
+		for crew: String in crews:
+			var spare := Array(ResourceLoader.list_directory("%s%s/%s" % [Speech.FOLDER, book, crew])).filter(func(file: String) -> bool: return not wanted.has("%s/%s" % [crew, file]))
+			_check(spare.is_empty(), "%s/%s: keine Aufnahme zu viel %s" % [book, crew, spare.slice(0, 5)])
+	for report in Speech.REPORTS:
+		_check(speech._book(Speech.STAFF).crews.staff.lines.has(report), "Lagemeldung %s hat einen Text" % report)
+	for type in _world.unit_types:
+		_check(type.category == "cargo_plane" or Speech.CREWS.has(type.category), "%s hat eine Besatzung mit Stimme" % type.name)
+
+	var said: Array[String] = []
+	speech.said.connect(func(text: String, _seconds: float, _is_foreign: bool) -> void: said.append(text))
+	_main.start(1, 3, -1)
+	_check(said.size() == 1 and speech._staff.playing, "zu Beginn meldet sich der Gefechtsstand: %s" % [said])
+	speech.reset()
+	var tanks := _commander._filter(_own("armed"), func(v: VehicleView) -> bool: return v.type.category == "main_battle_tank")
+	var spoken := func() -> String: return speech._radio.stream.resource_path.trim_prefix(Speech.FOLDER) if speech._radio.playing else ""
+	_commander._select(tanks, false)
+	_check(spoken.call().begins_with("europe/armor/") and spoken.call().contains("select"), "ausgewählte Panzer melden sich: %s" % spoken.call())
+	speech._process(3.0)
+	_commander.order_to(Vector2(tanks[0].position.x + 20.0, tanks[0].position.z))
+	_check(spoken.call().contains("armor/move"), "und bestätigen den Marsch: %s" % spoken.call())
+	var before := said.size()
+	_commander.order_to(Vector2(tanks[0].position.x + 24.0, tanks[0].position.z))
+	_check(said.size() == before, "wer sofort noch einmal klickt, hört es nicht doppelt")
+	speech._process(3.0)
+	_commander.prepare(Commander.Mission.ATTACK)
+	_commander.order_to(ENEMY_BASE)
+	_check(spoken.call().contains("attack"), "Angriffsmarsch: %s" % spoken.call())
+	for i in Speech.PATIENCE + 2:
+		speech._process(0.5)
+		_commander.pick(tanks[0])
+	_check(spoken.call().contains("annoyed"), "ständiges Anklicken nervt: %s" % spoken.call())
+	speech._process(5.0)
+	_commander.pick(tanks[0])
+	_check(spoken.call().contains("select"), "nach einer Pause ist alles vergessen")
+	var engineers := _own("builds")
+	_commander._select(engineers, false)
+	_check(spoken.call().begins_with("europe/engineers/"), "Pioniere haben eine eigene Stimme: %s" % spoken.call())
+	_commander._confirm(Commander.Act.REPAIR, engineers)
+	_check(spoken.call().contains("repair"), "wer repariert, sagt das auch: %s" % spoken.call())
+	for type in _world.unit_types:
+		if type.faction == 1 and type.category != "cargo_plane":
+			_check(not speech._pick("europe", Speech.CREWS[type.category], "ready", type.id).is_empty(), "%s meldet sich bereit" % type.name)
+
+	var last := ""
+	var is_varied := true
+	for i in 60:
+		var text: String = speech._pick("europe", "armor", "select", "leopard_2a7v").text
+		is_varied = is_varied and text != last
+		last = text
+	_check(is_varied, "nie zweimal hintereinander derselbe Satz")
+
+	_check(not speech.call_in("hit", tanks[0]), "ungefragt redet niemand dazwischen")
+	speech._radio.stop()
+	speech._process(5.0)
+	_check(speech.call_in("hit", tanks[0]) and spoken.call().contains("hit"), "unter Beschuss meldet sich die Besatzung")
+	speech._radio.stop()
+	speech._process(5.0)
+	_check(not speech.call_in("hit", tanks[0]), "aber nicht bei jedem Treffer")
+
+	var reported := func() -> String: return speech._staff.stream.resource_path.get_file().rstrip("_0123456789.ogg") if speech._staff.playing else ""
+	speech._staff.stop()
+	speech._process(0.1)
+	_check(speech.tell("built") and speech.tell("researched") and speech._queue.size() == 1, "Lagemeldungen warten aufeinander")
+	speech.tell("base_attacked")
+	_check(reported.call().begins_with("base_attacked"), "Dringendes geht vor")
+	before = said.size()
+	_check(speech.tell("base_attacked") and said.size() == before, "und wiederholt sich nicht gleich")
+	speech._staff.stop()
+	speech._process(20.0)
+	_check(speech._queue.is_empty() and not speech._staff.playing, "was zu lange wartet, entfällt")
+
+	_main._hud.show_subtitle("Probe", 1.0)
+	_check(_main._hud._subtitle.text == "„Probe“" and _main._hud._subtitle.modulate.a == 1.0, "Untertitel")
+	_main._settings.voice_volume = 0.0
+	_main._apply_settings()
+	_check(not speech.answer("select", tanks) and not speech.tell("victory"), "ohne Sprache bleibt es bei den Tönen")
+	_main._settings.voice_volume = 1.0
+	_main._apply_settings()
+	speech._books["europe"] = {}
+	_main.get_node("Sounds")._started.erase("select")
+	_commander.pick(tanks[0])
+	_check(_main.get_node("Sounds")._started.has("select"), "ebenso ohne Aufnahmen")
+	speech._books.erase("europe")
 
 
 ## Vier Panzer schießen die gegnerische Zentrale in Trümmer.

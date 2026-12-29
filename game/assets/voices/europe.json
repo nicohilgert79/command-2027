@@ -1,0 +1,531 @@
+{
+	"language": "de",
+	"crews": {
+		"armor": {
+			"description": "Native German speaker, standard High German without foreign accent. A German tank commander in his late forties with a very deep, dark, gravelly bass-baritone voice. Low pitch, chest resonance. Calm, dry, tough and self-assured, speaking brisk short sentences in a normal speaking volume into an intercom microphone, never shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Panzer hört. Motor läuft, Kanone ist geladen. Wo sollen wir hin? Verstanden, wir rücken vor. Ziel erfasst, Feuer frei. Wir stehen unter Beschuss, Turm auf zwei Uhr.",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					"Panzer hört.",
+					"Turm besetzt.",
+					"Wir hören.",
+					"Kommandant hört.",
+					"Klar zum Gefecht.",
+					"Motor läuft."
+				],
+				"move": [
+					"Fahrer, marsch!",
+					"Verstanden, wir rollen.",
+					"Stellungswechsel.",
+					"Wir rücken vor.",
+					"Ketten laufen."
+				],
+				"attack": [
+					"Ziel erfasst!",
+					"Feuer frei!",
+					"Den holen wir uns.",
+					"Richtschütze, Feuer!",
+					"Ziel wird bekämpft."
+				],
+				"retreat": [
+					"Wir setzen uns ab.",
+					"Rückwärts, marsch!"
+				],
+				"smoke": [
+					"Nebel raus!",
+					"Nebelwand steht gleich."
+				],
+				"patrol": [
+					"Wir fahren Streife.",
+					"Verstanden, Patrouille."
+				],
+				"escort": [
+					"Wir geben Geleitschutz."
+				],
+				"hold": [
+					"Wir halten die Stellung."
+				],
+				"hit": [
+					"Wir stehen unter Beschuss!",
+					"Treffer an der Wanne!",
+					"Das war knapp!"
+				],
+				"deny": [
+					"Negativ.",
+					"Geht nicht."
+				],
+				"ready": [
+					"Einsatzbereit.",
+					"Panzer meldet sich zum Dienst."
+				],
+				"promoted": [
+					"Danke. Die Besatzung hat es sich verdient."
+				],
+				"annoyed": [
+					"Ja doch, wir hören Sie.",
+					"Der Turm dreht sich davon auch nicht schneller.",
+					"Haben Sie keinen anderen Panzer?",
+					"Noch einmal, und wir fahren zum Tanken."
+				]
+			},
+			"units": {
+				"leopard_2a7v": {
+					"select": [
+						"Leopard hört.",
+						"Leopard, Kanone geladen."
+					],
+					"ready": [
+						"Leopard einsatzbereit."
+					]
+				},
+				"puma": {
+					"select": [
+						"Puma hört.",
+						"Puma ist wach."
+					],
+					"ready": [
+						"Puma einsatzbereit."
+					]
+				},
+				"fennek": {
+					"select": [
+						"Fennek hört. Wir sehen alles.",
+						"Spähtrupp hört."
+					],
+					"move": [
+						"Leise und schnell, verstanden."
+					],
+					"ready": [
+						"Fennek ist bereit zum Spähen."
+					]
+				},
+				"pzh_2000": {
+					"select": [
+						"Haubitze hört.",
+						"Geschütz feuerbereit."
+					],
+					"attack": [
+						"Feuerauftrag erhalten.",
+						"Granate ist unterwegs."
+					],
+					"ready": [
+						"Panzerhaubitze feuerbereit."
+					]
+				},
+				"iris_t_slm": {
+					"select": [
+						"Flugabwehr hört.",
+						"Luftraum wird überwacht."
+					],
+					"attack": [
+						"Luftziel erfasst."
+					],
+					"ready": [
+						"Flugabwehr einsatzbereit."
+					]
+				}
+			}
+		},
+		"infantry": {
+			"description": "Native German speaker, standard High German without foreign accent. A German male infantry squad leader around thirty with a firm, slightly husky medium-low male voice. Alert, determined, fast and dependable, speaking close to a hand-held radio at a controlled volume, energetic but not shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Jäger hört. Gruppe ist bereit. Was liegt an? Verstanden, wir verlegen im Laufschritt. Feind erkannt, Feuer frei. Achtung, wir liegen unter Feuer. Stellung ist gesichert.",
+			"radio": "field",
+			"lines": {
+				"select": [
+					"Gruppe bereit.",
+					"Zur Stelle.",
+					"Gruppenführer hört.",
+					"Was liegt an?",
+					"Wir sind ganz Ohr.",
+					"Hier, bitte kommen."
+				],
+				"move": [
+					"Sprung auf, marsch, marsch!",
+					"Mir nach!",
+					"Im Laufschritt!",
+					"Verstanden, wir verlegen.",
+					"Wir gehen vor."
+				],
+				"attack": [
+					"Feuer frei!",
+					"Feind erkannt, Feuer!",
+					"Wir greifen an!",
+					"Vorwärts!",
+					"Nehmen Ziel unter Feuer."
+				],
+				"board": [
+					"Aufsitzen!",
+					"Rein da, Beeilung!"
+				],
+				"unload": [
+					"Alle absitzen!",
+					"Raus, raus, raus!"
+				],
+				"capture": [
+					"Wir besetzen das Gebäude.",
+					"Gebäude wird gesichert."
+				],
+				"retreat": [
+					"Wir weichen aus!",
+					"Zurück, zurück!"
+				],
+				"patrol": [
+					"Wir gehen Streife.",
+					"Augen auf, Patrouille."
+				],
+				"escort": [
+					"Wir bleiben dicht dran."
+				],
+				"hold": [
+					"Stellung halten!"
+				],
+				"hit": [
+					"Deckung!",
+					"Wir liegen unter Feuer!",
+					"Sanitäter!"
+				],
+				"deny": [
+					"Negativ.",
+					"Unmöglich."
+				],
+				"ready": [
+					"Gruppe angetreten.",
+					"Bereit zum Ausrücken."
+				],
+				"promoted": [
+					"Danke, das hören die Leute gern."
+				],
+				"annoyed": [
+					"Wir sind doch schon wach.",
+					"Sagen Sie doch einfach, was los ist.",
+					"Meine Stiefel laufen auch ohne Klicken.",
+					"Ich melde das dem Spieß."
+				]
+			},
+			"units": {
+				"de_rifle_squad": {
+					"select": [
+						"Jäger hören.",
+						"Jägergruppe bereit."
+					],
+					"ready": [
+						"Jägergruppe angetreten."
+					]
+				},
+				"mells_team": {
+					"select": [
+						"Panzerabwehr hört.",
+						"Flugkörper ist geladen."
+					],
+					"attack": [
+						"Flugkörper unterwegs!",
+						"Den Panzer knacken wir."
+					],
+					"ready": [
+						"Panzerabwehrtrupp bereit."
+					]
+				}
+			}
+		},
+		"engineers": {
+			"description": "Native German speaker, standard High German without foreign accent. A German combat engineer and truck driver in his late fifties with a warm, rough, very low bass voice. Calm, easy-going, dry humour, a practical craftsman who has seen everything, speaking leisurely over a truck radio. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Pioniere hören. Was sollen wir bauen? Geht klar, wir machen uns auf den Weg. Baustelle wird eingerichtet. Das kriegen wir wieder hin. Wir werden beschossen, holt uns hier raus!",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					"Wir hören.",
+					"Was steht an?",
+					"Bereit für den nächsten Auftrag.",
+					"Motor läuft.",
+					"Werkzeug ist an Bord."
+				],
+				"move": [
+					"Unterwegs.",
+					"Geht klar.",
+					"Wir machen uns auf den Weg.",
+					"Verstanden, wir fahren los.",
+					"Schon dabei."
+				],
+				"build": [
+					"Baustelle wird eingerichtet.",
+					"Wir fangen an.",
+					"Fundament kommt.",
+					"Wird gebaut."
+				],
+				"repair": [
+					"Das kriegen wir wieder hin.",
+					"Reparatur läuft."
+				],
+				"supply": [
+					"Wir holen die Kisten.",
+					"Nachschub kommt."
+				],
+				"retreat": [
+					"Wir fahren zurück.",
+					"Nichts wie weg hier."
+				],
+				"patrol": [
+					"Wir fahren auf und ab."
+				],
+				"escort": [
+					"Wir fahren hinterher."
+				],
+				"hit": [
+					"Wir werden beschossen!",
+					"Wir brauchen Hilfe!",
+					"Holt uns hier raus!"
+				],
+				"deny": [
+					"Das wird nichts.",
+					"Negativ."
+				],
+				"ready": [
+					"Bereit zur Arbeit."
+				],
+				"promoted": [
+					"Na, das ist ja nett."
+				],
+				"annoyed": [
+					"Gut Ding will Weile haben.",
+					"Wir haben auch mal Pause.",
+					"Wenn das so weitergeht, bauen Sie selbst.",
+					"Immer mit der Ruhe."
+				]
+			},
+			"units": {
+				"dachs": {
+					"select": [
+						"Pioniere hören.",
+						"Dachs hört. Schaufel ist bereit."
+					],
+					"ready": [
+						"Pionierpanzer Dachs ist da."
+					]
+				},
+				"hx2": {
+					"select": [
+						"Nachschub hört.",
+						"Ladefläche ist frei."
+					],
+					"ready": [
+						"Laster ist startklar."
+					]
+				}
+			}
+		},
+		"pilots": {
+			"description": "Native German speaker, standard High German without foreign accent. A German female military pilot in her mid thirties, clear confident alto, cool, precise and professional, relaxed radio discipline with a hint of dry wit, speaking into an oxygen mask microphone. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Cockpit hört. Kanal ist frei, bitte kommen. Verstanden, neuer Kurs liegt an. Ziel aufgefasst, Waffen sind scharf. Wir werden beschossen und weichen aus. Kehren zurück zur Basis.",
+			"radio": "cockpit",
+			"lines": {
+				"select": [
+					"Cockpit hört.",
+					"Kanal frei, bitte kommen.",
+					"Bereit zum Einsatz.",
+					"Sicht ist gut.",
+					"Alle Anzeigen grün."
+				],
+				"move": [
+					"Neuer Kurs liegt an.",
+					"Verstanden, drehen ein.",
+					"Position wird angeflogen.",
+					"Unterwegs.",
+					"Kurs bestätigt."
+				],
+				"attack": [
+					"Ziel aufgefasst.",
+					"Im Anflug auf das Ziel.",
+					"Waffen sind scharf.",
+					"Ziel in Sicht, wir greifen an.",
+					"Angriff läuft."
+				],
+				"retreat": [
+					"Kehren zurück zur Basis.",
+					"Drehen ab, Heimflug."
+				],
+				"patrol": [
+					"Fliegen Streife.",
+					"Wir kreisen über dem Gebiet."
+				],
+				"escort": [
+					"Wir bleiben an deiner Seite."
+				],
+				"hold": [
+					"Position wird gehalten."
+				],
+				"hit": [
+					"Wir sind getroffen!",
+					"Werden beschossen, weichen aus!",
+					"Warnleuchte ist an!"
+				],
+				"deny": [
+					"Negativ.",
+					"Nicht möglich."
+				],
+				"ready": [
+					"Startklar."
+				],
+				"promoted": [
+					"Danke. Die Runde geht auf mich."
+				],
+				"annoyed": [
+					"Ich sitze hier nicht zum Spaß.",
+					"Wer so viel klickt, darf gern selbst fliegen.",
+					"Treibstoff ist teuer, wissen Sie?",
+					"Da spielt doch jemand am Funk."
+				]
+			},
+			"units": {
+				"tiger": {
+					"select": [
+						"Tiger hört.",
+						"Rotor dreht."
+					],
+					"ready": [
+						"Tiger ist startklar."
+					]
+				},
+				"eurofighter": {
+					"select": [
+						"Eurofighter hört."
+					],
+					"attack": [
+						"Gegner auf dem Radar."
+					],
+					"ready": [
+						"Eurofighter ist startklar."
+					]
+				},
+				"tornado": {
+					"select": [
+						"Tornado hört."
+					],
+					"attack": [
+						"Bomben sind scharf."
+					],
+					"ready": [
+						"Tornado ist startklar."
+					]
+				}
+			}
+		},
+		"drones": {
+			"description": "Native German speaker, standard High German without foreign accent. A young German male drone operator and signals specialist in his mid twenties with a light, friendly, soft male voice. Quick, focused, a bit nerdy, speaking quietly and close into a headset in a control van. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Leitstand hört. Bild steht, Verbindung ist stabil. Neuer Wegpunkt ist gesetzt. Ziel ist markiert, Lenkwaffe scharf. Achtung, wir verlieren das Signal! Moment, ich habe es gleich.",
+			"radio": "headset",
+			"lines": {
+				"select": [
+					"Leitstand hört.",
+					"Bild steht.",
+					"Verbindung ist stabil.",
+					"Auf Empfang.",
+					"Signal ist klar."
+				],
+				"move": [
+					"Neuer Wegpunkt ist gesetzt.",
+					"Kurs wird übertragen.",
+					"Verstanden, wir verlegen.",
+					"Läuft.",
+					"Position übernommen."
+				],
+				"attack": [
+					"Ziel ist markiert.",
+					"Lenkwaffe ist scharf.",
+					"Ziel im Bild, Angriff.",
+					"Angriff freigegeben."
+				],
+				"retreat": [
+					"Wir ziehen uns zurück.",
+					"Rückweg ist einprogrammiert."
+				],
+				"patrol": [
+					"Wir behalten das im Auge.",
+					"Suchmuster läuft."
+				],
+				"escort": [
+					"Wir hängen uns dran."
+				],
+				"hold": [
+					"Position halten, verstanden."
+				],
+				"board": [
+					"Alles einpacken, wir steigen ein."
+				],
+				"unload": [
+					"Wir steigen aus."
+				],
+				"capture": [
+					"Wir gehen rein und sichern."
+				],
+				"hit": [
+					"Wir werden beschossen!",
+					"Das Signal bricht ab!",
+					"Die haben uns entdeckt!"
+				],
+				"deny": [
+					"Geht technisch nicht.",
+					"Negativ."
+				],
+				"ready": [
+					"System hochgefahren."
+				],
+				"promoted": [
+					"Oh. Danke!"
+				],
+				"annoyed": [
+					"Das ist hier kein Computerspiel.",
+					"Bitte nicht so oft klicken, der Rechner hängt gleich.",
+					"Haben Sie es mal mit Neustarten versucht?",
+					"Ich sehe Sie übrigens auch."
+				]
+			},
+			"units": {
+				"cobra": {
+					"select": [
+						"Radar hört.",
+						"Antenne ist ausgerichtet."
+					],
+					"ready": [
+						"Artillerieradar läuft."
+					]
+				},
+				"hummel": {
+					"select": [
+						"Störsender hört.",
+						"Hier kommt kein Funk mehr durch."
+					],
+					"ready": [
+						"Störsender ist auf Sendung."
+					]
+				},
+				"mikado_team": {
+					"select": [
+						"Drohnentrupp hört.",
+						"Akku ist voll."
+					],
+					"ready": [
+						"Drohnentrupp bereit."
+					]
+				},
+				"luna": {
+					"select": [
+						"Luna hört.",
+						"Luna sieht alles."
+					],
+					"ready": [
+						"Luna ist in der Luft."
+					]
+				},
+				"eu_tb2": {
+					"select": [
+						"Kampfdrohne hört."
+					],
+					"ready": [
+						"Kampfdrohne ist in der Luft."
+					]
+				}
+			}
+		}
+	}
+}
