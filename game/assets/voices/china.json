@@ -1,0 +1,1224 @@
+{
+	"language": "zh",
+	"crews": {
+		"armor": {
+			"description": "Native speaker of standard Mandarin Chinese (Putonghua) without foreign accent. A Chinese tank commander in his late forties with a very deep, dark, gravelly bass-baritone voice. Low pitch, chest resonance. Calm, dry, tough and self-assured, speaking brisk short sentences in a normal speaking volume into an intercom microphone, never shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "车组就位，请指示。发动机已经启动，炮弹已经上膛。我们要去哪里？明白，马上出发，向前推进。发现目标，准备射击。注意，我们遭到攻击，炮塔转向两点钟方向。烟幕马上就好，坚守阵地，不要后退。目标已经消灭，车组全体平安，等待您的下一步命令。",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"车组就位。",
+						"Besatzung ist auf Posten."
+					],
+					[
+						"请指示。",
+						"Wir erwarten Befehle."
+					],
+					[
+						"车长收到。",
+						"Kommandant hört."
+					],
+					[
+						"战斗准备完毕。",
+						"Klar zum Gefecht."
+					],
+					[
+						"发动机已启动。",
+						"Motor läuft."
+					],
+					[
+						"炮塔准备好了。",
+						"Turm ist bereit."
+					]
+				],
+				"move": [
+					[
+						"驾驶员，前进！",
+						"Fahrer, marsch!"
+					],
+					[
+						"明白，马上出发。",
+						"Verstanden, wir fahren sofort los."
+					],
+					[
+						"正在转移阵地。",
+						"Stellungswechsel."
+					],
+					[
+						"我们向前推进。",
+						"Wir rücken vor."
+					],
+					[
+						"全速前进。",
+						"Volle Fahrt voraus."
+					]
+				],
+				"attack": [
+					[
+						"发现目标！",
+						"Ziel erkannt!"
+					],
+					[
+						"开火！",
+						"Feuer frei!"
+					],
+					[
+						"这个交给我们。",
+						"Den übernehmen wir."
+					],
+					[
+						"炮手，射击！",
+						"Richtschütze, Feuer!"
+					],
+					[
+						"正在攻击目标。",
+						"Ziel wird bekämpft."
+					]
+				],
+				"retreat": [
+					[
+						"我们后撤。",
+						"Wir setzen uns ab."
+					],
+					[
+						"倒车，快！",
+						"Rückwärts, schnell!"
+					]
+				],
+				"smoke": [
+					[
+						"释放烟幕！",
+						"Nebel raus!"
+					],
+					[
+						"烟幕马上就好。",
+						"Nebelwand steht gleich."
+					]
+				],
+				"patrol": [
+					[
+						"开始巡逻。",
+						"Wir fahren Streife."
+					],
+					[
+						"明白，沿路巡逻。",
+						"Verstanden, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"我们负责掩护。",
+						"Wir geben Deckung."
+					]
+				],
+				"hold": [
+					[
+						"坚守阵地。",
+						"Wir halten die Stellung."
+					]
+				],
+				"hit": [
+					[
+						"我们遭到攻击！",
+						"Wir stehen unter Beschuss!"
+					],
+					[
+						"车体中弹！",
+						"Treffer an der Wanne!"
+					],
+					[
+						"好险啊！",
+						"Das war knapp!"
+					]
+				],
+				"deny": [
+					[
+						"不行。",
+						"Negativ."
+					],
+					[
+						"我们做不到。",
+						"Geht nicht."
+					]
+				],
+				"ready": [
+					[
+						"准备完毕。",
+						"Einsatzbereit."
+					],
+					[
+						"装甲车组前来报到。",
+						"Panzerbesatzung meldet sich zum Dienst."
+					]
+				],
+				"promoted": [
+					[
+						"谢谢，这是全车组的功劳。",
+						"Danke. Das ist das Verdienst der ganzen Besatzung."
+					]
+				],
+				"annoyed": [
+					[
+						"听到了，听到了。",
+						"Ja doch, wir hören Sie."
+					],
+					[
+						"再点，炮塔也不会转得更快。",
+						"Der Turm dreht sich davon auch nicht schneller."
+					],
+					[
+						"您就没有别的坦克了吗？",
+						"Haben Sie keinen anderen Panzer?"
+					],
+					[
+						"再点一次，我们就去加油了。",
+						"Noch einmal, und wir fahren zum Tanken."
+					]
+				]
+			},
+			"units": {
+				"type_99a": {
+					"select": [
+						[
+							"主战坦克收到。",
+							"Kampfpanzer hört."
+						],
+						[
+							"坦克准备好了，炮弹已上膛。",
+							"Panzer bereit, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"主战坦克准备完毕。",
+							"Kampfpanzer einsatzbereit."
+						]
+					]
+				},
+				"zbd_04a": {
+					"select": [
+						[
+							"步战车收到。",
+							"Schützenpanzer hört."
+						],
+						[
+							"步战车随时待命。",
+							"Schützenpanzer steht bereit."
+						]
+					],
+					"ready": [
+						[
+							"步战车准备完毕。",
+							"Schützenpanzer einsatzbereit."
+						]
+					]
+				},
+				"csk_131": {
+					"select": [
+						[
+							"猛士收到，我们什么都看得见。",
+							"Mengshi hört. Wir sehen alles."
+						],
+						[
+							"侦察分队收到。",
+							"Spähtrupp hört."
+						]
+					],
+					"move": [
+						[
+							"明白，又快又安静。",
+							"Schnell und leise, verstanden."
+						]
+					],
+					"ready": [
+						[
+							"猛士准备好侦察了。",
+							"Mengshi ist bereit zum Spähen."
+						]
+					]
+				},
+				"plz_05": {
+					"select": [
+						[
+							"自行火炮收到。",
+							"Panzerhaubitze hört."
+						],
+						[
+							"火炮准备完毕。",
+							"Geschütz feuerbereit."
+						]
+					],
+					"attack": [
+						[
+							"收到射击任务。",
+							"Feuerauftrag erhalten."
+						],
+						[
+							"炮弹打出去了。",
+							"Granate ist unterwegs."
+						]
+					],
+					"ready": [
+						[
+							"自行火炮可以射击。",
+							"Panzerhaubitze feuerbereit."
+						]
+					]
+				},
+				"pgz_09": {
+					"select": [
+						[
+							"防空分队收到。",
+							"Flugabwehr hört."
+						],
+						[
+							"正在监视天空。",
+							"Luftraum wird überwacht."
+						]
+					],
+					"attack": [
+						[
+							"锁定空中目标。",
+							"Luftziel erfasst."
+						]
+					],
+					"ready": [
+						[
+							"防空分队准备完毕。",
+							"Flugabwehr einsatzbereit."
+						]
+					]
+				}
+			}
+		},
+		"infantry": {
+			"description": "Native speaker of standard Mandarin Chinese (Putonghua) without foreign accent. A Chinese male infantry squad leader around thirty with a firm, slightly husky medium-low male voice. Alert, determined, fast and dependable, speaking close to a hand-held radio at a controlled volume, energetic but not shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "全班准备好了，有什么任务？明白，我们马上转移，大家跑步前进。发现敌人，准备射击。注意隐蔽，我们遭到射击。跟我来，快，快，快！我们去占领那座大楼，然后守住阵地。建筑已经控制，全班集合完毕，没有人受伤，随时可以出发，请您指示。",
+			"radio": "field",
+			"lines": {
+				"select": [
+					[
+						"全班准备好了。",
+						"Gruppe bereit."
+					],
+					[
+						"我们在这里！",
+						"Zur Stelle!"
+					],
+					[
+						"班长收到。",
+						"Gruppenführer hört."
+					],
+					[
+						"有什么任务？",
+						"Was liegt an?"
+					],
+					[
+						"我们听着呢。",
+						"Wir sind ganz Ohr."
+					],
+					[
+						"请讲。",
+						"Bitte kommen."
+					]
+				],
+				"move": [
+					[
+						"快，快，快！",
+						"Los, los, los!"
+					],
+					[
+						"跟我来！",
+						"Mir nach!"
+					],
+					[
+						"跑步前进！",
+						"Im Laufschritt!"
+					],
+					[
+						"明白，正在转移。",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"我们往前走。",
+						"Wir gehen vor."
+					]
+				],
+				"attack": [
+					[
+						"开火！",
+						"Feuer frei!"
+					],
+					[
+						"发现敌人，射击！",
+						"Feind erkannt, Feuer!"
+					],
+					[
+						"发起进攻！",
+						"Wir greifen an!"
+					],
+					[
+						"同志们，冲啊！",
+						"Vorwärts, Kameraden!"
+					],
+					[
+						"向目标射击。",
+						"Nehmen Ziel unter Feuer."
+					]
+				],
+				"board": [
+					[
+						"全体上车！",
+						"Aufsitzen!"
+					],
+					[
+						"快上去，抓紧时间！",
+						"Rein da, Beeilung!"
+					]
+				],
+				"unload": [
+					[
+						"全体下车！",
+						"Alle absitzen!"
+					],
+					[
+						"快下车，快，快！",
+						"Raus, raus, raus!"
+					]
+				],
+				"capture": [
+					[
+						"我们去占领大楼。",
+						"Wir besetzen das Gebäude."
+					],
+					[
+						"正在控制这座建筑。",
+						"Gebäude wird gesichert."
+					]
+				],
+				"retreat": [
+					[
+						"我们后撤！",
+						"Wir weichen aus!"
+					],
+					[
+						"快撤，快撤！",
+						"Zurück, zurück!"
+					]
+				],
+				"patrol": [
+					[
+						"开始徒步巡逻。",
+						"Wir gehen Streife."
+					],
+					[
+						"睁大眼睛，去巡逻。",
+						"Augen auf, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"我们紧跟着你们。",
+						"Wir bleiben dicht dran."
+					]
+				],
+				"hold": [
+					[
+						"守住阵地！",
+						"Stellung halten!"
+					]
+				],
+				"hit": [
+					[
+						"注意隐蔽！",
+						"Deckung!"
+					],
+					[
+						"我们遭到射击！",
+						"Wir liegen unter Feuer!"
+					],
+					[
+						"卫生员，快来！",
+						"Sanitäter, schnell!"
+					]
+				],
+				"deny": [
+					[
+						"不行。",
+						"Negativ."
+					],
+					[
+						"这不可能。",
+						"Unmöglich."
+					]
+				],
+				"ready": [
+					[
+						"全班集合完毕。",
+						"Gruppe angetreten."
+					],
+					[
+						"随时可以出发。",
+						"Bereit zum Ausrücken."
+					]
+				],
+				"promoted": [
+					[
+						"谢谢，战友们听了一定高兴。",
+						"Danke, das hören die Kameraden gern."
+					]
+				],
+				"annoyed": [
+					[
+						"我们早就醒着呢。",
+						"Wir sind doch schon wach."
+					],
+					[
+						"有事您就直说吧。",
+						"Sagen Sie doch einfach, was los ist."
+					],
+					[
+						"不用点，我的靴子也会走路。",
+						"Meine Stiefel laufen auch ohne Klicken."
+					],
+					[
+						"我要向连长报告了。",
+						"Ich melde das dem Kompaniechef."
+					]
+				]
+			},
+			"units": {
+				"cn_rifle_squad": {
+					"select": [
+						[
+							"步兵班收到。",
+							"Schützengruppe hört."
+						],
+						[
+							"步兵班准备好了。",
+							"Schützengruppe bereit."
+						]
+					],
+					"ready": [
+						[
+							"步兵班集合完毕。",
+							"Schützengruppe angetreten."
+						]
+					]
+				},
+				"hj_12_team": {
+					"select": [
+						[
+							"反坦克小组收到。",
+							"Panzerabwehr hört."
+						],
+						[
+							"导弹已经装好。",
+							"Flugkörper ist geladen."
+						]
+					],
+					"attack": [
+						[
+							"导弹发射！",
+							"Flugkörper unterwegs!"
+						],
+						[
+							"那辆坦克归我们了。",
+							"Der Panzer gehört uns."
+						]
+					],
+					"ready": [
+						[
+							"反坦克小组准备完毕。",
+							"Panzerabwehrtrupp bereit."
+						]
+					]
+				}
+			}
+		},
+		"engineers": {
+			"description": "Native speaker of Mandarin Chinese with a slight warm northern Chinese colouring. A Chinese combat engineer and truck driver in his late fifties with a warm, rough, very low bass voice. Calm, easy-going, dry humour, a practical craftsman who has seen everything, speaking leisurely over a truck radio. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "工兵收到，有什么活儿？好嘞，我们这就过去。工具都带齐了，发动机也开着呢。先打地基，然后慢慢盖起来。这个没问题，我们能修好，您放心吧。慢工出细活，别着急。注意，有人向我们开火，我们需要支援，快把我们救出去！补给马上就到。",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"我们听着。",
+						"Wir hören."
+					],
+					[
+						"有什么活儿？",
+						"Was steht an?"
+					],
+					[
+						"可以接下一个任务了。",
+						"Bereit für den nächsten Auftrag."
+					],
+					[
+						"发动机开着呢。",
+						"Motor läuft."
+					],
+					[
+						"工具都带齐了。",
+						"Werkzeug ist an Bord."
+					]
+				],
+				"move": [
+					[
+						"我们上路了。",
+						"Unterwegs."
+					],
+					[
+						"好嘞，没问题。",
+						"Geht klar."
+					],
+					[
+						"我们这就过去。",
+						"Wir machen uns auf den Weg."
+					],
+					[
+						"明白，我们出发。",
+						"Verstanden, wir fahren los."
+					],
+					[
+						"已经在路上了。",
+						"Sind schon unterwegs."
+					]
+				],
+				"build": [
+					[
+						"开始布置工地。",
+						"Baustelle wird eingerichtet."
+					],
+					[
+						"我们动工了。",
+						"Wir fangen an."
+					],
+					[
+						"先打地基。",
+						"Erst kommt das Fundament."
+					],
+					[
+						"正在施工。",
+						"Wird gebaut."
+					]
+				],
+				"repair": [
+					[
+						"这个我们能修好。",
+						"Das kriegen wir wieder hin."
+					],
+					[
+						"正在修理。",
+						"Reparatur läuft."
+					]
+				],
+				"supply": [
+					[
+						"我们去拉物资。",
+						"Wir holen den Nachschub."
+					],
+					[
+						"补给马上就到。",
+						"Nachschub kommt."
+					]
+				],
+				"retreat": [
+					[
+						"我们往回开。",
+						"Wir fahren zurück."
+					],
+					[
+						"赶紧离开这儿。",
+						"Nichts wie weg hier."
+					]
+				],
+				"patrol": [
+					[
+						"我们来回跑。",
+						"Wir fahren auf und ab."
+					]
+				],
+				"escort": [
+					[
+						"我们跟在后面。",
+						"Wir fahren hinterher."
+					]
+				],
+				"hit": [
+					[
+						"有人向我们开火！",
+						"Wir werden beschossen!"
+					],
+					[
+						"我们需要支援！",
+						"Wir brauchen Hilfe!"
+					],
+					[
+						"快把我们救出去！",
+						"Holt uns hier raus!"
+					]
+				],
+				"deny": [
+					[
+						"这可不行。",
+						"Das wird nichts."
+					],
+					[
+						"做不了。",
+						"Geht nicht."
+					]
+				],
+				"ready": [
+					[
+						"准备开工。",
+						"Bereit zur Arbeit."
+					]
+				],
+				"promoted": [
+					[
+						"哎呀，您太客气了。",
+						"Ach, das ist doch zu freundlich."
+					]
+				],
+				"annoyed": [
+					[
+						"慢工出细活。",
+						"Gute Arbeit braucht Zeit."
+					],
+					[
+						"我们也得歇一会儿。",
+						"Wir brauchen auch mal eine Pause."
+					],
+					[
+						"再这样，您自己来盖吧。",
+						"Wenn das so weitergeht, bauen Sie selbst."
+					],
+					[
+						"别着急，慢慢来。",
+						"Immer mit der Ruhe."
+					]
+				]
+			},
+			"units": {
+				"gcz_110": {
+					"select": [
+						[
+							"工兵收到。",
+							"Pioniere hören."
+						],
+						[
+							"工兵收到，铲子准备好了。",
+							"Pioniere hören, Schaufel ist bereit."
+						]
+					],
+					"ready": [
+						[
+							"装甲工程车到了。",
+							"Der Pionierpanzer ist da."
+						]
+					]
+				},
+				"sx2306": {
+					"select": [
+						[
+							"运输队收到。",
+							"Nachschub hört."
+						],
+						[
+							"车厢是空的。",
+							"Ladefläche ist frei."
+						]
+					],
+					"ready": [
+						[
+							"卡车可以出发了。",
+							"Laster ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"pilots": {
+			"description": "Native speaker of standard Mandarin Chinese (Putonghua) without foreign accent. A Chinese male fighter pilot in his mid thirties with a clear, confident, medium-pitched male voice, cool, precise and professional, relaxed radio discipline with a hint of dry wit, speaking into an oxygen mask microphone. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "飞行员收到，频道畅通，请讲。明白，新航向已经设定，正在飞往目标位置。能见度良好，所有仪表正常。锁定目标，武器已经解锁，开始攻击。注意，我们遭到射击，正在规避，警告灯亮了。攻击结束，脱离战斗，返回基地。谢谢，今天晚上我请客。",
+			"radio": "cockpit",
+			"lines": {
+				"select": [
+					[
+						"飞行员收到。",
+						"Pilot hört."
+					],
+					[
+						"频道畅通，请讲。",
+						"Kanal frei, bitte kommen."
+					],
+					[
+						"随时可以出动。",
+						"Bereit zum Einsatz."
+					],
+					[
+						"能见度良好。",
+						"Sicht ist gut."
+					],
+					[
+						"所有仪表正常。",
+						"Alle Anzeigen normal."
+					]
+				],
+				"move": [
+					[
+						"新航向已经设定。",
+						"Neuer Kurs liegt an."
+					],
+					[
+						"明白，正在转弯。",
+						"Verstanden, drehen ein."
+					],
+					[
+						"正在飞往目标位置。",
+						"Position wird angeflogen."
+					],
+					[
+						"我们已经出发。",
+						"Unterwegs."
+					],
+					[
+						"航向确认。",
+						"Kurs bestätigt."
+					]
+				],
+				"attack": [
+					[
+						"锁定目标。",
+						"Ziel aufgefasst."
+					],
+					[
+						"正在接近目标。",
+						"Im Anflug auf das Ziel."
+					],
+					[
+						"武器已经解锁。",
+						"Waffen sind scharf."
+					],
+					[
+						"看到目标，开始攻击。",
+						"Ziel in Sicht, wir greifen an."
+					],
+					[
+						"进入攻击航线。",
+						"Angriff läuft."
+					]
+				],
+				"retreat": [
+					[
+						"返回基地。",
+						"Kehren zurück zur Basis."
+					],
+					[
+						"脱离战斗，返航。",
+						"Drehen ab, Heimflug."
+					]
+				],
+				"patrol": [
+					[
+						"开始空中巡逻。",
+						"Fliegen Streife."
+					],
+					[
+						"我们在上空盘旋。",
+						"Wir kreisen über dem Gebiet."
+					]
+				],
+				"escort": [
+					[
+						"我就在你旁边。",
+						"Ich bleibe an deiner Seite."
+					]
+				],
+				"hold": [
+					[
+						"保持位置。",
+						"Position wird gehalten."
+					]
+				],
+				"hit": [
+					[
+						"我们中弹了！",
+						"Wir sind getroffen!"
+					],
+					[
+						"遭到射击，正在规避！",
+						"Werden beschossen, weichen aus!"
+					],
+					[
+						"警告灯亮了！",
+						"Warnleuchte ist an!"
+					]
+				],
+				"deny": [
+					[
+						"不行。",
+						"Negativ."
+					],
+					[
+						"无法执行。",
+						"Nicht möglich."
+					]
+				],
+				"ready": [
+					[
+						"可以起飞。",
+						"Startklar."
+					]
+				],
+				"promoted": [
+					[
+						"谢谢，今天晚上我请客。",
+						"Danke. Heute Abend gebe ich einen aus."
+					]
+				],
+				"annoyed": [
+					[
+						"我坐在这儿可不是为了好玩。",
+						"Ich sitze hier nicht zum Spaß."
+					],
+					[
+						"点这么多下，您自己来飞吧。",
+						"Wer so viel klickt, darf gern selbst fliegen."
+					],
+					[
+						"燃油可不便宜，您知道吗？",
+						"Treibstoff ist teuer, wissen Sie?"
+					],
+					[
+						"有人在玩电台吧。",
+						"Da spielt doch jemand am Funk."
+					]
+				]
+			},
+			"units": {
+				"z_10": {
+					"select": [
+						[
+							"武装直升机收到。",
+							"Kampfhubschrauber hört."
+						],
+						[
+							"旋翼已经转动。",
+							"Rotor dreht."
+						]
+					],
+					"ready": [
+						[
+							"武装直升机可以起飞。",
+							"Kampfhubschrauber ist startklar."
+						]
+					]
+				},
+				"j_20": {
+					"select": [
+						[
+							"歼二十收到。",
+							"J-20 hört."
+						]
+					],
+					"attack": [
+						[
+							"雷达发现敌机。",
+							"Gegner auf dem Radar."
+						]
+					],
+					"ready": [
+						[
+							"歼二十可以起飞。",
+							"J-20 ist startklar."
+						]
+					]
+				},
+				"j_16": {
+					"select": [
+						[
+							"歼十六收到。",
+							"J-16 hört."
+						]
+					],
+					"attack": [
+						[
+							"炸弹已经解锁。",
+							"Bomben sind scharf."
+						]
+					],
+					"ready": [
+						[
+							"歼十六可以起飞。",
+							"J-16 ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"drones": {
+			"description": "Native speaker of standard Mandarin Chinese (Putonghua) without foreign accent. A young Chinese female drone operator and signals specialist in her mid twenties with a light, friendly, soft female voice. Quick, focused, a bit nerdy, speaking quietly and close into a headset in a control van. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "控制站收到，图像正常，连接稳定。新航点已经设定，正在上传航线。目标已经标记，导弹已经解锁。小心，信号要断了！等一下，马上就好。他们发现我们了，我们先撤回来。好的，信号恢复了，画面很清楚。别再点了，电脑要死机了，您试过重启吗？",
+			"radio": "headset",
+			"lines": {
+				"select": [
+					[
+						"控制站收到。",
+						"Leitstand hört."
+					],
+					[
+						"图像正常。",
+						"Bild steht."
+					],
+					[
+						"连接稳定。",
+						"Verbindung ist stabil."
+					],
+					[
+						"正在接收。",
+						"Auf Empfang."
+					],
+					[
+						"信号清晰。",
+						"Signal ist klar."
+					]
+				],
+				"move": [
+					[
+						"新航点已经设定。",
+						"Neuer Wegpunkt ist gesetzt."
+					],
+					[
+						"正在上传航线。",
+						"Kurs wird übertragen."
+					],
+					[
+						"明白，我们转移。",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"没问题。",
+						"Läuft."
+					],
+					[
+						"坐标已收到。",
+						"Position übernommen."
+					]
+				],
+				"attack": [
+					[
+						"目标已经标记。",
+						"Ziel ist markiert."
+					],
+					[
+						"导弹已经解锁。",
+						"Lenkwaffe ist scharf."
+					],
+					[
+						"目标在画面中，攻击。",
+						"Ziel im Bild, Angriff."
+					],
+					[
+						"批准攻击。",
+						"Angriff freigegeben."
+					]
+				],
+				"retreat": [
+					[
+						"我们先撤回来。",
+						"Wir ziehen uns zurück."
+					],
+					[
+						"返航路线已设定。",
+						"Rückweg ist einprogrammiert."
+					]
+				],
+				"patrol": [
+					[
+						"我们会盯着的。",
+						"Wir behalten das im Auge."
+					],
+					[
+						"正在搜索。",
+						"Suche läuft."
+					]
+				],
+				"escort": [
+					[
+						"我们跟着你们。",
+						"Wir hängen uns dran."
+					]
+				],
+				"hold": [
+					[
+						"保持位置，明白。",
+						"Position halten, verstanden."
+					]
+				],
+				"board": [
+					[
+						"收好设备，我们上车。",
+						"Alles einpacken, wir steigen ein."
+					]
+				],
+				"unload": [
+					[
+						"我们下车。",
+						"Wir steigen aus."
+					]
+				],
+				"capture": [
+					[
+						"我们进去控制大楼。",
+						"Wir gehen rein und sichern das Gebäude."
+					]
+				],
+				"hit": [
+					[
+						"我们遭到攻击！",
+						"Wir werden beschossen!"
+					],
+					[
+						"信号要断了！",
+						"Das Signal bricht ab!"
+					],
+					[
+						"他们发现我们了！",
+						"Die haben uns entdeckt!"
+					]
+				],
+				"deny": [
+					[
+						"技术上做不到。",
+						"Geht technisch nicht."
+					],
+					[
+						"不行。",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"系统已启动。",
+						"System hochgefahren."
+					]
+				],
+				"promoted": [
+					[
+						"哦，谢谢！",
+						"Oh. Danke!"
+					]
+				],
+				"annoyed": [
+					[
+						"这可不是电脑游戏。",
+						"Das ist hier kein Computerspiel."
+					],
+					[
+						"别再点了，电脑要死机了。",
+						"Bitte nicht mehr klicken, der Rechner hängt gleich."
+					],
+					[
+						"您试过重启吗？",
+						"Haben Sie es mal mit Neustarten versucht?"
+					],
+					[
+						"对了，我也看得见您。",
+						"Ich sehe Sie übrigens auch."
+					]
+				]
+			},
+			"units": {
+				"slc_2": {
+					"select": [
+						[
+							"雷达收到。",
+							"Radar hört."
+						],
+						[
+							"天线已经对准。",
+							"Antenne ist ausgerichtet."
+						]
+					],
+					"ready": [
+						[
+							"炮兵雷达已开机。",
+							"Artillerieradar läuft."
+						]
+					]
+				},
+				"ctl_181a_ew": {
+					"select": [
+						[
+							"干扰站收到。",
+							"Störsender hört."
+						],
+						[
+							"这里什么信号都过不去。",
+							"Hier kommt kein Funk mehr durch."
+						]
+					],
+					"ready": [
+						[
+							"干扰站开始工作。",
+							"Störsender ist auf Sendung."
+						]
+					]
+				},
+				"mavic_2_team": {
+					"select": [
+						[
+							"无人机小组收到。",
+							"Drohnentrupp hört."
+						],
+						[
+							"电池已经充满。",
+							"Akku ist voll."
+						]
+					],
+					"ready": [
+						[
+							"无人机小组准备完毕。",
+							"Drohnentrupp bereit."
+						]
+					]
+				},
+				"ch_802": {
+					"select": [
+						[
+							"侦察无人机收到。",
+							"Aufklärungsdrohne hört."
+						],
+						[
+							"在天上什么都看得见。",
+							"Von oben sieht man alles."
+						]
+					],
+					"ready": [
+						[
+							"侦察无人机已经升空。",
+							"Aufklärungsdrohne ist in der Luft."
+						]
+					]
+				},
+				"gj_2": {
+					"select": [
+						[
+							"攻击无人机收到。",
+							"Kampfdrohne hört."
+						]
+					],
+					"ready": [
+						[
+							"攻击无人机已经升空。",
+							"Kampfdrohne ist in der Luft."
+						]
+					]
+				}
+			}
+		}
+	}
+}

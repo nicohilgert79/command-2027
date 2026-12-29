@@ -247,8 +247,17 @@ func _test_voices() -> void:
 	_commander._confirm(Commander.Act.REPAIR, engineers)
 	_check(spoken.call().contains("repair"), "wer repariert, sagt das auch: %s" % spoken.call())
 	for type in _world.unit_types:
-		if type.faction == 1 and type.category != "cargo_plane":
-			_check(not speech._pick("europe", Speech.CREWS[type.category], "ready", type.id).is_empty(), "%s meldet sich bereit" % type.name)
+		if type.category == "cargo_plane":
+			continue
+		var book: String = Speech.BOOKS[type.faction]
+		var crew: String = Speech.CREWS[type.category]
+		var pick := speech._pick(book, crew, "ready", type.id)
+		_check(not pick.is_empty() and pick.file.contains("/%s_ready" % type.id), "%s meldet sich bereit: %s" % [type.name, pick.get("text", "")])
+		_check(pick.get("is_foreign", false) == (book != "europe"), "in seiner Landessprache")
+	for book in Speech.BOOKS:
+		for crew: String in speech._book("europe").crews:
+			var known: Array = speech._book(book).crews[crew].lines.keys()
+			_check(speech._book("europe").crews[crew].lines.keys().all(func(occasion: String) -> bool: return known.has(occasion)), "%s/%s kennt jeden Anlass" % [book, crew])
 
 	var last := ""
 	var is_varied := true

@@ -1,0 +1,1224 @@
+{
+	"language": "en",
+	"crews": {
+		"armor": {
+			"description": "Native speaker of American English with a light Southern drawl. A US Army tank commander in his late forties with a very deep, dark, gravelly bass-baritone voice. Low pitch, chest resonance. Calm, dry, tough and self-assured, speaking brisk short sentences in a normal speaking volume into an intercom microphone, never shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Tank crew, standing by. Engine's hot, main gun is loaded. Where do you need us? Roger, we're rolling. Target identified, open fire. We're taking fire, turret to two o'clock.",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"Tank crew, standing by.",
+						"Panzer steht bereit."
+					],
+					[
+						"Go ahead, we're listening.",
+						"Sprechen Sie, wir hören."
+					],
+					[
+						"Turret's manned.",
+						"Turm besetzt."
+					],
+					[
+						"Crew's ready.",
+						"Besatzung ist bereit."
+					],
+					[
+						"Engine's hot.",
+						"Motor ist warm."
+					],
+					[
+						"Send your traffic.",
+						"Kommen mit Ihrer Meldung."
+					]
+				],
+				"move": [
+					[
+						"Driver, move out!",
+						"Fahrer, marsch!"
+					],
+					[
+						"Roger, we're rolling.",
+						"Verstanden, wir rollen."
+					],
+					[
+						"Moving to new position.",
+						"Stellungswechsel."
+					],
+					[
+						"We're pushing forward.",
+						"Wir rücken vor."
+					],
+					[
+						"Oscar Mike.",
+						"Sind unterwegs."
+					]
+				],
+				"attack": [
+					[
+						"Target identified!",
+						"Ziel erkannt!"
+					],
+					[
+						"Gunner, fire!",
+						"Richtschütze, Feuer!"
+					],
+					[
+						"On the way!",
+						"Schuss ist raus!"
+					],
+					[
+						"Engaging target.",
+						"Ziel wird bekämpft."
+					],
+					[
+						"We'll take that one.",
+						"Den übernehmen wir."
+					]
+				],
+				"retreat": [
+					[
+						"Breaking contact.",
+						"Wir setzen uns ab."
+					],
+					[
+						"Driver, back up!",
+						"Fahrer, rückwärts!"
+					]
+				],
+				"smoke": [
+					[
+						"Popping smoke!",
+						"Nebel raus!"
+					],
+					[
+						"Smoke screen coming up.",
+						"Nebelwand steht gleich."
+					]
+				],
+				"patrol": [
+					[
+						"Roger, running patrol.",
+						"Verstanden, Patrouille."
+					],
+					[
+						"We'll make the rounds.",
+						"Wir drehen unsere Runden."
+					]
+				],
+				"escort": [
+					[
+						"We'll cover you.",
+						"Wir geben Deckung."
+					]
+				],
+				"hold": [
+					[
+						"Holding position.",
+						"Wir halten die Stellung."
+					]
+				],
+				"hit": [
+					[
+						"We're taking fire!",
+						"Wir stehen unter Beschuss!"
+					],
+					[
+						"Hit on the hull!",
+						"Treffer an der Wanne!"
+					],
+					[
+						"That was close!",
+						"Das war knapp!"
+					]
+				],
+				"deny": [
+					[
+						"Negative.",
+						"Negativ."
+					],
+					[
+						"No can do.",
+						"Geht nicht."
+					]
+				],
+				"ready": [
+					[
+						"Ready for action.",
+						"Einsatzbereit."
+					],
+					[
+						"Tank crew reporting for duty.",
+						"Panzer meldet sich zum Dienst."
+					]
+				],
+				"promoted": [
+					[
+						"Appreciate it. The crew earned it.",
+						"Danke. Die Besatzung hat es sich verdient."
+					]
+				],
+				"annoyed": [
+					[
+						"Yeah, we heard you the first time.",
+						"Ja doch, wir haben Sie schon gehört."
+					],
+					[
+						"Poking us won't turn the turret any faster.",
+						"Vom Anstupsen dreht sich der Turm auch nicht schneller."
+					],
+					[
+						"Don't you have another tank to bother?",
+						"Haben Sie keinen anderen Panzer zum Ärgern?"
+					],
+					[
+						"One more click and we're going for coffee.",
+						"Noch ein Klick, und wir fahren Kaffee holen."
+					]
+				]
+			},
+			"units": {
+				"m1a2_sepv3": {
+					"select": [
+						[
+							"Abrams here.",
+							"Abrams hört."
+						],
+						[
+							"Abrams, main gun loaded.",
+							"Abrams, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"Abrams, ready to roll.",
+							"Abrams ist startbereit."
+						]
+					]
+				},
+				"m2a4": {
+					"select": [
+						[
+							"Bradley here.",
+							"Bradley hört."
+						],
+						[
+							"Bradley, standing by.",
+							"Bradley steht bereit."
+						]
+					],
+					"ready": [
+						[
+							"Bradley, combat ready.",
+							"Bradley einsatzbereit."
+						]
+					]
+				},
+				"m1127": {
+					"select": [
+						[
+							"Stryker here. We see everything.",
+							"Stryker hört. Wir sehen alles."
+						],
+						[
+							"Scouts, listening.",
+							"Spähtrupp hört."
+						]
+					],
+					"move": [
+						[
+							"Fast and quiet, roger.",
+							"Schnell und leise, verstanden."
+						]
+					],
+					"ready": [
+						[
+							"Stryker, ready to scout.",
+							"Stryker ist bereit zum Spähen."
+						]
+					]
+				},
+				"m109a7": {
+					"select": [
+						[
+							"Paladin here.",
+							"Paladin hört."
+						],
+						[
+							"Gun is ready to fire.",
+							"Geschütz feuerbereit."
+						]
+					],
+					"attack": [
+						[
+							"Fire mission received.",
+							"Feuerauftrag erhalten."
+						],
+						[
+							"Round is on the way.",
+							"Granate ist unterwegs."
+						]
+					],
+					"ready": [
+						[
+							"Paladin, ready to fire.",
+							"Paladin feuerbereit."
+						]
+					]
+				},
+				"sgt_stout": {
+					"select": [
+						[
+							"Air defense here.",
+							"Flugabwehr hört."
+						],
+						[
+							"Watching the skies.",
+							"Luftraum wird überwacht."
+						]
+					],
+					"attack": [
+						[
+							"Air target locked.",
+							"Luftziel erfasst."
+						]
+					],
+					"ready": [
+						[
+							"Air defense is online.",
+							"Flugabwehr einsatzbereit."
+						]
+					]
+				}
+			}
+		},
+		"infantry": {
+			"description": "Native speaker of American English, General American accent. A US Army male infantry squad leader around thirty with a firm, slightly husky medium-low male voice. Alert, determined, fast and dependable, speaking close to a hand-held radio at a controlled volume, energetic but not shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Squad's ready. What do you need? Roger, we're relocating, double time. Contact, open fire. Heads up, we're under fire. Building is secure, holding position.",
+			"radio": "field",
+			"lines": {
+				"select": [
+					[
+						"Squad's ready.",
+						"Gruppe bereit."
+					],
+					[
+						"Right here.",
+						"Zur Stelle."
+					],
+					[
+						"Squad leader, go ahead.",
+						"Gruppenführer hört."
+					],
+					[
+						"What do you need?",
+						"Was liegt an?"
+					],
+					[
+						"We're all ears.",
+						"Wir sind ganz Ohr."
+					],
+					[
+						"Send it.",
+						"Bitte kommen."
+					]
+				],
+				"move": [
+					[
+						"Move, move, move!",
+						"Los, los, los!"
+					],
+					[
+						"On me!",
+						"Mir nach!"
+					],
+					[
+						"Double time!",
+						"Im Laufschritt!"
+					],
+					[
+						"Roger, relocating.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"We're moving up.",
+						"Wir gehen vor."
+					]
+				],
+				"attack": [
+					[
+						"Open fire!",
+						"Feuer frei!"
+					],
+					[
+						"Contact! Light 'em up!",
+						"Feind erkannt, Feuer!"
+					],
+					[
+						"We're attacking!",
+						"Wir greifen an!"
+					],
+					[
+						"Let's go, let's go!",
+						"Vorwärts!"
+					],
+					[
+						"Engaging!",
+						"Nehmen Ziel unter Feuer."
+					]
+				],
+				"board": [
+					[
+						"Mount up!",
+						"Aufsitzen!"
+					],
+					[
+						"Get in, hurry!",
+						"Rein da, Beeilung!"
+					]
+				],
+				"unload": [
+					[
+						"Everybody dismount!",
+						"Alle absitzen!"
+					],
+					[
+						"Out, out, out!",
+						"Raus, raus, raus!"
+					]
+				],
+				"capture": [
+					[
+						"We're taking the building.",
+						"Wir besetzen das Gebäude."
+					],
+					[
+						"Securing the building.",
+						"Gebäude wird gesichert."
+					]
+				],
+				"retreat": [
+					[
+						"Falling back!",
+						"Wir weichen aus!"
+					],
+					[
+						"Back, get back!",
+						"Zurück, zurück!"
+					]
+				],
+				"patrol": [
+					[
+						"Walking patrol.",
+						"Wir gehen Streife."
+					],
+					[
+						"Eyes open, we're on patrol.",
+						"Augen auf, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"We'll stick with you.",
+						"Wir bleiben dicht dran."
+					]
+				],
+				"hold": [
+					[
+						"Hold the line!",
+						"Stellung halten!"
+					]
+				],
+				"hit": [
+					[
+						"Take cover!",
+						"Deckung!"
+					],
+					[
+						"We're under fire!",
+						"Wir liegen unter Feuer!"
+					],
+					[
+						"Medic!",
+						"Sanitäter!"
+					]
+				],
+				"deny": [
+					[
+						"Negative.",
+						"Negativ."
+					],
+					[
+						"Not possible.",
+						"Unmöglich."
+					]
+				],
+				"ready": [
+					[
+						"Squad assembled.",
+						"Gruppe angetreten."
+					],
+					[
+						"Ready to move out.",
+						"Bereit zum Ausrücken."
+					]
+				],
+				"promoted": [
+					[
+						"Thanks. The squad will love to hear that.",
+						"Danke, das hören die Leute gern."
+					]
+				],
+				"annoyed": [
+					[
+						"We're awake already.",
+						"Wir sind doch schon wach."
+					],
+					[
+						"Just tell us what you want.",
+						"Sagen Sie doch einfach, was Sie wollen."
+					],
+					[
+						"My boots work without the clicking.",
+						"Meine Stiefel laufen auch ohne Klicken."
+					],
+					[
+						"I'm telling the first sergeant.",
+						"Ich melde das dem Spieß."
+					]
+				]
+			},
+			"units": {
+				"us_rifle_squad": {
+					"select": [
+						[
+							"Infantry here.",
+							"Infanterie hört."
+						],
+						[
+							"Rifle squad, ready.",
+							"Schützengruppe bereit."
+						]
+					],
+					"ready": [
+						[
+							"Rifle squad, reporting in.",
+							"Schützengruppe angetreten."
+						]
+					]
+				},
+				"javelin_team": {
+					"select": [
+						[
+							"Javelin team here.",
+							"Javelin-Trupp hört."
+						],
+						[
+							"Missile is loaded.",
+							"Flugkörper ist geladen."
+						]
+					],
+					"attack": [
+						[
+							"Missile away!",
+							"Flugkörper unterwegs!"
+						],
+						[
+							"That tank is ours.",
+							"Der Panzer gehört uns."
+						]
+					],
+					"ready": [
+						[
+							"Javelin team is ready.",
+							"Javelin-Trupp bereit."
+						]
+					]
+				}
+			}
+		},
+		"engineers": {
+			"description": "Native speaker of American English with a warm Texan accent. A US Army combat engineer and truck driver in his late fifties with a warm, rough, very low bass voice. Calm, easy-going, dry humour, a practical craftsman who has seen everything, speaking leisurely over a truck radio. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Engineers here. What's the job? You got it, we're heading out. Setting up the site now. We'll patch that right up. They're shooting at us, get us out of here!",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"We're listening.",
+						"Wir hören."
+					],
+					[
+						"What's the job?",
+						"Was steht an?"
+					],
+					[
+						"Ready for the next one.",
+						"Bereit für den nächsten Auftrag."
+					],
+					[
+						"Engine's running.",
+						"Motor läuft."
+					],
+					[
+						"Tools are on board.",
+						"Werkzeug ist an Bord."
+					]
+				],
+				"move": [
+					[
+						"On our way.",
+						"Unterwegs."
+					],
+					[
+						"You got it.",
+						"Geht klar."
+					],
+					[
+						"We're heading out.",
+						"Wir machen uns auf den Weg."
+					],
+					[
+						"Roger, we're driving.",
+						"Verstanden, wir fahren los."
+					],
+					[
+						"Already on it.",
+						"Schon dabei."
+					]
+				],
+				"build": [
+					[
+						"Setting up the site.",
+						"Baustelle wird eingerichtet."
+					],
+					[
+						"Breaking ground.",
+						"Wir fangen an."
+					],
+					[
+						"Pouring the foundation.",
+						"Fundament kommt."
+					],
+					[
+						"Building it now.",
+						"Wird gebaut."
+					]
+				],
+				"repair": [
+					[
+						"We'll patch that right up.",
+						"Das kriegen wir wieder hin."
+					],
+					[
+						"Repairs are underway.",
+						"Reparatur läuft."
+					]
+				],
+				"supply": [
+					[
+						"Picking up the crates.",
+						"Wir holen die Kisten."
+					],
+					[
+						"Supplies coming up.",
+						"Nachschub kommt."
+					]
+				],
+				"retreat": [
+					[
+						"Heading back.",
+						"Wir fahren zurück."
+					],
+					[
+						"Let's get out of here.",
+						"Nichts wie weg hier."
+					]
+				],
+				"patrol": [
+					[
+						"We'll drive back and forth.",
+						"Wir fahren auf und ab."
+					]
+				],
+				"escort": [
+					[
+						"We'll follow along.",
+						"Wir fahren hinterher."
+					]
+				],
+				"hit": [
+					[
+						"They're shooting at us!",
+						"Wir werden beschossen!"
+					],
+					[
+						"We need some help here!",
+						"Wir brauchen Hilfe!"
+					],
+					[
+						"Get us out of here!",
+						"Holt uns hier raus!"
+					]
+				],
+				"deny": [
+					[
+						"That won't work.",
+						"Das wird nichts."
+					],
+					[
+						"Negative.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"Ready to work.",
+						"Bereit zur Arbeit."
+					]
+				],
+				"promoted": [
+					[
+						"Well, that's mighty kind of you.",
+						"Na, das ist ja nett."
+					]
+				],
+				"annoyed": [
+					[
+						"Good work takes time.",
+						"Gut Ding will Weile haben."
+					],
+					[
+						"We get a break too, you know.",
+						"Wir haben auch mal Pause."
+					],
+					[
+						"Keep this up and you can build it yourself.",
+						"Wenn das so weitergeht, bauen Sie selbst."
+					],
+					[
+						"Easy now, easy.",
+						"Immer mit der Ruhe."
+					]
+				]
+			},
+			"units": {
+				"m9_ace": {
+					"select": [
+						[
+							"Engineers here.",
+							"Pioniere hören."
+						],
+						[
+							"Engineers, blade is ready.",
+							"Pioniere hören, Schild ist bereit."
+						]
+					],
+					"ready": [
+						[
+							"Your armored bulldozer is here.",
+							"Der Panzerbulldozer ist da."
+						]
+					]
+				},
+				"hemtt_a4": {
+					"select": [
+						[
+							"Supply here.",
+							"Nachschub hört."
+						],
+						[
+							"The truck bed is empty.",
+							"Ladefläche ist frei."
+						]
+					],
+					"ready": [
+						[
+							"Truck's good to go.",
+							"Laster ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"pilots": {
+			"description": "Native speaker of American English, General American accent. A US Air Force female military pilot in her mid thirties, clear confident alto, cool, precise and professional, relaxed radio discipline with a hint of dry wit, speaking into an oxygen mask microphone. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Cockpit here. Channel's clear, go ahead. Copy, new course is set. Target locked, weapons hot. We're taking fire and evading. Returning to base.",
+			"radio": "cockpit",
+			"lines": {
+				"select": [
+					[
+						"Cockpit here.",
+						"Cockpit hört."
+					],
+					[
+						"Channel's clear, go ahead.",
+						"Kanal frei, bitte kommen."
+					],
+					[
+						"Ready for tasking.",
+						"Bereit zum Einsatz."
+					],
+					[
+						"Visibility is good.",
+						"Sicht ist gut."
+					],
+					[
+						"All systems green.",
+						"Alle Anzeigen grün."
+					]
+				],
+				"move": [
+					[
+						"New course is set.",
+						"Neuer Kurs liegt an."
+					],
+					[
+						"Copy, turning in.",
+						"Verstanden, drehen ein."
+					],
+					[
+						"Heading to position.",
+						"Position wird angeflogen."
+					],
+					[
+						"On our way.",
+						"Unterwegs."
+					],
+					[
+						"Course confirmed.",
+						"Kurs bestätigt."
+					]
+				],
+				"attack": [
+					[
+						"Target locked.",
+						"Ziel aufgefasst."
+					],
+					[
+						"Inbound on target.",
+						"Im Anflug auf das Ziel."
+					],
+					[
+						"Weapons hot.",
+						"Waffen sind scharf."
+					],
+					[
+						"Target in sight, engaging.",
+						"Ziel in Sicht, wir greifen an."
+					],
+					[
+						"Starting attack run.",
+						"Angriff läuft."
+					]
+				],
+				"retreat": [
+					[
+						"Returning to base.",
+						"Kehren zurück zur Basis."
+					],
+					[
+						"Breaking off, heading home.",
+						"Drehen ab, Heimflug."
+					]
+				],
+				"patrol": [
+					[
+						"Flying patrol.",
+						"Fliegen Streife."
+					],
+					[
+						"Circling the area.",
+						"Wir kreisen über dem Gebiet."
+					]
+				],
+				"escort": [
+					[
+						"I'm on your wing.",
+						"Ich bleibe an deiner Seite."
+					]
+				],
+				"hold": [
+					[
+						"Holding position.",
+						"Position wird gehalten."
+					]
+				],
+				"hit": [
+					[
+						"We're hit!",
+						"Wir sind getroffen!"
+					],
+					[
+						"Taking fire, evading!",
+						"Werden beschossen, weichen aus!"
+					],
+					[
+						"Warning light is on!",
+						"Warnleuchte ist an!"
+					]
+				],
+				"deny": [
+					[
+						"Negative.",
+						"Negativ."
+					],
+					[
+						"Unable to comply.",
+						"Nicht möglich."
+					]
+				],
+				"ready": [
+					[
+						"Ready for takeoff.",
+						"Startklar."
+					]
+				],
+				"promoted": [
+					[
+						"Thanks. First round's on me.",
+						"Danke. Die Runde geht auf mich."
+					]
+				],
+				"annoyed": [
+					[
+						"I'm not up here for fun.",
+						"Ich sitze hier nicht zum Spaß."
+					],
+					[
+						"If you click that much, you can fly it yourself.",
+						"Wer so viel klickt, darf gern selbst fliegen."
+					],
+					[
+						"Fuel is expensive, you know.",
+						"Treibstoff ist teuer, wissen Sie?"
+					],
+					[
+						"Somebody's playing with the radio.",
+						"Da spielt doch jemand am Funk."
+					]
+				]
+			},
+			"units": {
+				"ah_64e": {
+					"select": [
+						[
+							"Apache here.",
+							"Apache hört."
+						],
+						[
+							"Rotor's turning.",
+							"Rotor dreht."
+						]
+					],
+					"ready": [
+						[
+							"Apache, ready for takeoff.",
+							"Apache ist startklar."
+						]
+					]
+				},
+				"f_35a": {
+					"select": [
+						[
+							"Lightning here.",
+							"Lightning hört."
+						]
+					],
+					"attack": [
+						[
+							"Bandit on radar.",
+							"Gegner auf dem Radar."
+						]
+					],
+					"ready": [
+						[
+							"Lightning, ready for takeoff.",
+							"Lightning ist startklar."
+						]
+					]
+				},
+				"f_15e": {
+					"select": [
+						[
+							"Strike Eagle here.",
+							"Strike Eagle hört."
+						]
+					],
+					"attack": [
+						[
+							"Bombs are armed.",
+							"Bomben sind scharf."
+						]
+					],
+					"ready": [
+						[
+							"Strike Eagle, ready for takeoff.",
+							"Strike Eagle ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"drones": {
+			"description": "Native speaker of American English, West Coast accent. A young male US Army drone operator and signals specialist in his mid twenties with a light, friendly, soft male voice. Quick, focused, a bit nerdy, speaking quietly and close into a headset in a control van. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Control here. Picture's good, link is stable. New waypoint is set. Target marked, missile is armed. Careful, we're losing the signal! Hang on, I've almost got it.",
+			"radio": "headset",
+			"lines": {
+				"select": [
+					[
+						"Control here.",
+						"Leitstand hört."
+					],
+					[
+						"Picture's good.",
+						"Bild steht."
+					],
+					[
+						"Link is stable.",
+						"Verbindung ist stabil."
+					],
+					[
+						"We're receiving.",
+						"Auf Empfang."
+					],
+					[
+						"Signal is clear.",
+						"Signal ist klar."
+					]
+				],
+				"move": [
+					[
+						"New waypoint is set.",
+						"Neuer Wegpunkt ist gesetzt."
+					],
+					[
+						"Uploading course.",
+						"Kurs wird übertragen."
+					],
+					[
+						"Copy, we're relocating.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"On it.",
+						"Läuft."
+					],
+					[
+						"Position received.",
+						"Position übernommen."
+					]
+				],
+				"attack": [
+					[
+						"Target marked.",
+						"Ziel ist markiert."
+					],
+					[
+						"Missile is armed.",
+						"Lenkwaffe ist scharf."
+					],
+					[
+						"Target on screen, attacking.",
+						"Ziel im Bild, Angriff."
+					],
+					[
+						"Attack authorized.",
+						"Angriff freigegeben."
+					]
+				],
+				"retreat": [
+					[
+						"Pulling back.",
+						"Wir ziehen uns zurück."
+					],
+					[
+						"Return route is programmed.",
+						"Rückweg ist einprogrammiert."
+					]
+				],
+				"patrol": [
+					[
+						"We'll keep an eye on it.",
+						"Wir behalten das im Auge."
+					],
+					[
+						"Search pattern is running.",
+						"Suchmuster läuft."
+					]
+				],
+				"escort": [
+					[
+						"We're tagging along.",
+						"Wir hängen uns dran."
+					]
+				],
+				"hold": [
+					[
+						"Hold position, copy that.",
+						"Position halten, verstanden."
+					]
+				],
+				"board": [
+					[
+						"Pack it up, we're getting in.",
+						"Alles einpacken, wir steigen ein."
+					]
+				],
+				"unload": [
+					[
+						"We're getting out.",
+						"Wir steigen aus."
+					]
+				],
+				"capture": [
+					[
+						"Going in to secure it.",
+						"Wir gehen rein und sichern."
+					]
+				],
+				"hit": [
+					[
+						"We're taking fire!",
+						"Wir werden beschossen!"
+					],
+					[
+						"We're losing the signal!",
+						"Das Signal bricht ab!"
+					],
+					[
+						"They spotted us!",
+						"Die haben uns entdeckt!"
+					]
+				],
+				"deny": [
+					[
+						"That's technically impossible.",
+						"Geht technisch nicht."
+					],
+					[
+						"Negative.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"System is online.",
+						"System hochgefahren."
+					]
+				],
+				"promoted": [
+					[
+						"Oh. Thank you!",
+						"Oh. Danke!"
+					]
+				],
+				"annoyed": [
+					[
+						"This is not a video game.",
+						"Das ist hier kein Computerspiel."
+					],
+					[
+						"Please stop clicking, the computer's about to freeze.",
+						"Bitte nicht mehr klicken, der Rechner hängt gleich."
+					],
+					[
+						"Have you tried turning it off and on again?",
+						"Haben Sie es mal mit Aus- und Einschalten versucht?"
+					],
+					[
+						"I can see you too, by the way.",
+						"Ich sehe Sie übrigens auch."
+					]
+				]
+			},
+			"units": {
+				"an_tpq_53": {
+					"select": [
+						[
+							"Radar here.",
+							"Radar hört."
+						],
+						[
+							"Antenna is aligned.",
+							"Antenne ist ausgerichtet."
+						]
+					],
+					"ready": [
+						[
+							"Artillery radar is up.",
+							"Artillerieradar läuft."
+						]
+					]
+				},
+				"tews_i": {
+					"select": [
+						[
+							"Jammer here.",
+							"Störsender hört."
+						],
+						[
+							"No radio is getting through here.",
+							"Hier kommt kein Funk mehr durch."
+						]
+					],
+					"ready": [
+						[
+							"Jammer is transmitting.",
+							"Störsender ist auf Sendung."
+						]
+					]
+				},
+				"black_hornet_team": {
+					"select": [
+						[
+							"Drone team here.",
+							"Drohnentrupp hört."
+						],
+						[
+							"Battery is full.",
+							"Akku ist voll."
+						]
+					],
+					"ready": [
+						[
+							"Drone team is ready.",
+							"Drohnentrupp bereit."
+						]
+					]
+				},
+				"rq_20b": {
+					"select": [
+						[
+							"Recon drone here.",
+							"Aufklärungsdrohne hört."
+						],
+						[
+							"We can see everything from up here.",
+							"Von hier oben sehen wir alles."
+						]
+					],
+					"ready": [
+						[
+							"Recon drone is airborne.",
+							"Aufklärungsdrohne ist in der Luft."
+						]
+					]
+				},
+				"mq_1c": {
+					"select": [
+						[
+							"Gray Eagle here.",
+							"Gray Eagle hört."
+						]
+					],
+					"ready": [
+						[
+							"Gray Eagle is airborne.",
+							"Gray Eagle ist in der Luft."
+						]
+					]
+				}
+			}
+		}
+	}
+}

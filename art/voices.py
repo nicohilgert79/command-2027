@@ -7,7 +7,10 @@
     python3 art/voices.py speak   LISTE [ROLLE…]     fehlende und geänderte Sätze sprechen lassen
     python3 art/voices.py check   LISTE [ROLLE…]     zurück in Text wandeln und mit der Liste vergleichen
     python3 art/voices.py radio   LISTE [ROLLE…]     Funkklang darüberlegen und ins Spiel schreiben
+    python3 art/voices.py drop    LISTE [ROLLE…]     Stimmen bei ElevenLabs löschen, die Aufnahmen bleiben
     python3 art/voices.py credits                      Verbrauch anzeigen
+
+Der Tarif hat weniger Stimmplätze, als es Rollen gibt. Darum geht es Rolle für Rolle: `choose`, `speak`, `check`, `drop`.
 
 Der Schlüssel steht in `~/.config/command2027/elevenlabs.key` oder in `ELEVENLABS_API_KEY`, nie im Projekt.
 Rohfassungen und Entwürfe liegen in `hoerproben/` und gehören nicht zum Projekt. Braucht `ffmpeg`.
@@ -16,6 +19,7 @@ Rohfassungen und Entwürfe liegen in `hoerproben/` und gehören nicht zum Projek
 import base64
 import concurrent.futures
 import difflib
+import hashlib
 import json
 import os
 import pathlib
@@ -60,7 +64,7 @@ def key():
     return found.strip()
 
 
-def ask(path, body=None, form=None):
+def ask(path, body=None, form=None, method=None):
     headers = {"xi-api-key": key()}
     data = None
     if form:
@@ -76,7 +80,7 @@ def ask(path, body=None, form=None):
         data = json.dumps(body).encode()
         headers["Content-Type"] = "application/json"
     try:
-        with urllib.request.urlopen(urllib.request.Request(API + path, data, headers), timeout=120) as answer:
+        with urllib.request.urlopen(urllib.request.Request(API + path, data, headers, method=method), timeout=120) as answer:
             return answer.read()
     except urllib.error.HTTPError as problem:
         raise SystemExit(f"{path.split('?')[0]}: HTTP {problem.code} {problem.read()[:400].decode(errors='replace')}")
@@ -98,6 +102,22 @@ def load(path):
 def save(path, data):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_text(json.dumps(data, ensure_ascii=False, indent="\t") + "\n")
+
+
+def drop(name, crews):
+    for role in crews:
+        voices = load(WORK / "stimmen_ids.json")
+        voice = voices.get(f"{name}/{role}")
+        if not voice:
+            continue
+        # Im selben Konto liegen Stimmen anderer Projekte. Gelöscht wird nur, was `choose` angelegt hat.
+        title = json.loads(ask(f"/v1/voices/{voice}"))["name"]
+        if title != f"c27 {name} {role}":
+            raise SystemExit(f"{role}: heißt „{title}“ und bleibt")
+        ask(f"/v1/voices/{voice}", method="DELETE")
+        voices.pop(f"{name}/{role}")
+        save(WORK / "stimmen_ids.json", voices)
+        print(role, "gelöscht")
 
 
 # Der Starter-Tarif erlaubt drei Anfragen zugleich.
@@ -151,7 +171,8 @@ def speak(name, crews, language):
 
 
 def plain(text):
-    return re.sub(r"[^\w ]", "", text.lower()).split()
+    # Das russische ё wird oft als е geschrieben.
+    return re.sub(r"[^\w ]", "", text.lower().replace("ё", "е")).split()
 
 
 def check(name, crews, language):
@@ -163,7 +184,7 @@ def check(name, crews, language):
         def work(job):
             file, text, _ = job
             sound = (folder / f"{file}.mp3").read_bytes()
-            mark = f"{len(sound)} {done[file][1]}"
+            mark = hashlib.sha256(sound).hexdigest()[:16]
             if heard.get(file, [""])[0] != mark:
                 answer = json.loads(ask("/v1/speech-to-text", form={"model_id": "scribe_v2", "language_code": language, "tag_audio_events": "false", "file": sound}))
                 heard[file] = [mark, answer["text"]]
@@ -244,6 +265,8 @@ def main():
     crews = {role: crew for role, crew in crews.items() if not rest or role in rest}
     if what == "design":
         design(name, crews)
+    elif what == "drop":
+        drop(name, crews)
     elif what == "speak":
         speak(name, crews, book["language"])
     elif what == "check":

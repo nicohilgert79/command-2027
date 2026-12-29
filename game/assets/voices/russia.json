@@ -1,0 +1,1242 @@
+{
+	"language": "ru",
+	"crews": {
+		"armor": {
+			"description": "Native speaker of Russian, standard Moscow pronunciation without foreign accent. A Russian tank commander in his late forties with a very deep, dark, gravelly bass-baritone voice. Low pitch, chest resonance. Calm, dry, tough and self-assured, speaking brisk short sentences in a normal speaking volume into an intercom microphone, never shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Экипаж на связи. Двигатель работает, орудие заряжено. Куда нам ехать? Понял, выдвигаемся. Цель вижу, открываю огонь. По нам стреляют, башню на два часа.",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"Экипаж на связи.",
+						"Besatzung hört."
+					],
+					[
+						"Башня готова.",
+						"Turm ist bereit."
+					],
+					[
+						"Слушаем вас.",
+						"Wir hören."
+					],
+					[
+						"Командир слушает.",
+						"Kommandant hört."
+					],
+					[
+						"К бою готовы.",
+						"Klar zum Gefecht."
+					],
+					[
+						"Двигатель работает.",
+						"Motor läuft."
+					]
+				],
+				"move": [
+					[
+						"Механик, вперёд!",
+						"Fahrer, marsch!"
+					],
+					[
+						"Понял, выдвигаемся.",
+						"Verstanden, wir rollen."
+					],
+					[
+						"Меняем позицию.",
+						"Stellungswechsel."
+					],
+					[
+						"Идём вперёд.",
+						"Wir rücken vor."
+					],
+					[
+						"Полный ход.",
+						"Volle Fahrt."
+					]
+				],
+				"attack": [
+					[
+						"Цель вижу!",
+						"Ziel erkannt!"
+					],
+					[
+						"Огонь!",
+						"Feuer frei!"
+					],
+					[
+						"Этот наш.",
+						"Den holen wir uns."
+					],
+					[
+						"Наводчик, огонь!",
+						"Richtschütze, Feuer!"
+					],
+					[
+						"Ведём огонь по цели.",
+						"Ziel wird bekämpft."
+					]
+				],
+				"retreat": [
+					[
+						"Отходим.",
+						"Wir setzen uns ab."
+					],
+					[
+						"Задний ход, давай!",
+						"Rückwärts, los!"
+					]
+				],
+				"smoke": [
+					[
+						"Пускаем дым!",
+						"Nebel raus!"
+					],
+					[
+						"Сейчас будет дымовая завеса.",
+						"Nebelwand steht gleich."
+					]
+				],
+				"patrol": [
+					[
+						"Патрулируем район.",
+						"Wir fahren Streife."
+					],
+					[
+						"Понял, идём в дозор.",
+						"Verstanden, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"Мы вас прикрываем.",
+						"Wir geben Deckung."
+					]
+				],
+				"hold": [
+					[
+						"Держим позицию.",
+						"Wir halten die Stellung."
+					]
+				],
+				"hit": [
+					[
+						"По нам стреляют!",
+						"Wir stehen unter Beschuss!"
+					],
+					[
+						"Попадание в корпус!",
+						"Treffer an der Wanne!"
+					],
+					[
+						"Чуть не достали!",
+						"Das war knapp!"
+					]
+				],
+				"deny": [
+					[
+						"Никак нет.",
+						"Negativ."
+					],
+					[
+						"Не получится.",
+						"Geht nicht."
+					]
+				],
+				"ready": [
+					[
+						"Машина к бою готова.",
+						"Fahrzeug ist einsatzbereit."
+					],
+					[
+						"Экипаж прибыл.",
+						"Besatzung meldet sich zum Dienst."
+					]
+				],
+				"promoted": [
+					[
+						"Спасибо. Экипаж это заслужил.",
+						"Danke. Die Besatzung hat es sich verdient."
+					]
+				],
+				"annoyed": [
+					[
+						"Да слышим мы, слышим.",
+						"Ja doch, wir hören Sie."
+					],
+					[
+						"Башня от этого быстрее не повернётся.",
+						"Der Turm dreht sich davon auch nicht schneller."
+					],
+					[
+						"У вас что, других танков нет?",
+						"Haben Sie keinen anderen Panzer?"
+					],
+					[
+						"Ещё раз, и мы поедем на заправку.",
+						"Noch einmal, und wir fahren zum Tanken."
+					]
+				]
+			},
+			"units": {
+				"t_90m": {
+					"select": [
+						[
+							"Прорыв слушает.",
+							"Proryw hört."
+						],
+						[
+							"Прорыв на связи, орудие заряжено.",
+							"Proryw hört, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"Прорыв к бою готов.",
+							"Proryw einsatzbereit."
+						]
+					]
+				},
+				"bmp_3": {
+					"select": [
+						[
+							"БМП слушает.",
+							"Schützenpanzer hört."
+						],
+						[
+							"БМП на месте.",
+							"Schützenpanzer ist zur Stelle."
+						]
+					],
+					"ready": [
+						[
+							"БМП к бою готова.",
+							"Schützenpanzer einsatzbereit."
+						]
+					]
+				},
+				"brm_1km": {
+					"select": [
+						[
+							"Разведка слушает. Всё видим.",
+							"Spähtrupp hört. Wir sehen alles."
+						],
+						[
+							"Дозор на связи.",
+							"Vorposten hört."
+						]
+					],
+					"move": [
+						[
+							"Тихо и быстро, понял.",
+							"Leise und schnell, verstanden."
+						]
+					],
+					"ready": [
+						[
+							"Разведка готова.",
+							"Spähtrupp ist bereit."
+						]
+					]
+				},
+				"2s19m2": {
+					"select": [
+						[
+							"Мста слушает.",
+							"Msta hört."
+						],
+						[
+							"Орудие к стрельбе готово.",
+							"Geschütz feuerbereit."
+						]
+					],
+					"attack": [
+						[
+							"Огневую задачу принял.",
+							"Feuerauftrag erhalten."
+						],
+						[
+							"Снаряд пошёл.",
+							"Granate ist unterwegs."
+						]
+					],
+					"ready": [
+						[
+							"Мста к стрельбе готова.",
+							"Msta feuerbereit."
+						]
+					]
+				},
+				"pantsir_s1": {
+					"select": [
+						[
+							"Панцирь слушает.",
+							"Panzir hört."
+						],
+						[
+							"Небо под контролем.",
+							"Luftraum wird überwacht."
+						]
+					],
+					"attack": [
+						[
+							"Воздушная цель захвачена.",
+							"Luftziel erfasst."
+						]
+					],
+					"ready": [
+						[
+							"Панцирь к бою готов.",
+							"Panzir einsatzbereit."
+						]
+					]
+				},
+				"bmpt": {
+					"select": [
+						[
+							"Терминатор слушает.",
+							"Terminator hört."
+						],
+						[
+							"Терминатор на связи, стволы заряжены.",
+							"Terminator hört, Rohre geladen."
+						]
+					],
+					"ready": [
+						[
+							"Терминатор к бою готов.",
+							"Terminator einsatzbereit."
+						]
+					]
+				}
+			}
+		},
+		"infantry": {
+			"description": "Native speaker of Russian, standard pronunciation without foreign accent. A Russian male infantry squad leader around thirty with a firm, slightly husky medium-low male voice. Alert, determined, fast and dependable, speaking close to a hand-held radio at a controlled volume, energetic but not shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Отделение готово. Какая задача? Понял, меняем позицию, бегом. Вижу противника, открыть огонь. Внимание, мы под огнём, все в укрытие. Здание под контролем, держим позицию.",
+			"radio": "field",
+			"lines": {
+				"select": [
+					[
+						"Отделение готово.",
+						"Gruppe bereit."
+					],
+					[
+						"Мы здесь!",
+						"Zur Stelle!"
+					],
+					[
+						"Командир отделения слушает.",
+						"Gruppenführer hört."
+					],
+					[
+						"Какая задача?",
+						"Was liegt an?"
+					],
+					[
+						"Слушаем внимательно.",
+						"Wir sind ganz Ohr."
+					],
+					[
+						"Мы на связи.",
+						"Hier, bitte kommen."
+					]
+				],
+				"move": [
+					[
+						"Вперёд, марш!",
+						"Vorwärts, marsch!"
+					],
+					[
+						"За мной!",
+						"Mir nach!"
+					],
+					[
+						"Бегом, бегом!",
+						"Im Laufschritt!"
+					],
+					[
+						"Понял, меняем позицию.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"Выдвигаемся.",
+						"Wir gehen vor."
+					]
+				],
+				"attack": [
+					[
+						"Открыть огонь!",
+						"Feuer frei!"
+					],
+					[
+						"Вижу противника, огонь!",
+						"Feind erkannt, Feuer!"
+					],
+					[
+						"В атаку!",
+						"Wir greifen an!"
+					],
+					[
+						"Вперёд, вперёд!",
+						"Vorwärts!"
+					],
+					[
+						"Бьём по цели.",
+						"Nehmen Ziel unter Feuer."
+					]
+				],
+				"board": [
+					[
+						"По машинам!",
+						"Aufsitzen!"
+					],
+					[
+						"Залезай, быстрее!",
+						"Rein da, Beeilung!"
+					]
+				],
+				"unload": [
+					[
+						"Все из машины!",
+						"Alle absitzen!"
+					],
+					[
+						"Наружу, живо!",
+						"Raus, schnell!"
+					]
+				],
+				"capture": [
+					[
+						"Занимаем здание.",
+						"Wir besetzen das Gebäude."
+					],
+					[
+						"Берём здание под контроль.",
+						"Gebäude wird gesichert."
+					]
+				],
+				"retreat": [
+					[
+						"Отходим!",
+						"Wir weichen aus!"
+					],
+					[
+						"Назад, назад!",
+						"Zurück, zurück!"
+					]
+				],
+				"patrol": [
+					[
+						"Идём в патруль.",
+						"Wir gehen Streife."
+					],
+					[
+						"Смотрим в оба, патруль.",
+						"Augen auf, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"Мы рядом, не отстаём.",
+						"Wir bleiben dicht dran."
+					]
+				],
+				"hold": [
+					[
+						"Держать позицию!",
+						"Stellung halten!"
+					]
+				],
+				"hit": [
+					[
+						"Все в укрытие!",
+						"Deckung!"
+					],
+					[
+						"Мы под огнём!",
+						"Wir liegen unter Feuer!"
+					],
+					[
+						"Санитара сюда!",
+						"Sanitäter!"
+					]
+				],
+				"deny": [
+					[
+						"Никак нет.",
+						"Negativ."
+					],
+					[
+						"Это невозможно.",
+						"Unmöglich."
+					]
+				],
+				"ready": [
+					[
+						"Отделение построено.",
+						"Gruppe angetreten."
+					],
+					[
+						"К выходу готовы.",
+						"Bereit zum Ausrücken."
+					]
+				],
+				"promoted": [
+					[
+						"Спасибо, ребята будут рады.",
+						"Danke, das hören die Leute gern."
+					]
+				],
+				"annoyed": [
+					[
+						"Да не спим мы, не спим.",
+						"Wir sind doch schon wach."
+					],
+					[
+						"Скажите прямо, что случилось.",
+						"Sagen Sie doch einfach, was los ist."
+					],
+					[
+						"Мои сапоги и без щелчков ходят.",
+						"Meine Stiefel laufen auch ohne Klicken."
+					],
+					[
+						"Я доложу старшине.",
+						"Ich melde das dem Spieß."
+					]
+				]
+			},
+			"units": {
+				"ru_rifle_squad": {
+					"select": [
+						[
+							"Пехота слушает.",
+							"Infanterie hört."
+						],
+						[
+							"Пехота готова.",
+							"Infanterie bereit."
+						]
+					],
+					"ready": [
+						[
+							"Стрелковое отделение построено.",
+							"Schützengruppe angetreten."
+						]
+					]
+				},
+				"kornet_team": {
+					"select": [
+						[
+							"Корнет слушает.",
+							"Kornet hört."
+						],
+						[
+							"Ракета готова.",
+							"Flugkörper ist bereit."
+						]
+					],
+					"attack": [
+						[
+							"Ракета пошла!",
+							"Flugkörper unterwegs!"
+						],
+						[
+							"Этот танк наш.",
+							"Der Panzer gehört uns."
+						]
+					],
+					"ready": [
+						[
+							"Расчёт Корнета готов.",
+							"Kornet-Trupp bereit."
+						]
+					]
+				}
+			}
+		},
+		"engineers": {
+			"description": "Native speaker of Russian without foreign accent, slight warm provincial colouring. A Russian combat engineer and truck driver in his late fifties with a warm, rough, very low bass voice. Calm, easy-going, dry humour, a practical craftsman who has seen everything, speaking leisurely over a truck radio. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Инженеры слушают. Что строить будем? Сделаем, уже выезжаем. Размечаем площадку. Ничего, это мы починим. Нас обстреливают, вытащите нас отсюда!",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"Слушаем.",
+						"Wir hören."
+					],
+					[
+						"Что делать будем?",
+						"Was steht an?"
+					],
+					[
+						"Готовы к новой работе.",
+						"Bereit für den nächsten Auftrag."
+					],
+					[
+						"Мотор работает.",
+						"Motor läuft."
+					],
+					[
+						"Инструмент на борту.",
+						"Werkzeug ist an Bord."
+					]
+				],
+				"move": [
+					[
+						"Мы в пути.",
+						"Unterwegs."
+					],
+					[
+						"Сделаем.",
+						"Geht klar."
+					],
+					[
+						"Выезжаем.",
+						"Wir machen uns auf den Weg."
+					],
+					[
+						"Понял, поехали.",
+						"Verstanden, wir fahren los."
+					],
+					[
+						"Уже едем.",
+						"Sind schon unterwegs."
+					]
+				],
+				"build": [
+					[
+						"Размечаем площадку.",
+						"Baustelle wird eingerichtet."
+					],
+					[
+						"Начинаем работу.",
+						"Wir fangen an."
+					],
+					[
+						"Заливаем фундамент.",
+						"Fundament kommt."
+					],
+					[
+						"Уже строим.",
+						"Wird gebaut."
+					]
+				],
+				"repair": [
+					[
+						"Это мы починим.",
+						"Das kriegen wir wieder hin."
+					],
+					[
+						"Ремонт идёт.",
+						"Reparatur läuft."
+					]
+				],
+				"supply": [
+					[
+						"Забираем ящики.",
+						"Wir holen die Kisten."
+					],
+					[
+						"Снабжение едет.",
+						"Nachschub kommt."
+					]
+				],
+				"retreat": [
+					[
+						"Едем обратно.",
+						"Wir fahren zurück."
+					],
+					[
+						"Уходим отсюда.",
+						"Nichts wie weg hier."
+					]
+				],
+				"patrol": [
+					[
+						"Ездим туда и обратно.",
+						"Wir fahren auf und ab."
+					]
+				],
+				"escort": [
+					[
+						"Едем следом.",
+						"Wir fahren hinterher."
+					]
+				],
+				"hit": [
+					[
+						"Нас обстреливают!",
+						"Wir werden beschossen!"
+					],
+					[
+						"Нам нужна помощь!",
+						"Wir brauchen Hilfe!"
+					],
+					[
+						"Вытащите нас отсюда!",
+						"Holt uns hier raus!"
+					]
+				],
+				"deny": [
+					[
+						"Так не пойдёт.",
+						"Das wird nichts."
+					],
+					[
+						"Никак нет.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"К работе готовы.",
+						"Bereit zur Arbeit."
+					]
+				],
+				"promoted": [
+					[
+						"Ну, спасибо, приятно.",
+						"Na, das ist ja nett."
+					]
+				],
+				"annoyed": [
+					[
+						"Тише едешь, дальше будешь.",
+						"Wer langsam fährt, kommt weiter."
+					],
+					[
+						"У нас тоже бывает перерыв.",
+						"Wir haben auch mal Pause."
+					],
+					[
+						"Будете торопить, стройте сами.",
+						"Wer drängelt, darf selbst bauen."
+					],
+					[
+						"Спокойно, без спешки.",
+						"Immer mit der Ruhe."
+					]
+				]
+			},
+			"units": {
+				"imr_3m": {
+					"select": [
+						[
+							"Инженеры слушают.",
+							"Pioniere hören."
+						],
+						[
+							"Сапёры на связи, отвал готов.",
+							"Pioniere hören, Schild ist bereit."
+						]
+					],
+					"ready": [
+						[
+							"Инженерная машина прибыла.",
+							"Der Pionierpanzer ist da."
+						]
+					]
+				},
+				"kamaz_6350": {
+					"select": [
+						[
+							"Снабжение слушает.",
+							"Nachschub hört."
+						],
+						[
+							"КамАЗ слушает, кузов пустой.",
+							"KamAZ hört, Ladefläche ist frei."
+						]
+					],
+					"ready": [
+						[
+							"КамАЗ готов ехать.",
+							"KamAZ ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"pilots": {
+			"description": "Native speaker of Russian, standard pronunciation without foreign accent. A Russian male fighter pilot in his mid thirties with a clear, confident, medium-pitched male voice, cool, precise and professional, relaxed radio discipline with a hint of dry wit, speaking into an oxygen mask microphone. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Борт на связи. Канал свободен, говорите. Понял, новый курс задан. Цель захвачена, оружие к бою готово. По нам стреляют, уходим. Возвращаемся на базу.",
+			"radio": "cockpit",
+			"lines": {
+				"select": [
+					[
+						"Борт на связи.",
+						"Cockpit hört."
+					],
+					[
+						"Канал свободен, говорите.",
+						"Kanal frei, bitte kommen."
+					],
+					[
+						"К вылету готовы.",
+						"Bereit zum Einsatz."
+					],
+					[
+						"Видимость хорошая.",
+						"Sicht ist gut."
+					],
+					[
+						"Все приборы в норме.",
+						"Alle Anzeigen normal."
+					]
+				],
+				"move": [
+					[
+						"Новый курс задан.",
+						"Neuer Kurs liegt an."
+					],
+					[
+						"Понял, разворачиваемся.",
+						"Verstanden, drehen ein."
+					],
+					[
+						"Идём в точку.",
+						"Position wird angeflogen."
+					],
+					[
+						"Уже летим.",
+						"Unterwegs."
+					],
+					[
+						"Курс подтверждаю.",
+						"Kurs bestätigt."
+					]
+				],
+				"attack": [
+					[
+						"Цель захвачена.",
+						"Ziel aufgefasst."
+					],
+					[
+						"Заходим на цель.",
+						"Im Anflug auf das Ziel."
+					],
+					[
+						"Оружие к бою готово.",
+						"Waffen sind scharf."
+					],
+					[
+						"Цель вижу, атакуем.",
+						"Ziel in Sicht, wir greifen an."
+					],
+					[
+						"Начинаем атаку.",
+						"Angriff läuft."
+					]
+				],
+				"retreat": [
+					[
+						"Возвращаемся на базу.",
+						"Kehren zurück zur Basis."
+					],
+					[
+						"Выходим из боя, домой.",
+						"Drehen ab, Heimflug."
+					]
+				],
+				"patrol": [
+					[
+						"Патрулируем небо.",
+						"Fliegen Streife."
+					],
+					[
+						"Кружим над районом.",
+						"Wir kreisen über dem Gebiet."
+					]
+				],
+				"escort": [
+					[
+						"Я рядом, прикрываю.",
+						"Ich bin an deiner Seite."
+					]
+				],
+				"hold": [
+					[
+						"Остаёмся в точке.",
+						"Position wird gehalten."
+					]
+				],
+				"hit": [
+					[
+						"В нас попали!",
+						"Wir sind getroffen!"
+					],
+					[
+						"По нам стреляют, уходим!",
+						"Werden beschossen, weichen aus!"
+					],
+					[
+						"Горит аварийная лампа!",
+						"Warnleuchte ist an!"
+					]
+				],
+				"deny": [
+					[
+						"Никак нет.",
+						"Negativ."
+					],
+					[
+						"Не могу.",
+						"Nicht möglich."
+					]
+				],
+				"ready": [
+					[
+						"К взлёту готовы.",
+						"Startklar."
+					]
+				],
+				"promoted": [
+					[
+						"Спасибо. Сегодня я угощаю.",
+						"Danke. Die Runde geht auf mich."
+					]
+				],
+				"annoyed": [
+					[
+						"Я здесь не для развлечения.",
+						"Ich sitze hier nicht zum Spaß."
+					],
+					[
+						"Кто столько щёлкает, пусть сам и летает.",
+						"Wer so viel klickt, darf gern selbst fliegen."
+					],
+					[
+						"Топливо, между прочим, дорогое.",
+						"Treibstoff ist übrigens teuer."
+					],
+					[
+						"Кто-то балуется с рацией.",
+						"Da spielt doch jemand am Funk."
+					]
+				]
+			},
+			"units": {
+				"ka_52m": {
+					"select": [
+						[
+							"Аллигатор слушает.",
+							"Alligator hört."
+						],
+						[
+							"Винты крутятся.",
+							"Rotoren drehen."
+						]
+					],
+					"ready": [
+						[
+							"Аллигатор к взлёту готов.",
+							"Alligator ist startklar."
+						]
+					]
+				},
+				"su_35s": {
+					"select": [
+						[
+							"Истребитель слушает.",
+							"Jäger hört."
+						]
+					],
+					"attack": [
+						[
+							"Противник на радаре.",
+							"Gegner auf dem Radar."
+						]
+					],
+					"ready": [
+						[
+							"Истребитель к взлёту готов.",
+							"Jäger ist startklar."
+						]
+					]
+				},
+				"su_34": {
+					"select": [
+						[
+							"Бомбардировщик слушает.",
+							"Jagdbomber hört."
+						]
+					],
+					"attack": [
+						[
+							"Бомбы к сбросу готовы.",
+							"Bomben sind scharf."
+						]
+					],
+					"ready": [
+						[
+							"Бомбардировщик к взлёту готов.",
+							"Jagdbomber ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"drones": {
+			"description": "Native speaker of Russian, standard pronunciation without foreign accent. A young Russian female drone operator and signals specialist in her mid twenties with a light, friendly, soft female voice. Quick, focused, a bit nerdy, speaking quietly and close into a headset in a control van. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Пункт управления слушает. Картинка есть, связь устойчивая. Новая точка задана. Цель отмечена, ракета готова к пуску. Осторожно, сигнал пропадает! Секунду, сейчас всё будет.",
+			"radio": "headset",
+			"lines": {
+				"select": [
+					[
+						"Пункт управления слушает.",
+						"Leitstand hört."
+					],
+					[
+						"Картинка есть.",
+						"Bild steht."
+					],
+					[
+						"Связь устойчивая.",
+						"Verbindung ist stabil."
+					],
+					[
+						"Мы на приёме.",
+						"Auf Empfang."
+					],
+					[
+						"Сигнал чистый.",
+						"Signal ist klar."
+					]
+				],
+				"move": [
+					[
+						"Новая точка задана.",
+						"Neuer Wegpunkt ist gesetzt."
+					],
+					[
+						"Передаю курс.",
+						"Kurs wird übertragen."
+					],
+					[
+						"Поняла, перемещаемся.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"Сейчас сделаю.",
+						"Läuft."
+					],
+					[
+						"Координаты приняла.",
+						"Position übernommen."
+					]
+				],
+				"attack": [
+					[
+						"Цель отмечена.",
+						"Ziel ist markiert."
+					],
+					[
+						"Ракета готова к пуску.",
+						"Lenkwaffe ist scharf."
+					],
+					[
+						"Цель на экране, атакую.",
+						"Ziel im Bild, Angriff."
+					],
+					[
+						"Атака разрешена.",
+						"Angriff freigegeben."
+					]
+				],
+				"retreat": [
+					[
+						"Отходим назад.",
+						"Wir ziehen uns zurück."
+					],
+					[
+						"Обратный путь задан.",
+						"Rückweg ist einprogrammiert."
+					]
+				],
+				"patrol": [
+					[
+						"Будем присматривать.",
+						"Wir behalten das im Auge."
+					],
+					[
+						"Ведём поиск.",
+						"Suche läuft."
+					]
+				],
+				"escort": [
+					[
+						"Идём за вами.",
+						"Wir hängen uns dran."
+					]
+				],
+				"hold": [
+					[
+						"Держать позицию, поняла.",
+						"Position halten, verstanden."
+					]
+				],
+				"board": [
+					[
+						"Всё собираем и садимся.",
+						"Alles einpacken, wir steigen ein."
+					]
+				],
+				"unload": [
+					[
+						"Мы выходим.",
+						"Wir steigen aus."
+					]
+				],
+				"capture": [
+					[
+						"Заходим и занимаем здание.",
+						"Wir gehen rein und sichern das Gebäude."
+					]
+				],
+				"hit": [
+					[
+						"Нас обстреливают!",
+						"Wir werden beschossen!"
+					],
+					[
+						"Сигнал пропадает!",
+						"Das Signal bricht ab!"
+					],
+					[
+						"Нас заметили!",
+						"Die haben uns entdeckt!"
+					]
+				],
+				"deny": [
+					[
+						"Технически невозможно.",
+						"Geht technisch nicht."
+					],
+					[
+						"Никак нет.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"Система запущена.",
+						"System hochgefahren."
+					]
+				],
+				"promoted": [
+					[
+						"Ой. Спасибо!",
+						"Oh. Danke!"
+					]
+				],
+				"annoyed": [
+					[
+						"Это вам не компьютерная игра.",
+						"Das ist hier kein Computerspiel."
+					],
+					[
+						"Не щёлкайте так часто, компьютер зависнет.",
+						"Bitte nicht so oft klicken, der Rechner hängt gleich."
+					],
+					[
+						"А перезагрузить пробовали?",
+						"Haben Sie es mal mit Neustarten versucht?"
+					],
+					[
+						"Я вас, кстати, тоже вижу.",
+						"Ich sehe Sie übrigens auch."
+					]
+				]
+			},
+			"units": {
+				"zoopark_1m": {
+					"select": [
+						[
+							"Радар слушает.",
+							"Radar hört."
+						],
+						[
+							"Антенна наведена.",
+							"Antenne ist ausgerichtet."
+						]
+					],
+					"ready": [
+						[
+							"Артиллерийский радар работает.",
+							"Artillerieradar läuft."
+						]
+					]
+				},
+				"borisoglebsk_2": {
+					"select": [
+						[
+							"Станция помех слушает.",
+							"Störsender hört."
+						],
+						[
+							"Здесь ни одна рация не пробьётся.",
+							"Hier kommt kein Funk mehr durch."
+						]
+					],
+					"ready": [
+						[
+							"Станция помех в эфире.",
+							"Störsender ist auf Sendung."
+						]
+					]
+				},
+				"eleron_3_team": {
+					"select": [
+						[
+							"Расчёт беспилотника слушает.",
+							"Drohnentrupp hört."
+						],
+						[
+							"Батарея заряжена.",
+							"Akku ist voll."
+						]
+					],
+					"ready": [
+						[
+							"Расчёт беспилотника готов.",
+							"Drohnentrupp bereit."
+						]
+					]
+				},
+				"orlan_10": {
+					"select": [
+						[
+							"Орлан слушает.",
+							"Orlan hört."
+						],
+						[
+							"Орлан всё видит.",
+							"Orlan sieht alles."
+						]
+					],
+					"ready": [
+						[
+							"Орлан в воздухе.",
+							"Orlan ist in der Luft."
+						]
+					]
+				},
+				"orion": {
+					"select": [
+						[
+							"Орион слушает.",
+							"Orion hört."
+						]
+					],
+					"ready": [
+						[
+							"Орион в воздухе.",
+							"Orion ist in der Luft."
+						]
+					]
+				}
+			}
+		}
+	}
+}

@@ -1,0 +1,1384 @@
+{
+	"language": "uk",
+	"crews": {
+		"armor": {
+			"description": "Native speaker of Ukrainian, standard Kyiv pronunciation, clearly Ukrainian and not Russian. A Ukrainian tank commander in his late forties with a very deep, dark, gravelly bass-baritone voice. Low pitch, chest resonance. Calm, dry, tough and self-assured, speaking brisk short sentences in a normal speaking volume into an intercom microphone, never shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Екіпаж на зв'язку. Двигун працює, гармата заряджена. Куди нам їхати? Зрозумів, рушаємо. Ціль бачу, відкриваю вогонь. По нас стріляють, башту на другу годину.",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"Екіпаж на зв'язку.",
+						"Besatzung hört."
+					],
+					[
+						"Башта готова.",
+						"Turm ist bereit."
+					],
+					[
+						"Слухаємо вас.",
+						"Wir hören."
+					],
+					[
+						"Командир слухає.",
+						"Kommandant hört."
+					],
+					[
+						"До бою готові.",
+						"Klar zum Gefecht."
+					],
+					[
+						"Двигун працює.",
+						"Motor läuft."
+					]
+				],
+				"move": [
+					[
+						"Механіку, вперед!",
+						"Fahrer, marsch!"
+					],
+					[
+						"Зрозумів, рушаємо.",
+						"Verstanden, wir rollen."
+					],
+					[
+						"Міняємо позицію.",
+						"Stellungswechsel."
+					],
+					[
+						"Ідемо вперед.",
+						"Wir rücken vor."
+					],
+					[
+						"Повний хід.",
+						"Volle Fahrt."
+					]
+				],
+				"attack": [
+					[
+						"Ціль бачу!",
+						"Ziel erkannt!"
+					],
+					[
+						"Вогонь!",
+						"Feuer frei!"
+					],
+					[
+						"Цей наш.",
+						"Den holen wir uns."
+					],
+					[
+						"Навіднику, вогонь!",
+						"Richtschütze, Feuer!"
+					],
+					[
+						"Працюємо по цілі.",
+						"Ziel wird bekämpft."
+					]
+				],
+				"retreat": [
+					[
+						"Відходимо.",
+						"Wir setzen uns ab."
+					],
+					[
+						"Задній хід, швидко!",
+						"Rückwärts, schnell!"
+					]
+				],
+				"smoke": [
+					[
+						"Ставимо дим!",
+						"Nebel raus!"
+					],
+					[
+						"Зараз буде димова завіса.",
+						"Nebelwand steht gleich."
+					]
+				],
+				"patrol": [
+					[
+						"Патрулюємо район.",
+						"Wir fahren Streife."
+					],
+					[
+						"Зрозумів, ідемо в дозор.",
+						"Verstanden, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"Ми вас прикриваємо.",
+						"Wir geben Deckung."
+					]
+				],
+				"hold": [
+					[
+						"Тримаємо позицію.",
+						"Wir halten die Stellung."
+					]
+				],
+				"hit": [
+					[
+						"По нас стріляють!",
+						"Wir stehen unter Beschuss!"
+					],
+					[
+						"Влучання в корпус!",
+						"Treffer an der Wanne!"
+					],
+					[
+						"Ледь не дістали!",
+						"Das war knapp!"
+					]
+				],
+				"deny": [
+					[
+						"Ніяк ні.",
+						"Negativ."
+					],
+					[
+						"Не вийде.",
+						"Geht nicht."
+					]
+				],
+				"ready": [
+					[
+						"Машина до бою готова.",
+						"Fahrzeug ist einsatzbereit."
+					],
+					[
+						"Екіпаж прибув.",
+						"Besatzung meldet sich zum Dienst."
+					]
+				],
+				"promoted": [
+					[
+						"Дякуємо. Екіпаж це заслужив.",
+						"Danke. Die Besatzung hat es sich verdient."
+					]
+				],
+				"annoyed": [
+					[
+						"Та чуємо ми, чуємо.",
+						"Ja doch, wir hören Sie."
+					],
+					[
+						"Башта від цього швидше не повернеться.",
+						"Der Turm dreht sich davon auch nicht schneller."
+					],
+					[
+						"У вас що, інших танків немає?",
+						"Haben Sie keinen anderen Panzer?"
+					],
+					[
+						"Ще раз, і ми поїдемо на заправку.",
+						"Noch einmal, und wir fahren zum Tanken."
+					]
+				]
+			},
+			"units": {
+				"t_64bv": {
+					"select": [
+						[
+							"Танкісти слухають.",
+							"Panzer hört."
+						],
+						[
+							"Танк на зв'язку, гармата заряджена.",
+							"Panzer hört, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"Танк до бою готовий.",
+							"Panzer einsatzbereit."
+						]
+					]
+				},
+				"bmp_2": {
+					"select": [
+						[
+							"БМП слухає.",
+							"Schützenpanzer hört."
+						],
+						[
+							"БМП на місці.",
+							"Schützenpanzer ist zur Stelle."
+						]
+					],
+					"ready": [
+						[
+							"БМП до бою готова.",
+							"Schützenpanzer einsatzbereit."
+						]
+					]
+				},
+				"brdm_2l1": {
+					"select": [
+						[
+							"Розвідка слухає. Усе бачимо.",
+							"Spähtrupp hört. Wir sehen alles."
+						],
+						[
+							"Дозор на зв'язку.",
+							"Vorposten hört."
+						]
+					],
+					"move": [
+						[
+							"Тихо і швидко, зрозумів.",
+							"Leise und schnell, verstanden."
+						]
+					],
+					"ready": [
+						[
+							"Розвідка готова.",
+							"Spähtrupp ist bereit."
+						]
+					]
+				},
+				"2s3": {
+					"select": [
+						[
+							"Акація слухає.",
+							"Akazija hört."
+						],
+						[
+							"Гармата до стрільби готова.",
+							"Geschütz feuerbereit."
+						]
+					],
+					"attack": [
+						[
+							"Вогневе завдання прийняв.",
+							"Feuerauftrag erhalten."
+						],
+						[
+							"Снаряд пішов.",
+							"Granate ist unterwegs."
+						]
+					],
+					"ready": [
+						[
+							"Акація до стрільби готова.",
+							"Akazija feuerbereit."
+						]
+					]
+				},
+				"osa_akm": {
+					"select": [
+						[
+							"Оса слухає.",
+							"Osa hört."
+						],
+						[
+							"Небо під контролем.",
+							"Luftraum wird überwacht."
+						]
+					],
+					"attack": [
+						[
+							"Повітряну ціль захоплено.",
+							"Luftziel erfasst."
+						]
+					],
+					"ready": [
+						[
+							"Оса до бою готова.",
+							"Osa einsatzbereit."
+						]
+					]
+				},
+				"ua_bradley": {
+					"select": [
+						[
+							"Бредлі слухає.",
+							"Bradley hört."
+						],
+						[
+							"Бредлі на зв'язку, усе бачимо.",
+							"Bradley hört, wir sehen alles."
+						]
+					],
+					"ready": [
+						[
+							"Бредлі до бою готова.",
+							"Bradley einsatzbereit."
+						]
+					]
+				},
+				"ua_abrams": {
+					"select": [
+						[
+							"Абрамс слухає.",
+							"Abrams hört."
+						],
+						[
+							"Абрамс на зв'язку, гармата заряджена.",
+							"Abrams hört, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"Абрамс до бою готовий.",
+							"Abrams einsatzbereit."
+						]
+					]
+				},
+				"ua_m109a6": {
+					"select": [
+						[
+							"Паладин слухає.",
+							"Paladin hört."
+						]
+					],
+					"attack": [
+						[
+							"Б'ємо по координатах.",
+							"Wir feuern auf die Koordinaten."
+						]
+					],
+					"ready": [
+						[
+							"Паладин до стрільби готовий.",
+							"Paladin feuerbereit."
+						]
+					]
+				},
+				"cv9040c": {
+					"select": [
+						[
+							"Шведська машина слухає.",
+							"Der Schwede hört."
+						],
+						[
+							"Шведська броня на зв'язку.",
+							"Schwedischer Stahl hört."
+						]
+					],
+					"ready": [
+						[
+							"Шведська машина до бою готова.",
+							"Der Schwede ist einsatzbereit."
+						]
+					]
+				},
+				"ua_iris_t": {
+					"select": [
+						[
+							"Протиповітряна оборона слухає.",
+							"Flugabwehr hört."
+						],
+						[
+							"Стежимо за небом.",
+							"Wir beobachten den Himmel."
+						]
+					],
+					"attack": [
+						[
+							"Повітряна ціль на прицілі.",
+							"Luftziel im Visier."
+						]
+					],
+					"ready": [
+						[
+							"Протиповітряна оборона готова.",
+							"Flugabwehr einsatzbereit."
+						]
+					]
+				},
+				"ua_leopard": {
+					"select": [
+						[
+							"Леопард слухає.",
+							"Leopard hört."
+						],
+						[
+							"Леопард на зв'язку, гармата заряджена.",
+							"Leopard hört, Kanone geladen."
+						]
+					],
+					"ready": [
+						[
+							"Леопард до бою готовий.",
+							"Leopard einsatzbereit."
+						]
+					]
+				},
+				"ua_pzh_2000": {
+					"select": [
+						[
+							"Гаубиця слухає.",
+							"Haubitze hört."
+						]
+					],
+					"attack": [
+						[
+							"Снаряд уже в дорозі.",
+							"Granate ist schon unterwegs."
+						]
+					],
+					"ready": [
+						[
+							"Гаубиця до стрільби готова.",
+							"Haubitze feuerbereit."
+						]
+					]
+				}
+			}
+		},
+		"infantry": {
+			"description": "Native speaker of Ukrainian, standard pronunciation, clearly Ukrainian and not Russian. A Ukrainian male infantry squad leader around thirty with a firm, slightly husky medium-low male voice. Alert, determined, fast and dependable, speaking close to a hand-held radio at a controlled volume, energetic but not shouting. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Відділення готове. Яке завдання? Зрозумів, міняємо позицію, бігом. Бачу противника, відкрити вогонь. Увага, ми під вогнем, усі в укриття. Будівля під контролем, тримаємо позицію.",
+			"radio": "field",
+			"lines": {
+				"select": [
+					[
+						"Відділення готове.",
+						"Gruppe bereit."
+					],
+					[
+						"Ми тут!",
+						"Zur Stelle!"
+					],
+					[
+						"Командир відділення слухає.",
+						"Gruppenführer hört."
+					],
+					[
+						"Яке завдання?",
+						"Was liegt an?"
+					],
+					[
+						"Слухаємо уважно.",
+						"Wir sind ganz Ohr."
+					],
+					[
+						"Ми на зв'язку.",
+						"Hier, bitte kommen."
+					]
+				],
+				"move": [
+					[
+						"Вперед, рушаймо!",
+						"Vorwärts, los!"
+					],
+					[
+						"За мною!",
+						"Mir nach!"
+					],
+					[
+						"Бігом, бігом!",
+						"Im Laufschritt!"
+					],
+					[
+						"Зрозумів, міняємо позицію.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"Висуваємося.",
+						"Wir gehen vor."
+					]
+				],
+				"attack": [
+					[
+						"Відкрити вогонь!",
+						"Feuer frei!"
+					],
+					[
+						"Бачу противника, вогонь!",
+						"Feind erkannt, Feuer!"
+					],
+					[
+						"В атаку!",
+						"Wir greifen an!"
+					],
+					[
+						"Вперед, вперед!",
+						"Vorwärts!"
+					],
+					[
+						"Б'ємо по цілі.",
+						"Nehmen Ziel unter Feuer."
+					]
+				],
+				"board": [
+					[
+						"По машинах!",
+						"Aufsitzen!"
+					],
+					[
+						"Залазьте, швидше!",
+						"Rein da, Beeilung!"
+					]
+				],
+				"unload": [
+					[
+						"Усі з машини!",
+						"Alle absitzen!"
+					],
+					[
+						"Назовні, швидко!",
+						"Raus, schnell!"
+					]
+				],
+				"capture": [
+					[
+						"Займаємо будівлю.",
+						"Wir besetzen das Gebäude."
+					],
+					[
+						"Беремо будівлю під контроль.",
+						"Gebäude wird gesichert."
+					]
+				],
+				"retreat": [
+					[
+						"Відходимо!",
+						"Wir weichen aus!"
+					],
+					[
+						"Назад, назад!",
+						"Zurück, zurück!"
+					]
+				],
+				"patrol": [
+					[
+						"Ідемо в патруль.",
+						"Wir gehen Streife."
+					],
+					[
+						"Пильнуємо, патруль.",
+						"Augen auf, Patrouille."
+					]
+				],
+				"escort": [
+					[
+						"Ми поруч, не відстаємо.",
+						"Wir bleiben dicht dran."
+					]
+				],
+				"hold": [
+					[
+						"Тримати позицію!",
+						"Stellung halten!"
+					]
+				],
+				"hit": [
+					[
+						"Усі в укриття!",
+						"Deckung!"
+					],
+					[
+						"Ми під вогнем!",
+						"Wir liegen unter Feuer!"
+					],
+					[
+						"Медика сюди!",
+						"Sanitäter!"
+					]
+				],
+				"deny": [
+					[
+						"Ніяк ні.",
+						"Negativ."
+					],
+					[
+						"Це неможливо.",
+						"Unmöglich."
+					]
+				],
+				"ready": [
+					[
+						"Відділення вишикуване.",
+						"Gruppe angetreten."
+					],
+					[
+						"До виходу готові.",
+						"Bereit zum Ausrücken."
+					]
+				],
+				"promoted": [
+					[
+						"Дякую, хлопці зрадіють.",
+						"Danke, das hören die Jungs gern."
+					]
+				],
+				"annoyed": [
+					[
+						"Та не спимо ми, не спимо.",
+						"Wir sind doch schon wach."
+					],
+					[
+						"Скажіть прямо, що сталося.",
+						"Sagen Sie doch einfach, was los ist."
+					],
+					[
+						"Мої черевики і без клацання ходять.",
+						"Meine Stiefel laufen auch ohne Klicken."
+					],
+					[
+						"Я доповім старшині.",
+						"Ich melde das dem Spieß."
+					]
+				]
+			},
+			"units": {
+				"ua_rifle_squad": {
+					"select": [
+						[
+							"Піхота слухає.",
+							"Infanterie hört."
+						],
+						[
+							"Піхота готова.",
+							"Infanterie bereit."
+						]
+					],
+					"ready": [
+						[
+							"Стрілецьке відділення вишикуване.",
+							"Schützengruppe angetreten."
+						]
+					]
+				},
+				"konkurs_team": {
+					"select": [
+						[
+							"Протитанковий загін слухає.",
+							"Panzerabwehr hört."
+						],
+						[
+							"Ракета готова.",
+							"Flugkörper ist bereit."
+						]
+					],
+					"attack": [
+						[
+							"Ракета пішла!",
+							"Flugkörper unterwegs!"
+						],
+						[
+							"Цей танк наш.",
+							"Der Panzer gehört uns."
+						]
+					],
+					"ready": [
+						[
+							"Протитанковий загін готовий.",
+							"Panzerabwehrtrupp bereit."
+						]
+					]
+				},
+				"ua_javelin_team": {
+					"select": [
+						[
+							"Джавелін слухає.",
+							"Javelin hört."
+						],
+						[
+							"Джавелін уже на плечі.",
+							"Javelin ist schon auf der Schulter."
+						]
+					],
+					"attack": [
+						[
+							"Джавелін пішов!",
+							"Javelin ist unterwegs!"
+						]
+					],
+					"ready": [
+						[
+							"Джавелін готовий.",
+							"Javelin-Trupp bereit."
+						]
+					]
+				}
+			}
+		},
+		"engineers": {
+			"description": "Native speaker of Ukrainian, clearly Ukrainian and not Russian, slight warm rural colouring. A Ukrainian combat engineer and truck driver in his late fifties with a warm, rough, very low bass voice. Calm, easy-going, dry humour, a practical craftsman who has seen everything, speaking leisurely over a truck radio. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Інженери слухають. Що будувати будемо? Зробимо, уже виїжджаємо. Розмічаємо майданчик. Нічого, це ми полагодимо. Нас обстрілюють, витягніть нас звідси!",
+			"radio": "vehicle",
+			"lines": {
+				"select": [
+					[
+						"Слухаємо.",
+						"Wir hören."
+					],
+					[
+						"Що робити будемо?",
+						"Was steht an?"
+					],
+					[
+						"Готові до нової роботи.",
+						"Bereit für den nächsten Auftrag."
+					],
+					[
+						"Мотор працює.",
+						"Motor läuft."
+					],
+					[
+						"Інструмент на борту.",
+						"Werkzeug ist an Bord."
+					]
+				],
+				"move": [
+					[
+						"Ми в дорозі.",
+						"Unterwegs."
+					],
+					[
+						"Зробимо.",
+						"Geht klar."
+					],
+					[
+						"Виїжджаємо.",
+						"Wir machen uns auf den Weg."
+					],
+					[
+						"Зрозумів, поїхали.",
+						"Verstanden, wir fahren los."
+					],
+					[
+						"Уже їдемо.",
+						"Sind schon unterwegs."
+					]
+				],
+				"build": [
+					[
+						"Розмічаємо майданчик.",
+						"Baustelle wird eingerichtet."
+					],
+					[
+						"Починаємо роботу.",
+						"Wir fangen an."
+					],
+					[
+						"Заливаємо фундамент.",
+						"Fundament kommt."
+					],
+					[
+						"Уже будуємо.",
+						"Wird gebaut."
+					]
+				],
+				"repair": [
+					[
+						"Це ми полагодимо.",
+						"Das kriegen wir wieder hin."
+					],
+					[
+						"Ремонт триває.",
+						"Reparatur läuft."
+					]
+				],
+				"supply": [
+					[
+						"Забираємо ящики.",
+						"Wir holen die Kisten."
+					],
+					[
+						"Постачання їде.",
+						"Nachschub kommt."
+					]
+				],
+				"retreat": [
+					[
+						"Їдемо назад.",
+						"Wir fahren zurück."
+					],
+					[
+						"Тікаймо звідси.",
+						"Nichts wie weg hier."
+					]
+				],
+				"patrol": [
+					[
+						"Їздимо туди й назад.",
+						"Wir fahren auf und ab."
+					]
+				],
+				"escort": [
+					[
+						"Їдемо слідом.",
+						"Wir fahren hinterher."
+					]
+				],
+				"hit": [
+					[
+						"Нас обстрілюють!",
+						"Wir werden beschossen!"
+					],
+					[
+						"Нам потрібна допомога!",
+						"Wir brauchen Hilfe!"
+					],
+					[
+						"Витягніть нас звідси!",
+						"Holt uns hier raus!"
+					]
+				],
+				"deny": [
+					[
+						"Так не піде.",
+						"Das wird nichts."
+					],
+					[
+						"Ніяк ні.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"До роботи готові.",
+						"Bereit zur Arbeit."
+					]
+				],
+				"promoted": [
+					[
+						"Ну, дякуємо, приємно.",
+						"Na, das ist ja nett."
+					]
+				],
+				"annoyed": [
+					[
+						"Поспішиш, людей насмішиш.",
+						"Wer hetzt, macht sich lächerlich."
+					],
+					[
+						"У нас теж буває перерва.",
+						"Wir haben auch mal Pause."
+					],
+					[
+						"Будете квапити, будуйте самі.",
+						"Wer drängelt, darf selbst bauen."
+					],
+					[
+						"Спокійно, без поспіху.",
+						"Immer mit der Ruhe."
+					]
+				]
+			},
+			"units": {
+				"imr_2": {
+					"select": [
+						[
+							"Інженери слухають.",
+							"Pioniere hören."
+						],
+						[
+							"Сапери на зв'язку, відвал готовий.",
+							"Pioniere hören, Schild ist bereit."
+						]
+					],
+					"ready": [
+						[
+							"Інженерна машина прибула.",
+							"Der Pionierpanzer ist da."
+						]
+					]
+				},
+				"kraz_6322": {
+					"select": [
+						[
+							"Постачання слухає.",
+							"Nachschub hört."
+						],
+						[
+							"КрАЗ слухає, кузов порожній.",
+							"KrAZ hört, Ladefläche ist frei."
+						]
+					],
+					"ready": [
+						[
+							"КрАЗ готовий їхати.",
+							"KrAZ ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"pilots": {
+			"description": "Native speaker of Ukrainian, standard pronunciation, clearly Ukrainian and not Russian. A Ukrainian female military pilot in her mid thirties, clear confident alto, cool, precise and professional, relaxed radio discipline with a hint of dry wit, speaking into an oxygen mask microphone. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Борт на зв'язку. Канал вільний, говоріть. Зрозуміла, новий курс задано. Ціль захоплено, зброя до бою готова. По нас стріляють, ухиляємося. Повертаємося на базу.",
+			"radio": "cockpit",
+			"lines": {
+				"select": [
+					[
+						"Борт на зв'язку.",
+						"Cockpit hört."
+					],
+					[
+						"Канал вільний, говоріть.",
+						"Kanal frei, bitte kommen."
+					],
+					[
+						"До вильоту готові.",
+						"Bereit zum Einsatz."
+					],
+					[
+						"Видимість добра.",
+						"Sicht ist gut."
+					],
+					[
+						"Усі прилади в нормі.",
+						"Alle Anzeigen normal."
+					]
+				],
+				"move": [
+					[
+						"Новий курс задано.",
+						"Neuer Kurs liegt an."
+					],
+					[
+						"Зрозуміла, розвертаємося.",
+						"Verstanden, drehen ein."
+					],
+					[
+						"Ідемо в точку.",
+						"Position wird angeflogen."
+					],
+					[
+						"Уже летимо.",
+						"Unterwegs."
+					],
+					[
+						"Курс підтверджую.",
+						"Kurs bestätigt."
+					]
+				],
+				"attack": [
+					[
+						"Ціль захоплено.",
+						"Ziel aufgefasst."
+					],
+					[
+						"Заходимо на ціль.",
+						"Im Anflug auf das Ziel."
+					],
+					[
+						"Зброя до бою готова.",
+						"Waffen sind scharf."
+					],
+					[
+						"Ціль бачу, атакуємо.",
+						"Ziel in Sicht, wir greifen an."
+					],
+					[
+						"Починаємо атаку.",
+						"Angriff läuft."
+					]
+				],
+				"retreat": [
+					[
+						"Повертаємося на базу.",
+						"Kehren zurück zur Basis."
+					],
+					[
+						"Виходимо з бою, додому.",
+						"Drehen ab, Heimflug."
+					]
+				],
+				"patrol": [
+					[
+						"Патрулюємо небо.",
+						"Fliegen Streife."
+					],
+					[
+						"Кружляємо над районом.",
+						"Wir kreisen über dem Gebiet."
+					]
+				],
+				"escort": [
+					[
+						"Я поруч, прикриваю.",
+						"Ich bin an deiner Seite."
+					]
+				],
+				"hold": [
+					[
+						"Залишаємося в точці.",
+						"Position wird gehalten."
+					]
+				],
+				"hit": [
+					[
+						"У нас влучили!",
+						"Wir sind getroffen!"
+					],
+					[
+						"По нас стріляють, ухиляємося!",
+						"Werden beschossen, weichen aus!"
+					],
+					[
+						"Горить аварійна лампа!",
+						"Warnleuchte ist an!"
+					]
+				],
+				"deny": [
+					[
+						"Ніяк ні.",
+						"Negativ."
+					],
+					[
+						"Не можу.",
+						"Nicht möglich."
+					]
+				],
+				"ready": [
+					[
+						"До зльоту готові.",
+						"Startklar."
+					]
+				],
+				"promoted": [
+					[
+						"Дякую. Кава за мій рахунок.",
+						"Danke. Der Kaffee geht auf mich."
+					]
+				],
+				"annoyed": [
+					[
+						"Я тут не для розваги.",
+						"Ich sitze hier nicht zum Spaß."
+					],
+					[
+						"Хто стільки клацає, хай сам і літає.",
+						"Wer so viel klickt, darf gern selbst fliegen."
+					],
+					[
+						"Пальне, між іншим, дороге.",
+						"Treibstoff ist übrigens teuer."
+					],
+					[
+						"Хтось бавиться з рацією.",
+						"Da spielt doch jemand am Funk."
+					]
+				]
+			},
+			"units": {
+				"mi_24": {
+					"select": [
+						[
+							"Крокодил слухає.",
+							"Krokodil hört."
+						],
+						[
+							"Гвинти крутяться.",
+							"Rotoren drehen."
+						]
+					],
+					"ready": [
+						[
+							"Крокодил до зльоту готовий.",
+							"Krokodil ist startklar."
+						]
+					]
+				},
+				"f_16am": {
+					"select": [
+						[
+							"Винищувач слухає.",
+							"Jäger hört."
+						]
+					],
+					"attack": [
+						[
+							"Противник на радарі.",
+							"Gegner auf dem Radar."
+						]
+					],
+					"ready": [
+						[
+							"Винищувач до зльоту готовий.",
+							"Jäger ist startklar."
+						]
+					]
+				},
+				"su_25": {
+					"select": [
+						[
+							"Штурмовик слухає.",
+							"Schlachtflugzeug hört."
+						]
+					],
+					"attack": [
+						[
+							"Бомби до скидання готові.",
+							"Bomben sind scharf."
+						]
+					],
+					"ready": [
+						[
+							"Штурмовик до зльоту готовий.",
+							"Schlachtflugzeug ist startklar."
+						]
+					]
+				}
+			}
+		},
+		"drones": {
+			"description": "Native speaker of Ukrainian, standard pronunciation, clearly Ukrainian and not Russian. A young Ukrainian male drone operator and signals specialist in his mid twenties with a light, friendly, soft male voice. Quick, focused, a bit nerdy, speaking quietly and close into a headset in a control van. Dry studio recording, perfect audio quality, no background noise.",
+			"sample": "Пункт керування слухає. Картинка є, зв'язок стійкий. Нову точку задано. Ціль позначено, ракета готова до пуску. Обережно, сигнал зникає! Секунду, зараз усе буде.",
+			"radio": "headset",
+			"lines": {
+				"select": [
+					[
+						"Пункт керування слухає.",
+						"Leitstand hört."
+					],
+					[
+						"Картинка є.",
+						"Bild steht."
+					],
+					[
+						"Зв'язок стійкий.",
+						"Verbindung ist stabil."
+					],
+					[
+						"Ми на прийомі.",
+						"Auf Empfang."
+					],
+					[
+						"Сигнал чистий.",
+						"Signal ist klar."
+					]
+				],
+				"move": [
+					[
+						"Нову точку задано.",
+						"Neuer Wegpunkt ist gesetzt."
+					],
+					[
+						"Передаю курс.",
+						"Kurs wird übertragen."
+					],
+					[
+						"Зрозумів, переміщуємося.",
+						"Verstanden, wir verlegen."
+					],
+					[
+						"Зараз зроблю.",
+						"Läuft."
+					],
+					[
+						"Координати прийняв.",
+						"Position übernommen."
+					]
+				],
+				"attack": [
+					[
+						"Ціль позначено.",
+						"Ziel ist markiert."
+					],
+					[
+						"Ракета готова до пуску.",
+						"Lenkwaffe ist scharf."
+					],
+					[
+						"Ціль на екрані, атакую.",
+						"Ziel im Bild, Angriff."
+					],
+					[
+						"Атаку дозволено.",
+						"Angriff freigegeben."
+					]
+				],
+				"retreat": [
+					[
+						"Відходимо назад.",
+						"Wir ziehen uns zurück."
+					],
+					[
+						"Зворотний шлях задано.",
+						"Rückweg ist einprogrammiert."
+					]
+				],
+				"patrol": [
+					[
+						"Будемо наглядати.",
+						"Wir behalten das im Auge."
+					],
+					[
+						"Ведемо пошук.",
+						"Suche läuft."
+					]
+				],
+				"escort": [
+					[
+						"Ідемо за вами.",
+						"Wir hängen uns dran."
+					]
+				],
+				"hold": [
+					[
+						"Тримати позицію, зрозумів.",
+						"Position halten, verstanden."
+					]
+				],
+				"board": [
+					[
+						"Усе збираємо і сідаємо.",
+						"Alles einpacken, wir steigen ein."
+					]
+				],
+				"unload": [
+					[
+						"Ми виходимо.",
+						"Wir steigen aus."
+					]
+				],
+				"capture": [
+					[
+						"Заходимо і займаємо будівлю.",
+						"Wir gehen rein und sichern das Gebäude."
+					]
+				],
+				"hit": [
+					[
+						"Нас обстрілюють!",
+						"Wir werden beschossen!"
+					],
+					[
+						"Сигнал зникає!",
+						"Das Signal bricht ab!"
+					],
+					[
+						"Нас помітили!",
+						"Die haben uns entdeckt!"
+					]
+				],
+				"deny": [
+					[
+						"Технічно неможливо.",
+						"Geht technisch nicht."
+					],
+					[
+						"Ніяк ні.",
+						"Negativ."
+					]
+				],
+				"ready": [
+					[
+						"Систему запущено.",
+						"System hochgefahren."
+					]
+				],
+				"promoted": [
+					[
+						"Ой. Дякую!",
+						"Oh. Danke!"
+					]
+				],
+				"annoyed": [
+					[
+						"Це вам не комп'ютерна гра.",
+						"Das ist hier kein Computerspiel."
+					],
+					[
+						"Не клацайте так часто, комп'ютер зависне.",
+						"Bitte nicht so oft klicken, der Rechner hängt gleich."
+					],
+					[
+						"А перезавантажити пробували?",
+						"Haben Sie es mal mit Neustarten versucht?"
+					],
+					[
+						"Я вас, до речі, теж бачу.",
+						"Ich sehe Sie übrigens auch."
+					]
+				]
+			},
+			"units": {
+				"an_tpq_36": {
+					"select": [
+						[
+							"Радар слухає.",
+							"Radar hört."
+						],
+						[
+							"Антену наведено.",
+							"Antenne ist ausgerichtet."
+						]
+					],
+					"ready": [
+						[
+							"Артилерійський радар працює.",
+							"Artillerieradar läuft."
+						]
+					]
+				},
+				"bukovel_ad": {
+					"select": [
+						[
+							"Станція завад слухає.",
+							"Störsender hört."
+						],
+						[
+							"Тут жодна рація не проб'ється.",
+							"Hier kommt kein Funk mehr durch."
+						]
+					],
+					"ready": [
+						[
+							"Станція завад в ефірі.",
+							"Störsender ist auf Sendung."
+						]
+					]
+				},
+				"mavic_3_team": {
+					"select": [
+						[
+							"Оператори дронів слухають.",
+							"Drohnentrupp hört."
+						],
+						[
+							"Батарея заряджена.",
+							"Akku ist voll."
+						]
+					],
+					"ready": [
+						[
+							"Оператори дронів готові.",
+							"Drohnentrupp bereit."
+						]
+					]
+				},
+				"leleka_100": {
+					"select": [
+						[
+							"Лелека слухає.",
+							"Leleka hört."
+						],
+						[
+							"Лелека все бачить.",
+							"Leleka sieht alles."
+						]
+					],
+					"ready": [
+						[
+							"Лелека в повітрі.",
+							"Leleka ist in der Luft."
+						]
+					]
+				},
+				"ua_tb2": {
+					"select": [
+						[
+							"Байрактар слухає.",
+							"Bayraktar hört."
+						]
+					],
+					"ready": [
+						[
+							"Байрактар у повітрі.",
+							"Bayraktar ist in der Luft."
+						]
+					]
+				}
+			}
+		}
+	}
+}

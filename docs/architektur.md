@@ -366,14 +366,17 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   `drones`, `staff`) und einem Anlass zu, auf Wunsch eigens für eine Einheit (`units`). Die Aufnahme heißt wie der Satz:
   `europe/armor/select_1.ogg`. In anderen Sprachen als Deutsch ist ein Satz ein Paar aus Original und Untertitel.
   `Commander.acted` nennt den Anlass und wer antwortet, `Main._react` nimmt einen Ton, wenn es keine Aufnahme gibt.
-  Eine neue Sprache braucht deshalb nur eine Satzliste und Aufnahmen, keinen Code.
+  Eine neue Sprache braucht deshalb nur eine Satzliste und Aufnahmen, keinen Code. Beim Schreiben zählt das Geschlecht der
+  Stimme: Im Russischen und Ukrainischen heißt „verstanden“ bei einer Frau anders als bei einem Mann.
 - **Aufnahmen** macht `art/voices.py` mit ElevenLabs: Stimmen entwerfen, sprechen lassen, zur Kontrolle zurück in
   Text wandeln, Funkklang darüberlegen. Der Schlüssel liegt außerhalb des Projekts, die Rohfassungen in
-  `hoerproben/` (nicht eingecheckt). Für die Aufnahmen gilt `game/assets/voices/LIZENZ.md`, nicht die GPL.
+  `hoerproben/` (nicht eingecheckt). Der Tarif hat weniger Stimmplätze als das Spiel Rollen, darum löscht `drop` eine
+  Stimme wieder, sobald ihre Sätze aufgenommen sind. Für die Aufnahmen gilt `game/assets/voices/LIZENZ.md`, nicht die GPL.
 - **Klangerzeugung** (`art/sounds`): Ein Knall (`battle.rs`, `Bang`) besteht aus Druckfront, Körper, Grundton und
   Grollen, danach kommt der Nachhall im Freien. Der Körper zwischen 120 und 700 Hz muss bleiben, sonst hört man
   über kleine Lautsprecher nur ein Prasseln. Blech (`buckle`) ist Rauschen durch stark gedämpfte Hohlräume. Reine
-  Töne klängen nach Dose.
+  Töne klängen nach Dose. Nur die Haubitze beruht auf einer fertigen Aufnahme (`recordings/howitzer.wav`). Ihre zweite
+  Fassung ist tiefer gestimmt, die für die Ferne entsteht wie bei allen anderen.
 - **Daten des Spielers** liegen in einem Ordner mit dem Namen des Spiels. `OldFolder` holt beim ersten Start ab, was
   noch unter dem früheren Namen „Command 2000 (Arbeitstitel)“ liegt.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
@@ -553,7 +556,7 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen, ebenso die
   Bordkanonen der Flugzeuge.
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
-- Musik fehlt, und nur Europas Einheiten sprechen bisher. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
+- Musik fehlt. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Liegen zwei Lager so nah beieinander, dass ein Nachschubzentrum beide erreicht, nutzt der Computer nur das nähere. Die
   mitgelieferten Karten sind darauf abgestimmt, darum lässt sich das nicht ohne neue Messung aller Karten ändern.

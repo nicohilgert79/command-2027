@@ -235,9 +235,9 @@ unter Windows in `%APPDATA%\Command 2027\karten`, unter macOS in `~/Library/Appl
 „Öffnen“ zeigt diesen Ordner. Zum Weitergeben genügt die Datei. Wer sie bekommt, zieht sie in das Fenster des
 Editors oder wählt „Datei importieren“.
 
-**Funk:** Wer ausgewählt wird oder einen Befehl bekommt, antwortet in seiner Landessprache, die Lage meldet der
-Gefechtsstand immer auf Deutsch. Bisher sprechen die Einheiten Europas, die übrigen antworten mit einem Ton. In den
-Einstellungen lassen sich Gefecht, Sprache und Umgebung einzeln regeln und Untertitel einschalten.
+**Funk:** Wer ausgewählt wird oder einen Befehl bekommt, antwortet in seiner Landessprache: Englisch, Deutsch,
+Chinesisch, Russisch oder Ukrainisch. Fremde Sprachen haben deutsche Untertitel. Die Lage meldet der Gefechtsstand immer
+auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache und Umgebung einzeln regeln und die Untertitel umstellen.
 
 ## Bedienung
 
@@ -343,8 +343,8 @@ es kein Startplatz besser hat. Ob eine Karte in Ordnung und wie fair sie ist, ze
 Die Texturen beruhen auf Fotografien von ambientCG (CC0), die Schrift ist Barlow (SIL Open Font License), siehe
 [game/assets/QUELLEN.md](game/assets/QUELLEN.md). Aus dem Original stammt keine Grafik.
 
-GPL-3.0-or-later, siehe [LICENSE](LICENSE). Ausgenommen sind nur die Sprachaufnahmen: Sie entstanden mit ElevenLabs
-und haben einen [eigenen Hinweis](game/assets/voices/LIZENZ.md). Das Spiel läuft auch ohne sie.
+GPL-3.0-or-later, siehe [LICENSE](LICENSE). Ausgenommen sind nur die Sprachaufnahmen und der Schuss der Haubitze: Sie
+entstanden mit ElevenLabs und haben einen [eigenen Hinweis](game/assets/voices/LIZENZ.md).
 
 Vorbild für Architektur und Spielmechanik ist der von Electronic Arts unter GPLv3 veröffentlichte
 [Quellcode von Generals](https://github.com/electronicarts/CnC_Generals_Zero_Hour). Bisher ist
