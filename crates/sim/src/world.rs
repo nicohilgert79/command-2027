@@ -49,7 +49,7 @@ pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
 pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
-pub use supply::{BOX_VALUE, Depot};
+pub use supply::{BOX_VALUE, DEPOT_SIZE, Depot};
 pub use teams::{MOST_PLAYERS, Teams};
 pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
@@ -550,12 +550,7 @@ impl World {
             if !world.map.is_buildable(area) {
                 return Err(error(format!("zu wenig Platz an Startpunkt {}", index + 1)));
             }
-            // Das Tor zeigt zur Mitte der Karte, sonst hätte es ein Startplatz weiter als der andere.
-            let facing = if world.map.centre().y < start.y {
-                Facing::North
-            } else {
-                Facing::South
-            };
+            let facing = Self::gate_of(&world.map, start);
             let structure = world.add_structure(owner, base, area, facing);
             world.finish_structure(structure);
 
@@ -587,6 +582,16 @@ impl World {
         }
         world.look_around();
         Ok(world)
+    }
+
+    /// Das Tor der ersten Zentrale zeigt zur Mitte der Karte, sonst hätte es ein Startplatz weiter als
+    /// der andere.
+    pub(crate) fn gate_of(map: &Map, start: Vec2) -> Facing {
+        if map.centre().y < start.y {
+            Facing::North
+        } else {
+            Facing::South
+        }
     }
 
     fn new_id(&mut self) -> EntityId {

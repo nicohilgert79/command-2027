@@ -15,6 +15,7 @@ const FEED_SECONDS := 7.0
 const FEED_LINES := 6
 const GOOD := Color(0.65, 0.88, 0.56)
 const BAD := Color(1.0, 0.52, 0.42)
+const CAUTION := Color(1.0, 0.82, 0.4)
 
 var _notice_tween: Tween
 ## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
@@ -150,6 +151,7 @@ func toggle_players() -> void:
 func show_stores(on: bool) -> void:
 	_status.visible = on
 	_strikes.visible = on
+	_idle.visible = _idle.visible and on
 
 
 ## `states` stammt aus `RtsSimulation.upgrade_states`.

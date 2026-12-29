@@ -358,6 +358,21 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
   Grafikkarte beginnt das Spiel mit „Mittel“.
 
+## Karten-Editor
+
+- **Entwurf** (`MapDraft`): Boden je Zelle und darüber eine Liste von Objekten mit ihrer Fläche. Objekte schützen ihren Platz
+  samt der Fahrspur ringsum, darum kann beim Malen nichts entstehen, was die Simulation später ablehnt. Lesen und Schreiben
+  ergibt wieder dieselbe Datei. Rückgängig merkt sich ganze Entwürfe, auch über „Neu“ und „Öffnen“ hinweg.
+- **Spiegelung:** `MapDraft.images` liefert zu jeder Fläche ihre Spiegelbilder. Malen, Aufstellen, Verschieben und Wegräumen
+  gehen alle darüber.
+- **Prüfung** (`rts_sim::survey`): baut die Karte auf wie eine Partie und sucht von jedem Startplatz die Fahrwege zu allen
+  Zielen. Fehler verhindern eine Partie, Hinweise nennen Startplätze, die es deutlich weiter haben als der beste. Dieselbe
+  Prüfung müssen alle mitgelieferten Karten ohne Hinweis bestehen.
+- **Fairness:** `survey::trial` lässt Computer mit gleicher Nation gegeneinander spielen und wechselt dabei Nation,
+  Schwerpunkt und Reihenfolge. Die Brücke verteilt die Partien auf die Hälfte der Kerne (`trials.rs`). Auffällig ist ein
+  Platz erst ab zwei Standardabweichungen.
+- **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
+
 ## Computergegner
 
 `crates/sim/src/computer.rs` sieht die Welt durch denselben Nebel wie ein Mensch und gibt dieselben
@@ -467,8 +482,8 @@ Was dabei zählt, von stark nach schwach:
 | Russland | günstig und schnell gebaut, streut mehr als westliches Gerät |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
-Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ gewinnt gegen „Leicht“ neun von zehn Partien,
-„Schwer“ gegen „Mittel“ je nach Karte 80 bis 92 %. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
+Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ gewinnt gegen „Leicht“ gut acht von zehn Partien,
+„Schwer“ gegen „Mittel“ je nach Karte 85 bis 89 %. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
 zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpufften.
 
 ## Vergleich mit dem Original
@@ -486,8 +501,6 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
-- In der Kleinstadt gewinnt zwischen gleichen Computern der untere Startplatz etwa zwei Drittel der Partien. Die
-  Ursache ist offen, auf den anderen Karten ist es ausgeglichen.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
 - Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
 - Werkstatt, Forschungszentrum, Nachschubzentrum und Stellungen unterscheiden sich je Fraktion nur in Material,

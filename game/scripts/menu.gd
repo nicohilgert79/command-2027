@@ -1,10 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Menu
 extends PanelContainer
-## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände und Einstellungen. Während einer
-## Partie dient dieselbe Startseite als Pausenmenü.
+## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände, Karten-Editor und Einstellungen.
+## Während einer Partie dient dieselbe Startseite als Pausenmenü.
 
 signal start_requested(map: String, seats: Array[Dictionary], supplies: int)
+signal test_requested(map: String, watches: bool)
 signal resume_requested
 signal save_requested(title: String)
 signal load_requested(file: String)
@@ -18,6 +19,9 @@ const MUTED := Color(0.75, 0.8, 0.74)
 var lobby := Lobby.new()
 var saves_page := SavesPage.new()
 var settings_page := SettingsPage.new()
+var editor := MapEditor.new()
+## Die laufende Partie probiert eine Karte aus. Danach geht es im Editor weiter.
+var is_trying := false
 ## Läuft im Hintergrund eine Partie, die man fortsetzen kann?
 var can_resume := false
 
@@ -35,9 +39,13 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", shade)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_add_home()
-	for page: Array in [["Gefecht", lobby], ["Spielstände", saves_page], ["Einstellungen", settings_page]]:
+	for page: Array in [["Gefecht", lobby], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Einstellungen", settings_page]]:
 		_add_page(page[0], page[1])
 	lobby.start_requested.connect(start_requested.emit)
+	editor.saved.connect(func() -> void: lobby.list_maps())
+	editor.test_requested.connect(func(map: String, watches: bool) -> void:
+		is_trying = true
+		test_requested.emit(map, watches))
 	saves_page.save_requested.connect(save_requested.emit)
 	saves_page.load_requested.connect(load_requested.emit)
 	saves_page.replay_requested.connect(replay_requested.emit)
@@ -76,7 +84,12 @@ func open(message: String, resumable: bool) -> void:
 	can_resume = resumable
 	_message.text = message
 	_fill_home()
-	open_page(_home)
+	if is_trying and not resumable:
+		is_trying = false
+		editor.tell("Zurück vom Ausprobieren. Der Entwurf ist, wie du ihn verlassen hast.")
+		open_page(editor)
+	else:
+		open_page(_home)
 	show()
 
 
@@ -124,7 +137,7 @@ func _add_page(title: String, page: Control) -> void:
 	add_child(margin)
 	var frame := PanelContainer.new()
 	margin.add_child(frame)
-	if page != lobby:
+	if page not in [lobby, editor]:
 		frame.custom_minimum_size.x = 800
 		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var lines := VBoxContainer.new()
@@ -152,7 +165,7 @@ func _fill_home() -> void:
 	if can_resume:
 		_add_choice("Weiterspielen", resume_requested.emit, true)
 		_add_choice("Speichern und Laden", _open_saves)
-		_add_choice("Gefecht beenden", leave_requested.emit)
+		_add_choice("Zurück zum Editor" if is_trying else "Gefecht beenden", leave_requested.emit)
 	else:
 		_latest = {}
 		for notes in Saves.list():
@@ -164,6 +177,7 @@ func _fill_home() -> void:
 			_add_choice("Fortsetzen", func() -> void: load_requested.emit(_latest.file), true).tooltip_text = "%s, %s Minuten\n%s" % [_latest.map, clock, Saves.when(_latest)]
 		_add_choice("Gefecht", open_page.bind(lobby), _latest.is_empty())
 		_add_choice("Spielstände und Wiederholungen", _open_saves)
+		_add_choice("Karten-Editor", open_page.bind(editor))
 	_add_choice("Feldhandbuch  [F1]", handbook_requested.emit)
 	_add_choice("Einstellungen", open_page.bind(settings_page))
 	_add_choice("Beenden", func() -> void: get_tree().quit())

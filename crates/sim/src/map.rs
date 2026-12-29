@@ -907,6 +907,39 @@ impl Map {
         region
     }
 
+    /// Wie weit es von dort zu jeder Zelle ist, in Zehnteln einer Zelle. `u32::MAX` heißt, dass kein Weg
+    /// hinführt. Der Boden spielt keine Rolle.
+    pub(crate) fn distances(&self, from: Vec2, gait: Gait) -> Vec<u32> {
+        let mut ways = vec![u32::MAX; self.terrain.len()];
+        let mut open = BinaryHeap::new();
+        if let Some(start) = self.way_out(from, gait) {
+            ways[self.index(start)] = 0;
+            open.push(Reverse((0, start)));
+        }
+        while let Some(Reverse((way, (x, y)))) = open.pop() {
+            if way > ways[self.index((x, y))] {
+                continue;
+            }
+            for (dx, dy, step) in NEIGHBOURS {
+                let corners = [(x + dx, y + dy), (x + dx, y), (x, y + dy)];
+                if corners.iter().all(|c| self.is_open_cell(*c, gait)) {
+                    let index = self.index(corners[0]);
+                    if way + step < ways[index] {
+                        ways[index] = way + step;
+                        open.push(Reverse((way + step, corners[0])));
+                    }
+                }
+            }
+        }
+        ways
+    }
+
+    /// Kann auf dieser Zelle ein Gebäude stehen?
+    pub(crate) fn is_building_ground(&self, cell: Cell) -> bool {
+        let index = self.index(cell);
+        self.is_free(cell) && self.terrain[index] != Terrain::Forest && self.walls[index].is_none()
+    }
+
     /// Entfernt Zwischenpunkte, die sich auf gerader Linie überspringen lassen, ohne dass der Weg
     /// dadurch über schlechteren Boden führt.
     fn straighten(&self, points: &[Vec2], costs: &Costs) -> Vec<Vec2> {

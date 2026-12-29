@@ -23,6 +23,7 @@ pub mod projects;
 pub mod rng;
 pub mod rules;
 pub mod scenario;
+pub mod survey;
 pub mod upgrades;
 pub mod world;
 

@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -30,6 +30,7 @@ func _run() -> void:
 	Saves.folder = _folder
 	Landscapes.own_folder = _folder
 	Lobby.file = _folder.path_join("gefecht.cfg")
+	MapEditor.draft_file = _folder.path_join("entwurf.karte")
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 	await process_frame
@@ -97,6 +98,8 @@ func _run() -> void:
 				await _test_saves()
 			"ruse":
 				await _test_ruse()
+			"editor":
+				await _test_editor()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -1697,6 +1700,108 @@ func _test_assembly_line() -> void:
 	_advance(1)
 	await process_frame
 
+
+
+## Karten-Editor: malen, spiegeln, aufstellen, prüfen, speichern, ausprobieren.
+func _test_editor() -> void:
+	var menu: Menu = _main._hud.menu
+	var editor := menu.editor
+	var draft := editor.draft
+	var canvas := editor.canvas
+	menu.open("", false)
+	menu.open_page(editor)
+	await process_frame
+	await process_frame
+	_check(editor.is_visible_in_tree() and draft.size == Vector2i(104, 72), "der Editor beginnt mit einer leeren Karte")
+	editor.check()
+	_check(editor._test.disabled and editor._remarks.get_child_count() > 0, "ohne Startplätze lässt sie sich nicht testen")
+
+	editor._choose("~")
+	editor._brush_width.value = 3
+	await _drag(canvas.get_global_rect().position + canvas.spot_of(Vector2i(30, 20)), canvas.get_global_rect().position + canvas.spot_of(Vector2i(40, 20)))
+	_check(draft.symbol_at(Vector2i(35, 20)) == "~" and draft.symbol_at(Vector2i(104 - 36, 72 - 21)) == "~", "Ziehen malt Wasser und dreht es auf die andere Seite")
+	editor._step(true)
+	_check(draft.symbol_at(Vector2i(35, 20)) == "." and draft.can_redo(), "Rückgängig nimmt beides zurück")
+	editor._step(false)
+
+	editor._choose("1")
+	await _click(canvas.get_global_rect().position + canvas.spot_of(Vector2i(14, 36)), MOUSE_BUTTON_LEFT)
+	_check(draft.count("1") == 2, "ein Klick stellt zwei Startplätze auf")
+	editor._choose("$")
+	await _click(canvas.get_global_rect().position + canvas.spot_of(Vector2i(35, 20)), MOUSE_BUTTON_LEFT)
+	_check(draft.count("$") == 2 and draft.symbol_at(Vector2i(35, 20)) == ".", "ein Lager im Wasser bekommt festen Boden")
+	await _click(canvas.get_global_rect().position + canvas.spot_of(Vector2i(14, 38)), MOUSE_BUTTON_LEFT)
+	_check(draft.count("$") == 2, "auf dem Startplatz ist kein Platz für ein Lager")
+	draft.paint([Vector2i(35, 20)] as Array[Vector2i], "#")
+	_check(draft.symbol_at(Vector2i(35, 20)) == ".", "unter das Lager lässt sich kein Fels malen")
+	await _drag(canvas.get_global_rect().position + canvas.spot_of(Vector2i(35, 20)), canvas.get_global_rect().position + canvas.spot_of(Vector2i(35, 30)))
+	_check(draft.object_at(Vector2i(35, 30)) >= 0 and draft.object_at(Vector2i(104 - 36, 72 - 31)) >= 0, "Lager lassen sich mitsamt Spiegelbild verschieben")
+	for spot: Array in [["o", Vector2i(20, 12)], ["K", Vector2i(50, 20)], ["h", Vector2i(60, 10)], ["h", Vector2i(63, 10)]]:
+		_check(draft.place(spot[0], spot[1]) == "", "%s findet Platz" % spot[0])
+	editor.check()
+	_check(not editor._test.disabled and editor._remarks.get_child_count() == 1 and canvas.marks.is_empty(), "die Prüfung ist zufrieden")
+	_check(editor._table.get_child_count() == 15, "sie nennt die Wege beider Plätze")
+	draft.remember()
+	draft.mirror = MapDraft.Mirror.NONE
+	for y in 72:
+		draft.paint([Vector2i(41, y)] as Array[Vector2i], "~")
+	editor.check()
+	_check(editor._test.disabled and not canvas.marks.is_empty(), "ein Fluss ohne Brücke fällt ihr auf")
+	editor._step(true)
+
+	var before := Landscapes.all().size()
+	draft.title = "Prüf Straße"
+	var text := draft.write()
+	_check(editor.save_map() and draft.file.get_file() == "pruef_strasse.txt", "Speichern legt eine Datei mit ihrem Namen an")
+	_check(Landscapes.all().size() == before + 1 and menu.lobby._cards[-1].notes.name == "Prüf Straße", "sie steht bei den Gefechten zur Wahl")
+	var copy := MapDraft.new()
+	copy.sizes = draft.sizes
+	_check(copy.read(text) and copy.write() == text, "gelesen und geschrieben ist sie dieselbe")
+	editor.import_map("res://project.godot")
+	_check(draft.title == "Prüf Straße", "eine fremde Datei nimmt er nicht an")
+
+	editor._measure.button_pressed = true
+	editor._simulation.start_trials(_main._scenario, draft.write(), 2)
+	for i in 1200:
+		if _simulation.trials().played >= 2:
+			break
+		await create_timer(0.05).timeout
+	editor._show_trials()
+	_check(_simulation.trials().played == 2 and editor._result.get_child_count() == 3, "zwei Probepartien ergeben zwei Balken und ein Urteil")
+	editor._measure.button_pressed = false
+
+	editor._try(true)
+	await process_frame
+	_check(_main._running and _main._watching and _simulation.viewer == -1 and not _main._hud._idle.visible, "Ansehen zeigt das Gelände ohne Gegner")
+	_check(_simulation.map_text() == draft.write(), "und zwar den Entwurf")
+	_main._leave()
+	_check(menu.visible and editor.is_visible_in_tree(), "danach geht es im Editor weiter")
+	editor._try(false)
+	await process_frame
+	_check(_main._running and not _main._watching and _world.structures.size() == 1, "Testen beginnt ein Gefecht")
+	_main._leave()
+	for map: String in Landscapes.MAPS:
+		var source := Landscapes.read(map)
+		_check(copy.read(source) and _same_cells(source, copy.write()), "%s übersteht Lesen und Schreiben" % map)
+	copy.clear(Vector2i(96, 96))
+	for mirror: MapDraft.Mirror in range(1, 7):
+		copy.mirror = mirror
+		copy.clear(Vector2i(96, 96))
+		_check(copy.place("1", Vector2i(20, 11)) == "", "Spiegelung %d stellt Startplätze auf" % mirror)
+		_check(copy.count("1") == [1, 2, 2, 2, 4, 4, 8][mirror] and copy.read(copy.write()), "es sind so viele wie erwartet: %d" % copy.count("1"))
+	draft.clear(Vector2i(104, 72))
+	menu.go_back()
+
+
+## Nur Reste unvollständiger Häuserblocks dürfen zu Boden werden.
+func _same_cells(one: String, other: String) -> bool:
+	var before := Landscapes.rows(one)
+	var after := Landscapes.rows(other)
+	for y in before.size():
+		for x in before[y].length():
+			if before[y][x] != after[y][x] and (before[y][x] not in "hH" or after[y][x] != "."):
+				return false
+	return before.size() == after.size()
 
 
 ## Forschung an der Kaserne, Nebelwand und eine Attrappe.

@@ -18,6 +18,7 @@ use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Form, Mobility, Role, RuleFiles,
     StructureType, UnitType,
 };
+use rts_sim::survey::{is_lopsided, survey};
 use rts_sim::world::{
     Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal,
     SMOKE_RELOAD, Stage, Structure, Task, Unit, View,
@@ -26,6 +27,10 @@ use rts_sim::{
     Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Fx, Game, Map, PlayerCommand,
     PlayerId, Rules, Scenario, Setup, TICKS_PER_SECOND, Vec2, World,
 };
+
+mod trials;
+
+use trials::Trials;
 
 struct RtsExtension;
 
@@ -72,6 +77,7 @@ struct RtsSimulation {
     viewer: i32,
     rules: Option<Arc<Rules>>,
     game: Option<Session>,
+    trials: Option<Trials>,
 }
 
 #[godot_api]
@@ -185,6 +191,80 @@ impl RtsSimulation {
         map.map_or(PackedVector2Array::new(), |map| {
             map.starts().iter().copied().map(point).collect()
         })
+    }
+
+    /// Prüft eine Karte: `remarks` mit `text`, `is_fatal` (damit beginnt keine Partie) und `position`
+    /// (oder null), dazu `prospects` mit den Fahrwegen jedes Startplatzes in Metern, -1 ohne Weg, und
+    /// `room`, seinem Bauland in Zellen.
+    #[func]
+    fn survey(&self, scenario: String, map: String) -> VarDictionary {
+        let scenario = Scenario::from_ron(&scenario);
+        let (Ok(rules), Ok(scenario)) = (self.known_rules(), scenario) else {
+            return VarDictionary::new();
+        };
+        let result = survey(&rules, &map, &scenario.base);
+        let remarks = result.remarks.iter().map(|remark| {
+            vdict! {
+                "text" => remark.text.as_str(),
+                "is_fatal" => remark.is_fatal,
+                "position" => &remark.at.map(point).map_or(Variant::nil(), |at| at.to_variant()),
+            }
+        });
+        let way = |way: Option<u32>| way.map_or(-1, i64::from);
+        let prospects = result.prospects.iter().map(|prospect| {
+            vdict! {
+                "depot" => way(prospect.depot),
+                "next_depot" => way(prospect.next_depot),
+                "oil" => way(prospect.oil),
+                "landmark" => way(prospect.landmark),
+                "enemy" => way(prospect.enemy),
+                "room" => prospect.room,
+            }
+        });
+        vdict! {
+            "remarks" => &remarks.collect::<Array<VarDictionary>>(),
+            "prospects" => &prospects.collect::<Array<VarDictionary>>(),
+        }
+    }
+
+    /// Lässt nebenher Computer auf dieser Karte gegeneinander spielen, jeden für sich und alle mit derselben
+    /// Nation. Den Stand liefert [`Self::trials`].
+    #[func]
+    fn start_trials(&mut self, scenario: String, map: String, matches: u32) -> GString {
+        self.trials = None;
+        let places = Map::from_text(&map).map(|m| m.starts().len());
+        let parts = (self.known_rules(), Scenario::from_ron(&scenario), places);
+        match parts {
+            (Ok(rules), Ok(scenario), Ok(places)) => {
+                self.trials = Some(Trials::start(&rules, &scenario, &map, places, matches));
+                GString::new()
+            }
+            (Err(error), _, _) | (_, Err(error), _) | (_, _, Err(error)) => message(&error),
+        }
+    }
+
+    /// Stand der Probepartien: `played`, `total`, `undecided`, `wins` je Startplatz, `is_lopsided`, wenn der
+    /// Zufall den Unterschied nicht mehr erklärt, und `error`. Leer, wenn keine liefen.
+    #[func]
+    fn trials(&self) -> VarDictionary {
+        let Some(trials) = &self.trials else {
+            return VarDictionary::new();
+        };
+        let tally = trials.tally();
+        let wins: PackedInt32Array = tally.wins.iter().map(|w| *w as i32).collect();
+        vdict! {
+            "played" => tally.played,
+            "total" => trials.total,
+            "undecided" => tally.undecided,
+            "wins" => &wins,
+            "is_lopsided" => is_lopsided(&tally.wins),
+            "error" => tally.error.as_str(),
+        }
+    }
+
+    #[func]
+    fn stop_trials(&mut self) {
+        self.trials = None;
     }
 
     /// Inhalt eines Spielstands, leer ohne Partie
@@ -752,6 +832,7 @@ impl RtsSimulation {
                 vdict! {
                     "id" => landmark.id.as_str(),
                     "name" => landmark.name.as_str(),
+                    "symbol" => landmark.symbol.to_string().as_str(),
                     "size" => Vector2::new(landmark.size.0 as f32, landmark.size.1 as f32) * CELL_SIZE as f32,
                     "sight" => landmark.sight * CELL_SIZE,
                     "air_watch" => landmark.air_watch.to_num::<f32>(),

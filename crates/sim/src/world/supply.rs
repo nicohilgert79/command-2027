@@ -13,7 +13,7 @@ use crate::rules::{DataError, Role, Rules};
 /// Wert einer Kiste.
 pub const BOX_VALUE: u32 = 75;
 /// Breite und Tiefe eines Lagers in Zellen.
-const DEPOT_SIZE: (i32, i32) = (5, 3);
+pub const DEPOT_SIZE: (i32, i32) = (5, 3);
 const LOAD_TICKS_PER_BOX: u32 = TICKS_PER_SECOND;
 const UNLOAD_TICKS: u32 = 2 * TICKS_PER_SECOND;
 /// So weit fährt ein Transporter von sich aus zum nächsten Lager.

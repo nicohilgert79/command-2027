@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
-Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf fünf Karten.
+Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf fünf Karten, dazu einem Karten-Editor.
 Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
 Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
@@ -223,6 +223,16 @@ an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält
 sich deshalb auch als Wiederholung ansehen: mit bis zu achtfachem Tempo und aus der Sicht jedes Spielers. Die letzte
 beendete Partie bleibt immer erhalten. Spielstände passen nur zu der Fassung des Spiels, mit der sie entstanden sind.
 
+**Karten-Editor:** Im Hauptmenü öffnest du eine leere Karte oder nimmst eine mitgelieferte als Vorlage. Links wählst du
+Gelände oder Objekte, die linke Maustaste malt und stellt auf, die rechte räumt weg, die mittlere verschiebt den
+Ausschnitt. Gespiegelt entsteht alles auf jeder Seite zugleich. Rechts steht, was noch nicht stimmt und wie weit es jeder
+Startplatz zu Lagern, Öl und Gegnern hat. „Fairness messen“ lässt dazu Computer gegeneinander spielen. „Ansehen“ und
+„Testen“ wechseln sofort auf die Karte und wieder zurück.
+
+Jede eigene Karte ist eine einzelne Textdatei, unter Linux in `~/.local/share/godot/app_userdata/Command 2000 (Arbeitstitel)/karten`.
+„Öffnen“ zeigt diesen Ordner. Zum Weitergeben genügt die Datei. Wer sie bekommt, zieht sie in das Fenster des
+Editors oder wählt „Datei importieren“.
+
 ## Bedienung
 
 | Eingabe | Wirkung |
@@ -295,7 +305,7 @@ die sechs großen Gebäude je Fraktion in `american_buildings.gd` und den andere
 
 Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 
-Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
+Karten entstehen am einfachsten im Karten-Editor. Es sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
 `1` bis `8` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
 und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,

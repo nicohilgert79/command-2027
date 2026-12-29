@@ -120,9 +120,17 @@ static func all() -> Array[String]:
 	var maps := MAPS.duplicate()
 	if DirAccess.dir_exists_absolute(own_folder):
 		for file in DirAccess.get_files_at(own_folder):
-			if file.ends_with(".txt"):
+			if file.ends_with(".txt") and is_sound(read(own_folder.path_join(file))):
 				maps.append(own_folder.path_join(file))
 	return maps
+
+
+## Taugt der Text als Karte? Eigene Karten kommen auch aus fremder Hand.
+static func is_sound(map: String) -> bool:
+	if not LOOKS.has(about(map).landscape):
+		return false
+	var lines := rows(map)
+	return not lines.is_empty() and lines.size() <= MapDraft.LARGEST and lines[0].length() <= MapDraft.LARGEST and RtsSimulation.starts(map).size() >= 2
 
 
 ## Inhalt der Kartendatei.
@@ -182,24 +190,32 @@ static func look(map: String) -> Dictionary:
 static func overview(map: String) -> Image:
 	var colors := look(map)
 	var lines := rows(map)
+	var tones: Dictionary[String, Color] = {}
 	var picture := Image.create(lines[0].length(), lines.size(), false, Image.FORMAT_RGB8)
 	for y in picture.get_height():
 		for x in picture.get_width():
-			var color: Color = colors.overview
-			match lines[y][x]:
-				"~": color = (colors.water_shallow as Color).lightened(0.12)
-				"#": color = colors.overview_rock
-				"f": color = colors.overview_forest
-				"^": color = colors.overview_hill
-				"=": color = colors.overview_road
-				":": color = colors.overview_soft
-				"h": color = colors.overview_town
-				"H": color = (colors.overview_town as Color).lightened(0.12)
-				"R", "T": color = (colors.overview_town as Color).lightened(0.25)
-				"P": color = (colors.overview_road as Color).lightened(0.15)
-				"g": color = (colors.overview_road as Color).darkened(0.45)
-			picture.set_pixel(x, y, color)
+			var symbol := lines[y][x]
+			if not tones.has(symbol):
+				tones[symbol] = tone(colors, symbol)
+			picture.set_pixel(x, y, tones[symbol])
 	return picture
+
+
+## Farbe eines Zeichens auf der Übersicht. `colors` ist einer der Einträge aus `LOOKS`.
+static func tone(colors: Dictionary, symbol: String) -> Color:
+	match symbol:
+		"~": return (colors.water_shallow as Color).lightened(0.12)
+		"#": return colors.overview_rock
+		"f": return colors.overview_forest
+		"^": return colors.overview_hill
+		"=": return colors.overview_road
+		":": return colors.overview_soft
+		"h": return colors.overview_town
+		"H": return (colors.overview_town as Color).lightened(0.12)
+		"R", "T": return (colors.overview_town as Color).lightened(0.25)
+		"P": return (colors.overview_road as Color).lightened(0.15)
+		"g": return (colors.overview_road as Color).darkened(0.45)
+	return colors.overview
 
 
 ## Himmel, Licht und Dunst.

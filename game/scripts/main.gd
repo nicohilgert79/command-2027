@@ -102,6 +102,7 @@ func _ready() -> void:
 	start(1, 3, 1)
 	_set_running(false)
 	_hud.menu.lobby.fill(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
+	_hud.menu.editor.fill(_simulation, _scenario, _world.structure_types, _world.landmark_types)
 	_hud.show_menu(GREETING)
 
 
@@ -113,6 +114,7 @@ func _connect_menu() -> void:
 		map = wanted
 		begin(seats, supplies)
 		_keeps = _running)
+	menu.test_requested.connect(_try_map)
 	menu.resume_requested.connect(_toggle_pause)
 	menu.save_requested.connect(func(title: String) -> void: _save(Saves.fresh_name(), title))
 	menu.load_requested.connect(_load)
@@ -209,9 +211,23 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	])
 
 
+## Probiert eine Karte aus dem Editor aus: gegen lauter Computer oder nur zum Ansehen.
+func _try_map(wanted: String, watches: bool) -> void:
+	var before := map
+	map = wanted
+	var seats: Array[Dictionary] = []
+	for place in Landscapes.starts(Landscapes.read(map)).size():
+		seats.append({faction = (place + 1) % _simulation.faction_names().size(), team = 0, start = place, computer = -1 if watches or place == 0 else 1, color = place})
+	begin(seats, 0, watches)
+	map = before
+	if not _running:
+		_hud.menu.editor.tell("Auf dieser Karte lässt sich keine Partie beginnen.", Hud.BAD)
+
+
 ## Beginnt eine Partie auf der Karte `map`. `seats` ist wie in `Lobby.resolve` aufgebaut, bei `supplies` 0
-## gilt der Nachschub aus dem Szenario. Sitzt auf dem ersten Platz ein Computer, schaut der Spieler zu.
-func begin(seats: Array[Dictionary], supplies := 0) -> void:
+## gilt der Nachschub aus dem Szenario. Sitzt auf dem ersten Platz ein Computer oder gilt `watches`, schaut der
+## Spieler zu.
+func begin(seats: Array[Dictionary], supplies := 0, watches := false) -> void:
 	var scenario := _scenario
 	if supplies > 0:
 		scenario = RegEx.create_from_string("\\bsupplies: *\\d+").sub(scenario, "supplies: %d" % supplies)
@@ -220,7 +236,7 @@ func begin(seats: Array[Dictionary], supplies := 0) -> void:
 		_hud.show_menu(error)
 		return
 	_keeps = false
-	_open(seats, PLAYER if seats[0].computer < 0 else -1)
+	_open(seats, PLAYER if seats[0].computer < 0 and not watches else -1)
 
 
 ## Baut alles für die Partie auf, die gerade in der Simulation liegt. `own` ist der Platz des Spielers oder
