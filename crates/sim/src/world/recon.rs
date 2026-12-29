@@ -16,8 +16,6 @@ const SETUP_TICKS: u32 = 2 * TICKS_PER_SECOND;
 const TRACE_TICKS: u32 = 8 * TICKS_PER_SECOND;
 /// Das Radar kennt nur den Ort des Abschusses. Fährt das Geschütz weiter weg, ist die Spur kalt.
 const TRACE_RADIUS: Fx = Fx::const_from_int(8);
-/// So weit daneben schlägt eine gestörte Drohne ein, mindestens und höchstens.
-const DRIFT: (Fx, Fx) = (Fx::const_from_int(14), Fx::const_from_int(30));
 
 /// Fremdes Geschütz, das ein Radar beim Schießen geortet hat.
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
@@ -39,7 +37,7 @@ pub(super) struct Emitter {
 }
 
 impl Emitter {
-    fn disturbs(&self, owner: PlayerId, pos: Vec2) -> bool {
+    pub(super) fn disturbs(&self, owner: PlayerId, pos: Vec2) -> bool {
         self.foes & bit(owner) != 0 && self.pos.is_within(pos, self.range)
     }
 }
@@ -192,32 +190,6 @@ impl World {
                     self.sights[self.teams.of(*player)].trace(id, pos, self.tick + TRACE_TICKS);
                 }
             }
-        }
-    }
-
-    /// Drohnen im Anflug verlieren im Umkreis eines Störsenders ihr Ziel und stürzen daneben ab.
-    pub(super) fn divert_drones(&mut self) {
-        let rules = &self.rules;
-        let is_drone = |weapon: usize| rules.weapons[weapon].is_drone;
-        if !self.projectiles.iter().any(|p| is_drone(p.weapon)) {
-            return;
-        }
-        let emitters = emitters(rules, self.teams, &self.units);
-        for shell in &mut self.projectiles {
-            let is_hit = |e: &Emitter| e.disturbs(shell.owner, shell.pos);
-            if shell.is_jammed || !is_drone(shell.weapon) || !emitters.iter().any(is_hit) {
-                continue;
-            }
-            shell.is_jammed = true;
-            shell.target = None;
-            let left = Fx::from_num(shell.ticks_left);
-            let drift = DRIFT.0 + (DRIFT.1 - DRIFT.0) * self.rng.fraction();
-            shell.velocity += self.rng.angle().unit() * drift / left;
-            self.events.push(Event::Jammed {
-                owner: shell.owner,
-                pos: shell.pos,
-                weapon: shell.weapon,
-            });
         }
     }
 }

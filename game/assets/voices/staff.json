@@ -83,6 +83,9 @@
 				"strike_jammed": [
 					"Unser Drohnenschlag ist gestört."
 				],
+				"drone_jammed": [
+					"Unsere Drohne ist gestört."
+				],
 				"no_site": [
 					"Hier können wir nicht bauen."
 				],

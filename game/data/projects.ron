@@ -74,7 +74,7 @@
         id: "vests", name: "Schutzwesten", structure: "barracks",
         text: "Alle Trupps halten mehr aus.",
         cost: 700, time_s: 30,
-        boosts: [([Infantry, AntiTankTeam, DroneTeam], (armor: 15))],
+        boosts: [([Infantry, AntiTankTeam, DroneTeam, AttackDroneTeam], (armor: 15))],
         gear: {
             Usa: (name: "Modular Scalable Vest", reality: (
                 status: InService,
@@ -107,7 +107,7 @@
         id: "night_vision", name: "Nachtsichtgeräte", structure: "barracks",
         text: "Alle Trupps sehen weiter und treffen besser.",
         cost: 800, time_s: 35,
-        boosts: [([Infantry, AntiTankTeam, DroneTeam], (sight: 15, accuracy: 15))],
+        boosts: [([Infantry, AntiTankTeam, DroneTeam, AttackDroneTeam], (sight: 15, accuracy: 15))],
         gear: {
             Usa: (name: "ENVG-B", reality: (
                 status: InService,

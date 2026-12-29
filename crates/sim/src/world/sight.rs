@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::pilots::CAMERA_SIGHT;
 use super::recon::Trace;
 use super::{
     Barrier, Contact, Depot, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
@@ -149,6 +150,7 @@ impl World {
             map,
             tick,
             clouds,
+            projectiles,
             ..
         } = self;
         for unit in units.iter_mut() {
@@ -201,6 +203,10 @@ impl World {
                     EXPOSED_SIGHT
                 };
                 look(unit.pos, radius);
+            }
+            let steered = projectiles.iter().filter(|p| p.is_steered());
+            for drone in steered.filter(|p| is_ours(p.owner)) {
+                look(drone.pos, CAMERA_SIGHT);
             }
             for structure in structures.iter().filter(|s| is_ours(s.owner)) {
                 let has_power = powered[usize::from(structure.owner.0)];

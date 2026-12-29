@@ -5,7 +5,7 @@ mod common;
 
 use common::{by, knows, rules, run_until, set_count, units_of, with_role, world_with};
 use rts_sim::map::Facing;
-use rts_sim::rules::{Flight, Role};
+use rts_sim::rules::{Flight, Role, WeaponType};
 use rts_sim::world::{Order, Refusal, View};
 use rts_sim::{Command, Computer, Difficulty, EntityId, Focus, Fx, PlayerId, Vec2, World};
 
@@ -252,8 +252,10 @@ fn buildings_see_everyone_who_can_shoot_at_them() {
     // Schläge aus der Ferne kommen von außerhalb der Karte.
     let weapons = rules.units.iter().filter_map(|u| u.weapon);
     let weapons = weapons.map(|w| &rules.weapons[w]);
-    // Gegen Artillerie hilft nur Aufklärung, gegen Flugabwehrwaffen muss sich kein Gebäude wehren.
-    let direct = weapons.filter(|w| w.flight != Flight::Ballistic && w.can_hit(false));
+    // Gegen Artillerie und Drohnen hilft nur Aufklärung, gegen Flugabwehrwaffen muss sich kein Gebäude
+    // wehren.
+    let relies_on_others = |w: &WeaponType| w.flight == Flight::Ballistic || w.is_drone;
+    let direct = weapons.filter(|w| !relies_on_others(w) && w.can_hit(false));
     let range = direct.map(|w| w.range).max().unwrap();
     // Pipelines sind viel zu lang, um sie zu bewachen.
     for structure in rules.structures.iter().filter(|s| s.form.is_building()) {

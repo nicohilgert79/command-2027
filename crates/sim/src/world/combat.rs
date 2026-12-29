@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::pilots::WORTHWHILE;
 use super::progress::Loss;
 use super::{
     Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure,
@@ -56,7 +57,9 @@ pub struct Projectile {
     pub(super) power: i32,
     /// Ziel, dem eine Lenkwaffe folgt.
     pub(super) target: Option<EntityId>,
-    /// Ferngelenkt und schon durch einen Störsender abgelenkt.
+    /// Drohne, die ein Trupp selbst ins Ziel steuert.
+    pub is_piloted: bool,
+    /// Ferngelenkt, aber die Verbindung ist abgerissen.
     pub(super) is_jammed: bool,
     /// Ihr Ziel hat sich schon einmal eingenebelt.
     pub(super) has_met_smoke: bool,
@@ -91,6 +94,8 @@ struct Shooter<'a> {
     bonus: Bonus,
     /// Weiter reicht der Blick durch den Nebel nicht. Haubitzen zielen ohnehin nach Karte.
     haze: Option<Fx>,
+    /// Trupp, der seine Drohnen einzeln steuert.
+    is_pilot: bool,
     map: &'a Map,
 }
 
@@ -264,11 +269,15 @@ impl World {
                 Some(shooter) => {
                     if shoot(&mut unit.gun, &shooter, Some(unit.heading)) {
                         unit.exposed = EXPOSURE;
+                        if let Some(drones) = &mut unit.drones {
+                            drones.launch();
+                        }
                         if let Some(wing) = &mut unit.wing {
                             wing.ammo -= 1;
                         }
                     }
                 }
+                None if unit.drones.is_some() => {}
                 None => unit.gun.direction = unit.heading,
             }
         }
@@ -569,6 +578,7 @@ impl Rules {
             weapon: &self.weapons[weapon_index],
             bonus: progress::bonus_of(self, players, map, unit),
             haze: unit.haze().filter(|_| !kind.flies()),
+            is_pilot: unit.drones.is_some(),
             map,
         })
     }
@@ -592,6 +602,7 @@ impl Rules {
             weapon: &self.weapons[weapon_index],
             bonus: Bonus::default(),
             haze: None,
+            is_pilot: false,
             map,
         })
     }
@@ -664,6 +675,7 @@ impl Gun {
     ) {
         let is_possible = |c: &Contact| {
             (idle || !c.is_minor)
+                && (!shooter.is_pilot || rules.effect(shooter.weapon, c.armor) >= WORTHWHILE)
                 && shooter.can_hit(c)
                 && match c.place {
                     Place::Point(pos) => sight.spots(c.id, pos, c.hidden),
@@ -760,6 +772,7 @@ impl Gun {
             airborne,
             power: 100 + bonus.damage,
             target: target.filter(|_| guided),
+            is_piloted: shooter.is_pilot,
             is_jammed: false,
             has_met_smoke: false,
         })

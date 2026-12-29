@@ -26,8 +26,8 @@ const _BLACK := Color(0.03, 0.03, 0.032, 1.0)
 
 
 ## Modell eines Trupps: `slots` sind die Plätze, `meshes` die Modelle und `kinds` das Modell jedes
-## Platzes. `muzzles` ist die Mündung der Waffe je Modell im System des Soldaten.
-static func build(id: String, role: String, faction: int) -> Dictionary:
+## Platzes. `weapon` ist die Kennung der Waffe. `muzzles` ist die Mündung der Waffe je Modell im System des Soldaten.
+static func build(id: String, role: String, faction: int, weapon := "") -> Dictionary:
 	if role == "infantry":
 		return {
 			slots = SQUAD, kinds = [0, 0, 1, 0, 0, 0, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, "machine_gun")],
@@ -38,6 +38,12 @@ static func build(id: String, role: String, faction: int) -> Dictionary:
 			slots = PAIR, kinds = [1, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, "drone")],
 			muzzles = [Vector3(1.02, 1.33, 0.06), Vector3(0.5, 1.3, 0.0)], kneels = true,
 			drone = ReconFactory.drone(id, VehicleFactory.paints(faction)),
+		}
+	if role == "attack_drone_team":
+		# Vorne sitzt, wer steuert, dahinter macht der andere die nächste Drohne fertig.
+		return {
+			slots = PAIR, kinds = [1, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, "drone")],
+			muzzles = [Vector3(1.02, 1.33, 0.06), Vector3(1.6, 0.4, 0.8)], kneels = true, spares = MissileFactory.build(weapon).mesh,
 		}
 	return {
 		slots = TEAM, kinds = [1, 0, 0], meshes = [_soldier(faction, "rifle"), _soldier(faction, id)],

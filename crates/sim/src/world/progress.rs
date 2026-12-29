@@ -453,6 +453,7 @@ impl Projectile {
             airborne: false,
             power: 100,
             target,
+            is_piloted: false,
             is_jammed: false,
             has_met_smoke: false,
         }

@@ -1186,6 +1186,38 @@
 						]
 					]
 				},
+				"archer_team": {
+					"select": [
+						[
+							"FPV team here.",
+							"FPV-Trupp hört."
+						],
+						[
+							"Goggles are on.",
+							"Brille sitzt."
+						]
+					],
+					"attack": [
+						[
+							"Drone's away.",
+							"Drohne ist unterwegs."
+						],
+						[
+							"Got him in my goggles.",
+							"Ich hab ihn in der Brille."
+						],
+						[
+							"Going in.",
+							"Ich gehe rein."
+						]
+					],
+					"ready": [
+						[
+							"FPV team is ready.",
+							"FPV-Trupp bereit."
+						]
+					]
+				},
 				"rq_20b": {
 					"select": [
 						[

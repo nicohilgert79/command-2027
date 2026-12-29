@@ -95,6 +95,7 @@ func _ready() -> void:
 	_commander.player = PLAYER
 	_hud.minimap.camera = _camera
 	_hud.minimap.world = _world
+	_hud.drone_picture.world = _world
 	_hud.minimap.order_requested.connect(_commander.order_to)
 	_connect_panel()
 	_hud.pause_requested.connect(_toggle_pause)
@@ -199,6 +200,7 @@ func _faction_pictures() -> Array[Texture2D]:
 
 
 func _apply_settings() -> void:
+	_hud.drone_picture.enabled = _settings.drone_picture
 	_speech.enabled = _settings.volume * _settings.voice_volume > 0.0
 	_settings.apply(get_window(), ($Environment as WorldEnvironment).environment, $Sun, _battlefield, _camera)
 	_hold_mouse()
@@ -420,6 +422,7 @@ func _process(delta: float) -> void:
 				_report_pipeline(event)
 		_world.show_event(event)
 	_world.sync(_simulation, delta)
+	_hud.show_drone(_me, delta)
 	for id in produced:
 		if _world.vehicles.has(id):
 			if not _speech.call_in("ready", _world.vehicles[id]):
@@ -792,9 +795,10 @@ func _report_jamming(event: Dictionary) -> void:
 	var own: bool = event.player == _me
 	if _me == NOBODY or not own and Sides.are_allied(event.player, _me):
 		return
-	_hud.report(preload("res://assets/icons/jammed.svg"), "Dein Drohnenschlag ist gestört" if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
+	var is_strike := not _world.unit_types.any(func(type: Dictionary) -> bool: return type.weapon_index == event.weapon)
+	_hud.report(preload("res://assets/icons/jammed.svg"), ("%s ist gestört" % ("Dein Drohnenschlag" if is_strike else "Deine Drohne")) if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
 	if own:
-		_speech.tell("strike_jammed")
+		_speech.tell("strike_jammed" if is_strike else "drone_jammed")
 
 
 ## Meldet ein fertiges Gebäude oder seinen Ausbau.

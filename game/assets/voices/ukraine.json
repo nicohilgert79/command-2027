@@ -1346,6 +1346,38 @@
 						]
 					]
 				},
+				"vykhor_team": {
+					"select": [
+						[
+							"Пілоти дронів слухають.",
+							"FPV-Trupp hört."
+						],
+						[
+							"Окуляри на місці.",
+							"Brille sitzt."
+						]
+					],
+					"attack": [
+						[
+							"Дрон пішов.",
+							"Drohne ist unterwegs."
+						],
+						[
+							"Бачу його в окулярах.",
+							"Ich seh ihn in der Brille."
+						],
+						[
+							"Заходжу на ціль.",
+							"Ich gehe rein."
+						]
+					],
+					"ready": [
+						[
+							"Ударні дрони готові.",
+							"FPV-Trupp bereit."
+						]
+					]
+				},
 				"leleka_100": {
 					"select": [
 						[

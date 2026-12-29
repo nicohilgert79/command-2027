@@ -352,6 +352,44 @@
         range_m: 68, scatter_cm: 110, projectile_speed_m_s: 70,
         turret_turn_deg_s: 420, reload_ms: 4000, burst: 2, burst_interval_ms: 500,
     ),
+    // --- Angriffsdrohnen der Trupps ---
+    // `reload_ms` ist die Zeit, bis nach einem Treffer die nächste startet. Wie viele der Trupp dabei hat
+    // und wie lange er an einer baut, steht in units.ron.
+    (
+        id: "archer", name: "Neros Archer",
+        damage: 200, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
+        range_m: 130, scatter_cm: 150, projectile_speed_m_s: 25,
+        turret_turn_deg_s: 300, reload_ms: 3000, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "hx_2", name: "HX-2",
+        damage: 220, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 26, is_drone: true,
+        range_m: 130, scatter_cm: 150, projectile_speed_m_s: 34,
+        turret_turn_deg_s: 300, reload_ms: 4500, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "ch_901", name: "CH-901",
+        damage: 205, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 28, is_drone: true,
+        range_m: 130, scatter_cm: 150, projectile_speed_m_s: 31,
+        turret_turn_deg_s: 300, reload_ms: 3600, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "vt_40", name: "VT-40",
+        damage: 210, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
+        range_m: 130, scatter_cm: 150, projectile_speed_m_s: 24,
+        turret_turn_deg_s: 300, reload_ms: 3200, burst: 1, burst_interval_ms: 0,
+    ),
+    (
+        id: "vykhor", name: "Vykhor",
+        damage: 200, damage_kind: ShapedCharge,
+        flight: Guided, splash_cm: 150, interception: 30, is_drone: true,
+        range_m: 130, scatter_cm: 150, projectile_speed_m_s: 26,
+        turret_turn_deg_s: 300, reload_ms: 2800, burst: 1, burst_interval_ms: 0,
+    ),
     // --- Schläge aus der Ferne, siehe upgrades.ron ---
     // `reload_ms` ist die Pause zwischen zwei Schlägen, `burst` die Zahl der Geschosse, `scatter_cm`
     // die Streuung um das Ziel. Gelenkte suchen sich das wertvollste Ziel am gewählten Punkt. Was mit

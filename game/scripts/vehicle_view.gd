@@ -36,6 +36,8 @@ var holds_fire := false
 var set_up := false
 ## Ein gegnerischer Störsender unterbricht die Verbindung zur Drohne.
 var jammed := false
+## Steuert gerade eine Drohne ins Ziel.
+var piloting := false
 ## Haubitze des Gegners, die nur durch das Artillerieradar bekannt ist.
 var located := false
 ## Attrappe, und der Betrachter weiß das.

@@ -187,7 +187,7 @@ func unit_model(kind: int) -> Dictionary:
 	if not _vehicle_models.has(kind):
 		var type := unit_types[kind]
 		if type.infantry:
-			_vehicle_models[kind] = SquadFactory.build(type.id, type.category, type.faction)
+			_vehicle_models[kind] = SquadFactory.build(type.id, type.category, type.faction, weapon_types[type.weapon_index].id if type.armed else "")
 		elif type.category == "cargo_plane":
 			_vehicle_models[kind] = TransportFactory.build(type.id, type.faction)
 		elif type.payload > 0:
@@ -324,6 +324,7 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.is_decoy = flags & RtsSimulation.DECOY != 0
 		vehicle.smoked = flags & RtsSimulation.SMOKED != 0
 		vehicle.smoke_ready = flags & RtsSimulation.SMOKE_READY != 0
+		vehicle.piloting = flags & RtsSimulation.PILOTING != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0 and not is_aboard:

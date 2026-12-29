@@ -6,9 +6,9 @@ Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
 Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf dreißig Karten für zwei bis acht Spieler, dazu einem Karten-Editor.
-Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
+Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion siebzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
-Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
+Drohnentrupp, FPV-Trupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
 altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
 
 ## Starten
@@ -76,11 +76,18 @@ langsamer, und Flüge kommen seltener.
 | Jagdbomber | Gebäude, Panzer, Haubitzen | Flugabwehr, Jagdflugzeugen |
 | Spähwagen | leichte Fahrzeuge, Trupps; im Stand getarnt, entdeckt Minen | allem mit größerer Kanone |
 | Drohnentrupp | sieht im Stand doppelt so weit | fast allem |
+| FPV-Trupp | Fahrzeuge aus 130 m, auch hinter Häusern und Felsen | allem, was nah herankommt; Störsendern, Flugabwehr |
 | Artillerieradar | zeigt feuernde Haubitzen im Umkreis von über 200 m | allem, es ist unbewaffnet |
 | Störsender | fremde Drohnen im Umkreis sehen nichts, Drohnenschläge gehen daneben | allem; wer sendet, wird entdeckt |
 
 Haubitzen schießen weiter, als sie sehen. Eine Drohne, ein Spähwagen oder ein Schützenpanzer muss das Ziel für sie im
 Blick haben. Drohnentrupp, Radar und Störsender arbeiten nur im Stand und brauchen zwei Sekunden, bis sie so weit sind.
+
+**Der FPV-Trupp** hat drei Angriffsdrohnen dabei und baut im Stand etwa alle 24 Sekunden eine neue. Er steuert immer nur eine
+und rührt sich dabei nicht von der Stelle, Befehle führt er danach aus. Fällt er, stürzt die Drohne ab. Von selbst greift er
+nur Fahrzeuge und Gebäude an, für Trupps sind ihm die Drohnen zu schade. Auch für ihn muss jemand das Ziel sehen. Ein kleines
+Bild über der Übersichtskarte zeigt den Anflug, ein Klick darauf springt dorthin. In den Einstellungen lässt es sich
+abschalten. Europa und China setzen statt einer FPV-Drohne die HX-2 und die CH-901 ein.
 
 **Flugzeuge** starten von einem **Fliegerhorst** mit vier Stellplätzen. Sie fliegen zum Ziel, werfen ab, kehren von selbst
 zurück und stehen etwa zwanzig Sekunden lang zum Beladen auf ihrem Platz. Dort sind sie leichte Beute für alles, was am

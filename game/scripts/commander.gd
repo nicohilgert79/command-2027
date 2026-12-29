@@ -837,7 +837,7 @@ func _draw() -> void:
 	for vehicle: VehicleView in world.vehicles.values():
 		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
-		if vehicle is JetView and vehicle.player == player and (vehicle.selected or vehicle.cargo < 1.0) and _is_on_screen(vehicle):
+		if (vehicle is JetView or vehicle.type.drones) and vehicle.player == player and (vehicle.selected or vehicle.cargo < 1.0) and _is_on_screen(vehicle):
 			_draw_shots(vehicle)
 		if vehicle.rank > 0 and _is_on_screen(vehicle):
 			_draw_rank(camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(30.0, 7.0), vehicle.rank)
@@ -1286,9 +1286,9 @@ func _draw_bar(at: Vector3, width: float, share: float, color: Color) -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), color)
 
 
-## Kästchen unter dem Balken: was ein Flugzeug noch verschießen kann
+## Kästchen unter dem Balken: was ein Flugzeug noch verschießen kann oder ein Trupp an Drohnen hat
 func _draw_shots(vehicle: VehicleView) -> void:
-	var payload: int = vehicle.type.payload
+	var payload: int = maxi(vehicle.type.payload, vehicle.type.drones)
 	var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-22.0, 8.0)
 	var width := (44.0 - (payload - 1) * 2.0) / payload
 	for i in payload:

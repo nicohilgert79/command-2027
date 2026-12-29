@@ -16,6 +16,8 @@ var edge_scroll := true
 var scroll_speed := 1.0
 ## Größe der Oberfläche.
 var scale := 1.0
+## Zeigt ein kleines Bild aus der Kamera, wenn ein eigener Trupp eine Drohne steuert.
+var drone_picture := true
 ## Lautstärken von 0 bis 1: insgesamt und je Bereich
 var volume := 0.8
 var battle_volume := 1.0
@@ -43,6 +45,7 @@ func _init() -> void:
 		quality = clampi(file.get_value("bild", "qualitaet", quality), 0, QUALITIES.size() - 1)
 		fullscreen = file.get_value("bild", "vollbild", fullscreen)
 		scale = clampf(file.get_value("bild", "groesse", scale), SCALES[0], SCALES[-1])
+		drone_picture = file.get_value("bild", "drohnenkamera", drone_picture)
 		edge_scroll = file.get_value("steuerung", "rand", edge_scroll)
 		scroll_speed = clampf(file.get_value("steuerung", "tempo", scroll_speed), 0.5, 2.0)
 		volume = clampf(file.get_value("ton", "lautstaerke", volume), 0.0, 1.0)
@@ -57,6 +60,7 @@ func save() -> void:
 	file.set_value("bild", "qualitaet", quality)
 	file.set_value("bild", "vollbild", fullscreen)
 	file.set_value("bild", "groesse", scale)
+	file.set_value("bild", "drohnenkamera", drone_picture)
 	file.set_value("steuerung", "rand", edge_scroll)
 	file.set_value("steuerung", "tempo", scroll_speed)
 	file.set_value("ton", "lautstaerke", volume)

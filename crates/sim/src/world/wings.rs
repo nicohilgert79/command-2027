@@ -409,7 +409,8 @@ impl Unit {
     /// Bewaffnung unter den Flügeln.
     pub(super) fn is_armed_now(&self) -> bool {
         let wing = self.wing.as_ref();
-        self.is_real() && wing.is_none_or(|w| w.stage == Stage::Aloft && w.ammo > 0)
+        let is_ready = wing.is_none_or(|w| w.stage == Stage::Aloft && w.ammo > 0);
+        self.is_real() && is_ready && self.can_launch()
     }
 
     fn fly(&mut self, kind: &UnitType, wing: &mut Wing, lane: &Lane, sky: &Sky) {

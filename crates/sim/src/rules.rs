@@ -89,6 +89,8 @@ pub enum Role {
     AntiTankTeam,
     /// Zwei Soldaten mit einer kleinen Aufklärungsdrohne.
     DroneTeam,
+    /// Zwei Soldaten, die kleine Angriffsdrohnen ins Ziel steuern.
+    AttackDroneTeam,
     AttackHelicopter,
     /// Unbewaffnet, sieht aber sehr weit.
     ReconDrone,
@@ -108,7 +110,7 @@ impl Role {
         matches!(self, Self::ReconDrone | Self::CargoPlane)
     }
 
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Engineer,
         Self::SupplyTruck,
         Self::MainBattleTank,
@@ -121,6 +123,7 @@ impl Role {
         Self::Infantry,
         Self::AntiTankTeam,
         Self::DroneTeam,
+        Self::AttackDroneTeam,
         Self::AttackHelicopter,
         Self::ReconDrone,
         Self::CombatDrone,
@@ -148,6 +151,7 @@ impl Role {
             Self::Infantry => "Schützengruppe",
             Self::AntiTankTeam => "Panzerabwehrtrupp",
             Self::DroneTeam => "Drohnentrupp",
+            Self::AttackDroneTeam => "Angriffsdrohnentrupp",
             Self::AttackHelicopter => "Kampfhubschrauber",
             Self::ReconDrone => "Aufklärungsdrohne",
             Self::CombatDrone => "Kampfdrohne",
@@ -285,7 +289,16 @@ struct UnitFile {
     has_smoke: bool,
     #[serde(default)]
     sortie: Option<SortieFile>,
+    #[serde(default)]
+    drones: Option<DronesFile>,
     reality: Reality,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct DronesFile {
+    count: u32,
+    assembly_s: u32,
 }
 
 #[derive(Deserialize)]
@@ -518,6 +531,8 @@ pub struct UnitType {
     pub has_smoke: bool,
     /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
     pub sortie: Option<Sortie>,
+    /// Nur bei Trupps, die mit Drohnen angreifen. Ihre Waffe ist dann eine davon.
+    pub drones: Option<DroneKit>,
     /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
     pub unlocked_by: Option<usize>,
     /// Vor- und Nachteile je Gelände, siehe [`UnitType::footing`].
@@ -536,6 +551,15 @@ pub struct Sortie {
     pub endurance: u32,
     /// So viele Ticks dauert es am Boden, bis es wieder voll beladen ist.
     pub rearm: u32,
+}
+
+/// Angriffsdrohnen, die ein Trupp mitführt.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct DroneKit {
+    /// Höchstens so viele hat er startklar.
+    pub count: u32,
+    /// So viele Ticks braucht er im Stand für die nächste.
+    pub assembly: u32,
 }
 
 impl UnitType {
@@ -1015,7 +1039,8 @@ impl Rules {
     /// Schuss trifft. Nichts, wenn ihre Waffe sie nicht erreicht. Beides sind Indizes in
     /// [`Rules::units`].
     pub fn time_to_destroy(&self, attacker: usize, target: usize) -> Option<u32> {
-        let weapon = &self.weapons[self.units[attacker].weapon?];
+        let attacker = &self.units[attacker];
+        let weapon = &self.weapons[attacker.weapon?];
         let target = &self.units[target];
         let effect = self.effect(weapon, target.armor);
         if effect <= 0 || !weapon.can_hit(target.flies()) {
@@ -1025,7 +1050,10 @@ impl Rules {
         let shots = (u32::try_from(target.hit_points).ok()? * 100).div_ceil(shot.max(1));
         // Der erste Schuss fällt sofort, zwischen den Salven wird nachgeladen.
         let salvos = (shots - 1) / weapon.burst;
-        Some(salvos * weapon.reload + (shots - 1 - salvos) * weapon.burst_interval)
+        // Sind die Drohnen eines Trupps verbraucht, muss er jede weitere erst zusammenbauen.
+        let missing = |kit: DroneKit| shots.saturating_sub(kit.count) * kit.assembly;
+        let assembly = attacker.drones.map_or(0, missing);
+        Some(assembly + salvos * weapon.reload + (shots - 1 - salvos) * weapon.burst_interval)
     }
 
     /// Waffe auf einem Gebäude dieser Fraktion.
@@ -1184,6 +1212,18 @@ impl UnitFile {
             ];
             require_positive(&owner, &fields)?;
         }
+        if (self.role == Role::AttackDroneTeam) != self.drones.is_some() {
+            return Err(DataError(format!(
+                "{owner}: drones gehört zu Angriffsdrohnentrupps und nur zu ihnen"
+            )));
+        }
+        if let Some(drones) = &self.drones {
+            let fields = [
+                ("count", drones.count.into()),
+                ("assembly_s", drones.assembly_s.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
         // Die Wegfindung hält genau eine Zelle Abstand zu Hindernissen.
         if self.radius_cm > CELL_SIZE as u32 * 100 {
             return Err(DataError(format!(
@@ -1196,9 +1236,16 @@ impl UnitFile {
             index.ok_or_else(|| DataError(format!("{owner}: Waffe „{id}“ gibt es nicht")))
         };
         let weapon = self.weapon.as_ref().map(find_weapon).transpose()?;
+        if self.drones.is_some() && !weapon.is_some_and(|w| weapons[w].is_drone) {
+            return Err(DataError(format!(
+                "{owner}: weapon muss eine Drohne sein, also is_drone haben"
+            )));
+        }
         // Wer in Reichweite hat, was er nicht sieht, schösse in den Nebel. Die Zugabe gleicht aus,
-        // dass die Sicht in ganzen Zellen rechnet. Nur Artillerie verlässt sich auf andere.
-        let direct = weapon.filter(|w| weapons[*w].flight != Flight::Ballistic);
+        // dass die Sicht in ganzen Zellen rechnet. Nur Artillerie und Drohnen verlassen sich auf andere.
+        let relies_on_others =
+            |w: usize| weapons[w].flight == Flight::Ballistic || weapons[w].is_drone;
+        let direct = weapon.filter(|w| !relies_on_others(*w));
         let range = direct.map_or(Fx::ZERO, |w| weapons[w].range);
         let sight = self.sight_m.max(self.drone_sight_m);
         if Fx::from_num(sight) < range + Fx::from_num(2 * CELL_SIZE) {
@@ -1235,6 +1282,10 @@ impl UnitFile {
                 payload: sortie.payload,
                 endurance: sortie.endurance_s * TICKS_PER_SECOND,
                 rearm: sortie.rearm_s * TICKS_PER_SECOND,
+            }),
+            drones: self.drones.map(|drones| DroneKit {
+                count: drones.count,
+                assembly: drones.assembly_s * TICKS_PER_SECOND,
             }),
             unlocked_by: None,
             footings: [Footing::PLAIN; Terrain::COUNT],

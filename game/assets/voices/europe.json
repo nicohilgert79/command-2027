@@ -508,6 +508,20 @@
 						"Drohnentrupp bereit."
 					]
 				},
+				"hx_2_team": {
+					"select": [
+						"Angriffsdrohnen hören.",
+						"Drohnen sind ausgepackt."
+					],
+					"attack": [
+						"Drohne ist unterwegs.",
+						"Ich hab ihn im Bild.",
+						"Ich gehe rein."
+					],
+					"ready": [
+						"Angriffsdrohnen sind bereit."
+					]
+				},
 				"luna": {
 					"select": [
 						"Luna hört.",

@@ -416,6 +416,9 @@ impl RtsSimulation {
                     "payload" => unit.sortie.map_or(0, |s| s.payload),
                     "rearm_seconds" => unit.sortie.map_or(0, |s| s.rearm / TICKS_PER_SECOND),
                     "air_seconds" => unit.sortie.map_or(0, |s| s.endurance / TICKS_PER_SECOND),
+                    // Angriffsdrohnen eines Trupps und Sekunden, bis er eine weitere startklar hat, sonst 0
+                    "drones" => unit.drones.map_or(0, |d| d.count),
+                    "assembly_seconds" => unit.drones.map_or(0, |d| d.assembly / TICKS_PER_SECOND),
                     "armed" => unit.weapon.is_some(),
                     "heavy" => unit.role == Role::MainBattleTank,
                     "radius" => unit.radius.to_num::<f32>(),
@@ -1250,6 +1253,9 @@ impl RtsSimulation {
     /// Ihre Nebelwerfer sind geladen.
     #[constant]
     const SMOKE_READY: i32 = 4096;
+    /// Sie steuert gerade eine Drohne ins Ziel.
+    #[constant]
+    const PILOTING: i32 = 8192;
 
     #[constant]
     const ON_THE_WAY: i32 = 0;
@@ -1371,6 +1377,7 @@ impl RtsSimulation {
             .filter(|shell| view.is_none_or(|v| v.sees(shell.pos) || shell.owner == v.id()))
             .flat_map(|shell| {
                 let old = shell.pos - shell.velocity;
+                let steered = shell.is_steered().then_some(shell.shooter);
                 [
                     blend(old.x, shell.pos.x, game.clock),
                     blend(old.y, shell.pos.y, game.clock),
@@ -1380,6 +1387,7 @@ impl RtsSimulation {
                     shell.velocity.length().to_num::<f32>() * shell.flight as f32,
                     f32::from(u8::from(shell.from_air)),
                     f32::from(u8::from(shell.airborne)),
+                    steered.map_or(0.0, |id| id.0 as f32),
                 ]
             })
             .collect()
@@ -1948,8 +1956,11 @@ fn is_parked(unit: &Unit) -> bool {
     wing.is_some_and(|w| w.stage == Stage::Parked)
 }
 
-/// Ladung von 0 bis 1: Kisten eines Transporters oder Bewaffnung eines Flugzeugs
+/// Ladung von 0 bis 1: Kisten eines Transporters, Bewaffnung eines Flugzeugs oder Drohnen eines Trupps
 fn load(unit: &Unit, kind: &UnitType) -> f32 {
+    if let (Some(drones), Some(kit)) = (unit.drones, kind.drones) {
+        return drones.ready as f32 / kit.count as f32;
+    }
     match (&unit.wing, &kind.sortie) {
         (Some(wing), Some(sortie)) => wing.ammo as f32 / sortie.payload as f32,
         _ => unit.cargo as f32 / kind.cargo.max(1) as f32,
@@ -1981,6 +1992,7 @@ fn flags(unit: &Unit, kind: &UnitType, view: Option<View>) -> i32 {
         (is_known_decoy, RtsSimulation::DECOY),
         (unit.smoked, RtsSimulation::SMOKED),
         (has_smoke, RtsSimulation::SMOKE_READY),
+        (unit.is_piloting(), RtsSimulation::PILOTING),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }

@@ -15,6 +15,7 @@ mod landmark;
 mod mines;
 mod movement;
 mod oil;
+mod pilots;
 mod plans;
 mod progress;
 mod recon;
@@ -45,6 +46,7 @@ pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
 pub use mines::Mines;
 pub use movement::{Order, Route};
 pub use oil::{FIELD_SIZE, Leg, Pipeline, PipelinePlan, PipelineProblem, Well};
+pub use pilots::Drones;
 pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
@@ -397,6 +399,8 @@ pub struct Unit {
     pub plating: i32,
     /// Steht getarnt und ist nur aus der Nähe zu entdecken.
     pub hidden: bool,
+    /// Nur bei Trupps, die mit Drohnen angreifen.
+    pub drones: Option<Drones>,
     /// Ein Störsender hat die Funkverbindung zu ihrer Drohne unterbrochen.
     pub jammed: bool,
     /// Sitzt in einem Fahrzeug oder Gebäude.
@@ -619,6 +623,7 @@ impl World {
             rank: 0,
             plating: 0,
             hidden: false,
+            drones: self.rules.units[kind].drones.map(|d| Drones::full(d.count)),
             jammed: false,
             aboard: None,
             wing: None,
@@ -763,6 +768,7 @@ impl World {
         self.drift_smoke();
         self.blind_missiles();
         self.fly();
+        self.ready_drones();
         self.lose_parked_wings();
         self.remove_destroyed();
         self.abandon_wrecks();

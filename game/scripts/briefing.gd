@@ -17,6 +17,7 @@ const ROLES: Dictionary[String, Dictionary] = {
 	"counter_battery_radar": {good = "Zeigt gegnerische Haubitzen, die im Umkreis feuern, auch im Nebel.", bad = "Unbewaffnet. Arbeitet nur im Stand."},
 	"jammer": {good = "Gegnerische Drohnen im Umkreis sehen nichts, Drohnenschläge gehen daneben.", bad = "Unbewaffnet. Arbeitet nur im Stand, und wer sendet, wird entdeckt."},
 	"drone_team": {good = "Schickt im Stand eine kleine Drohne hoch und sieht damit weit.", bad = "Fast wehrlos. Unterwegs und gestört sieht er kaum etwas."},
+	"attack_drone_team": {good = "Fahrzeuge aller Art aus 130 m. Drohnen fliegen über Häuser und Felsen hinweg. Braucht jemanden, der das Ziel sieht.", bad = "Alles, was nah herankommt, Störsender, Flugabwehr. Steht still, solange er eine Drohne steuert."},
 	"attack_helicopter": {good = "Panzer, Haubitzen, Panzerabwehrtrupps. Fliegt über alles hinweg.", bad = "Flugabwehr, Schützenpanzer."},
 	"combat_drone": {good = "Fahrzeuge und Gebäude. Sieht weit und fliegt lange.", bad = "Flugabwehr aller Art, langsam und verletzlich."},
 	"fighter": {good = "Alles, was fliegt. Startet von selbst, wenn sich ein fremdes Fluggerät dem Horst nähert.", bad = "Flugabwehr. Erreicht nichts am Boden und ist dort selbst leichte Beute."},
@@ -31,7 +32,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"supply_centre": "Hier laden Transporter ab. Ein Transporter ist dabei. Baue es in die Nähe eines Lagers.",
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
 	"vehicle_factory": "Stellt Panzer, Spähwagen, Haubitzen, Flugabwehr, Radare und Störsender her.",
-	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Drohnentrupps aus. Als Ausbau gibt es ein Lazarett oder einen Übungsplatz.",
+	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Trupps mit Drohnen aus. Als Ausbau gibt es ein Lazarett oder einen Übungsplatz.",
 	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
 	"airbase": "Heimat für Jagdflugzeuge und Jagdbomber. Sie fliegen von hier zum Ziel und kehren zum Beladen zurück. Geht er verloren, sind auch die Flugzeuge darauf verloren.",
 	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
@@ -89,6 +90,8 @@ static func of_unit(type: Dictionary) -> String:
 		text += "\n\n%s, Reichweite %d m" % [type.weapon, type.range]
 	if type.payload:
 		text += "\nSchuss für einen Einsatz: %d, danach %d s Beladen. Braucht einen Stellplatz." % [type.payload, type.rearm_seconds]
+	if type.drones:
+		text += "\nHat %d Drohnen dabei und baut im Stand alle %d s eine neue." % [type.drones, type.assembly_seconds]
 	if type.seats:
 		text += "\nNimmt einen Trupp mit."
 	var gear := of_gear(type)

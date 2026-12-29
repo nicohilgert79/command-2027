@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -91,6 +91,8 @@ func _run() -> void:
 				await _test_works()
 			"recon":
 				await _test_recon()
+			"pilots":
+				await _test_pilots()
 			"landmarks":
 				await _test_landmarks()
 				await _test_train()
@@ -1477,6 +1479,57 @@ func _test_recon() -> void:
 	_check(_world.vehicles.has(ids[2]), "wer sendet, ist zu sehen")
 
 
+## Angriffsdrohnen: Vorrat am Boden, Start, Bild aus der Kamera und Störung.
+func _test_pilots() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) \
+		+ "army: [(role: AttackDroneTeam, count: 1), (role: ReconDrone, count: 1), (role: Jammer, count: 1)])"
+	for faction in 5:
+		_main.start(faction, 3, -1)
+		_advance(1)
+		var crew := _with_role("attack_drone_team", 0) as SquadView
+		_check(crew._spares.size() == 3 and crew.type.name.contains("(") and not _world.missile_model(crew.type.weapon_index).is_empty(), "%s hat drei Drohnen mit eigenem Modell" % crew.type.name)
+	_main.start(0, 3, -1)
+	_main._scenario = original
+	_advance(80)
+	var team := _with_role("attack_drone_team", 0) as SquadView
+	_commander._select([team], false)
+	await process_frame
+	_check("3 Drohnen startklar" in _panel._details.text, "die Leiste zählt die Drohnen")
+	_check(team._spares.all(func(spare: MeshInstance3D) -> bool: return spare.visible), "startklare liegen neben dem Trupp")
+	var from := Vector2(team.position.x, team.position.z)
+	var at := from + from.direction_to(_battlefield_middle()) * 100.0
+	_simulation.order_bombard(0, PackedInt32Array([team.id]), at)
+	for i in 60:
+		_advance(1)
+		if team.piloting:
+			break
+	_advance(4)
+	var picture: DronePicture = _main._hud.drone_picture
+	picture.player = 0
+	picture.update(0.1)
+	await process_frame
+	_check(team.piloting and roundi(team.cargo * 3.0) == 2, "eine Drohne ist in der Luft")
+	_check(picture.visible and picture._title.text.contains("Archer") and "Steuert" in _panel._details.text, "ihr Bild ist zu sehen, und die Leiste sagt es")
+	_check(picture._camera.global_position.distance_to(team.global_position) > 3.0, "die Kamera fliegt mit")
+	picture.enabled = false
+	picture.update(0.1)
+	_check(not picture.visible, "das Bild lässt sich abschalten")
+	picture.enabled = true
+	for i in 60:
+		_advance(1)
+		if not team.piloting:
+			break
+	picture.update(0.1)
+	_check(not team.piloting and _world.effects.feeds.is_empty() and picture._distance.text == "KEIN SIGNAL", "nach dem Einschlag reißt das Bild ab")
+	_simulation.order_stop(0, PackedInt32Array([team.id]))
+
+
+## Mitte der Karte in Metern
+func _battlefield_middle() -> Vector2:
+	return (_main.get_node("Battlefield") as Battlefield).size / 2.0
+
+
 ## Erste Einheit einer Rolle
 ## Zivile Gebäude: Trupps besetzen sie mit einem Rechtsklick, die Fahne wechselt, und sie bringen etwas.
 ## Flugzeuge: Jede Nation hat eigene Modelle. Sie starten vom Horst, werfen ihre Bomben und laden nach.
@@ -2136,17 +2189,17 @@ func _test_care() -> void:
 
 	_choose(barracks)
 	await process_frame
-	_check(_panel._actions.size() == 5 and _panel._actions[3].cost > 0 and not barracks._annex, "die Kaserne bietet Lazarett und Übungsplatz an")
-	_check("Nur ein Ausbau" in _panel._actions[4].hint and "Rang 1" in _panel._actions[4].hint, "der Hinweis sagt, was die Wahl bedeutet")
+	_check(_panel._actions.size() == 6 and _panel._actions[4].cost > 0 and not barracks._annex, "die Kaserne bietet Lazarett und Übungsplatz an")
+	_check("Nur ein Ausbau" in _panel._actions[5].hint and "Rang 1" in _panel._actions[5].hint, "der Hinweis sagt, was die Wahl bedeutet")
 	var before := _simulation.supplies(0)
-	await _press(KEY_N)
+	await _press(KEY_G)
 	_advance(6)
 	await process_frame
-	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "N baut es an")
-	_check(_panel._actions.size() == 4 and _panel._actions[3].button.disabled and barracks._annex.visible, "es wächst auf dem Dach, der Übungsplatz steht nicht mehr zur Wahl")
+	_check(before - _simulation.supplies(0) >= 700 - 400 and barracks.state.annex > 0.0 and barracks.state.annex < 1.0, "G baut es an")
+	_check(_panel._actions.size() == 5 and _panel._actions[4].button.disabled and barracks._annex.visible, "es wächst auf dem Dach, der Übungsplatz steht nicht mehr zur Wahl")
 	_advance(120)
 	await process_frame
-	_check(barracks.has_annex() and _panel._actions.size() == 3, "das Lazarett ist fertig")
+	_check(barracks.has_annex() and _panel._actions.size() == 4, "das Lazarett ist fertig")
 	_check("Behandelt Trupps" in _panel._details.text, "die Leiste nennt seine Reichweite")
 	_choose(workshop)
 	await process_frame

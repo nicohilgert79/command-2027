@@ -274,9 +274,14 @@ impl World {
             if !unit.is_outside() || unit.wing.is_some() || !unit.is_real() {
                 continue;
             }
+            let kind = &rules.units[unit.kind];
+            if unit.is_piloting() {
+                // Befehle führt er aus, sobald seine Drohne angekommen ist.
+                unit.brake(kind);
+                continue;
+            }
             taken[index] = None;
             let others = || taken.iter().flatten().copied();
-            let kind = &rules.units[unit.kind];
             let sight = &sights[teams.of(unit.owner)];
             let bonus = progress::bonus_of(rules, players, map, unit);
             unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;

@@ -5,7 +5,7 @@
 // `sight_m` ist die Sichtweite im Nebel des Krieges, sie muss größer sein als die Waffenreichweite.
 // `drone_sight_m` ist sie mit einer Drohne, die ein Störsender lahmlegen kann. `lies_low` tarnt eine
 // stehende Einheit, `radar_m` ortet feuernde Geschütze, `jamming_m` stört fremde Drohnen. `sortie`
-// gehört zu Flugzeugen, die einen Fliegerhorst brauchen.
+// gehört zu Flugzeugen, die einen Fliegerhorst brauchen, `drones` zu Trupps, die mit Drohnen angreifen.
 // Preise und Kampfwerte sind aufeinander abgestimmt, siehe „Ausgleich der Fraktionen“ in
 // docs/architektur.md.
 [
@@ -147,6 +147,18 @@
             status: InService,
             armament: "Handwaffen, Kleinstdrohne Black Hornet 3",
             source: "https://en.wikipedia.org/wiki/Teledyne_FLIR_Black_Hornet",
+        ),
+    ),
+    (
+        id: "archer_team", name: "FPV-Trupp (Archer)",
+        faction: Usa, role: AttackDroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 120, speed_cm_s: 580, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 60, cost: 600, build_s: 9,
+        weapon: "archer", drones: (count: 3, assembly_s: 24),
+        reality: (
+            status: InService,
+            armament: "Handwaffen, FPV-Drohne Neros Archer",
+            source: "https://defence-industry.eu/u-s-army-selects-neros-archer-and-flatbow-systems-for-first-tranche-of-pbas-drone-programme/",
         ),
     ),
     (
@@ -310,6 +322,18 @@
             status: InService,
             armament: "Handwaffen, Mikroaufklärungsdrohne MIKADO",
             source: "https://www.bundeswehr.de/de/ausruestung-technik-bundeswehr/luftsysteme-bundeswehr/drohne-mikado",
+        ),
+    ),
+    (
+        id: "hx_2_team", name: "Angriffsdrohnentrupp (HX-2)",
+        faction: Europe, role: AttackDroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 120, speed_cm_s: 580, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 60, cost: 600, build_s: 9,
+        weapon: "hx_2", drones: (count: 3, assembly_s: 27),
+        reality: (
+            status: InService,
+            armament: "Handwaffen, Angriffsdrohne Helsing HX-2",
+            source: "https://esut.de/2026/12/meldungen/ruestung2/77538/lms-hx-2/",
         ),
     ),
     (
@@ -477,6 +501,20 @@
             source: "https://www.canada.ca/en/army/services/canadian-army-journal/articles/2025/21-2-garcia-pla-new-technologies-in-urban-warfare.html",
         ),
     ),
+    // Die Quelle nennt die CH-901 im Dienst der Armee. Dass Soldaten sie tragen und aus dem Rohr starten, steht
+    // hier: https://en.wikipedia.org/wiki/CASC_CH-901
+    (
+        id: "ch_901_team", name: "Angriffsdrohnentrupp (CH-901)",
+        faction: China, role: AttackDroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 120, speed_cm_s: 580, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 60, cost: 600, build_s: 9,
+        weapon: "ch_901", drones: (count: 3, assembly_s: 24),
+        reality: (
+            status: InService,
+            armament: "Handwaffen, Angriffsdrohne CH-901",
+            source: "https://www.popsci.com/china-new-drones-army-hexacopters/",
+        ),
+    ),
     (
         id: "z_10", name: "Z-10",
         faction: China, role: AttackHelicopter, armor: Aircraft, mobility: Air,
@@ -641,6 +679,18 @@
         ),
     ),
     (
+        id: "vt_40_team", name: "FPV-Trupp (VT-40)",
+        faction: Russia, role: AttackDroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 120, speed_cm_s: 580, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 60, cost: 600, build_s: 9,
+        weapon: "vt_40", drones: (count: 3, assembly_s: 24),
+        reality: (
+            status: InService,
+            armament: "Handwaffen, FPV-Drohne VT-40",
+            source: "https://militarnyi.com/en/news/russian-present-new-17-inch-bomber-drone/",
+        ),
+    ),
+    (
         id: "ka_52m", name: "Ka-52M",
         faction: Russia, role: AttackHelicopter, armor: Aircraft, mobility: Air,
         hit_points: 330, speed_cm_s: 1850, acceleration_cm_s2: 680, turn_deg_s: 130, radius_cm: 400,
@@ -801,6 +851,18 @@
             status: InService,
             armament: "Handwaffen, handelsübliche Drohne DJI Mavic 3",
             source: "https://en.wikipedia.org/wiki/DJI_Mavic",
+        ),
+    ),
+    (
+        id: "vykhor_team", name: "FPV-Trupp (Vykhor)",
+        faction: Ukraine, role: AttackDroneTeam, armor: Infantry, mobility: Foot,
+        hit_points: 120, speed_cm_s: 580, acceleration_cm_s2: 600, turn_deg_s: 230, radius_cm: 200,
+        sight_m: 60, cost: 600, build_s: 9,
+        weapon: "vykhor", drones: (count: 3, assembly_s: 22),
+        reality: (
+            status: InService,
+            armament: "Handwaffen, FPV-Drohne Vykhor",
+            source: "https://mod.gov.ua/en/news/the-ministry-of-defence-has-codified-and-adopted-fpv-drone-system-vykhor",
         ),
     ),
     (

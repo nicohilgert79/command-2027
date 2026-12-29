@@ -64,7 +64,7 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"engine": {volume = -27.0, reach = 26.0, voices = 6},
 	"tracks": {volume = -27.0, reach = 24.0, voices = 4},
 	"rotor": {volume = -23.0, reach = 40.0, voices = 4},
-	"drone": {volume = -32.0, reach = 34.0, voices = 3},
+	"drone": {volume = -32.0, reach = 34.0, voices = 4},
 	"plane": {volume = -17.0, reach = 55.0, voices = 2},
 	"jet": {volume = -17.0, reach = 48.0, voices = 4},
 	"pump": {volume = -27.0, reach = 20.0, voices = 3},
@@ -253,6 +253,8 @@ func _share_out() -> void:
 			wanted["engine"].append(vehicle)
 			if vehicle.tracked and vehicle.speed > 1.0:
 				wanted["tracks"].append(vehicle)
+	for feed: Dictionary in world.effects.feeds.values() if running else []:
+		wanted["drone"].append(feed.node)
 	for structure: StructureView in world.structures.values() if running else []:
 		if structure.is_pumping():
 			wanted["pump"].append(structure)

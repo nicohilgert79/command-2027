@@ -12,6 +12,11 @@ enum Course { CRUISE, ROCKET, DRONE, FALL, AIR }
 ## Kleine Geschosse sind mit `scale` vergrößert, sonst sähe man sie nicht.
 const SHAPES: Dictionary[String, Dictionary] = {
 	"fpv": {course = Course.DRONE, scale = 3.4},
+	"archer": {course = Course.DRONE, scale = 3.2, color = Color(0.16, 0.17, 0.15)},
+	"vt_40": {course = Course.DRONE, scale = 3.2},
+	"vykhor": {course = Course.DRONE, scale = 3.4},
+	"hx_2": {course = Course.DRONE, form = "motors", length = 1.15, radius = 0.06, span = 1.05, scale = 1.9, color = Color(0.17, 0.18, 0.18)},
+	"ch_901": {course = Course.DRONE, form = "tandem", length = 1.2, radius = 0.075, span = 1.4, scale = 1.9, color = Color(0.42, 0.44, 0.36)},
 	"himars": {course = Course.ROCKET, length = 3.95, radius = 0.114, scale = 1.5, color = Color(0.36, 0.38, 0.3)},
 	"storm_shadow": {course = Course.CRUISE, length = 5.1, radius = 0.3, span = 3.0, body = "box", scale = 1.35, color = Color(0.44, 0.47, 0.48)},
 	"flamingo": {course = Course.CRUISE, length = 12.0, radius = 0.5, span = 6.0, body = "round", engine = "top", scale = 1.0, color = Color(0.4, 0.42, 0.42)},
@@ -63,7 +68,7 @@ static func build(id: String) -> Dictionary:
 			_dart(kit, shape)
 		"shell":
 			_shell(kit, shape)
-		"tandem", "vee", "delta", "cross":
+		"tandem", "vee", "delta", "cross", "motors":
 			_loiterer(kit, shape)
 		"bomb":
 			_bomb(kit, shape)
@@ -223,6 +228,16 @@ static func _loiterer(kit: MeshKit, shape: Dictionary) -> void:
 					var x: float = set[0]
 					kit.wing(&"shade", [out * radius + Vector3(x + 0.12, 0, 0), out * span * float(set[1]) + Vector3(x + 0.02, 0, 0),
 						out * span * float(set[1]) + Vector3(x - 0.08, 0, 0), out * radius + Vector3(x - 0.1, 0, 0)], 0.012)
+		"motors":
+			# Ein Flügelkreuz am Heck, an jedem Ende ein Motor mit Druckpropeller
+			for i in 4:
+				var turn := TAU / 8.0 + i * TAU / 4.0
+				var out := Vector3(0.0, sin(turn), cos(turn))
+				var end := out * span * 0.62 + Vector3(-half * 0.62, 0, 0)
+				kit.wing(&"shade", [out * radius + Vector3(-half * 0.2, 0, 0), end + Vector3(0.05, 0, 0), end + Vector3(-0.05, 0, 0), out * radius + Vector3(-half * 0.75, 0, 0)], 0.012)
+				kit.tube(&"dark", 0.02, 0.12, end, Vector3.RIGHT, -1.0, 10)
+				kit.tube(&"blur", 0.12, 0.004, end + Vector3(-0.07, 0, 0), Vector3.RIGHT, -1.0, 18)
+			return
 	kit.tube(&"blur", minf(span * 0.32, 0.3), 0.004, Vector3(-half * 1.08, 0.0, 0.0), Vector3.RIGHT, -1.0, 20)
 	kit.box(&"dark", Vector3(0.012, minf(span * 0.6, 0.55), 0.03), Vector3(-half * 1.08, 0.0, 0.0), Vector3(0.6, 0.0, 0.0), 0.002)
 

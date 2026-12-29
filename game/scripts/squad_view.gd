@@ -10,6 +10,8 @@ const FALL_SECONDS := 0.55
 const REST_SECONDS := 30.0
 ## So lange bleibt jemand nach dem letzten Schuss auf dem Knie.
 const ALERT_SECONDS := 4.0
+## Drohnen am Boden sind so groß neben den Soldaten, im Flug größer, damit man sie erkennt.
+const SPARE_SCALE := 0.55
 
 static var _materials: Dictionary[Vector2i, ShaderMaterial] = {}
 
@@ -45,6 +47,8 @@ var refuge := Vector2.INF
 var _returning := PackedByteArray()
 ## Drohne, die über einem stehenden Drohnentrupp schwebt
 var _drone: TeamDrone
+## Startklare Angriffsdrohnen, die neben ihrem Trupp am Boden liegen
+var _spares: Array[MeshInstance3D] = []
 
 
 func setup(model: Dictionary) -> void:
@@ -82,6 +86,14 @@ func setup(model: Dictionary) -> void:
 		_drone = TeamDrone.new()
 		_drone.setup(model.drone, _part)
 		add_child(_drone)
+	if model.has("spares"):
+		for i: int in type.drones:
+			var spare := MeshInstance3D.new()
+			spare.mesh = model.spares
+			spare.scale = Vector3.ONE * SPARE_SCALE
+			spare.visible = false
+			add_child(spare)
+			_spares.append(spare)
 	_add_ring()
 
 
@@ -94,6 +106,7 @@ func raise_rig() -> void:
 	set_up = true
 	if _drone:
 		_drone.pose(2.9)
+	cargo = 1.0
 
 
 func _process(_delta: float) -> void:
@@ -107,6 +120,8 @@ func apply_pose(
 	position = Vector3(x, terrain.at(x, z), z)
 	if _drone:
 		_drone.is_up = set_up and not aboard and not jammed
+	for i in _spares.size():
+		_lay_out(i, hull_rotation)
 	if aboard:
 		# Beim Aussteigen kommen alle aus derselben Tür.
 		for i in _places.size():
@@ -142,6 +157,17 @@ func apply_pose(
 		_show_soldier(i)
 	_blow = Vector2.ZERO
 	_burst = Vector2.INF
+
+
+## Legt eine startklare Drohne neben den Trupp, solange er steht.
+func _lay_out(i: int, turn: float) -> void:
+	var spare := _spares[i]
+	spare.visible = set_up and not aboard and i < roundi(cargo * _spares.size())
+	if spare.visible:
+		var at := Vector2(-0.3 + 1.15 * i, 1.9 - 0.25 * (i % 2)).rotated(-turn)
+		var ground := _terrain.at(position.x + at.x, position.z + at.y) + 0.17
+		spare.position = Vector3(at.x, ground - position.y, at.y)
+		spare.rotation.y = turn + 0.2 * (i - 1)
 
 
 ## Eine Kugel traf in Richtung `way`, oder am Ort `burst` ist etwas explodiert.
@@ -197,7 +223,7 @@ func _walk(i: int, goal: Vector2, gun_facing: float, delta: float) -> void:
 	_stride[i] = move_toward(_stride[i], clampf(pace / 5.0, 0.0, 1.0), delta * 5.0)
 	var wanted := gun_facing if _stride[i] < 0.15 else -step.angle()
 	_facing[i] = rotate_toward(_facing[i], wanted, delta * 9.0)
-	var kneels: bool = (_alert > 0.0 or (_drone and set_up)) and not walking and (i % 2 == 0 or _model.get("kneels", false))
+	var kneels: bool = (_alert > 0.0 or ((_drone or _spares) and set_up)) and not walking and (i % 2 == 0 or _model.get("kneels", false))
 	_kneel[i] = move_toward(_kneel[i], 1.0 if kneels else 0.0, delta * 4.0)
 
 
@@ -271,6 +297,8 @@ func perish(_effects: Effects) -> void:
 	health = 0.0
 	if _drone:
 		_drone.crash()
+	for spare in _spares:
+		spare.hide()
 	var fall := func(time: float) -> void:
 		for i in _places.size():
 			if _fallen[i] == 0.0 and time > i * 0.08:

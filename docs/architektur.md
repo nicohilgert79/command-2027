@@ -182,6 +182,11 @@ nicht bei der Rolle: `drone_sight_m`, `lies_low`, `radar_m` und `jamming_m`.
   sie acht Meter weiter, ist die Spur kalt.
 - **Störsender** nehmen fremden Drohnen im Umkreis die Sicht, fliegenden wie denen der Trupps. Schläge mit `is_drone`
   verlieren dort ihr Ziel und gehen 14 bis 30 m daneben. Wer sendet, ist überall zu sehen.
+- **Angriffsdrohnen** (`world/pilots.rs`): `drones` in `units.ron` sagt, wie viele ein Trupp mitführt und wie lange er an der
+  nächsten baut, seine Waffe ist eine davon. Solange ein Geschoss mit `is_piloted` von ihm fliegt, überspringt
+  `follow_orders` den Trupp. Fehlt der Schütze oder stört ein Störsender, verliert es die Lenkung (`lose_control`). Die
+  Kamera deckt unterwegs den Boden auf. `RtsSimulation.projectiles` nennt den Trupp, damit `Effects.feeds` seine Drohne
+  verfolgen und `DronePicture` ihr Bild zeigen kann.
 - **Im Bild:** `ReconFactory` baut Fahrzeuge und Drohnen. Mast oder Antenne sind ein eigenes Teil (`rig`), das
   `VehicleView` im Stand ausfährt. Die Drohne eines Trupps (`TeamDrone`) ist nur Darstellung.
 

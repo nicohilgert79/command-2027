@@ -1186,6 +1186,38 @@
 						]
 					]
 				},
+				"ch_901_team": {
+					"select": [
+						[
+							"巡飞弹小组收到。",
+							"Angriffsdrohnen hören."
+						],
+						[
+							"巡飞弹已经装好。",
+							"Drohnen sind geladen."
+						]
+					],
+					"attack": [
+						[
+							"巡飞弹已经发射。",
+							"Drohne ist gestartet."
+						],
+						[
+							"画面里看到他了。",
+							"Ich hab ihn im Bild."
+						],
+						[
+							"开始俯冲。",
+							"Sturzflug beginnt."
+						]
+					],
+					"ready": [
+						[
+							"巡飞弹小组准备完毕。",
+							"Angriffsdrohnen sind bereit."
+						]
+					]
+				},
 				"ch_802": {
 					"select": [
 						[

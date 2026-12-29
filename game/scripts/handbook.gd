@@ -18,7 +18,7 @@ enum Tab { UNITS, STRUCTURES, GROUNDS, ORDERS, DUELS }
 ## Ab diesem Verhältnis der Zeiten gilt ein Duell als entschieden.
 const CLEAR_WIN := 1.4
 ## Rollen, die in der Übersicht stehen, in dieser Reihenfolge
-const FIGHTERS: Array[String] = ["main_battle_tank", "infantry_fighting_vehicle", "scout_vehicle", "artillery", "air_defence", "infantry", "anti_tank_team", "attack_helicopter", "combat_drone"]
+const FIGHTERS: Array[String] = ["main_battle_tank", "infantry_fighting_vehicle", "scout_vehicle", "artillery", "air_defence", "infantry", "anti_tank_team", "attack_drone_team", "attack_helicopter", "combat_drone"]
 const TARGETS: Array[String] = ["engineer", "supply_truck", "drone_team", "recon_drone"]
 
 ## Befehle nach Themen: Taste oder Maustaste und was geschieht. Bei einer Zahl steht dort die
@@ -297,6 +297,9 @@ func _show_unit(kind: int) -> void:
 		facts.append(["Schuss je Einsatz", str(type.payload)])
 		facts.append(["Beladen", "%d s auf dem Fliegerhorst" % type.rearm_seconds])
 		facts.append(["In der Luft", "bis zu %d s" % type.air_seconds])
+	if type.drones:
+		facts.append(["Drohnen", str(type.drones)])
+		facts.append(["Neue Drohne", "alle %d s im Stand" % type.assembly_seconds])
 	if type.seats:
 		facts.append(["Nimmt mit", "einen Trupp" if type.seats == 1 else "%d Trupps" % type.seats])
 	if type.unlocked_by >= 0:

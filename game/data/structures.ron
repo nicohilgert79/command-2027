@@ -86,7 +86,7 @@
         size: (5, 5), hit_points: 1600, sight_m: 88, cost: 900, build_s: 14, power: -1,
         bulk: ["#####", "#####", "##.##", "##.##", "#...#"],
         requires: "headquarters",
-        produces: [Infantry, AntiTankTeam, DroneTeam],
+        produces: [Infantry, AntiTankTeam, DroneTeam, AttackDroneTeam],
         annexes: [
             (
                 id: "hospital", name: "Lazarett", cost: 700, build_s: 16, power: -1,

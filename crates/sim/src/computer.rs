@@ -81,11 +81,12 @@ const BLIND_SHOT: i32 = 5;
 /// Pioniere bleiben so weit von Bewaffneten entfernt, wenn sie eine Pipeline flicken.
 const DANGER_RADIUS: Fx = Fx::const_from_int(60);
 /// Rollen, aus denen er seine Truppe zusammenstellt.
-const ARMY: [Role; 8] = [
+const ARMY: [Role; 9] = [
     Role::MainBattleTank,
     Role::InfantryFightingVehicle,
     Role::Infantry,
     Role::AntiTankTeam,
+    Role::AttackDroneTeam,
     Role::Artillery,
     Role::AttackHelicopter,
     Role::AirDefence,
@@ -255,11 +256,11 @@ impl Focus {
 
     /// Anteil jeder Rolle an der Truppe. Flugabwehr kommt nur dazu, wenn der Gegner fliegt,
     /// Kampfdrohnen erst, wenn es sie gibt.
-    fn mix(self) -> [(Role, usize); 8] {
+    fn mix(self) -> [(Role, usize); 9] {
         let shares = match self {
-            Self::Armour => [6, 3, 2, 2, 2, 1, 3, 1],
-            Self::Infantry => [4, 3, 4, 4, 2, 1, 3, 1],
-            Self::Air => [4, 2, 1, 1, 1, 4, 3, 3],
+            Self::Armour => [6, 3, 2, 2, 1, 2, 1, 3, 1],
+            Self::Infantry => [4, 3, 4, 4, 2, 2, 1, 3, 1],
+            Self::Air => [4, 2, 1, 1, 1, 1, 4, 3, 3],
         };
         let mut shares = shares.into_iter();
         ARMY.map(|role| (role, shares.next().unwrap_or(0)))
@@ -411,7 +412,7 @@ impl Computer {
             let kind = &rules.units[unit.kind];
             self.threats.air |= kind.flies() && kind.weapon.is_some();
             self.threats.wings |= kind.is_jet();
-            self.threats.drones |= kind.has_drone() && kind.flies();
+            self.threats.drones |= kind.has_drone() && kind.flies() || kind.drones.is_some();
             self.threats.guns |= kind.role == Role::Artillery;
         }
         // Wer einen Fliegerhorst sieht, muss nicht erst auf die Flugzeuge warten.

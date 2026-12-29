@@ -32,6 +32,9 @@ func fill(value: Settings) -> void:
 			scales.select(scales.item_count - 1)
 	scales.item_selected.connect(func(index: int) -> void: _change("scale", Settings.SCALES[index]))
 	_add("Größe der Oberfläche", scales)
+	var picture := CheckBox.new()
+	_switch(picture, settings.drone_picture, func(on: bool) -> void: _change("drone_picture", on))
+	_add("Bild der Drohnenkamera", picture, "Zeigt den Anflug, wenn ein eigener Trupp eine Drohne steuert")
 	for area: Array in [["Lautstärke", "volume", "Alles zusammen"], ["– Gefecht", "battle_volume", "Waffen, Fahrzeuge und Explosionen"],
 			["– Sprache", "voice_volume", "Funksprüche und Lagemeldungen"], ["– Umgebung", "ambience_volume", "Wind, Vögel, Brandung"]]:
 		_add(area[0], _slider(0.0, 100.0, 5.0, (settings.get(area[1]) as float) * 100.0, func(percent: float) -> void: _change(area[1], percent / 100.0)), area[2])

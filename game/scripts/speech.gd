@@ -18,8 +18,10 @@ const CREWS: Dictionary[String, String] = {
 	"infantry": "infantry", "anti_tank_team": "infantry",
 	"engineer": "engineers", "supply_truck": "engineers",
 	"attack_helicopter": "pilots", "fighter": "pilots", "strike_aircraft": "pilots",
-	"drone_team": "drones", "recon_drone": "drones", "combat_drone": "drones", "counter_battery_radar": "drones", "jammer": "drones",
+	"drone_team": "drones", "attack_drone_team": "drones", "recon_drone": "drones", "combat_drone": "drones", "counter_battery_radar": "drones", "jammer": "drones",
 }
+## Mit so vielen eigenen Sätzen zu einem Anlass braucht ein Typ die allgemeinen nicht mehr.
+const ENOUGH := 3
 ## Meldet sich eine Einheit von selbst, muss der Funk so lange frei gewesen sein.
 const QUIET := 1.5
 ## Höchstens so oft meldet jemand Beschuss, sonst schrie im Gefecht dauernd einer.
@@ -38,7 +40,7 @@ const REPORTS: Dictionary[String, Dictionary] = {
 	"start": SOON, "victory": NOW, "defeat": NOW, "beaten": NOW,
 	"strike_incoming": NOW, "base_attacked": NOW, "power_short": NOW,
 	"haulers_attacked": SOON, "plane_attacked": SOON, "pipeline_attacked": SOON, "building_lost": SOON, "capture_lost": SOON,
-	"pipeline_off": SOON, "strike_jammed": SOON, "strike_ready": SOON, "unit_lost": SOON,
+	"pipeline_off": SOON, "strike_jammed": SOON, "drone_jammed": SOON, "strike_ready": SOON, "unit_lost": SOON,
 	"enemy_captured": LATER, "captured": LATER, "power_back": LATER, "built": LATER, "annex_built": LATER, "researched": LATER,
 	"developed": LATER, "pipeline_on": LATER, "donated": LATER, "strike_own": LATER, "no_site": LATER,
 }
@@ -200,8 +202,8 @@ func _pick(book: String, crew: String, occasion: String, unit: String) -> Dictio
 			pools.append([owner[0], lines])
 	if pools.is_empty():
 		return {}
-	# Meldet sich ein Neuer, nennt er seinen Namen.
-	var pool: Array = pools[0] if occasion == "ready" else pools.pick_random()
+	# Meldet sich ein Neuer, nennt er seinen Namen. Und wer genug eigene Sätze hat, bleibt dabei.
+	var pool: Array = pools[0] if occasion == "ready" or pools[0][1].size() >= ENOUGH else pools.pick_random()
 	var title := "%s/%s/%s%s" % [book, crew, pool[0], occasion]
 	var deck: Array = _decks.get_or_add(title, [])
 	if deck.size() <= 1:

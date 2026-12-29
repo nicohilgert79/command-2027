@@ -42,6 +42,7 @@ float smooth_light(vec2 uv) {
 
 void fragment() {
 	float depth = texture(depth_texture, SCREEN_UV).r;
+	bool is_sky = depth <= 0.0;
 #if CURRENT_RENDERER == RENDERER_COMPATIBILITY
 	// OpenGL rechnet die Tiefe von -1 bis 1.
 	depth = depth * 2.0 - 1.0;
@@ -62,5 +63,8 @@ void fragment() {
 	line *= smoothstep(0.42, 0.5, abs(fract(along / 6.0) - 0.5) + 0.22) * step(max(beyond.x, beyond.y), 1.0);
 	line *= 0.6 * step(abs(world.y), 60.0);
 	ALBEDO = mix(tint, border, line);
-	ALPHA = max(1.0 - seen, line);
+	// Von oben ist hinter der Landschaft nichts mehr zu sehen, eine Drohne sieht den Himmel. Ihrer Kamera
+	// fehlt dafür die Ebene 20.
+	bool is_drone = (CAMERA_VISIBLE_LAYERS & (1u << 19u)) == 0u;
+	ALPHA = is_sky && is_drone ? 0.0 : max(1.0 - seen, line);
 }

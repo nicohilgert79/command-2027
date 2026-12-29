@@ -220,6 +220,8 @@ func _condition(units: Array[VehicleView]) -> String:
 	var type := units[0].type
 	if type.payload:
 		return _describe_sortie(units)
+	if type.drones:
+		return _describe_drones(units)
 	if units.any(func(v: VehicleView) -> bool: return v.jammed):
 		return "Gestört: Die Drohne sieht nichts"
 	if units.size() == 1 and units[0].plated:
@@ -229,6 +231,18 @@ func _condition(units: Array[VehicleView]) -> String:
 	if units.all(func(v: VehicleView) -> bool: return v.set_up):
 		return "Im Einsatz" if not type.lies_low else "Steht getarnt"
 	return "Baut auf, sobald er steht" if not type.lies_low else "Tarnt sich, sobald er steht"
+
+
+## Wie viele Drohnen die ausgewählten Trupps noch haben und ob gerade eine unterwegs ist
+func _describe_drones(units: Array[VehicleView]) -> String:
+	var count: int = units[0].type.drones
+	var ready := 0
+	for team in units:
+		ready += roundi(team.cargo * count)
+	var state := "Eine Drohne startklar" if ready == 1 else "%d Drohnen startklar" % ready if ready else "Baut die nächste Drohne, sobald er steht"
+	if units.any(func(v: VehicleView) -> bool: return v.piloting):
+		return "Steuert eine Drohne · " + state
+	return state
 
 
 ## Wo die ausgewählten Flugzeuge sind und wie viel sie noch unter den Flügeln haben

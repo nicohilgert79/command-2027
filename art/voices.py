@@ -4,6 +4,7 @@
 
     python3 art/voices.py design  LISTE [ROLLE…]     je Rolle drei Stimmen entwerfen (Hörproben)
     python3 art/voices.py choose  LISTE ROLLE NUMMER  einen Entwurf als Stimme behalten
+    python3 art/voices.py restore LISTE ROLLE NUMMER  dieselbe Stimme noch einmal anlegen, für neue Sätze. Alte Aufnahmen gelten weiter
     python3 art/voices.py speak   LISTE [ROLLE…]     fehlende und geänderte Sätze sprechen lassen
     python3 art/voices.py check   LISTE [ROLLE…]     zurück in Text wandeln und mit der Liste vergleichen
     python3 art/voices.py radio   LISTE [ROLLE…]     Funkklang darüberlegen und ins Spiel schreiben
@@ -147,6 +148,13 @@ def choose(name, crews, role, number):
     print(role, "nimmt Entwurf", number)
 
 
+def restore(name, crews, role, number):
+    choose(name, crews, role, number)
+    voice = load(WORK / "stimmen_ids.json")[f"{name}/{role}"]
+    stand = WORK / "roh" / name / role / "stand.json"
+    save(stand, {file: [text, voice] for file, (text, _) in load(stand).items()})
+
+
 def speak(name, crews, language):
     voices = load(WORK / "stimmen_ids.json")
     for role, crew in crews.items():
@@ -261,6 +269,9 @@ def main():
     crews = book["crews"]
     if what == "choose":
         choose(name, crews, rest[0], int(rest[1]))
+        return
+    if what == "restore":
+        restore(name, crews, rest[0], int(rest[1]))
         return
     crews = {role: crew for role, crew in crews.items() if not rest or role in rest}
     if what == "design":

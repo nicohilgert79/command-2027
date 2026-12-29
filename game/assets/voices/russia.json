@@ -1204,6 +1204,38 @@
 						]
 					]
 				},
+				"vt_40_team": {
+					"select": [
+						[
+							"Операторы дронов слушают.",
+							"FPV-Trupp hört."
+						],
+						[
+							"Очки надеты.",
+							"Brille sitzt."
+						]
+					],
+					"attack": [
+						[
+							"Дрон пошёл.",
+							"Drohne ist unterwegs."
+						],
+						[
+							"Вижу его в очках.",
+							"Ich seh ihn in der Brille."
+						],
+						[
+							"Захожу на цель.",
+							"Ich gehe rein."
+						]
+					],
+					"ready": [
+						[
+							"Ударные дроны готовы.",
+							"FPV-Trupp bereit."
+						]
+					]
+				},
 				"orlan_10": {
 					"select": [
 						[

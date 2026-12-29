@@ -6,6 +6,8 @@ extends Node3D
 const PUFF_SHADER := preload("res://scripts/puff.gdshader")
 const SHELL_HEIGHT := 1.7
 const LIGHTS := 14
+## So viele Werte beschreiben ein Geschoss in `RtsSimulation.projectiles`.
+const STRIDE := 9
 ## So lange bleiben Spuren von Fahrzeugen und Einschläge sichtbar.
 const TRACK_SECONDS := 80.0
 const SCAR_SECONDS := 240.0
@@ -15,6 +17,9 @@ const TRACK_STEP := 1.2
 var battlefield: Battlefield
 var camera: RtsCamera
 var sounds: Sounds
+## Drohnen, die ein Trupp gerade steuert, nach dessen Kennung: `node` ist, wo sie fliegt, `weapon` ihre Waffe
+## und `left` der Weg bis zum Ziel in Metern.
+var feeds: Dictionary[int, Dictionary] = {}
 
 var _now := 0.0
 ## Fliegende Geschosse nach Art: Panzergranaten, Leuchtspuren, Raketen, Artilleriegranaten.
@@ -124,36 +129,41 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 	var counts: Dictionary[MultiMesh, int] = {_shells: 0, _tracers: 0, _missiles: 0, _rounds: 0}
 	for kind: MultiMesh in _strikes.values():
 		counts[kind] = 0
+	var steered := feeds.duplicate()
 	@warning_ignore("integer_division")
-	for i in values.size() / 8:
-		var weapon := weapons[int(values[i * 8 + 3])]
-		var share := values[i * 8 + 4]
-		var length := maxf(values[i * 8 + 5], 1.0)
-		if strikes.has(int(values[i * 8 + 3])):
-			var number := int(values[i * 8 + 3])
+	for i in values.size() / STRIDE:
+		var weapon := weapons[int(values[i * STRIDE + 3])]
+		var share := values[i * STRIDE + 4]
+		var length := maxf(values[i * STRIDE + 5], 1.0)
+		if strikes.has(int(values[i * STRIDE + 3])):
+			var number := int(values[i * STRIDE + 3])
 			if not _strikes.has(number):
 				_strikes[number] = _swarm_of(strikes[number].mesh, true)
-			var spot := Vector2(values[i * 8], values[i * 8 + 1])
+			var spot := Vector2(values[i * STRIDE], values[i * STRIDE + 1])
 			var place: Transform3D
 			if weapon.from_jet:
-				var rest := Vector2.from_angle(-values[i * 8 + 2]) * length * (1.0 - share)
-				var goal: float = air_height.call(spot + rest) if values[i * 8 + 7] > 0.5 else 0.8
-				place = _air_place(spot, values[i * 8 + 2], share, length, goal, strikes[number].course)
+				var rest := Vector2.from_angle(-values[i * STRIDE + 2]) * length * (1.0 - share)
+				var goal: float = air_height.call(spot + rest) if values[i * STRIDE + 7] > 0.5 else 0.8
+				place = _air_place(spot, values[i * STRIDE + 2], share, length, goal, strikes[number].course)
 			else:
-				place = _strike_place(spot, values[i * 8 + 2], share, length, strikes[number].course)
+				place = _strike_place(spot, values[i * STRIDE + 2], share, length, strikes[number].course)
+			var pilot := int(values[i * STRIDE + 8])
+			if pilot:
+				_follow_drone(pilot, place, number, length * (1.0 - share))
+				steered.erase(pilot)
 			_draw_exhaust(place, strikes[number], weapon.speed * delta)
 			_put(_strikes[number], counts, place)
 			continue
-		var from := AircraftView.ALTITUDE - 0.6 if values[i * 8 + 6] > 0.5 else SHELL_HEIGHT
+		var from := AircraftView.ALTITUDE - 0.6 if values[i * STRIDE + 6] > 0.5 else SHELL_HEIGHT
 		var to := SHELL_HEIGHT
-		if values[i * 8 + 7] > 0.5:
-			var rest := Vector2.from_angle(-values[i * 8 + 2]) * length * (1.0 - share)
-			to = air_height.call(Vector2(values[i * 8], values[i * 8 + 1]) + rest)
+		if values[i * STRIDE + 7] > 0.5:
+			var rest := Vector2.from_angle(-values[i * STRIDE + 2]) * length * (1.0 - share)
+			to = air_height.call(Vector2(values[i * STRIDE], values[i * STRIDE + 1]) + rest)
 		var rise := length * (0.24 if weapon.ballistic else (0.035 if weapon.guided else 0.0))
 		var height := lerpf(from, to, share) + 4.0 * rise * share * (1.0 - share)
 		var slope := (to - from + 4.0 * rise * (1.0 - 2.0 * share)) / length
-		var at := battlefield.ground(values[i * 8], values[i * 8 + 1]) + Vector3.UP * height
-		var way := (Vector3.RIGHT.rotated(Vector3.UP, values[i * 8 + 2]) + Vector3.UP * slope).normalized()
+		var at := battlefield.ground(values[i * STRIDE], values[i * STRIDE + 1]) + Vector3.UP * height
+		var way := (Vector3.RIGHT.rotated(Vector3.UP, values[i * STRIDE + 2]) + Vector3.UP * slope).normalized()
 		var kind := _shells
 		if weapon.guided:
 			kind = _missiles
@@ -165,6 +175,20 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 		_put(kind, counts, Transform3D(Basis(Quaternion(Vector3.UP, way)), at))
 	for kind in counts:
 		kind.visible_instance_count = counts[kind]
+	for pilot: int in steered:
+		feeds[pilot].node.queue_free()
+		feeds.erase(pilot)
+
+
+## Merkt sich, wo die Drohne eines Trupps gerade fliegt. Der Knoten gibt ihr den Klang.
+func _follow_drone(pilot: int, place: Transform3D, weapon: int, left: float) -> void:
+	if not feeds.has(pilot):
+		var node := Node3D.new()
+		add_child(node)
+		feeds[pilot] = {node = node}
+	feeds[pilot].weapon = weapon
+	feeds[pilot].left = left
+	(feeds[pilot].node as Node3D).transform = place
 
 
 static func _put(kind: MultiMesh, counts: Dictionary[MultiMesh, int], place: Transform3D) -> void:
@@ -180,6 +204,11 @@ func _strike_place(at: Vector2, turn: float, share: float, length: float, course
 	var left := (1.0 - share) * length
 	var height := _strike_height(left, course)
 	var slope := height - _strike_height(maxf(left - 1.0, 0.0), course)
+	if course == MissileFactory.Course.DRONE:
+		# Ein Trupp startet sie aus der Hand.
+		var risen := smoothstep(-3.0, 16.0, share * length)
+		slope = slope * risen - (1.0 - risen) * 0.6
+		height *= risen
 	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
 	return _pointing(at, height, flat + Vector3.DOWN * slope)
 
@@ -247,6 +276,10 @@ func _draw_trail(at: Vector3, way: Vector3, length: float) -> void:
 func muzzle_flash(at: Vector3, way: Vector3, weapon: Dictionary) -> void:
 	if weapon.falling:
 		sounds.play("bomb", at)
+	elif weapon.is_drone:
+		for i in 6:
+			var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+			_puff(_smoke, battlefield.ground(at.x, at.z) + out * 0.5 + Vector3.UP * 0.2, out * randf_range(1.5, 3.5), Vector2(0.4, randf_range(1.0, 1.7)), randf_range(0.6, 1.1), 3.0, 0.2, _dust_color(0.25))
 	elif weapon.guided:
 		_launch(at, way)
 		sounds.play("launch", at)

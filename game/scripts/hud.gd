@@ -31,6 +31,7 @@ var handbook := Handbook.new()
 var menu := Menu.new()
 var players := PlayersPanel.new()
 var watch := WatchBar.new()
+var drone_picture := DronePicture.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
@@ -55,6 +56,9 @@ func _ready() -> void:
 	add_child(watch)
 	add_child(_ground_info)
 	move_child(_ground_info, minimap.get_index())
+	add_child(drone_picture)
+	move_child(drone_picture, minimap.get_index())
+	drone_picture.jump_requested.connect(jump_requested.emit)
 	_add_subtitle()
 	add_child(menu)
 	add_child(results)
@@ -113,6 +117,7 @@ func reset(faction: int) -> void:
 	development.reset(faction)
 	players.hide()
 	watch.hide()
+	drone_picture.forget()
 	_players.visible = Sides.seats.size() > 2
 	for button in _strikes.get_children():
 		button.queue_free()
@@ -212,6 +217,16 @@ func show_strikes(strikes: Array[Dictionary], weapons: Array[Dictionary], aiming
 func show_ground(ground: Dictionary, who: String) -> void:
 	_ground_info.show_ground(ground, who)
 	_place_ground_info()
+
+
+## Das Bild einer Drohne liegt darüber, damit beides Platz hat.
+func show_drone(player: int, delta: float) -> void:
+	drone_picture.player = player
+	drone_picture.update(delta)
+	if drone_picture.visible:
+		var below := _ground_info.position.y if _ground_info.visible else minimap.position.y
+		drone_picture.size = drone_picture.get_combined_minimum_size()
+		drone_picture.position = Vector2(minimap.get_rect().end.x, below - 8.0) - drone_picture.size
 
 
 func _place_ground_info() -> void:
