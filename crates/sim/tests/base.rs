@@ -138,8 +138,9 @@ fn refusals_name_the_real_reason() {
     };
     assert_eq!(refusal(-6, 0), None, "eine Zelle Abstand genügt");
     assert_eq!(refusal(-5, 0), Some(Refusal::NearBuilding));
-    assert_eq!(refusal(0, 6), Some(Refusal::BlocksGate));
-    assert_eq!(refusal(0, -6), None, "hinter der Zentrale ist Platz");
+    // Das Tor der Zentrale zeigt zur Mitte der Karte.
+    assert_eq!(refusal(0, -6), Some(Refusal::BlocksGate));
+    assert_eq!(refusal(0, 6), None, "hinter der Zentrale ist Platz");
     assert_eq!(refusal(-12, 0), Some(Refusal::OffMap));
     assert_eq!(refusal(0, 40), Some(Refusal::OffMap), "neben der Karte");
     assert_eq!(refusal(60, 0), Some(Refusal::Unexplored));

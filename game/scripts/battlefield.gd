@@ -114,7 +114,7 @@ func build(map: String) -> void:
 	_add_ground()
 	_add_water()
 	# Die Häuser ebnen ihren Grund ein, bevor darauf etwas wächst.
-	town = Town.new(self, rows, hash(map))
+	town = Town.new(self, rows, RtsSimulation.lots(map), hash(map))
 	add_child(town)
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)

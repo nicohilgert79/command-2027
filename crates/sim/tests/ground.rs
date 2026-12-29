@@ -45,12 +45,16 @@ fn arrives(world: &mut World, id: EntityId, (x, y): (i32, i32)) -> u32 {
 
 /// Ticks für 60 m quer durch den Streifen aus diesem Gelände.
 fn crossing(ground: char, role: Role) -> u32 {
+    crossing_between(90, 150, ground, role)
+}
+
+fn crossing_between(from: i32, to: i32, ground: char, role: Role) -> u32 {
     let mut world = duel(ground, role);
     let unit = units_of(&world, 0)[0];
-    move_to(&mut world, 0, (90, 60), false);
-    arrives(&mut world, unit, (90, 60));
-    move_to(&mut world, 0, (150, 60), false);
-    arrives(&mut world, unit, (150, 60))
+    move_to(&mut world, 0, (from, 60), false);
+    arrives(&mut world, unit, (from, 60));
+    move_to(&mut world, 0, (to, 60), false);
+    arrives(&mut world, unit, (to, 60))
 }
 
 #[test]
@@ -200,10 +204,11 @@ fn towns_shelter_squads_but_not_vehicles() {
         assert_eq!(shelter.direct > 0 && shelter.blast > 0, is_squad);
         assert!(!footing.conceals, "{}", unit.id);
     }
-    let [truck, squad] =
-        [Role::SupplyTruck, Role::Infantry].map(|role| [crossing('h', role), crossing('.', role)]);
-    // Bei Fahrzeugen kostet die Durchfahrt viel mehr Zeit als zu Fuß.
-    assert!(truck[0] * squad[1] > squad[0] * truck[1]);
+    // In einem Haus bleibt niemand stehen, deshalb geht es einmal ganz durch die Ortschaft.
+    let [tank, squad] = [Role::MainBattleTank, Role::Infantry]
+        .map(|role| ['h', '.'].map(|ground| crossing_between(70, 170, ground, role)));
+    // Ein Panzer muss durch die Wände, ein Trupp geht zwischen den Häusern hindurch.
+    assert!(tank[0] * squad[1] > squad[0] * tank[1]);
 }
 
 #[test]

@@ -37,7 +37,7 @@
     ),
     (
         terrain: Town, name: "Ortschaft",
-        text: "Zwischen den Häusern sind Trupps gut gedeckt. Fahrzeuge kommen nur langsam durch.",
+        text: "Zwischen den Häusern sind Trupps gut gedeckt, noch besser darin. Fahrzeuge kommen nur langsam durch.",
         pace: {Wheeled: 55, Tracked: 70, Foot: 95},
         shelter: [([Infantry], (air: 25, direct: 40, blast: 25))],
     ),

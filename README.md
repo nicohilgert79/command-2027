@@ -91,7 +91,7 @@ Flugabwehrfahrzeuge etwa jeden dritten, gegen vier fast jeden zweiten.
 
 | Gelände | Vorteil | Nachteil |
 |---|---|---|
-| Ortschaft | Trupps nehmen 40 % weniger Schaden von direktem Feuer und 25 % weniger aus der Luft und von Artillerie | bremst Fahrzeuge, Räder am meisten; keine Bauplätze |
+| Ortschaft | Trupps nehmen 40 % weniger Schaden von direktem Feuer und 25 % weniger aus der Luft und von Artillerie | bremst Fahrzeuge, Räder am meisten; die Häuser stehen im Weg, und Bauplätze gibt es keine |
 | Wald | tarnt, bis jemand schießt oder auf 28 m herankommt; 40 % weniger Schaden aus der Luft, Trupps auch 30 % weniger von direktem Feuer | bremst, Räder am meisten; Artillerie trifft Trupps härter |
 | Anhöhe | 20 % mehr Sicht, 8 % mehr Reichweite | bremst |
 | Straße | schneller, vor allem auf Rädern | |
@@ -99,6 +99,12 @@ Flugabwehrfahrzeuge etwa jeden dritten, gegen vier fast jeden zweiten.
 
 Zeigst du mit der Maus auf besonderen Boden, steht über der Übersichtskarte, was er für die ausgewählte Einheit
 bedeutet. Fluggeräte spüren vom Gelände nichts.
+
+**Häuser** halten Fahrzeuge auf. Durch Wohnhäuser brechen Kettenfahrzeuge hindurch, wenn der Umweg zu groß wäre: Das
+dauert zweieinhalb Sekunden und lässt das Haus einstürzen. An Wohnblocks, Rathaus und Tankstelle ist Schluss, bis sie
+jemand zusammenschießt. Trupps verschanzen sich darin und schießen heraus, in einem Wohnhaus einer, im Wohnblock drei, im
+Rathaus vier: Trupps wählen, Rechtsklick auf das Haus. Ihre Fahne auf dem Dach verrät sie. Stürzt das Haus ein, kommen sie
+angeschlagen heraus. In ein besetztes Haus fährt niemand hinein.
 
 Autos, Heuballen, Strommasten und was sonst noch herumsteht, halten niemanden auf und geben keine Deckung. Drüberfahren
 lohnt sich trotzdem.
@@ -109,13 +115,13 @@ Rehe, Rentiere, Kamele und Vogelschwärme flüchten vor allem, was sich ihnen n�
 
 | Stellung | Wirkung |
 |---|---|
-| **Schützengraben** (60 je Stück) | Mit gedrückter Maustaste ziehen. Trupps darin nehmen viel weniger Schaden, am wenigsten schützt er vor Drohnen. Sie bleiben auch beim Gehen getarnt, bis sie schießen oder jemand auf 28 m herankommt |
+| **Schützengraben** (60 je Stück) | Mit gedrückter Maustaste ziehen. Trupps darin nehmen viel weniger Schaden, am wenigsten schützt er vor Drohnen. Sie bleiben auch beim Gehen getarnt, bis sie schießen oder jemand auf 28 m herankommt. Stößt er an einen Bunker, gehen Trupps gedeckt hinein und heraus |
 | **Panzersperre** (50 je Stück) | Fahrzeuge müssen außen herum, Trupps gehen hindurch. Ganz verschließen lässt sich ein Weg nicht |
 | **Bunker** (800) | Platz für einen Trupp, der herausschießt und dabei ein Viertel weiter reicht. Fällt der Bunker, kommt er mit halber Kraft heraus |
 | **Minenfeld** (450) | Sechs Minen, die nur gegnerische Fahrzeuge auslösen. Sie bleiben verborgen, bis eine hochgeht, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Pioniere räumen fremde Felder |
 
 Schützenpanzer nehmen einen Trupp mit: Trupp wählen, Rechtsklick auf das Fahrzeug. Wer darin sitzt, sieht und
-schießt nicht. P lässt ihn aussteigen, ebenso aus dem Bunker.
+schießt nicht. P lässt ihn aussteigen, ebenso aus Bunkern und Häusern.
 
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
@@ -192,7 +198,7 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Doppelklick | alle sichtbaren Fahrzeuge dieses Typs |
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren. Was geschieht, zeigt vorher der Mauszeiger |
 | Strg + Klick | die Auswahl beschießt diesen Punkt, auch wenn dort niemand zu sehen ist, bis sie einen neuen Befehl bekommt |
-| Rechtsklick auf Bunker oder Schützenpanzer | gewählte Trupps besetzen ihn oder steigen ein |
+| Rechtsklick auf Haus, Bunker oder Schützenpanzer | gewählte Trupps besetzen es oder steigen ein |
 | Rechtsklick auf den Fliegerhorst | gewählte Flugzeuge kehren zurück |
 | P | Trupps steigen aus |
 | Linksklick und ziehen bei Graben und Panzersperre | Länge und Richtung festlegen; Umschalt behält das Werkzeug |
@@ -252,9 +258,10 @@ Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
-`1` und `2` Startplätze. In Ortschaften stehen `h` für Häuser (je 3 × 3 Zeichen eines), `R` und `T` für Rathaus
-und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
-Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`.
+`1` und `2` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
+und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
+Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
+was Häuser aushalten, in `houses.ron`.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 

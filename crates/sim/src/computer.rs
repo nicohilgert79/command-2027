@@ -10,6 +10,7 @@
 
 mod annex;
 mod care;
+mod house;
 mod landmark;
 mod progress;
 mod recon;
@@ -348,9 +349,9 @@ impl Computer {
     /// Befehle für den nächsten Tick, meistens keine.
     pub fn commands(&mut self, world: &World) -> Vec<PlayerCommand> {
         self.watch(world);
-        // Mehrere Computergegner entscheiden in verschiedenen Ticks.
+        // Mehrere Computergegner entscheiden in verschiedenen Ticks, nur zum ersten Mal gleichzeitig.
         let shifted = world.tick() + u32::from(self.player.0);
-        if !shifted.is_multiple_of(self.style.interval) {
+        if self.home.is_some() && !shifted.is_multiple_of(self.style.interval) {
             return Vec::new();
         }
         let Some(view) = world.view(self.player) else {
@@ -484,6 +485,7 @@ impl Computer {
             self.last_wave = turn.view.tick();
         } else {
             turn.man_works(&mut reserve);
+            turn.man_houses(&mut reserve);
             let strays = reserve
                 .iter()
                 .filter(|u| is_idle(u) && !u.pos.is_within(gathering_place, GATHER_RADIUS));
@@ -1262,7 +1264,7 @@ impl<'a> Turn<'a> {
         let places = self.lookouts.iter().map(|l| l.at);
         places
             .filter(|at| !self.view.has_explored(*at) && !self.is_near_enemy(*at))
-            .min_by_key(|at| ((*at - self.home).length_sq_raw(), at.y, at.x))
+            .min_by_key(|at| ((*at - self.home).length_sq_raw(), self.tie(*at)))
     }
 
     /// Nachschubzentrum am nächsten freien Lager.
@@ -1367,8 +1369,7 @@ impl<'a> Turn<'a> {
             (
                 distance + penalty(*site) + crowding(*site),
                 way,
-                site.y,
-                site.x,
+                self.tie(*site),
             )
         });
         let Some(at) = site else {
@@ -1408,35 +1409,49 @@ impl<'a> Turn<'a> {
         nearest.unwrap_or_else(|| self.enemy_start())
     }
 
+    /// Entscheidet zwischen gleich guten Orten, von jeder Hälfte der Karte aus gesehen gleich
+    fn tie(&self, at: Vec2) -> (Fx, Fx) {
+        if self.home.y > self.view.centre().y {
+            (-at.y, -at.x)
+        } else {
+            (at.y, at.x)
+        }
+    }
+
     /// Startplatz des Gegners
     fn enemy_start(&self) -> Vec2 {
         let mut starts = self.lookouts.iter().filter(|l| l.is_start);
         starts.next().map_or(self.view.centre(), |l| l.at)
     }
 
-    /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt.
+    /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt. Ein Haus, in
+    /// dem er sich verschanzt hat, zählt genauso.
     fn intruder(&self) -> Option<Vec2> {
         // Abgelegene Fördertürme muss er selbst nicht verteidigen, sonst käme er nie zum Angriff.
         let own = self.structures(|t| t.well.is_none());
-        self.enemy_units()
-            .filter(|u| own.iter().any(|s| s.area.is_within(u.pos, ALARM_RADIUS)))
-            .min_by_key(|u| ((u.pos - self.home).length_sq_raw(), u.id))
-            .map(|u| u.pos)
+        let units = self.enemy_units().map(|u| (u.id, u.pos));
+        let houses = self.enemy_houses().map(|h| (h.id, h.area.centre()));
+        units
+            .chain(houses)
+            .filter(|(_, at)| own.iter().any(|s| s.area.is_within(*at, ALARM_RADIUS)))
+            .min_by_key(|(id, at)| ((*at - self.home).length_sq_raw(), *id))
+            .map(|(_, at)| at)
     }
 
     fn nearest_enemy_structure(&self, from: Vec2) -> Option<Vec2> {
         let places = self.enemy_structures().map(|s| s.area.centre());
-        places.min_by_key(|p| ((*p - from).length_sq_raw(), p.y, p.x))
+        places.min_by_key(|p| ((*p - from).length_sq_raw(), self.tie(*p)))
     }
 
     /// Angriffsziel: das nächste bekannte Gebäude des Gegners, sonst das nächste sichtbare
-    /// Fahrzeug. Fehlt jede Spur, geht es dorthin, wo er am ehesten steckt und am längsten niemand
+    /// Fahrzeug oder besetzte Haus. Fehlt jede Spur, geht es dorthin, wo er am ehesten steckt und am längsten niemand
     /// nachgesehen hat.
     fn target(&self, from: Vec2) -> Option<Vec2> {
-        let distance = |p: Vec2| ((p - from).length_sq_raw(), p.y, p.x);
-        let units = self.enemy_units();
+        let distance = |p: Vec2| ((p - from).length_sq_raw(), self.tie(p));
+        let units = self.enemy_units().map(|u| u.pos);
+        let hideouts = self.enemy_houses().map(|h| h.area.centre());
         self.nearest_enemy_structure(from)
-            .or_else(|| units.map(|u| u.pos).min_by_key(|p| distance(*p)))
+            .or_else(|| units.chain(hideouts).min_by_key(|p| distance(*p)))
             .or_else(|| {
                 let lookouts = self.lookouts.iter();
                 lookouts
@@ -1503,11 +1518,16 @@ fn lookouts(view: View, home: Vec2) -> Vec<Lookout> {
     // Der eigene Startplatz liegt unter oder direkt neben der Basis.
     let is_foreign = |start: &Vec2| !start.is_within(home, Fx::from_num(4 * CELL_SIZE));
     let starts = view.starts().iter().copied().filter(is_foreign);
-    let steps = |cells: i32| (SEARCH_GRID / 2..cells).step_by(SEARCH_GRID as usize);
+    // Mittig verteilt, damit das Raster von beiden Seiten der Karte gleich aussieht
+    let steps = |cells: i32| {
+        let count = (cells / SEARCH_GRID).max(1);
+        let first = (cells - (count - 1) * SEARCH_GRID) * CELL_SIZE / 2;
+        (0..count).map(move |i| first + i * SEARCH_GRID * CELL_SIZE)
+    };
     let (width, height) = view.map_size();
     let grid = steps(height)
         .flat_map(|y| steps(width).map(move |x| (x, y)))
-        .map(|(x, y)| Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE));
+        .map(|(x, y)| Vec2::from_metres(x, y));
     starts
         .map(|at| (at, true))
         .chain(grid.map(|at| (at, false)))

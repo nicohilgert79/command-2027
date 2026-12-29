@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "nations", "works", "recon", "landmarks", "animals", "wings"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings"]
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -70,6 +70,8 @@ func _run() -> void:
 				await _test_props()
 			"town":
 				await _test_town()
+			"houses":
+				await _test_houses()
 			"nations":
 				await _test_nations()
 			"works":
@@ -285,17 +287,23 @@ func _test_town() -> void:
 	var moved := town.outside(inside + Vector2(1.0, 0.5))
 	_check(not house.covers(Vector3(moved.x, house.position.y, moved.y), 0.3) and town.outside(moved).distance_to(moved) < 0.1, "Soldaten weichen den Hauswänden aus")
 
+	# Den Zustand gibt sonst die Simulation vor.
+	var states := _simulation.houses()
+	var give := func(to: House, health: float) -> void:
+		states[town.houses.find(to) * 4 + 3] = roundi(health * 1000.0)
+		town.apply(states, _world.house_types, false)
 	town.blast(house.to_global(Vector3(0.0, 1.0, 5.5)), 4.6)
 	_check(house.breakage.wounds().size() == 1 and not house.is_fallen, "ein Treffer reißt ein Loch ins Haus")
-	for i in 5:
-		town.blast(house.to_global(Vector3(i - 2.0, 1.0, 5.5)), 4.6)
-	_check(house.is_fallen and house.is_burning and town.outside(inside) == inside, "nach mehreren Treffern brennt es und stürzt ein")
+	give.call(house, 0.3)
+	_check(house.is_burning and not house.is_fallen, "schwer beschädigt brennt es")
+	give.call(house, 0.0)
+	_check(house.is_fallen and town.outside(inside) == inside, "am Ende stürzt es ein")
 
 	var wall: House = plain[1]
-	var strength := wall.strength
-	for i in 12:
-		town.cross(wall.to_global(Vector3(6.0 - i, 0.0, 0.0)))
-	_check(wall.strength < strength, "ein Panzer bricht durch die Wand")
+	town.cross(wall.to_global(Vector3(2.0, 0.0, 0.0)), false)
+	_check(wall.breakage.holes.is_empty(), "Räder brechen durch keine Wand")
+	town.cross(wall.to_global(Vector3(2.0, 0.0, 0.0)), true)
+	_check(not wall.breakage.holes.is_empty(), "ein Panzer bricht durch die Wand")
 
 	var hall: House = town.houses.filter(func(h: House) -> bool: return h.form == "town_hall")[0]
 	var before := hall.hands[1].rotation.z
@@ -1108,6 +1116,59 @@ func _test_works() -> void:
 	_advance(120)
 	var fields := _world.works.values().filter(func(w: WorkView) -> bool: return w.is_minefield())
 	_check(_world.works.size() == count + 1 and fields[0].is_complete() and fields[0].state.mines == 6, "ein Minenfeld mit sechs Minen liegt bereit")
+
+
+## Trupps verschanzen sich in einem Wohnblock und werden herausgeschossen.
+func _test_houses() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [(role: Engineer, count: 1), (role: MainBattleTank, count: 2), (role: Infantry, count: 2)])"
+	_main.map = "kleinstadt"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	_main.map = Landscapes.MAPS[0]
+	await process_frame
+	var states := _simulation.houses()
+	_check(_world.houses.size() == states.size() / 4 and _world.houses.size() == _main.get_node("Battlefield").town.houses.size(), "jedes Haus der Karte kennt auch die Simulation (%d)" % _world.houses.size())
+	var home := _structure("headquarters").position
+	var blocks := _world.houses.values().filter(func(h: House) -> bool: return h.type.id == "block")
+	blocks.sort_custom(func(a: House, b: House) -> bool: return a.position.distance_to(home) < b.position.distance_to(home))
+	var block: House = blocks[0]
+	_check(block.form == "flats" and block.type.garrison == 3, "auf der Karte stehen Wohnblocks mit Platz für drei Trupps")
+
+	var squads := _own("infantry")
+	_commander._select([squads[0], squads[1]], false)
+	_commander.camera.look_at_point(block.position, 0.0)
+	await process_frame
+	var at := _commander._screen_position(block)
+	_check(_commander._act_at(at, false) == Commander.Act.ENTER, "der Mauszeiger zeigt, dass ein Trupp ihn betreten kann")
+	await _click_at(block.position + Vector3.UP * 3.0, MOUSE_BUTTON_RIGHT)
+	for i in 12:
+		_advance(60)
+	_check(block.player == 0 and _world.crews.get(block.id, []).size() == 2, "ein Rechtsklick schickt beide Trupps hinein (%d)" % _world.crews.get(block.id, []).size())
+	_check(block._flag != null, "auf dem Dach weht ihre Fahne")
+	for turn in 8:
+		var aim := Vector3.RIGHT.rotated(Vector3.UP, turn * TAU / 8.0)
+		var window := block.embrasure(aim)
+		_check(block.distance_to(window) < 0.6 and not block.covers(window, -2.0) and window.y < block.position.y + block.model.height, "geschossen wird aus einem Fenster")
+	_commander._select([], false)
+	await _click_at(block.position + Vector3.UP * 3.0, MOUSE_BUTTON_LEFT)
+	await process_frame
+	_check(_commander.selected_house() == block and "Besetzt" in _panel._details.text, "ein Klick wählt das Haus aus, die Leiste nennt die Trupps")
+	await _press(KEY_P)
+	_advance(30)
+	_check(block.player < 0 and squads.all(func(s: VehicleView) -> bool: return not s.aboard), "P schickt sie wieder hinaus")
+
+	var tanks := PackedInt32Array(_own("armed").filter(func(v: VehicleView) -> bool: return not v.type.infantry).map(func(v: VehicleView) -> int: return v.id))
+	_simulation.order_bombard(0, tanks, Vector2(block.position.x, block.position.z))
+	var was_burning := false
+	for i in 40:
+		_advance(30)
+		was_burning = was_burning or block.is_burning and not block.is_fallen
+		if block.is_fallen:
+			break
+	_check(was_burning and block.is_fallen, "Panzer schießen das Haus in Brand und in Trümmer")
+	_commander._select([squads[0]], false)
+	_check(_commander._carrier_at(_commander._screen_position(block)) == null, "eine Ruine besetzt niemand mehr")
 
 
 ## Spähwagen, Radar, Störsender und Drohnentrupp: Gerät im Stand, Anzeigen und Störung.

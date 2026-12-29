@@ -7,29 +7,29 @@ extends RefCounted
 ## Grundstück eines Hauses in Metern
 const LOT := 12.0
 
-## Bauweise je Landschaft: `forms` sind Hausformen, `walls` und `roofs` Farben, `wall` und `roof` die
+## Bauweise je Landschaft: `forms` sind Hausformen, `block` ist der Wohnblock, `walls` und `roofs` Farben, `wall` und `roof` die
 ## Oberflächen mit ihrer Kachel in Metern.
 const STYLES: Dictionary[String, Dictionary] = {
 	"plaster": {
-		forms = ["cottage", "cottage", "gabled", "gabled", "villa", "flats"],
+		forms = ["cottage", "cottage", "gabled", "gabled", "villa"], block = "flats",
 		wall = ["plaster", 4.0], walls = [Color(0.86, 0.82, 0.72), Color(0.9, 0.89, 0.86), Color(0.8, 0.66, 0.42), Color(0.79, 0.62, 0.53), Color(0.64, 0.7, 0.6), Color(0.72, 0.76, 0.79)],
 		roof = ["tiles", 2.6], roofs = [Color(0.62, 0.27, 0.17), Color(0.52, 0.23, 0.16), Color(0.24, 0.24, 0.26), Color(0.42, 0.26, 0.19)],
 		trim = Color(0.88, 0.87, 0.84), shutter = Color(0.12, 0.24, 0.16),
 	},
 	"khata": {
-		forms = ["khata", "khata", "veranda", "cottage"],
+		forms = ["khata", "khata", "veranda", "cottage"], block = "flats",
 		wall = ["plaster", 4.0], walls = [Color(0.9, 0.9, 0.87), Color(0.86, 0.87, 0.82), Color(0.62, 0.74, 0.8), Color(0.84, 0.76, 0.56)],
 		roof = ["cladding", 1.6], roofs = [Color(0.25, 0.36, 0.5), Color(0.42, 0.44, 0.44), Color(0.22, 0.38, 0.28), Color(0.46, 0.2, 0.15)],
 		trim = Color(0.2, 0.42, 0.62), shutter = Color(0.2, 0.42, 0.62),
 	},
 	"adobe": {
-		forms = ["adobe", "adobe", "tower", "courtyard"],
+		forms = ["adobe", "adobe", "courtyard"], block = "tower",
 		wall = ["plaster", 3.4], walls = [Color(0.74, 0.6, 0.42), Color(0.8, 0.68, 0.5), Color(0.68, 0.52, 0.36), Color(0.84, 0.76, 0.62)],
 		roof = ["desert", 3.0], roofs = [Color(0.72, 0.6, 0.44)],
 		trim = Color(0.36, 0.24, 0.14), shutter = Color(0.12, 0.38, 0.5),
 	},
 	"timber": {
-		forms = ["cabin", "cabin", "gabled", "shed"],
+		forms = ["cabin", "cabin", "gabled", "shed"], block = "flats",
 		wall = ["siding", 1.6], walls = [Color(0.5, 0.1, 0.07), Color(0.5, 0.1, 0.07), Color(0.76, 0.56, 0.16), Color(0.84, 0.84, 0.82), Color(0.2, 0.32, 0.42)],
 		roof = ["tiles", 2.6], roofs = [Color(0.17, 0.17, 0.18), Color(0.28, 0.2, 0.17)],
 		trim = Color(0.9, 0.9, 0.88), shutter = Color(0.9, 0.9, 0.88),
@@ -257,10 +257,10 @@ static func _villa(kit: MeshKit, model: Dictionary) -> void:
 
 
 static func _flats(kit: MeshKit, model: Dictionary) -> void:
-	var size := Vector3(10.8, 8.6, 9.0)
+	var size := Vector3(10.8, 11.35, 9.0)
 	_walls(kit, size)
 	_roof(kit, Vector2(size.x, size.z), Vector3.UP * size.y, 2.4, false, 0.3)
-	for story in 3:
+	for story in 4:
 		var height := 1.8 + story * 2.75
 		_row(kit, size, 0.0, 5, height, false, 2)
 		_row(kit, size, PI, 5, height, false)
@@ -272,7 +272,7 @@ static func _flats(kit: MeshKit, model: Dictionary) -> void:
 				kit.box(&"shutter", Vector3(2.9, 0.85, 0.06), Vector3(x, height - 0.55, size.z / 2.0 + 1.17), Vector3.ZERO, 0.01)
 				kit.box([&"red", &"cloth", &"team"][(story + int(x > 0.0)) % 2], Vector3(0.9, 0.6, 0.02), Vector3(x + 0.7, height - 0.5, size.z / 2.0 + 1.24), Vector3.ZERO, 0.003)
 	# Treppenhaus
-	kit.box(&"glass", Vector3(1.3, 6.6, 0.08), Vector3(0.0, 5.0, size.z / 2.0 + 0.02), Vector3.ZERO, 0.01)
+	kit.box(&"glass", Vector3(1.3, 9.35, 0.08), Vector3(0.0, 6.4, size.z / 2.0 + 0.02), Vector3.ZERO, 0.01)
 	_door(kit, Vector3(0.0, 0.0, size.z / 2.0))
 	_chimney(kit, Vector3(-2.6, size.y + 1.4, -0.7), 1.7)
 	_chimney(kit, Vector3(2.6, size.y + 1.4, -0.7), 1.7)
@@ -378,10 +378,10 @@ static func _adobe(kit: MeshKit, model: Dictionary) -> void:
 
 
 static func _tower(kit: MeshKit, model: Dictionary) -> void:
-	var size := Vector3(7.4, 7.0, 7.4)
+	var size := Vector3(8.4, 10.1, 8.4)
 	_terrace(kit, size)
 	_terrace(kit, Vector3(3.0, 2.4, 3.0), Vector3(-1.9, size.y, -1.9))
-	for story in 2:
+	for story in 3:
 		_row(kit, size, 0.0, 3, 1.95 + story * 3.1, story == 1, 1 if story == 0 else -1)
 		for turn: float in [PI / 2.0, -PI / 2.0, PI]:
 			_row(kit, size, turn, 2, 1.95 + story * 3.1, false)
@@ -392,7 +392,7 @@ static func _tower(kit: MeshKit, model: Dictionary) -> void:
 	_water_tank(kit, Vector3(2.2, size.y, -2.2))
 	_dish(kit, Vector3(2.8, size.y + 0.7, 2.9))
 	_laundry(kit, Vector3(-3.0, size.y, 1.6), Vector3(1.4, size.y, 1.6))
-	model.size = Vector2(8.6, 8.0)
+	model.size = Vector2(9.6, 9.0)
 	model.height = size.y + 3.4
 
 

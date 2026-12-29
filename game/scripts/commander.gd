@@ -150,6 +150,14 @@ func selected_structure() -> StructureView:
 	return null
 
 
+## Das ausgewählte Haus, in dem eigene Trupps sitzen, oder null.
+func selected_house() -> House:
+	for house: House in world.houses.values():
+		if house.selected:
+			return house
+	return null
+
+
 ## Beginnt die Suche nach einem Bauplatz.
 func place(kind: int) -> void:
 	placing = kind
@@ -217,12 +225,14 @@ func retreat() -> void:
 	acted.emit("order")
 
 
-## Trupps verlassen die ausgewählten Fahrzeuge oder den ausgewählten Bunker.
+## Trupps verlassen die ausgewählten Fahrzeuge, den ausgewählten Bunker oder das ausgewählte Haus.
 func unload() -> void:
 	var carriers: Array[EntityView] = []
 	carriers.assign(selection())
 	if selected_structure():
 		carriers.append(selected_structure())
+	if selected_house():
+		carriers.append(selected_house())
 	for carrier in carriers:
 		if world.crews.has(carrier.id):
 			simulation.order_unload(player, carrier.id)
@@ -366,8 +376,9 @@ func _click(at: Vector2, add: bool) -> void:
 		return
 	var structure := _structure_at(at)
 	_select([], add)
-	if structure and structure.player == player and not add:
-		structure.selected = true
+	var held: EntityView = structure if structure else _house_at(at)
+	if held and held.player == player and not add:
+		held.selected = true
 		acted.emit("select")
 
 
@@ -394,6 +405,10 @@ func _target_at(at: Vector2) -> EntityView:
 		target = _structure_at(at)
 	if not target:
 		target = _hit(world.pipes.values() + world.works.values(), at)
+	if not target:
+		target = _house_at(at)
+		if target and target.player < 0:
+			return null
 	if not target or target.player == player or target is WorkView and target.type.form != "barrier":
 		return null
 	return target
@@ -427,6 +442,9 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 	if units.is_empty():
 		var vehicle := _vehicle_at(at)
 		if vehicle and _is_ours(vehicle) or not vehicle and structure and structure.player == player and structure != own:
+			return Act.SELECT
+		var house := _house_at(at)
+		if not vehicle and not structure and house and house.player == player and not house.selected:
 			return Act.SELECT
 		return Act.RALLY if own and own.is_complete() and own.type.has_gate else Act.NONE
 	var target := _target_at(at)
@@ -632,6 +650,8 @@ func _select(picked: Array[VehicleView], add: bool) -> void:
 		vehicle.selected = not vehicle.aboard and (vehicle in picked or (add and vehicle.selected))
 	for structure: StructureView in world.structures.values():
 		structure.selected = false
+	for house: House in world.houses.values():
+		house.selected = false
 	if not picked.is_empty():
 		acted.emit("select")
 
@@ -671,7 +691,8 @@ func _squads(from: Array[VehicleView]) -> PackedInt32Array:
 	return _ids(_filter(from, func(v: VehicleView) -> bool: return v.type.infantry))
 
 
-## Eigener Schützenpanzer oder Bunker mit freiem Platz an dieser Stelle, wenn Trupps ausgewählt sind.
+## Eigener Schützenpanzer, eigener Bunker oder Haus mit freiem Platz an dieser Stelle, wenn Trupps
+## ausgewählt sind.
 func _carrier_at(at: Vector2) -> EntityView:
 	if _squads(selection()).is_empty():
 		return null
@@ -679,11 +700,14 @@ func _carrier_at(at: Vector2) -> EntityView:
 	if vehicle:
 		return vehicle if _has_room(vehicle, vehicle.type.seats) else null
 	var structure := _structure_at(at)
-	return structure if structure and structure.is_complete() and _has_room(structure, structure.type.garrison) else null
+	if structure:
+		return structure if structure.is_complete() and _has_room(structure, structure.type.garrison) else null
+	var house := _house_at(at)
+	return house if house and _has_room(house, house.type.garrison) else null
 
 
 func _has_room(carrier: EntityView, seats: int) -> bool:
-	return carrier.player == player and world.crews.get(carrier.id, []).size() < seats
+	return (carrier.player == player or carrier is House and carrier.player < 0) and world.crews.get(carrier.id, []).size() < seats
 
 
 func _without(ids: PackedInt32Array, removed: PackedInt32Array) -> PackedInt32Array:
@@ -705,6 +729,15 @@ func _vehicle_at(at: Vector2, radius := PICK_RADIUS) -> VehicleView:
 
 func _structure_at(at: Vector2) -> StructureView:
 	return _hit(world.structures.values(), at) as StructureView
+
+
+## Haus an dieser Stelle, das noch steht
+func _house_at(at: Vector2) -> House:
+	var ground := camera.ground_point(at)
+	# Weiter weg vom Boden unter der Maus ist auch das höchste Dach nicht zu treffen.
+	var near := world.houses.values().filter(func(house: House) -> bool:
+		return not house.is_fallen and house.position.distance_squared_to(ground) < 2500.0)
+	return _hit(near, at) as House
 
 
 func _depot_at(at: Vector2) -> DepotView:
@@ -782,6 +815,9 @@ func _draw() -> void:
 	for landmark: LandmarkView in world.landmarks.values():
 		if _is_on_screen(landmark):
 			_draw_landmark(landmark)
+	for house: House in world.houses.values():
+		if house.player >= 0 and _is_on_screen(house):
+			_draw_house(house)
 	for pipe: PipeView in world.pipes.values():
 		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
 			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
@@ -820,6 +856,9 @@ func _draw() -> void:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Einsteigen" if carrier is VehicleView else "Besetzen", LINE_COLOR)
 		elif landmark and not _vehicle_at(get_local_mouse_position()) and get_viewport().gui_get_hovered_control() == self:
 			_explain(landmark, get_local_mouse_position() + Vector2(18, -10))
+		if carrier is House:
+			var left: int = carrier.type.garrison - world.crews.get(carrier.id, []).size()
+			_draw_text(get_local_mouse_position() + Vector2(18, 10), "%s, Platz für %s" % [carrier.type.name, "einen Trupp" if left == 1 else "%d Trupps" % left], Color(0.85, 0.9, 0.82, 0.85))
 	if aiming >= 0:
 		var at := _ground(get_local_mouse_position())
 		var problem := simulation.strike_problem(player, aiming, at)
@@ -1058,6 +1097,16 @@ func _draw_structure(structure: StructureView) -> void:
 			var end := camera.camera.unproject_position(rally)
 			draw_dashed_line(camera.camera.unproject_position(gate), end, LINE_COLOR, 2.0, 8.0)
 			draw_circle(end, 6.0, LINE_COLOR)
+
+
+## Besetztes Haus: wessen Trupps darin sitzen und wie lange es noch steht
+func _draw_house(house: House) -> void:
+	var top := house.top() + Vector3.UP * 3.0
+	if house.selected or house.health < 1.0:
+		_draw_bar(top, 60.0, house.health, health_color(house.health))
+	var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
+	draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
+	draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR if house.player == player else EntityView.TEAM_COLORS[house.player].lightened(0.25))
 
 
 ## Schild über einem zivilen Gebäude in der Farbe dessen, der es hält. Der Ring zeigt, wie weit ein

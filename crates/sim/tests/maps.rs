@@ -22,8 +22,13 @@ fn shipped() -> Vec<(String, Map)> {
             std::fs::read_to_string(&f).unwrap(),
         )
     });
+    let rules = rules();
     let maps: Vec<_> = texts
-        .map(|(name, text)| (name, Map::from_text(&text).unwrap()))
+        .map(|(name, text)| {
+            let mut map = Map::from_text(&text).unwrap();
+            map.build_houses(&rules.houses).unwrap();
+            (name, map)
+        })
         .collect();
     assert!(maps.len() >= 4);
     maps

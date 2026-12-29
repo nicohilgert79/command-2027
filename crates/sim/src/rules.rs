@@ -10,7 +10,7 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::ground::{self, Footing, Ground};
-use crate::map::{CELL_SIZE, Costs, Gait, Terrain};
+use crate::map::{CELL_SIZE, Costs, Gait, Terrain, Wall};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Rank, Upgrade};
 use crate::world::{FIELD_SIZE, STANDS, TICKS_PER_SECOND};
@@ -418,6 +418,19 @@ struct LandmarkFile {
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
+struct HouseFile {
+    id: String,
+    name: String,
+    symbol: char,
+    hit_points: i32,
+    #[serde(default)]
+    garrison: u32,
+    #[serde(default)]
+    thin: bool,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
 struct WeaponFile {
     id: String,
     name: String,
@@ -516,10 +529,10 @@ impl UnitType {
     }
 
     pub fn gait(&self) -> Gait {
-        if self.mobility == Mobility::Foot {
-            Gait::Walking
-        } else {
-            Gait::Driving
+        match self.mobility {
+            Mobility::Foot => Gait::Walking,
+            Mobility::Tracked => Gait::Crushing,
+            Mobility::Wheeled | Mobility::Air => Gait::Driving,
         }
     }
 }
@@ -727,6 +740,20 @@ pub struct LandmarkType {
     pub delivery: Option<Delivery>,
 }
 
+/// Haus in einer Ortschaft
+#[derive(Clone, Debug)]
+pub struct HouseType {
+    pub id: String,
+    pub name: String,
+    /// Zeichen auf der Karte
+    pub symbol: char,
+    pub hit_points: i32,
+    /// So viele Trupps finden darin Platz.
+    pub garrison: u32,
+    /// Brechen Kettenfahrzeuge hindurch?
+    pub wall: Wall,
+}
+
 /// Nachschub, der regelmäßig eintrifft.
 #[derive(Clone, Copy, Debug)]
 pub struct Delivery {
@@ -783,6 +810,7 @@ pub struct RuleFiles<'a> {
     pub terrain: &'a str,
     pub ranks: &'a str,
     pub landmarks: &'a str,
+    pub houses: &'a str,
 }
 
 #[derive(Clone, Debug)]
@@ -797,6 +825,7 @@ pub struct Rules {
     /// Ränge in aufsteigender Reihenfolge.
     pub ranks: Vec<Rank>,
     pub landmarks: Vec<LandmarkType>,
+    pub houses: Vec<HouseType>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -849,6 +878,13 @@ impl Rules {
             .collect::<Result<_, _>>()?;
         require_unique("landmarks.ron", landmarks.iter().map(|l| l.id.as_str()))?;
 
+        let houses: Vec<HouseFile> = parse("houses.ron", files.houses)?;
+        let houses: Vec<HouseType> = houses
+            .into_iter()
+            .map(HouseFile::check)
+            .collect::<Result<_, _>>()?;
+        require_unique("houses.ron", houses.iter().map(|h| h.id.as_str()))?;
+
         let rules = Self {
             units,
             structures,
@@ -858,6 +894,7 @@ impl Rules {
             grounds,
             ranks: upgrades::load_ranks(files.ranks)?,
             landmarks,
+            houses,
             damage,
         };
         for structure in &rules.structures {
@@ -1182,6 +1219,21 @@ impl LandmarkFile {
                 supplies: delivery.supplies,
                 interval: delivery.every_s * TICKS_PER_SECOND,
             }),
+        })
+    }
+}
+
+impl HouseFile {
+    fn check(self) -> Result<HouseType, DataError> {
+        let owner = format!("houses.ron, {}", self.id);
+        require_positive(&owner, &[("hit_points", self.hit_points.into())])?;
+        Ok(HouseType {
+            id: self.id,
+            name: self.name,
+            symbol: self.symbol,
+            hit_points: self.hit_points,
+            garrison: self.garrison,
+            wall: if self.thin { Wall::Thin } else { Wall::Solid },
         })
     }
 }

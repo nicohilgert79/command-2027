@@ -122,6 +122,12 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   sie Teile der Karte voneinander trennen.
 - **Besatzungen** (`world/berth.rs`): Ein Trupp an Bord bleibt eine Einheit mit einem `Berth`, nimmt aber an nichts
   teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht.
+- **Graben und Bunker:** Ein Graben, der an einem Bunker beginnt, gehört zu dessen Eingang: Trupps gehen durch ihn hinein
+  und kommen darin wieder heraus. Im Bild reicht er unter die Anschüttung (`WorkView.links_to`, `FieldWorks.passage`).
+- **Häuser** (`world/house.rs`): `Map::build_houses` teilt Ortschaften in Grundstücke und sperrt deren Zellen je nach
+  `Gait`: Räder kommen nirgends durch, Ketten nur durch dünne Mauern (`Wall::Thin`), und das mit einem Zuschlag bei der
+  Wegsuche (`Costs::BREAKING`). Jeder Einschlag beschädigt die Häuser ringsum. Als Träger einer Besatzung gelten für sie
+  dieselben Regeln wie für Bunker. `Sight` merkt sich je Spieler, wie er jedes Haus zuletzt gesehen hat.
 - **Minen** (`world/mines.rs`) lösen nur fremde, fahrende Bodenfahrzeuge aus. Wer ein Feld kennt, umfährt es, wenn
   der Umweg nicht zu groß ist (`Costs::avoiding`). Welche Mine eine Nation legt, steht bei `minefield` in
   `structures.ron`, mit Beleg.
@@ -296,11 +302,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Modelle, Beine und Flügel bewegt `animal.gdshader`. Auch sie sind nur Zierde: Nichts kann sie treffen, sie weichen
   allem aus. Kommt ihnen etwas zu nahe oder kracht es, suchen sie sich die ruhigste Stelle der Karte und den Weg dorthin.
   Sie erschrecken nur vor Einheiten, die der Spieler selbst sieht, sonst verriete ihre Flucht den Gegner im Nebel.
-- **Ortschaften:** Für die Simulation ist eine Ortschaft eine Bodenart (`Terrain::Town`), die Häuser darauf gibt es nur im
-  Bild. `Town` teilt sie in Grundstücke, dreht jedes Haus zur Straße, legt Gleise und zeichnet Stellplätze.
+- **Ortschaften:** Wo Häuser stehen, was sie aushalten und wer darin sitzt, sagt die Simulation (`RtsSimulation.lots`
+  und `houses`). `Town` dreht jedes Haus zur Straße, legt Gleise und zeichnet Stellplätze.
   `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus und Tankstelle. `Breakage` gibt ihnen
-  dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Soldaten weichen den Mauern aus (`Town.outside`),
-  Fahrzeuge brechen hindurch.
+  dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Löcher, Ruß und Feuer sind
+  Zierde, den Einsturz gibt die Simulation vor. Soldaten weichen den Mauern aus (`Town.outside`).
 - **Zivile Gebäude:** `LandmarkFactory` baut die vier Modelle, `LandmarkView` zieht die Fahne des Besitzers auf. `TrainView`
   fährt den Güterzug nach dem Fahrplan der Simulation, die selbst keinen Zug kennt: Er hupt und bremst vor Einheiten,
   die der Spieler sieht, und wartet, bis die Strecke frei ist. Der Nachschub kommt trotzdem pünktlich. `Town` verlängert die Gleise über den Kartenrand hinaus, damit er nicht aus dem Nichts kommt.
@@ -341,7 +347,12 @@ bekommt zuerst ein Kraftwerk einen zweiten Block. Auf das Forschungszentrum spar
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
-(`computer/works.rs`), besetzt sie mit Trupps und lässt andere in Schützenpanzern mitfahren.
+(`computer/works.rs`), führt Gräben bis an seine Bunker, besetzt sie mit Trupps und lässt andere in Schützenpanzern
+mitfahren. Steht sein Sammelplatz in einer Ortschaft, verschanzen sich Trupps in den Häusern (`computer/house.rs`).
+
+Alles, was er sucht oder vergleicht, muss von beiden Kartenhälften aus gleich aussehen: Bei Gleichstand entscheidet
+`tie`, das Suchraster liegt mittig, und auch die Wegsuche zählt in der unteren Hälfte rückwärts. Sonst gewinnt auf einer
+symmetrischen Karte ein Startplatz häufiger als der andere.
 
 Zivile Gebäude besetzt er mit Trupps seiner Reserve (`computer/landmark.rs`), auf „Leicht“ eines, auf „Mittel“ zwei und
 auf „Schwer“ alle, die er halten kann. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“

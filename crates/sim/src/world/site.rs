@@ -118,7 +118,7 @@ impl<'a> Layout<'a> {
             }
         }
         let is_free = |c| map.contains(c) && free[map.index(c)];
-        let is_open = |c| Area::cell(c).grown(1).cells().all(is_free);
+        let is_open = |c| map.walls_in(c).is_none() && Area::cell(c).grown(1).cells().all(is_free);
         let open = whole.cells().map(is_open).collect();
         let foreign = world.units.iter().filter(|u| u.owner != player);
         let foreign = foreign.filter(|u| u.is_outside());
@@ -212,7 +212,9 @@ impl<'a> Layout<'a> {
             }
         }
         let is_near = |s: &Structure| {
-            let gap = if s.form.is_building() { GAP } else { 0 };
+            let is_bunker = self.world.rules.structures[s.kind].garrison > 0;
+            let may_touch = !s.form.is_building() || is_bunker && form == Form::Trench;
+            let gap = if may_touch { 0 } else { GAP };
             touches(s.area.grown(gap))
         };
         if self.standing().any(is_near) {

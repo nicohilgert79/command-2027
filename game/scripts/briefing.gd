@@ -40,7 +40,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"air_defence_post": "Schützt vor allem, was fliegt. Schweigt bei Strommangel.",
 	"oil_derrick": "Fördert auf einem Ölfeld Nachschub, ganz ohne Transporter. Eine Pipeline zum Nachschubzentrum steigert die Menge.",
 	"drop_zone": "Hier werfen Transportflugzeuge Nachschub ab. Schießt der Gegner sie vorher ab, kommt nichts an.",
-	"trench": "Mit gedrückter Maustaste ziehen. Trupps darin sind schwer zu treffen und bleiben unentdeckt, auch wenn sie gehen. Gegen Drohnen schützt er weniger.",
+	"trench": "Mit gedrückter Maustaste ziehen. Trupps darin sind schwer zu treffen und bleiben unentdeckt, auch wenn sie gehen. Gegen Drohnen schützt er weniger. Endet er an einem Bunker, gehen Trupps gedeckt hinein und heraus.",
 	"barrier": "Mit gedrückter Maustaste ziehen. Fahrzeuge müssen außen herum, Trupps gehen hindurch. Wege lassen sich nie ganz verschließen.",
 	"bunker": "Ein Trupp besetzt ihn mit einem Rechtsklick, schießt heraus und dabei weiter als sonst. Fällt der Bunker, kommt der Trupp angeschlagen heraus.",
 	"minefield": "Der Gegner sieht die Minen nicht, bis ein Fahrzeug darauffährt, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Trupps lösen sie nicht aus. Pioniere räumen fremde Felder.",

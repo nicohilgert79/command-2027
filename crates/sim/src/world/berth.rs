@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Besatzungen: Trupps in Bunkern und Schützenpanzern.
+//! Besatzungen: Trupps in Bunkern, Häusern und Schützenpanzern.
 //!
 //! Wer an Bord ist, bleibt in der Liste der Einheiten, nimmt aber an nichts teil: Niemand sieht oder
-//! trifft ihn, und er steht niemandem im Weg. Aus einem Bunker schießt er heraus.
+//! trifft ihn, und er steht niemandem im Weg. Aus einem Bunker oder Haus schießt er heraus.
 
 use super::{EntityId, Order, Place, PlayerId, REACH, Unit, World};
 use crate::num::{Angle, Fx, Vec2};
@@ -20,12 +20,17 @@ pub struct Berth {
 /// Was ein Träger bietet.
 struct Carrier {
     place: Place,
+    /// Wem er gehört. Ein leeres Haus steht allen offen.
+    owner: Option<PlayerId>,
     seats: usize,
     fights: bool,
 }
 
 /// So viel seiner Kraft bleibt einem Trupp in Prozent, wenn sein Bunker oder Fahrzeug zerstört wird.
 const SURVIVING_PERCENT: i32 = 50;
+
+/// So weit stehen Trupps im Graben mindestens auseinander.
+const TRENCH_ROOM: Fx = Fx::const_from_int(4);
 
 impl World {
     /// Trupps an Bord dieses Fahrzeugs oder Gebäudes.
@@ -44,8 +49,18 @@ impl World {
             let seats = self.rules.units[unit.kind].seats as usize;
             return Some(Carrier {
                 place: Place::Point(unit.pos),
+                owner: Some(unit.owner),
                 seats,
                 fights: false,
+            });
+        }
+        if let Some(house) = self.house(id) {
+            let seats = self.rules.houses[house.kind].garrison as usize;
+            return house.is_standing().then(|| Carrier {
+                place: Place::Area(house.area),
+                owner: self.crew_of(id).next().map(|u| u.owner),
+                seats,
+                fights: true,
             });
         }
         let structure = self.structure(id)?;
@@ -53,24 +68,26 @@ impl World {
         let seats = self.rules.structures[structure.kind].garrison as usize;
         Some(Carrier {
             place: Place::Area(structure.area),
+            owner: Some(structure.owner),
             seats: if is_open { seats } else { 0 },
             fights: true,
         })
     }
 
-    fn owner_of(&self, id: EntityId) -> Option<PlayerId> {
-        let unit = self.unit(id).map(|u| u.owner);
-        unit.or_else(|| self.structure(id).map(|s| s.owner))
-    }
-
     /// Schickt Trupps an Bord. Mehr, als hineinpassen, nehmen den Befehl nicht an.
     pub(super) fn board(&mut self, player: PlayerId, units: &[EntityId], carrier: EntityId) {
-        if self.owner_of(carrier) != Some(player) {
-            return;
-        }
-        let Some(Carrier { place, seats, .. }) = self.carrier(carrier) else {
+        let Some(Carrier {
+            place,
+            owner,
+            seats,
+            ..
+        }) = self.carrier(carrier)
+        else {
             return;
         };
+        if owner.is_some_and(|o| o != player) {
+            return;
+        }
         let at = place.aim_point(Vec2::ZERO);
         let mut squads = self.owned(player, units);
         squads.retain(|i| self.rules.units[self.units[*i].kind].mobility == Mobility::Foot);
@@ -87,7 +104,7 @@ impl World {
 
     /// Alle steigen aus.
     pub(super) fn unload(&mut self, player: PlayerId, carrier: EntityId) {
-        if self.owner_of(carrier) == Some(player) {
+        if self.carrier(carrier).and_then(|c| c.owner) == Some(player) {
             self.disembark(carrier, 100);
         }
     }
@@ -98,7 +115,10 @@ impl World {
             if let Order::Board { carrier, .. } = self.units[index].order {
                 let unit = &self.units[index];
                 let target = self.carrier(carrier);
-                let target = target.filter(|c| self.crew_of(carrier).count() < c.seats);
+                let target = target.filter(|c| {
+                    let is_welcome = c.owner.is_none_or(|o| o == unit.owner);
+                    is_welcome && self.crew_of(carrier).count() < c.seats
+                });
                 let Some(target) = target else {
                     self.units[index].order = Order::Idle;
                     continue;
@@ -135,13 +155,29 @@ impl World {
             let radius = self.rules.units[u.kind].radius;
             u.pos - u.heading.unit() * (radius + Fx::from_num(3))
         });
+        let house = self.house(carrier).map(|h| h.area);
+        let bunker = self.structure(carrier).map(|s| s.area);
         for id in crew {
             let index = self.unit_index(id).expect("gerade gefunden");
             let kind = &self.rules.units[self.units[index].kind];
             let from = self.units[index].pos;
             // Aus einem Fahrzeug steigt man hinten aus, wenn dort Platz ist.
             let door = behind.filter(|at| self.map.is_open_for(*at, kind.gait()));
-            let spot = self.free_spot(door.unwrap_or(from));
+            // Mündet ein Graben in den Bunker, geht es dort hinaus und bleibt der Trupp in Deckung.
+            let trench = bunker.and_then(|area| self.map.trench_beside(area, from));
+            let door = door.or(trench);
+            let spot = match trench.map(|at| self.map.trench_formation(at, self.units.len())) {
+                Some(slots) => {
+                    let others = self.units.iter().filter(|u| u.is_outside());
+                    let taken: Vec<Vec2> = others.map(Unit::destination).collect();
+                    let is_free = |s: &Vec2| !taken.iter().any(|t| t.is_within(*s, TRENCH_ROOM));
+                    slots.into_iter().find(is_free)
+                }
+                None => None,
+            };
+            let spot = spot.unwrap_or_else(|| self.free_spot(door.unwrap_or(from)));
+            // Aus einem Haus geht es auf der Seite hinaus, auf der dieser Platz liegt.
+            let door = door.or(house.map(|area| area.nearest_point(spot)));
             let unit = &mut self.units[index];
             unit.aboard = None;
             unit.pos = door.unwrap_or(from);
@@ -155,12 +191,12 @@ impl World {
         }
     }
 
-    /// Wessen Fahrzeug oder Bunker es nicht mehr gibt, der kommt angeschlagen heraus.
+    /// Wessen Fahrzeug, Bunker oder Haus es nicht mehr gibt, der kommt angeschlagen heraus.
     pub(super) fn abandon_wrecks(&mut self) {
         let berths = self.units.iter().filter_map(|u| u.aboard);
         let lost: Vec<EntityId> = berths
             .map(|b| b.carrier)
-            .filter(|id| self.unit(*id).is_none() && self.structure(*id).is_none())
+            .filter(|id| self.carrier(*id).is_none())
             .collect();
         for carrier in lost {
             self.disembark(carrier, SURVIVING_PERCENT);

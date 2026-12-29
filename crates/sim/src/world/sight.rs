@@ -3,8 +3,9 @@
 
 use super::recon::Trace;
 use super::{
-    Barrier, Contact, Depot, EntityId, Hold, Landmark, LinePlan, PipelinePlan, PipelineProblem,
-    Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find, progress, recon,
+    Barrier, Contact, Depot, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
+    PipelineProblem, Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find,
+    progress, recon,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
@@ -34,6 +35,8 @@ pub(super) struct Sight {
     depots: Vec<Depot>,
     /// Alle zivilen Gebäude. Wo sie stehen, ist bekannt, wer sie hält, nur so wie zuletzt gesehen.
     pub(super) landmarks: Vec<Landmark>,
+    /// Ebenso alle Häuser
+    pub(super) houses: Vec<House>,
     /// Geschütze, die ein Radar beim Schießen geortet hat.
     pub(super) traces: Vec<Trace>,
     /// Fremde Einheiten, deren Standort auch ohne Sicht bekannt ist, nach Kennung sortiert.
@@ -49,6 +52,7 @@ impl Sight {
             structures: Vec::new(),
             depots: Vec::new(),
             landmarks: Vec::new(),
+            houses: Vec::new(),
             traces: Vec::new(),
             located: Vec::new(),
         }
@@ -97,7 +101,8 @@ impl Sight {
     /// erinnert er sich.
     pub(super) fn place_of(&self, contacts: &[Contact], target: EntityId) -> Option<Place> {
         let known = self.structures.iter().find(|s| s.id == target);
-        known.map(|s| Place::Area(s.area)).or_else(|| {
+        let known = known.map(|s| s.area).or_else(|| self.held_house(target));
+        known.map(Place::Area).or_else(|| {
             let contact = find(contacts, target)?;
             match contact.place {
                 Place::Point(pos) if self.spots(target, pos, contact.hidden) => Some(contact.place),
@@ -108,6 +113,13 @@ impl Sight {
 
     pub(super) fn knows_structure(&self, id: EntityId) -> bool {
         self.structures.iter().any(|s| s.id == id)
+    }
+
+    /// Grundstück dieses Hauses, wenn es dem Spieler als besetzt bekannt ist
+    pub(super) fn held_house(&self, id: EntityId) -> Option<Area> {
+        let index = self.houses.binary_search_by_key(&id, |h| h.id).ok()?;
+        let house = &self.houses[index];
+        house.holder.map(|_| house.area)
     }
 
     /// Fremde Gebäude, so wie sie zuletzt aussahen.
@@ -127,6 +139,7 @@ impl World {
             structures,
             depots,
             landmarks,
+            houses,
             players,
             sights,
             map,
@@ -223,6 +236,12 @@ impl World {
                     known.clone_from(landmark);
                 } else {
                     known.claim = None;
+                }
+            }
+            for (known, house) in sight.houses.iter_mut().zip(houses.iter()) {
+                let is_involved = [known.holder, house.holder].contains(&Some(player));
+                if known != house && (is_involved || visible.touches(house.area)) {
+                    known.clone_from(house);
                 }
             }
         }
@@ -354,6 +373,11 @@ impl<'a> View<'a> {
     /// Alle zivilen Gebäude mit dem Besitzer, der zuletzt zu sehen war
     pub fn landmarks(self) -> &'a [Landmark] {
         &self.sight.landmarks
+    }
+
+    /// Alle Häuser in dem Zustand, der zuletzt zu sehen war
+    pub fn houses(self) -> &'a [House] {
+        &self.sight.houses
     }
 
     /// Bekannte Ölfelder.

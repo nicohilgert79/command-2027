@@ -239,3 +239,43 @@ fn nobody_shoots_at_trenches_and_barriers_only_when_idle() {
     let (units, habit, on) = (vec![ids[1]], Habit::HoldFire, true);
     world.step(&[by(0, Command::Habit { units, habit, on })]);
 }
+
+/// Vom Graben in den Bunker und zurück steht ein Trupp nie im Freien.
+#[test]
+fn a_trench_leads_right_into_a_bunker() {
+    let army = [(Role::Engineer, 140, 120), (Role::Infantry, 120, 120)];
+    let (mut world, ids) = field_of(&army, |_| {});
+    common::build(&mut world, "barracks", metres(86, 160));
+    let bunker = common::build(&mut world, "bunker", metres(170, 102));
+    let area = world.structure(bunker).unwrap().area;
+    // Der Klick neben den Bunker genügt, der Graben rastet an der Wand ein.
+    draw(
+        &mut world,
+        ids[0],
+        "trench",
+        metres(114, 102),
+        metres(161, 102),
+    );
+    assert!(world.map().has_trench(metres(162, 102)));
+    let gap = area.nearest_point(metres(162, 102)) - metres(162, 102);
+    assert!(gap.length() <= 2, "der Graben reicht bis an die Wand");
+
+    drive(&mut world, 0, ids[1], metres(116, 102), 3000);
+    let is_covered = |w: &World| {
+        let unit = w.unit(ids[1]).unwrap();
+        !unit.is_outside() || w.map().has_trench(unit.pos)
+    };
+    assert!(is_covered(&world));
+    let (units, carrier) = (vec![ids[1]], bunker);
+    world.step(&[by(0, Command::Board { units, carrier })]);
+    run_until(&mut world, 1500, |w| {
+        assert!(is_covered(w), "{:?}", w.unit(ids[1]).unwrap().pos);
+        !w.unit(ids[1]).unwrap().is_outside()
+    });
+    world.step(&[by(0, Command::Unload { carrier })]);
+    for _ in 0..300 {
+        assert!(is_covered(&world), "{:?}", world.unit(ids[1]).unwrap().pos);
+        world.step(&[]);
+    }
+    assert!(world.unit(ids[1]).unwrap().is_outside());
+}

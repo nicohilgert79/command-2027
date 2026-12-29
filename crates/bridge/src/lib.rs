@@ -12,7 +12,7 @@ use std::sync::Arc;
 
 use godot::prelude::*;
 use rts_sim::ground::{Footing, Ground};
-use rts_sim::map::{CELL_SIZE, Facing, Terrain};
+use rts_sim::map::{CELL_SIZE, Facing, Terrain, Wall};
 use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Form, Mobility, Role, RuleFiles,
     StructureType, UnitType,
@@ -97,6 +97,7 @@ impl RtsSimulation {
             terrain: &text("terrain"),
             ranks: &text("ranks"),
             landmarks: &text("landmarks"),
+            houses: &text("houses"),
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -717,6 +718,65 @@ impl RtsSimulation {
                 }
             })
             .collect()
+    }
+
+    /// Grundstücke der Häuser auf einer Karte als Text: `symbol` und `cells`, ein Rechteck in Zellen. In
+    /// derselben Reihenfolge stehen sie in [`Self::houses`].
+    #[func]
+    fn lots(map: String) -> Array<VarDictionary> {
+        let map = Map::from_text(&map).ok();
+        let lots = map.iter().flat_map(Map::lots);
+        lots.map(|(symbol, area)| {
+            let size = area.size() / Fx::from_num(CELL_SIZE);
+            let corner = area.centre() / Fx::from_num(CELL_SIZE) - size / Fx::from_num(2);
+            let whole = |v: Fx| v.round().to_num::<i32>();
+            let from = Vector2i::new(whole(corner.x), whole(corner.y));
+            let size = Vector2i::new(whole(size.x), whole(size.y));
+            vdict! {
+                "symbol" => symbol.to_string().as_str(),
+                "cells" => Rect2i::new(from, size),
+            }
+        })
+        .collect()
+    }
+
+    /// Arten von Häusern: `id`, `name`, `symbol`, `garrison` (so viele Trupps passen hinein), `thin`
+    /// (Kettenfahrzeuge brechen hindurch) und `hit_points`.
+    #[func]
+    fn house_types(&self) -> Array<VarDictionary> {
+        let houses = self.rules.iter().flat_map(|r| &r.houses);
+        houses
+            .map(|house| {
+                vdict! {
+                    "id" => house.id.as_str(),
+                    "name" => house.name.as_str(),
+                    "symbol" => house.symbol.to_string().as_str(),
+                    "garrison" => house.garrison,
+                    "thin" => house.wall == Wall::Thin,
+                    "hit_points" => house.hit_points,
+                }
+            })
+            .collect()
+    }
+
+    /// Je Haus vier Zahlen: Kennung, Art, wer sich darin verschanzt hat oder -1, und der Zustand in
+    /// Promille, alles so wie der Spieler es zuletzt gesehen hat.
+    #[func]
+    fn houses(&self) -> PackedInt32Array {
+        let Some(game) = &self.game else {
+            return PackedInt32Array::new();
+        };
+        let view = game.view(self.viewer);
+        let houses = view.map_or(game.world.houses(), |view| view.houses());
+        let types = &game.world.rules().houses;
+        let states = houses.iter().flat_map(|house| {
+            let whole = types[house.kind].hit_points;
+            // Was noch steht, zeigt auch nie null an.
+            let health = (house.hit_points * 1000 / whole).max(i32::from(house.is_standing()));
+            let holder = house.holder.map_or(-1, |p| i32::from(p.0));
+            [house.id.0 as i32, house.kind as i32, holder, health]
+        });
+        states.collect()
     }
 
     /// Wohin ein Trupp geht, der dieses Gebäude besetzen soll und von `from` kommt.
@@ -1493,7 +1553,10 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Fired { shooter, .. } => {
             let place = berth_of(world, *shooter).unwrap_or(*shooter);
             let is_seen = |s: &Structure| view.sees_part_of(s.area);
-            shows_unit(*shooter) || view.structure(place).is_some_and(is_seen)
+            let house = world.house(place);
+            shows_unit(*shooter)
+                || view.structure(place).is_some_and(is_seen)
+                || house.is_some_and(|h| view.sees_part_of(h.area))
         }
         Event::Delivered { by, .. } => shows_unit(*by) || is_own(*by),
         Event::Occupied {

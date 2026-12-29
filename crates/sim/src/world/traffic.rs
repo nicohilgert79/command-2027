@@ -292,6 +292,10 @@ impl<'a> Road<'a> {
             };
         }
 
+        // Durch eine Wand geht es nur, wenn der Weg dorthin führt, nicht um jemandem auszuweichen.
+        let ahead = (0..4).map(|i| me.pos + aim * Fx::from_num(i * 4));
+        let breaks_in = ahead.into_iter().any(|at| self.map.walls_at(at).is_some());
+        let gait = if breaks_in { gait } else { gait.sparing() };
         let top = percent(kind.speed, me.pace);
         let mut best = (i32::MAX, 0, straight);
         let nose = me.heading.unit();
@@ -408,8 +412,9 @@ impl<'a> Road<'a> {
     pub fn is_free(&self, me: &Unit, kind: &UnitType, direction: Vec2, reach: Fx) -> bool {
         let shape = Shape::of(kind);
         let end = me.pos + direction * reach;
-        self.map.is_open(end)
-            && self.map.is_open(me.pos + direction * (reach / 2))
+        let gait = kind.gait();
+        self.map.is_open_for(end, gait)
+            && (self.map).is_open_for(me.pos + direction * (reach / 2), gait)
             && !self.cars.iter().any(|c| {
                 let way = c.pos - me.pos;
                 c.id != me.id

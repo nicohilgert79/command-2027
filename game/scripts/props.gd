@@ -104,7 +104,7 @@ func _furnish(rows: PackedStringArray) -> void:
 			if rows[y][x] == "=":
 				if _side(rows, cell, "hR") and not _side(rows, cell, "="):
 					kerbs.append(cell)
-			elif rows[y][x] in ["h", "."] and _is_corner(rows, cell):
+			elif rows[y][x] in ["h", "H", "."] and _is_corner(rows, cell):
 				corners.append(cell)
 	var taken: Array[Vector2i] = []
 	for i in mini(kerbs.size() / 7, 26):

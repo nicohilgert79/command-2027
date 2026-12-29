@@ -149,14 +149,14 @@ impl Structure {
         !self.is_complete(rules) || self.hit_points < self.kind(rules).hit_points
     }
 
-    /// Punkt auf dem Vorplatz, ein Stück vor dem Tor.
+    /// Mitte einer Zelle auf dem Vorplatz, ein Stück vor dem Tor.
     pub(crate) fn in_front(&self) -> Vec2 {
         let size = self.area.size();
         let depth = match self.facing {
             Facing::South | Facing::North => size.y,
             Facing::West | Facing::East => size.x,
         };
-        let way = depth / 2 + Fx::from_num(4 * CELL_SIZE);
+        let way = depth / 2 + Fx::from_num(4 * CELL_SIZE + CELL_SIZE / 2);
         self.area.centre() + self.facing.direction() * way
     }
 

@@ -684,7 +684,7 @@ func _lay_track(vehicle: VehicleView, frame: Transform3D) -> void:
 	if battlefield.forest.grows(ahead):
 		_fell(ahead, vehicle.gauge * 0.75, way.normalized())
 	battlefield.props.cross(ahead, vehicle.gauge * 0.7, way.normalized(), vehicle.tracked)
-	battlefield.town.cross(ahead)
+	battlefield.town.cross(ahead, vehicle.tracked)
 
 
 ## Fällt Bäume, dabei fliegen Laub und Staub auf.

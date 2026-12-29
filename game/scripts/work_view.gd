@@ -53,19 +53,40 @@ func is_complete() -> bool:
 	return state.built >= 1.0
 
 
-## Baut das Modell. Für einen Graben sind `others` die Enden der Stücke in seiner Nähe.
-func rebuild(others: Array[PackedVector2Array]) -> void:
+## Baut das Modell. Für einen Graben sind `others` die Enden der Stücke in seiner Nähe und `bunkers` die
+## Grundflächen der Bunker, in die er münden kann.
+func rebuild(others: Array[PackedVector2Array], bunkers: Array[Rect2]) -> void:
 	var terrain := _battlefield.terrain
 	var kit: MeshKit
 	if is_trench():
 		_battlefield.clear_strip(from, to, 5.0, true)
-		kit = FieldWorks.trench(position, from, to, others, terrain.natural, _faction)
+		kit = MeshKit.new()
+		var links := links_to(bunkers)
+		FieldWorks.trench(kit, position, from, to, others + links, terrain.natural, _faction)
+		for link in links:
+			var inward := link[0].direction_to(link[1])
+			var beside: Array[PackedVector2Array] = [PackedVector2Array([from, to]), PackedVector2Array([link[1], link[1] + inward * 2.4])]
+			FieldWorks.trench(kit, position, link[0], link[1], others + beside, terrain.natural, _faction)
+			FieldWorks.passage(kit, Vector3(link[1].x, terrain.natural(link[1].x, link[1].y), link[1].y) - position, inward)
 	elif is_minefield():
 		kit = FieldWorks.minefield(type.size, state.mines, func(at: Vector2) -> Vector3:
 			return Vector3(at.x, terrain.at(position.x + at.x, position.z + at.y) - position.y, at.y))
 	else:
 		kit = FieldWorks.barrier(_faction, id)
 	_body.mesh = kit.finish(_materials)
+
+
+## Wo der Graben in Bunker mündet: je Stelle ein kurzes Stück von seinem Ende bis zur Anschüttung
+func links_to(bunkers: Array[Rect2]) -> Array[PackedVector2Array]:
+	var links: Array[PackedVector2Array] = []
+	for bunker in bunkers:
+		for end: Vector2 in [from, to]:
+			var off := (bunker.get_center() - end) / bunker.size
+			var inward := Vector2(signf(off.x), 0.0) if absf(off.x) > absf(off.y) else Vector2(0.0, signf(off.y))
+			var wall := end.clamp(bunker.position, bunker.end)
+			if end.distance_to(wall) < Battlefield.CELL * 0.8 and absf(end.direction_to(wall).dot(inward)) > 0.9:
+				links.append(PackedVector2Array([end, wall - inward * 0.45]))
+	return links
 
 
 ## Umriss für die Pflöcke

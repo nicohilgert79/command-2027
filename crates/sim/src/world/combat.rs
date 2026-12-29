@@ -112,7 +112,8 @@ impl World {
         if aboard || !self.structure(target).is_none_or(is_target) {
             return;
         }
-        if !unit.is_some_and(|u| sight.spots_unit(u)) && !sight.knows_structure(target) {
+        let is_known = sight.knows_structure(target) || self.is_foe_in(player, target);
+        if !unit.is_some_and(|u| sight.spots_unit(u)) && !is_known {
             return;
         }
         let airborne = unit.is_some_and(|u| self.is_aloft(u));
@@ -322,6 +323,7 @@ impl World {
                 self.structures[index].injure(*damage, wound);
             }
         }
+        let shaken = self.batter_houses(shell, hits.is_empty(), luck);
         self.events.push(Event::Impact {
             pos: shell.pos,
             way: shell.velocity,
@@ -334,6 +336,7 @@ impl World {
             unit.or(self.structure(id).map(|s| s.owner))
         };
         let mut victims: Vec<PlayerId> = hits.iter().filter_map(|(id, _)| owner_of(*id)).collect();
+        victims.extend(shaken);
         victims.sort_unstable();
         victims.dedup();
         for victim in victims {
@@ -350,12 +353,7 @@ impl World {
         // `protection` und `shelter` sind Prozent, die zusammen mehr als jedes für sich helfen.
         let damage = |armor, protection: i32, shelter: i32, gap: Fx| {
             let power = shell.power * (100 - protection) * (100 - shelter) / 10_000;
-            let full = rules.damage_against(weapon, armor, power, luck);
-            if gap <= 0 || weapon.splash == 0 {
-                return full;
-            }
-            let lost = (gap / weapon.splash * (100 - EDGE_DAMAGE)).to_num::<i32>();
-            full * (100 - lost) / 100
+            weapon.weaken(rules.damage_against(weapon, armor, power, luck), gap)
         };
         // (Abstand vom Rand des Ziels, Abstand von seiner Mitte, Kennung, Schaden)
         let mut hits = Vec::new();
@@ -410,6 +408,7 @@ impl World {
         let is_visible = match unit {
             Some(unit) => sight.spots_unit(unit),
             None if self.structure(culprit).is_some() => sight.knows_structure(culprit),
+            None if self.house(culprit).is_some() => self.is_foe_in(owner, culprit),
             None => return,
         };
         // Einem Flugzeug läuft niemand hinterher.
@@ -532,6 +531,15 @@ impl Rules {
 }
 
 impl WeaponType {
+    /// Was von einem Schaden so weit neben dem Einschlag übrig bleibt
+    pub(super) fn weaken(&self, damage: i32, gap: Fx) -> i32 {
+        if gap <= 0 || self.splash == 0 {
+            return damage;
+        }
+        let lost = (gap / self.splash * (100 - EDGE_DAMAGE)).to_num::<i32>();
+        damage * (100 - lost) / 100
+    }
+
     fn reach(&self, bonus: Bonus) -> Fx {
         percent(self.range, 100 + bonus.range)
     }

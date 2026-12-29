@@ -142,6 +142,7 @@ impl Setup {
                 terrain: &read(data, "terrain.ron")?,
                 ranks: &read(data, "ranks.ron")?,
                 landmarks: &read(data, "landmarks.ron")?,
+                houses: &read(data, "houses.ron")?,
             })?),
             maps: read_maps(options)?,
             scenario,

@@ -37,6 +37,10 @@ const CLEARING_RADIUS: Fx = Fx::const_from_int(180);
 const BOARDING_RADIUS: Fx = Fx::const_from_int(50);
 /// Kommt ein Gegner so nahe, steigen alle aus.
 const DISMOUNT_RADIUS: Fx = Fx::const_from_int(62);
+/// So nahe reicht ein Graben, der in einen Bunker mündet.
+const JOINED: Fx = Fx::const_from_int(7);
+/// Längster Stich vom Graben zu einem Bunker
+const LONGEST_SAP: Fx = Fx::const_from_int(60);
 /// Meter Graben je Trupp
 const TRENCH_ROOM: usize = 8;
 
@@ -77,6 +81,7 @@ impl<'a> Turn<'a> {
                 )]
             });
             self.draw(Form::Trench, lines);
+            self.join_bunkers();
         }
         if strength >= 9 {
             let lines = SHIFTS.map(|(ahead, aside)| {
@@ -142,6 +147,47 @@ impl<'a> Turn<'a> {
         }
     }
 
+    /// Zieht vom fertigen Graben einen Stich zu jedem Bunker, der nahe genug steht.
+    fn join_bunkers(&mut self) {
+        let Some(kind) = self.work_kind(Form::Trench) else {
+            return;
+        };
+        let trenches = self.own_works(Form::Trench);
+        let legs: Vec<_> = trenches
+            .filter(|s| s.is_complete(self.rules))
+            .filter_map(|s| s.leg)
+            .collect();
+        for bunker in self.structures(|t| t.garrison > 0) {
+            let gap = |at: Vec2| (bunker.area.nearest_point(at) - at).length_sq_raw();
+            let ends = legs.iter().flat_map(|l| [l.from, l.to]);
+            let Some(end) = ends.min_by_key(|at| (gap(*at), at.x, at.y)) else {
+                return;
+            };
+            let is_joined = bunker.area.is_within(end, JOINED);
+            if is_joined || !bunker.area.is_within(end, LONGEST_SAP) || self.supplies < RESERVE {
+                continue;
+            }
+            let to = bunker.area.nearest_point(end);
+            let Ok(plan) = self.view.plan_line(kind, end, to) else {
+                continue;
+            };
+            // Ein Stich, der nicht durchkommt, nützt nichts.
+            if plan.cost == 0 || plan.pieces.iter().any(|p| p.problem.is_some()) {
+                continue;
+            }
+            let Some(engineer) = self.engineers.pop() else {
+                return;
+            };
+            self.supplies = self.supplies.saturating_sub(plan.cost);
+            self.commands.push(Command::Fortify {
+                units: vec![engineer],
+                kind,
+                from: end,
+                to,
+            });
+        }
+    }
+
     /// Vermint den Weg, auf dem der Gegner vermutlich kommt.
     fn lay_mines(&mut self, index: i32) -> Option<()> {
         let Some(kind) = self.work_kind(Form::Minefield) else {
@@ -198,7 +244,7 @@ impl<'a> Turn<'a> {
         }
     }
 
-    fn walks(&self, unit: &Unit) -> bool {
+    pub(super) fn walks(&self, unit: &Unit) -> bool {
         self.rules.units[unit.kind].gait() == Gait::Walking
     }
 

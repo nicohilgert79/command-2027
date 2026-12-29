@@ -111,6 +111,17 @@ func landmark(kind: int) -> Texture2D:
 		return view)
 
 
+## Bild eines Hauses in der Bauweise der Landschaft
+func house(kind: int, form: String, style: String) -> Texture2D:
+	return _picture(Vector3i(-4, kind, hash(form + style)), func() -> Node3D:
+		var chance := RandomNumberGenerator.new()
+		var size := Vector2(28.0, 16.0) if form in Town.LANDMARKS.values() else Vector2.ZERO
+		var view := House.new(form, style, size, chance)
+		view.position = Vector3(4.0, 0.0, 4.0)
+		view.rotation.y = 0.5
+		return view)
+
+
 func _structure(key: Vector3i, choice: int) -> Texture2D:
 	return _picture(key, func() -> Node3D:
 		var view := world.new_structure_view(key.y, key.z)

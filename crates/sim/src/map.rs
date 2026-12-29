@@ -7,13 +7,15 @@ use std::collections::{BinaryHeap, VecDeque};
 use serde::Deserialize;
 
 use crate::num::{Angle, Fx, Vec2};
-use crate::rules::DataError;
+use crate::rules::{DataError, HouseType};
 use crate::world::PlayerId;
 
 /// Kantenlänge einer Zelle in Metern.
 pub const CELL_SIZE: i32 = 4;
 /// So weit müssen Parkplätze auseinanderliegen.
 pub const PARKING_DISTANCE: Fx = Fx::const_from_int(7);
+/// Kantenlänge eines Grundstücks in Zellen
+const LOT: i32 = 3;
 /// Abstand zweier Trupps im selben Graben, knapp unter zwei Zellen.
 const TRENCH_SPACING: Fx = Fx::lit("7.9");
 /// So viele freie Zellen braucht eine Fahrspur: eine zum Fahren und auf jeder Seite eine Zelle
@@ -31,7 +33,7 @@ pub enum Terrain {
     Road,
     /// Loser Sand, tiefer Schnee oder Schlamm.
     Soft,
-    /// Häuser und Gärten. Befahrbar, aber nicht bebaubar.
+    /// Häuser und Gärten. Wo ein Haus steht, sagt [`Map::lots`], dazwischen fährt man hindurch.
     Town,
     /// Schützengraben. Er kommt auf der Karte nicht vor, sondern liegt über dem übrigen Boden, siehe
     /// [`Map::has_trench`].
@@ -42,8 +44,8 @@ impl Terrain {
     pub const COUNT: usize = 9;
 
     /// Alle Zeichen, aus denen eine Karte besteht, außer Lagern, Startpunkten und zivilen Gebäuden.
-    /// `R` und `T` sind Bauwerke, die nur die Anzeige unterscheidet: Rathaus und Tankstelle. `g` sind
-    /// Gleise, `P` ist ein Parkplatz.
+    /// Auf `h`, `H`, `R` und `T` stehen die Häuser aus [`crate::Rules::houses`], siehe [`Map::lots`]. `g`
+    /// sind Gleise, `P` ist ein Parkplatz.
     fn from_symbol(symbol: char) -> Option<Self> {
         Some(match symbol {
             '.' | 'g' => Self::Ground,
@@ -53,7 +55,7 @@ impl Terrain {
             '^' => Self::Hill,
             '=' | 'P' => Self::Road,
             ':' => Self::Soft,
-            'h' | 'R' | 'T' => Self::Town,
+            'h' | 'H' | 'R' | 'T' => Self::Town,
             _ => return None,
         })
     }
@@ -66,9 +68,33 @@ impl Terrain {
 /// Wer unterwegs ist. Panzersperren halten nur Fahrzeuge auf.
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub enum Gait {
+    /// Auf Rädern. Dem steht am meisten im Weg, deshalb gilt es auch für gemischte Gruppen.
     #[default]
     Driving,
+    /// Auf Ketten, notfalls durch dünne Mauern hindurch
+    Crushing,
+    /// Zu Fuß, auch zwischen den Häusern
     Walking,
+}
+
+impl Gait {
+    const ALL: [Self; 3] = [Self::Driving, Self::Crushing, Self::Walking];
+
+    /// Wie sie sich fortbewegt, solange ihr Weg nicht durch eine Wand führt
+    pub(crate) fn sparing(self) -> Self {
+        match self {
+            Self::Crushing => Self::Driving,
+            other => other,
+        }
+    }
+}
+
+/// Woraus ein Haus besteht, das Fahrzeugen im Weg steht.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Wall {
+    /// Ketten brechen hindurch.
+    Thin,
+    Solid,
 }
 
 /// Was es kostet, eine Zelle weit über jede Art von Boden zu fahren. Je langsamer, desto teurer.
@@ -84,6 +110,8 @@ impl Costs {
     const NORMAL: u32 = 10;
     /// Zuschlag für eine Zelle voller Minen: Dafür lohnt ein Umweg von 120 Metern.
     const DANGER: u32 = 300;
+    /// Zuschlag für eine Zelle mit einem Haus. Es einzudrücken dauert so lange wie ein Umweg von fünfzig Metern.
+    const BREAKING: u32 = 40;
     /// Trupps gehen lieber durch einen Graben als daneben her.
     const COVERED: u32 = 6;
     /// Überall gleich schnell
@@ -96,7 +124,7 @@ impl Costs {
     /// Macht einen Bogen um alle Minen, die dieser Spieler kennt.
     pub(crate) fn avoiding(self, player: PlayerId) -> Self {
         let party = match self.gait {
-            Gait::Driving => 1 << player.0.min(7),
+            Gait::Driving | Gait::Crushing => 1 << player.0.min(7),
             Gait::Walking => 0,
         };
         Self { party, ..self }
@@ -310,15 +338,20 @@ pub struct Map {
     trenches: Vec<bool>,
     /// Zellen mit Minen: ein Bit je Spieler, der sie fürchten muss und davon weiß
     dangers: Vec<u8>,
-    /// Zellen, deren Mitte ein Fahrzeug nicht erreichen darf, und dahinter dasselbe für Trupps. Um
-    /// jedes Hindernis und um den Kartenrand bleibt eine Zelle frei, damit niemand mit der Kette im
-    /// Felsen steht.
-    blocked: [Vec<bool>; 2],
+    /// Zellen mit einem Haus. Es steht mitten auf seinem Grundstück, darum bleibt rundherum keine Zelle
+    /// frei.
+    walls: Vec<Option<Wall>>,
+    /// Zellen, deren Mitte niemand erreichen darf, der sich so fortbewegt, in der Reihenfolge von
+    /// [`Gait`]. Um jedes Hindernis und um den Kartenrand bleibt eine Zelle frei, damit niemand mit der
+    /// Kette im Felsen steht.
+    blocked: [Vec<bool>; 3],
     starts: Vec<Vec2>,
     depots: Vec<Vec2>,
     oil_fields: Vec<Vec2>,
     /// Zivile Gebäude mit ihrem Buchstaben
     landmarks: Vec<(char, Vec2)>,
+    /// Häuser mit ihrem Zeichen
+    lots: Vec<(char, Area)>,
 }
 
 /// So viel teurer darf ein gerades Stück Weg sein als das eckige aus der Suche.
@@ -400,12 +433,14 @@ impl Map {
             barred: vec![false; terrain.len()],
             trenches: vec![false; terrain.len()],
             dangers: vec![0; terrain.len()],
-            blocked: [vec![false; terrain.len()], vec![false; terrain.len()]],
+            walls: vec![None; terrain.len()],
+            blocked: Gait::ALL.map(|_| vec![false; terrain.len()]),
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
             depots,
             oil_fields,
             landmarks,
+            lots: find_lots(&rows),
         };
         map.update_blocked(map.area());
         Ok(map)
@@ -446,7 +481,10 @@ impl Map {
                 let around = || Area::cell(cell).grown(1).cells();
                 let is_barred = |c: Cell| self.contains(c) && self.barred[self.index(c)];
                 let blocked = !around().all(|c| self.is_free(c));
-                self.blocked[Gait::Driving as usize][index] = blocked || around().any(is_barred);
+                let drives = !blocked && !around().any(is_barred);
+                let wall = self.walls[index];
+                self.blocked[Gait::Driving as usize][index] = !drives || wall.is_some();
+                self.blocked[Gait::Crushing as usize][index] = !drives || wall == Some(Wall::Solid);
                 self.blocked[Gait::Walking as usize][index] = blocked;
             }
         }
@@ -463,6 +501,36 @@ impl Map {
             self.barred[index] = barred;
         }
         self.update_blocked(area.grown(1));
+    }
+
+    /// Stellt ein Haus auf die Fläche oder räumt es weg.
+    pub(crate) fn set_walls(&mut self, area: Area, wall: Option<Wall>) {
+        for cell in area.cells() {
+            let index = self.index(cell);
+            self.walls[index] = wall;
+        }
+        self.update_blocked(area);
+    }
+
+    /// Stellt auf jedes Grundstück sein Haus. Ohne diesen Schritt sind Ortschaften nur Boden.
+    pub fn build_houses(&mut self, houses: &[HouseType]) -> Result<(), DataError> {
+        for (symbol, area) in self.lots.clone() {
+            let house = houses.iter().find(|h| h.symbol == symbol);
+            let house = house.ok_or_else(|| {
+                DataError(format!("houses.ron: kein Haus für das Zeichen „{symbol}“"))
+            })?;
+            self.set_walls(area, Some(house.wall));
+        }
+        Ok(())
+    }
+
+    /// Mauern des Hauses, das hier steht
+    pub(crate) fn walls_at(&self, pos: Vec2) -> Option<Wall> {
+        self.walls_in(cell_at(pos))
+    }
+
+    pub(crate) fn walls_in(&self, cell: Cell) -> Option<Wall> {
+        self.walls[self.contains(cell).then(|| self.index(cell))?]
     }
 
     /// Ersetzt alle Gräben durch die auf diesen Zellen.
@@ -498,6 +566,15 @@ impl Map {
 
     pub(crate) fn has_trench_in(&self, cell: Cell) -> bool {
         self.contains(cell) && self.trenches[self.index(cell)]
+    }
+
+    /// Begehbare Stelle eines Grabens, der bis an dieses Gebäude reicht, möglichst nahe bei `to`
+    pub(crate) fn trench_beside(&self, area: Area, to: Vec2) -> Option<Vec2> {
+        let cells = area.grown(2).cells();
+        let trench =
+            cells.filter(|c| self.has_trench_in(*c) && self.is_open_cell(*c, Gait::Walking));
+        let nearest = trench.min_by_key(|c| ((cell_centre(*c) - to).length_sq_raw(), *c));
+        nearest.map(cell_centre)
     }
 
     /// Plätze für `count` Trupps in dem Graben, der durch diesen Ort verläuft, von dort aus nach außen.
@@ -583,6 +660,11 @@ impl Map {
         &self.landmarks
     }
 
+    /// Häuser: ihr Zeichen und ihr Grundstück
+    pub fn lots(&self) -> &[(char, Area)] {
+        &self.lots
+    }
+
     pub fn centre(&self) -> Vec2 {
         Vec2::from_metres(self.width * CELL_SIZE / 2, self.height * CELL_SIZE / 2)
     }
@@ -631,7 +713,8 @@ impl Map {
         } else {
             Costs::DANGER
         };
-        costs.of(terrain) + danger
+        let is_in_the_way = costs.gait == Gait::Crushing && self.walls[index].is_some();
+        costs.of(terrain) + danger + if is_in_the_way { Costs::BREAKING } else { 0 }
     }
 
     /// Nächste befahrbare Zelle, auch wenn der Punkt im Hindernis oder neben der Karte liegt.
@@ -642,10 +725,17 @@ impl Map {
             return Some(cell);
         }
         let centre = cell_centre(cell);
+        let sign = if cell.1 * 2 >= self.height { -1 } else { 1 };
         (0..self.height)
             .flat_map(|y| (0..self.width).map(move |x| (x, y)))
             .filter(|c| self.is_open_cell(*c, gait))
-            .min_by_key(|c| ((cell_centre(*c) - centre).length_sq_raw(), c.1, c.0))
+            .min_by_key(|c| {
+                (
+                    (cell_centre(*c) - centre).length_sq_raw(),
+                    sign * c.1,
+                    sign * c.0,
+                )
+            })
     }
 
     /// Wo ein Weg beginnt. Aus einem Gebäude geht es immer durch das Tor.
@@ -743,17 +833,22 @@ impl Map {
         };
         let mut cost = vec![UNSEEN; self.terrain.len()];
         let mut parent = vec![start; self.terrain.len()];
-        // Der Zellindex am Ende macht die Reihenfolge bei Gleichstand eindeutig.
+        // Der Zellindex am Ende macht die Reihenfolge bei Gleichstand eindeutig. Aus der unteren Hälfte
+        // der Karte zählt er rückwärts, damit keine Seite bevorzugt wird.
+        let last = self.terrain.len() - 1;
+        let is_low = self.index(start) > last / 2;
+        let rank = |index: usize| if is_low { last - index } else { index };
         let mut open = BinaryHeap::new();
         let mut best = (estimate(start), start);
         cost[self.index(start)] = 0;
         open.push(Reverse((
             estimate(start),
             estimate(start),
-            self.index(start),
+            rank(self.index(start)),
         )));
 
         while let Some(Reverse((total, remaining, index))) = open.pop() {
+            let index = rank(index);
             let cell = (index as i32 % self.width, index as i32 / self.width);
             if total > cost[index] + remaining {
                 continue;
@@ -778,7 +873,7 @@ impl Map {
                     cost[next_index] = next_cost;
                     parent[next_index] = cell;
                     let h = estimate(next);
-                    open.push(Reverse((next_cost + h, h, next_index)));
+                    open.push(Reverse((next_cost + h, h, rank(next_index))));
                 }
             }
         }
@@ -881,6 +976,14 @@ impl Map {
         };
         let mut slots = Vec::with_capacity(count);
         let mut seen = vec![false; self.terrain.len()];
+        // Zuerst zur Mitte der Karte hin, damit alle Startplätze gleich viel wert sind.
+        let way = self.centre() - cell_centre(centre);
+        let mut neighbours = NEIGHBOURS;
+        neighbours.sort_by_key(|(dx, dy, step)| {
+            let ahead = way.x * Fx::from_num(*dx) + way.y * Fx::from_num(*dy);
+            let aside = way.x * Fx::from_num(*dy) - way.y * Fx::from_num(*dx);
+            (*step, Reverse(ahead), aside)
+        });
         let mut queue = VecDeque::from([centre]);
         seen[self.index(centre)] = true;
         while let Some(cell) = queue.pop_front() {
@@ -891,7 +994,7 @@ impl Map {
             if (cell.0 - centre.0) % 2 == 0 && (cell.1 - centre.1) % 2 == 0 {
                 slots.push(cell_centre(cell));
             }
-            for (dx, dy, _) in NEIGHBOURS {
+            for (dx, dy, _) in neighbours {
                 let next = (cell.0 + dx, cell.1 + dy);
                 if self.is_open_cell(next, gait) && !seen[self.index(next)] {
                     seen[self.index(next)] = true;
@@ -901,6 +1004,44 @@ impl Map {
         }
         slots
     }
+}
+
+/// Teilt die Ortschaften der Karte in Grundstücke auf. Was für ein ganzes nicht reicht, wird Garten.
+fn find_lots(rows: &[&str]) -> Vec<(char, Area)> {
+    let rows: Vec<Vec<char>> = rows.iter().map(|r| r.chars().collect()).collect();
+    let mut used: Vec<Vec<bool>> = rows.iter().map(|r| vec![false; r.len()]).collect();
+    let mut lots = Vec::new();
+    for y in 0..rows.len() {
+        for x in 0..rows[y].len() {
+            let symbol = rows[y][x];
+            let is_same = |(x, y): Cell| {
+                let row = rows.get(y as usize);
+                row.and_then(|r| r.get(x as usize)) == Some(&symbol)
+            };
+            let from = (x as i32, y as i32);
+            let run = |dx, dy| {
+                let line = (1..).map(|i| (from.0 + dx * i, from.1 + dy * i));
+                line.take_while(|c| is_same(*c)).count() as i32 + 1
+            };
+            let (width, height) = match symbol {
+                'h' | 'H' => (LOT, LOT),
+                'R' | 'T' => (run(1, 0), run(0, 1)),
+                _ => continue,
+            };
+            let lot = Area {
+                min: from,
+                max: (from.0 + width, from.1 + height),
+            };
+            let is_free = |c: Cell| is_same(c) && !used[c.1 as usize][c.0 as usize];
+            if lot.cells().all(is_free) {
+                for (x, y) in lot.cells() {
+                    used[y as usize][x as usize] = true;
+                }
+                lots.push((symbol, lot));
+            }
+        }
+    }
+    lots
 }
 
 pub(crate) fn cell_at(pos: Vec2) -> Cell {

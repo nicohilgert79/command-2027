@@ -100,11 +100,13 @@ func _settle() -> void:
 
 
 ## `plan` stammt bei einem Förderturm aus `RtsSimulation.pipeline_plan`, sonst ist er leer.
-func show_selection(units: Array[VehicleView], structure: StructureView, plan := {}) -> void:
-	visible = structure != null or not units.is_empty()
+func show_selection(units: Array[VehicleView], structure: StructureView, plan := {}, house: House = null) -> void:
+	visible = structure != null or house != null or not units.is_empty()
 	_structure = structure
 	if structure:
 		_show_structure(structure, plan)
+	elif house:
+		_show_house(house)
 	elif units:
 		_show_units(units)
 	else:
@@ -286,6 +288,18 @@ func _show_queue(structure: StructureView) -> void:
 	for i in progress.size():
 		if i == 0 or progress[i] > 0.0:
 			(_queue.get_child(i) as ActionButton).progress = maxf(progress[i], 0.001)
+
+
+## Haus, in dem eigene Trupps sitzen
+func _show_house(house: House) -> void:
+	if _begin("Haus %d" % house.id):
+		_single.show()
+		_group.hide()
+		_introduce(portraits.house(house.kind, house.form, house.style), house.type.name, "", 1)
+		_add_unload()
+	_details.text = "%s\nPlatz für %s. Die Mauern schützen, bis sie einstürzen." % [
+		_describe_crew(house.id, "Besetzt: %s", "Leer"), "einen Trupp" if house.type.garrison == 1 else "%d Trupps" % house.type.garrison]
+	_health.value = house.health
 
 
 ## Was das Gebäude gerade leistet.

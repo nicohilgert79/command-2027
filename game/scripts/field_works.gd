@@ -17,8 +17,7 @@ static var _soils: Dictionary[String, Material] = {}
 ## Stück Graben von `from` nach `to`, beides relativ zu `origin`. `others` sind die Nachbarn als Paare
 ## von Enden: Wo sie abzweigen, bleibt die Wand offen. `ground` liefert die Höhe des Geländes an einem
 ## Ort der Karte, als gäbe es keine Gräben. `foot` senkt den Fuß der Brustwehr zusätzlich.
-static func trench(origin: Vector3, from: Vector2, to: Vector2, others: Array[PackedVector2Array], ground: Callable, faction: int, foot := 0.0) -> MeshKit:
-	var kit := MeshKit.new()
+static func trench(kit: MeshKit, origin: Vector3, from: Vector2, to: Vector2, others: Array[PackedVector2Array], ground: Callable, faction: int, foot := 0.0) -> void:
 	kit.mud_height = 0.0
 	var way := (to - from).normalized()
 	var lift := func(at: Vector2, height: float) -> Vector3:
@@ -70,7 +69,23 @@ static func trench(origin: Vector3, from: Vector2, to: Vector2, others: Array[Pa
 				var at := from + way * (i * 0.9 + 0.45) + normal * side * 1.12
 				if not _covers(others, at):
 					kit.box(&"cloth", Vector3(0.84, 0.26, 0.42), lift.call(at, 0.5 + _bumps(at)), Vector3(0.0, -way.angle() + 0.07 * (i % 3 - 1), 0.0), 0.08)
-	return kit
+
+
+## Gedeckter Gang vom Ende `at` eines Grabens in den Bunker, der in Richtung `inward` steht
+static func passage(kit: MeshKit, at: Vector3, inward: Vector2) -> void:
+	const DEEP := Terrain.TRENCH_DEPTH
+	# Vorne ist +x, also zum Bunker hin.
+	kit.place(Transform3D(Basis(Vector3.UP, -inward.angle()), at))
+	kit.box(&"dark", Vector3(0.1, DEEP + 0.4, HALF * 2.0), Vector3(0.8, 0.2 - DEEP / 2.0, 0.0), Vector3.ZERO, 0.01)
+	for side: float in [-1.0, 1.0]:
+		kit.box(&"wood", Vector3(0.24, DEEP + 0.7, 0.22), Vector3(0.62, 0.3 - DEEP / 2.0, side * (HALF - 0.04)), Vector3.ZERO, 0.02)
+	kit.box(&"wood", Vector3(0.28, 0.24, HALF * 2.0 + 0.7), Vector3(0.6, 0.5, 0.0), Vector3.ZERO, 0.02)
+	for i in 8:
+		kit.tube(&"wood", 0.13, HALF * 2.0 + 1.0, Vector3(0.75 + i * 0.26, 0.72, 0.0), Vector3.BACK, -1.0, 8)
+	BuildingParts.sandbags(kit, Vector3(0.62, 0.78, -1.2), Vector3(0.62, 0.78, 1.2), 2)
+	kit.place()
+	var wide := HALF * 2.0 + 1.4
+	BuildingParts.mound(kit, at + Vector3(inward.x * 1.9, 0.8, inward.y * 1.9), Vector3(2.5, 0.62, wide) if inward.x else Vector3(wide, 0.62, 2.5), &"spoil")
 
 
 ## Sohle mit einem Rost aus Brettern

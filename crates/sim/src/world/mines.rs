@@ -87,7 +87,7 @@ impl World {
             let (id, owner, area) = (field.id, field.owner, field.area);
             let victim = self.units.iter().position(|u| {
                 let kind = &self.rules.units[u.kind];
-                let drives = !kind.flies() && kind.gait() == Gait::Driving && u.speed > 0;
+                let drives = !kind.flies() && kind.gait() != Gait::Walking && u.speed > 0;
                 u.owner != owner && drives && area.contains(u.pos)
             });
             let Some(victim) = victim else {

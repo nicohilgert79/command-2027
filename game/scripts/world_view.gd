@@ -9,6 +9,7 @@ var battlefield: Battlefield
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
 var landmark_types: Array[Dictionary] = []
+var house_types: Array[Dictionary] = []
 var weapon_types: Array[Dictionary] = []
 
 ## Alles, was der Spieler sieht, nach Kennung. Fremde Gebäude und Lager bleiben auch im Nebel
@@ -18,6 +19,8 @@ var structures: Dictionary[int, StructureView] = {}
 var depots: Dictionary[int, DepotView] = {}
 ## Zivile Gebäude
 var landmarks: Dictionary[int, LandmarkView] = {}
+## Häuser der Ortschaften
+var houses: Dictionary[int, House] = {}
 ## Güterzüge nach der Kennung ihres Bahnhofs
 var trains: Dictionary[int, TrainView] = {}
 var pipes: Dictionary[int, PipeView] = {}
@@ -41,6 +44,8 @@ var _missile_models: Dictionary[int, Dictionary] = {}
 var _structure_models: Dictionary[Vector2i, Dictionary] = {}
 ## Diese Befestigungen brauchen ein neues Modell, je Bild kommt eine dran.
 var _unbuilt: Array[WorkView] = []
+## Zuletzt gezeigter Stand aus `RtsSimulation.houses`
+var _houses_before := PackedInt32Array()
 
 
 ## `factions` ist die Fraktion jedes Spielers.
@@ -52,6 +57,8 @@ func reset(factions: Array[int]) -> void:
 	structures.clear()
 	depots.clear()
 	landmarks.clear()
+	houses.clear()
+	_houses_before.clear()
 	trains.clear()
 	pipes.clear()
 	works.clear()
@@ -80,6 +87,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
 	_sync_landmarks(simulation.landmarks())
+	_sync_houses(simulation.houses())
 	_sync_pipes(simulation.pipes())
 	_sync_works(simulation.works(), delta)
 	_sync_crews(simulation.crews())
@@ -118,6 +126,9 @@ func show_event(event: Dictionary) -> void:
 			if structures.has(event.carrier):
 				var way := Vector3(cos(event.rotation), 0.0, -sin(event.rotation))
 				effects.muzzle_flash(structures[event.carrier].embrasure(way), way, weapon_types[event.weapon])
+			elif houses.has(event.carrier):
+				var way := Vector3(cos(event.rotation), 0.0, -sin(event.rotation))
+				effects.muzzle_flash(houses[event.carrier].embrasure(way), way, weapon_types[event.weapon])
 			elif vehicles.has(event.shooter):
 				var shooter := vehicles[event.shooter]
 				shooter.recoil()
@@ -225,6 +236,10 @@ func _show_impact(event: Dictionary) -> void:
 				structures[event.hit].strike(at, weapon.ballistic)
 		elif event.hit > 0:
 			target = "squad" if vehicles.has(event.hit) and vehicles[event.hit] is SquadView else "unit"
+		elif battlefield.town.house_at(at):
+			target = "structure"
+			if weapon.kind != "small_arms":
+				battlefield.town.blast(at, 2.6)
 		effects.impact(at, target, weapon)
 
 
@@ -429,6 +444,9 @@ func show_blackout(player: int, is_dark: bool) -> void:
 
 func _remove_structure(view: StructureView, destroyed: bool) -> void:
 	structures.erase(view.id)
+	if view.type.garrison:
+		var at := Vector2(view.position.x, view.position.z)
+		_rebuild_trenches(at - view.state.size / 2.0, at + view.state.size / 2.0)
 	if not destroyed:
 		view.dismantle()
 		return
@@ -496,6 +514,18 @@ func _sync_landmarks(states: Array[Dictionary]) -> void:
 		landmarks[state.id].apply(state)
 
 
+## Häuser ändern sich selten, dann ist nichts zu tun.
+func _sync_houses(states: PackedInt32Array) -> void:
+	if states == _houses_before:
+		return
+	var town := battlefield.town
+	town.apply(states, house_types, _houses_before.is_empty())
+	_houses_before = states
+	if houses.is_empty():
+		for house in town.houses:
+			houses[house.id] = house
+
+
 func _send_train(station: int, line: Dictionary) -> void:
 	var train := TrainView.new()
 	train.setup(battlefield, line)
@@ -558,7 +588,7 @@ func _sync_works(states: Array[Dictionary], delta: float) -> void:
 	# Beim Aufstellen alle auf einmal, später eine je Bild, damit nichts ruckelt
 	while not _unbuilt.is_empty():
 		var work: WorkView = _unbuilt.pop_front()
-		work.rebuild(_legs_near(work))
+		work.rebuild(_legs_near(work), _bunkers_near(work))
 		if delta > 0.0:
 			break
 
@@ -588,6 +618,19 @@ func _legs_near(work: WorkView) -> Array[PackedVector2Array]:
 	return legs
 
 
+func _bunkers_near(work: WorkView) -> Array[Rect2]:
+	var bunkers: Array[Rect2] = []
+	var area := Rect2(work.from, Vector2.ZERO).expand(work.to).grow(Battlefield.CELL)
+	for structure: StructureView in structures.values():
+		if structure.type.garrison:
+			# Bunker sind quadratisch, die Drehung ist einerlei.
+			var size: Vector2 = structure.type.size
+			var ground := Rect2(Vector2(structure.position.x, structure.position.z) - size / 2.0, size)
+			if area.intersects(ground):
+				bunkers.append(ground)
+	return bunkers
+
+
 ## Hebt alle fertigen Gräben aus. Wo keiner mehr ist, muss der Boden schon wieder eben sein.
 func _dig() -> void:
 	var legs: Array[PackedVector2Array] = []
@@ -595,6 +638,8 @@ func _dig() -> void:
 		if work.is_trench() and work.is_complete():
 			legs.append(PackedVector2Array([work.from, work.to]))
 			battlefield.terrain.dig(work.from, work.to)
+			for link in work.links_to(_bunkers_near(work)):
+				battlefield.terrain.dig(link[0], link[1])
 	trenches.legs = legs
 	battlefield.terrain.publish()
 

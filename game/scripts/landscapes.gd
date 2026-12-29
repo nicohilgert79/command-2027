@@ -164,6 +164,7 @@ static func overview(map: String) -> Image:
 				"=": color = colors.overview_road
 				":": color = colors.overview_soft
 				"h": color = colors.overview_town
+				"H": color = (colors.overview_town as Color).lightened(0.12)
 				"R", "T": color = (colors.overview_town as Color).lightened(0.25)
 				"P": color = (colors.overview_road as Color).lightened(0.15)
 				"g": color = (colors.overview_road as Color).darkened(0.45)

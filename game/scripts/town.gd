@@ -1,14 +1,11 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Town
 extends Node3D
-## Ortschaften und Gleise der Karte. Für die Regeln ist eine Ortschaft nur eine Art von Boden, die
-## Häuser darin gibt es allein in der Darstellung: Einschläge reißen Löcher, und Fahrzeuge brechen
-## durch die Wand.
+## Ortschaften und Gleise der Karte. Wo Häuser stehen, was sie aushalten und wer darin sitzt, sagt die
+## Simulation. Löcher, Ruß und Feuer gibt es allein in der Darstellung.
 
-## Zeichen der Karte und was dort steht. Jedes zusammenhängende Rechteck ist ein Bauwerk.
+## Zeichen der Karte und was dort steht
 const LANDMARKS: Dictionary[String, String] = {"R": "town_hall", "T": "petrol_station"}
-## Grundstück eines Hauses in Zellen
-const LOT := 3
 ## So viele Zellen weit laufen Gleise über den Kartenrand hinaus.
 const BEYOND := 40
 ## Auf der Uhr ist es zu Beginn fünf vor zwölf.
@@ -16,6 +13,7 @@ const START_TIME := 11.0 * 60.0 + 55.0
 const PRICES := "SUPER\n1,8%d⁹\nDIESEL\n1,7%d⁹"
 
 var effects: Effects
+## In der Reihenfolge der Simulation
 var houses: Array[House] = []
 ## Freie Stellen in den Gärten
 var gardens: Array[Vector2] = []
@@ -40,32 +38,33 @@ var _ties: Array[Array] = []
 var _later: Array[Dictionary] = []
 
 
-func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
+## `lots` sind die Grundstücke aus `RtsSimulation.lots`.
+func _init(field: Battlefield, rows: PackedStringArray, lots: Array[Dictionary], chance: int) -> void:
 	name = "Ortschaft"
 	_field = field
 	_rows = rows
 	_random.seed = chance
 	var used: Dictionary[Vector2i, bool] = {}
+	for lot in lots:
+		var form: String = LANDMARKS.get(lot.symbol, "")
+		if not form:
+			var style: Dictionary = HouseFactory.STYLES[field.look.houses]
+			var forms: Array = style.forms if lot.symbol == "h" else [style.block]
+			form = forms[_random.randi() % forms.size()]
+		_settle(form, lot.cells, rows, used)
 	for y in rows.size():
 		for x in rows[y].length():
 			var cell := Vector2i(x, y)
 			var symbol := rows[y][x]
 			if used.has(cell):
 				continue
-			if LANDMARKS.has(symbol):
-				_settle(LANDMARKS[symbol], _whole(rows, cell), rows, used)
-			elif symbol == "P":
+			if symbol == "P":
 				var area := _whole(rows, cell)
 				for i in area.get_area():
 					used[area.position + Vector2i(i % area.size.x, i / area.size.x)] = true
 				_mark_bays(Rect2(Vector2(area.position) * Battlefield.CELL, Vector2(area.size) * Battlefield.CELL))
-			elif symbol == "h":
-				var lot := Rect2i(cell, Vector2i.ONE * LOT)
-				if _all(rows, lot, used):
-					var forms: Array = HouseFactory.STYLES[field.look.houses].forms
-					_settle(forms[_random.randi() % forms.size()], lot, rows, used)
-				else:
-					gardens.append((Vector2(cell) + Vector2(_random.randf(), _random.randf())) * Battlefield.CELL)
+			elif symbol in ["h", "H"]:
+				gardens.append((Vector2(cell) + Vector2(_random.randf(), _random.randf())) * Battlefield.CELL)
 	for y in rows.size():
 		for x in rows[y].length():
 			if rows[y][x] == "B":
@@ -85,14 +84,6 @@ static func _whole(rows: PackedStringArray, cell: Vector2i) -> Rect2i:
 
 static func _is(rows: PackedStringArray, cell: Vector2i, symbol: String) -> bool:
 	return cell.y >= 0 and cell.y < rows.size() and cell.x >= 0 and cell.x < rows[0].length() and rows[cell.y][cell.x] == symbol
-
-
-func _all(rows: PackedStringArray, lot: Rect2i, used: Dictionary[Vector2i, bool]) -> bool:
-	for y in range(lot.position.y, lot.end.y):
-		for x in range(lot.position.x, lot.end.x):
-			if not _is(rows, Vector2i(x, y), "h") or used.has(Vector2i(x, y)):
-				return false
-	return true
 
 
 func _settle(form: String, lot: Rect2i, rows: PackedStringArray, used: Dictionary[Vector2i, bool]) -> void:
@@ -407,42 +398,70 @@ func outside(at: Vector2) -> Vector2:
 	return Vector2(moved.x, moved.z)
 
 
-## Explosion bei `at`, die bis `radius` reicht.
+## Das Haus an dieser Stelle, `null` wenn dort keines mehr steht
+func house_at(at: Vector3) -> House:
+	var house: House = _cells.get(_cell(at))
+	return house if house and not house.is_fallen else null
+
+
+## Übernimmt, was die Simulation von den Häusern weiß: je Haus vier Zahlen wie in `RtsSimulation.houses`.
+## Mit `is_start` steht der Schutt schon länger da.
+func apply(states: PackedInt32Array, types: Array[Dictionary], is_start: bool) -> void:
+	for i in houses.size():
+		var house := houses[i]
+		house.id = states[i * 4]
+		if house.kind != states[i * 4 + 1]:
+			house.kind = states[i * 4 + 1]
+			house.type = types[house.kind]
+		if house.player != states[i * 4 + 2]:
+			house.fly_flag(states[i * 4 + 2])
+		var health := states[i * 4 + 3] / 1000.0
+		if health < house.health:
+			_weaken(house, health, is_start)
+
+
+## Explosion bei `at`, die bis `radius` reicht. Sie reißt Löcher.
 func blast(at: Vector3, radius: float) -> void:
 	var reach := radius * 0.8 + 1.0
 	for house in _near(at, reach):
 		var gap := house.distance_to(at)
-		if gap < reach and not house.is_fallen:
-			_hurt(house, radius / 4.6 * (1.0 - 0.7 * gap / reach), house.breakage.hole_from(house.to_local(at), gap < 0.5))
+		if gap >= reach or house.is_fallen:
+			continue
+		var hole := house.breakage.hole_from(house.to_local(at), gap < 0.5)
+		if hole.w > 0.0 and house.breakage.holes.size() < Breakage.HOLES and radius / 4.6 * (1.0 - 0.7 * gap / reach) > 0.25:
+			house.breakage.open(hole)
+		_startle(house)
 
 
-## Ein Fahrzeug fährt durch den Punkt `at`, notfalls durch die Wand.
-func cross(at: Vector3) -> void:
+## Ein Fahrzeug fährt durch den Punkt `at`: über die Trümmer, mit Ketten auch durch die Wand.
+func cross(at: Vector3, tracked: bool) -> void:
 	var house: House = _cells.get(_cell(at))
-	if not house or not house.covers(at) or not house.breakage.break_through(house.to_local(at)):
+	if not house or not house.covers(at) or not house.is_fallen and not (tracked and house.type.get("thin", true)):
+		return
+	if not house.breakage.break_through(house.to_local(at)):
 		return
 	effects.crumble(at)
 	if not house.is_fallen:
 		effects.splatter(at + Vector3.UP * 1.6, Color(0.5, 0.3, 0.22), 26, 7.0, 0.26)
 		effects.sounds.play("crush", at)
-		_hurt(house, 1.1, Vector4.ZERO)
+		_startle(house)
 
 
-func _hurt(house: House, harm: float, hole: Vector4) -> void:
-	house.strength -= harm
-	var whole: float = House.TOUGHNESS.get(house.form, 3.0)
-	if hole.w > 0.0 and house.breakage.holes.size() < Breakage.HOLES and harm > 0.25:
-		house.breakage.open(hole)
-	house.breakage.blacken(clampf(1.0 - house.strength / whole, 0.0, 1.0) * 0.62)
-	_startle(house)
-	if house.strength < whole * 0.45 and not house.is_burning:
+## Je schlechter es um ein Haus steht, desto rußiger wird es. Zuletzt brennt es und stürzt ein.
+func _weaken(house: House, health: float, is_start: bool) -> void:
+	house.health = health
+	house.breakage.blacken((1.0 - health) * 0.62)
+	if health < 0.45 and not house.is_burning and not is_start:
 		house.is_burning = true
 		var wounds := house.breakage.wounds()
 		var spot: Vector3 = wounds.pick_random() if wounds else house.position + Vector3.UP * 2.0
 		house.fire.global_position = spot
 		effects.burn(house.fire, Vector3.ZERO, 1.7, randf_range(18.0, 30.0), 25.0)
-	if house.strength <= 0.0:
-		_fell(house)
+	if health <= 0.0 and not house.is_fallen:
+		if is_start:
+			house.fall()
+		else:
+			_fell(house)
 
 
 ## Uhr, Glocke und Preistafel nehmen Treffer persönlich.

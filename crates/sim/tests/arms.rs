@@ -56,6 +56,10 @@ fn count_shots(world: &mut World, ticks: u32, shooters: &[EntityId]) -> usize {
 #[test]
 fn artillery_needs_someone_to_see_the_target() {
     let mut world = world_of(&[(Role::Artillery, 1), (Role::ReconDrone, 1)]);
+    // Die Truppe des Gegners soll hier nicht mitreden.
+    let (units, attack) = (common::units_of(&world, 1), false);
+    let to = before_enemy(&world, -60);
+    world.step(&[common::by(1, Command::Move { units, to, attack })]);
     let guns = with_role(&world, 0, Role::Artillery);
     let base = base_of(&world, 1);
     let place = before_enemy(&world, 135);

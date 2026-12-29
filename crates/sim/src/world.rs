@@ -7,6 +7,7 @@ mod base;
 mod berth;
 mod care;
 mod combat;
+mod house;
 mod landmark;
 mod mines;
 mod movement;
@@ -21,6 +22,7 @@ mod traffic;
 mod wings;
 mod works;
 
+use std::cmp::Reverse;
 use std::collections::BTreeSet;
 use std::hash::{Hash, Hasher};
 use std::sync::Arc;
@@ -29,6 +31,7 @@ pub use airdrop::{FALL_TICKS, Zone};
 pub use base::{Power, Structure};
 pub use berth::Berth;
 pub use combat::{Gun, Projectile};
+pub use house::House;
 pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
 pub use mines::Mines;
 pub use movement::{Order, Route};
@@ -417,6 +420,8 @@ pub struct World {
     structures: Vec<Structure>,
     depots: Vec<Depot>,
     landmarks: Vec<Landmark>,
+    /// Auch eingestürzte bleiben in der Liste.
+    houses: Vec<House>,
     projectiles: Vec<Projectile>,
     /// Was jeder Spieler sieht, in der Reihenfolge von `players`.
     sights: Vec<Sight>,
@@ -446,6 +451,7 @@ impl World {
             structures: Vec::new(),
             depots: Vec::new(),
             landmarks: Vec::new(),
+            houses: Vec::new(),
             projectiles: Vec::new(),
             sights: vec![Sight::new(&map); scenario.players.len()],
             events: Vec::new(),
@@ -456,6 +462,7 @@ impl World {
             world.add_depot(pos, scenario.depot_boxes)?;
         }
         world.add_landmarks()?;
+        world.add_houses()?;
         for pos in world.map.oil_fields() {
             if !world.map.is_buildable(Area::around(*pos, FIELD_SIZE)) {
                 let (x, y) = (pos.x, pos.y);
@@ -477,17 +484,34 @@ impl World {
             if !world.map.is_buildable(area) {
                 return Err(error(format!("zu wenig Platz an Startpunkt {}", index + 1)));
             }
-            let structure = world.add_structure(owner, base, area, Facing::default());
+            // Das Tor zeigt zur Mitte der Karte, sonst hätte es ein Startplatz weiter als der andere.
+            let facing = if world.map.centre().y < start.y {
+                Facing::North
+            } else {
+                Facing::South
+            };
+            let structure = world.add_structure(owner, base, area, facing);
             world.finish_structure(structure);
 
             let total: u32 = scenario.army.iter().map(|s| s.count).sum();
             let front = world.structures[structure].in_front();
-            let slots = world.map.formation(front, total as usize, Gait::Driving);
+            let mut slots = world
+                .map
+                .formation(front, total as usize * 3, Gait::Driving);
             if slots.len() < total as usize {
                 return Err(error(format!("zu wenig Platz an Startpunkt {}", index + 1)));
             }
+            // Wer vorne in der Liste steht, bekommt den Platz zur Mitte der Karte hin. So beginnen
+            // beide Seiten einer Karte gleich, auch wenn eine auf dem Kopf steht.
+            let way = world.map.centre() - start;
+            slots.sort_by_key(|slot| {
+                let off = *slot - front;
+                let ahead = off.x * way.x + off.y * way.y;
+                let aside = off.y * way.x - off.x * way.y;
+                (off.length_sq_raw(), Reverse(ahead), aside)
+            });
             let mut slots = slots.into_iter();
-            let heading = (world.map.centre() - start).angle();
+            let heading = way.angle();
             for squad in &scenario.army {
                 let kind = world.rules.require(*faction, squad.role)?;
                 for pos in slots.by_ref().take(squad.count as usize) {
@@ -615,7 +639,7 @@ impl World {
         // Ohne `..`, damit ein neues Feld hier einen Übersetzungsfehler auslöst.
         let Self {
             rules: _,
-            // Belegte Zellen ergeben sich aus Gebäuden und Lagern.
+            // Belegte Zellen ergeben sich aus Gebäuden, Häusern und Lagern.
             map: _,
             events: _,
             tick,
@@ -626,12 +650,14 @@ impl World {
             structures,
             depots,
             landmarks,
+            houses,
             projectiles,
             sights,
         } = self;
         let mut hasher = StateHasher::default();
         (tick, rng, next_id, players).hash(&mut hasher);
-        (units, structures, depots, landmarks).hash(&mut hasher);
+        (units, structures, depots).hash(&mut hasher);
+        (landmarks, houses).hash(&mut hasher);
         (projectiles, sights).hash(&mut hasher);
         hasher.finish()
     }
@@ -647,7 +673,9 @@ impl World {
         let contacts = self.contacts();
         self.choose_targets(&contacts);
         self.drive(&contacts);
+        self.crush();
         self.embark();
+        self.settle_houses();
         self.trigger_mines();
         self.drop_supplies();
         self.work();
@@ -669,6 +697,7 @@ impl World {
         self.lose_parked_wings();
         self.remove_destroyed();
         self.abandon_wrecks();
+        self.settle_houses();
         self.maintain();
         self.look_around();
         self.tick += 1;
@@ -704,7 +733,19 @@ impl World {
             shoots: self.rules.structures[s.kind].armament.is_some()
                 || manned.binary_search(&s.id).is_ok(),
         });
-        let mut contacts: Vec<Contact> = units.chain(structures).collect();
+        let held = self.houses.iter().filter_map(|h| Some((h, h.holder?)));
+        let held = held.map(|(house, owner)| Contact {
+            id: house.id,
+            owner,
+            place: Place::Area(house.area),
+            velocity: Vec2::ZERO,
+            armor: Armor::Building,
+            airborne: false,
+            hidden: false,
+            is_minor: false,
+            shoots: true,
+        });
+        let mut contacts: Vec<Contact> = units.chain(structures).chain(held).collect();
         contacts.sort_unstable_by_key(|c| c.id);
         contacts
     }

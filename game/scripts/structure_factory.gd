@@ -86,8 +86,9 @@ static func _trench_sample(faction: int) -> MeshKit:
 	var level := func(_x: float, _z: float) -> float: return 0.0
 	var corner := Vector2(0.5, 0.0)
 	var ends: Array[Vector2] = [Vector2(-6.0, 1.5), Vector2(5.5, -4.0)]
-	var kit := FieldWorks.trench(Vector3(0.0, -1.3, 0.0), ends[0], corner, [PackedVector2Array([corner, ends[1]])], level, faction, 1.3)
-	kit.merge(FieldWorks.trench(Vector3(0.0, -1.3, 0.0), corner, ends[1], [PackedVector2Array([ends[0], corner])], level, faction, 1.3))
+	var kit := MeshKit.new()
+	FieldWorks.trench(kit, Vector3(0.0, -1.3, 0.0), ends[0], corner, [PackedVector2Array([corner, ends[1]])], level, faction, 1.3)
+	FieldWorks.trench(kit, Vector3(0.0, -1.3, 0.0), corner, ends[1], [PackedVector2Array([ends[0], corner])], level, faction, 1.3)
 	return kit
 
 

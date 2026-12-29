@@ -60,8 +60,16 @@ impl World {
             let cell = cell_at(at);
             let around = Area::cell(cell).grown(1).cells();
             let ends = around.filter(|c| is_trench && self.map.has_trench_in(*c));
-            let nearest = ends.min_by_key(|c| ((cell_centre(*c) - at).length_sq_raw(), *c));
-            nearest.unwrap_or(cell)
+            let distance = |c: &Cell| ((cell_centre(*c) - at).length_sq_raw(), *c);
+            // Neben einem Bunker mündet der Graben direkt an dessen Wand.
+            let bunkers = self.structures.iter().filter(|s| {
+                let is_own = s.owner == player && self.rules.structures[s.kind].garrison > 0;
+                is_trench && is_own && s.area.grown(1).contains_cell(cell)
+            });
+            let walls = bunkers.flat_map(|s| s.area.grown(1).rim());
+            ends.min_by_key(distance)
+                .or_else(|| walls.min_by_key(distance))
+                .unwrap_or(cell)
         };
         let cells = track(snap(from), snap(to));
         let pieces = if is_trench {
@@ -148,12 +156,22 @@ impl World {
         self.map.set_trenches(cells);
     }
 
-    /// Schüttet Gräben zu, wo ein Gebäude hinkommt.
+    /// Schüttet Gräben zu, wo ein Gebäude hinkommt. Was davor liegt, bleibt offen.
     pub(super) fn fill_trenches(&mut self, area: Area) {
-        let before = self.structures.len();
-        self.structures
-            .retain(|s| s.form != Form::Trench || !s.runs_through(area));
-        if self.structures.len() < before {
+        let mut is_changed = false;
+        self.structures.retain_mut(|s| {
+            if s.form != Form::Trench || !s.runs_through(area) {
+                return true;
+            }
+            is_changed = true;
+            let rest = s.leg.and_then(|leg| leg.outside(area));
+            if let Some(leg) = rest {
+                s.leg = Some(leg);
+                s.area = leg.area();
+            }
+            rest.is_some()
+        });
+        if is_changed {
             self.mark_trenches();
         }
     }
@@ -171,6 +189,17 @@ impl Leg {
     /// Zellen, durch die es verläuft.
     pub(super) fn cells(self) -> impl Iterator<Item = Cell> {
         track(cell_at(self.from), cell_at(self.to)).into_iter()
+    }
+
+    /// Der längste Teil außerhalb der Fläche, wenn er mehr als eine Zelle umfasst
+    fn outside(self, area: Area) -> Option<Self> {
+        let cells: Vec<Cell> = self.cells().collect();
+        let parts = cells.split(|c| area.contains_cell(*c));
+        let longest = parts.max_by_key(|part| part.len())?;
+        (longest.len() > 1).then(|| Self {
+            from: cell_centre(longest[0]),
+            to: cell_centre(longest[longest.len() - 1]),
+        })
     }
 }
 

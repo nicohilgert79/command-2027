@@ -8,7 +8,7 @@ const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
 const PLAN_INTERVAL := 15
 
-const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks"]
+const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses"]
 
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
 var match_seed := -1
@@ -63,6 +63,7 @@ func _ready() -> void:
 	_world.structure_types = _simulation.structure_types()
 	_world.weapon_types = _simulation.weapon_types()
 	_world.landmark_types = _simulation.landmark_types()
+	_world.house_types = _simulation.house_types()
 
 	_commander.camera = _camera
 	_commander.world = _world
@@ -389,7 +390,7 @@ func _update_interface() -> void:
 	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()
 	_hud.panel.mission = _commander.mission
-	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure))
+	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure), _commander.selected_house())
 	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
 

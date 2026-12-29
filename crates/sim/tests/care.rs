@@ -57,7 +57,7 @@ fn battle_in_waves(size: usize) -> World {
     ];
     let mut world = world_of(&army);
     let foes: Vec<EntityId> = common::units_of(&world, 1);
-    let to = near_base(&world, 0, 12);
+    let to = near_base(&world, 0, -12);
     for wave in foes.chunks(size) {
         let units = wave.to_vec();
         let attack = true;

@@ -48,6 +48,9 @@ const REVERSE_DISTANCE: Fx = Fx::const_from_int(26);
 const REVERSE_PACE: i32 = 50;
 const CURVE_PACE: i32 = 45;
 
+/// So viel vom Tempo bleibt in Prozent, solange ein Kettenfahrzeug eine Wand eindrückt.
+const RAMMING_PACE: i32 = 25;
+
 /// War hinter ihnen kein Platz, versuchen sie es so lange nicht noch einmal.
 const FORWARD_TICKS: u32 = 45;
 
@@ -249,6 +252,7 @@ impl World {
         let Self {
             units,
             structures,
+            houses,
             map,
             rules,
             sights,
@@ -271,6 +275,9 @@ impl World {
             let sight = &sights[usize::from(unit.owner.0)];
             let bonus = progress::bonus_of(rules, players, map, unit);
             unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;
+            if unit.rams(kind, map).is_some() {
+                unit.pace = unit.pace * RAMMING_PACE / 100;
+            }
             unit.take_next_task(kind, map);
             unit.keep_post();
             unit.order = match std::mem::replace(&mut unit.order, Order::Idle) {
@@ -340,8 +347,21 @@ impl World {
                     }
                 }
                 Order::Board { carrier, mut route } => {
-                    let goal = find(contacts, carrier).map(|c| c.place);
-                    unit.approach(kind, &road, &mut route, goal, REACH, std::iter::empty());
+                    let house = houses.iter().find(|h| h.id == carrier && h.is_standing());
+                    let house = house.map(|h| Place::Area(h.area));
+                    let goal = house.or_else(|| find(contacts, carrier).map(|c| c.place));
+                    // Wer schon im Graben steht, bleibt bis zum Bunker darin.
+                    let end = match goal {
+                        Some(Place::Area(area)) if map.has_trench(unit.pos) => {
+                            map.trench_beside(area, unit.pos)
+                        }
+                        _ => None,
+                    };
+                    let (target, range) = match end {
+                        Some(end) => (Some(Place::Point(end)), ARRIVAL_RADIUS),
+                        None => (goal, REACH),
+                    };
+                    unit.approach(kind, &road, &mut route, target, range, std::iter::empty());
                     match goal {
                         Some(_) => Order::Board { carrier, route },
                         None => Order::Idle,
@@ -707,12 +727,13 @@ impl Unit {
     /// der Einheit liegt, denn auf dem Punkt selbst könnte jemand stehen.
     fn has_passed(&self, kind: &UnitType, map: &Map, path: &[Vec2]) -> bool {
         let (next, after) = (path[path.len() - 1], path[path.len() - 2]);
-        // Im Graben kürzt niemand über die Brustwehr ab.
+        // Im Graben kürzt niemand über die Brustwehr ab, und kein Panzer durch ein Haus.
         let may_cut = !map.has_trench(next);
+        let gait = kind.gait().sparing();
         self.pos.is_within(next, WAYPOINT_RADIUS)
             || may_cut
                 && self.pos.is_within(next, PASSED_RADIUS)
-                && map.is_path_clear(self.pos, &[after], kind.gait())
+                && map.is_path_clear(self.pos, &[after], gait)
     }
 
     /// Lohnt der Rückwärtsgang? Räder können nicht auf der Stelle drehen, und für ein paar Meter
@@ -726,7 +747,7 @@ impl Unit {
         last_leg: bool,
     ) -> bool {
         self.helm.forward = self.helm.forward.saturating_sub(1);
-        if !kind.steers() || !road.map.is_open(self.pos) || self.helm.forward > 0 {
+        if !kind.steers() || !kind.fits(road.map, self.pos) || self.helm.forward > 0 {
             return false;
         }
         let mut heading = self.heading;
@@ -921,6 +942,7 @@ mod tests {
         terrain: include_str!("../../../../game/data/terrain.ron"),
         ranks: include_str!("../../../../game/data/ranks.ron"),
         landmarks: include_str!("../../../../game/data/landmarks.ron"),
+        houses: include_str!("../../../../game/data/houses.ron"),
     };
     const MAP: &str = include_str!("testdata/engstelle.txt");
 

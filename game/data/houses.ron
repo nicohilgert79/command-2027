@@ -1,0 +1,11 @@
+// Häuser einer Ortschaft. `symbol` ist das Zeichen auf der Karte: Aus `h` und `H` entstehen Grundstücke von drei
+// mal drei Zellen, jedes Rechteck aus `R` oder `T` ist ein einziges Bauwerk.
+//
+// Häuser stehen Fahrzeugen im Weg. Durch dünne Mauern (`thin`) brechen Kettenfahrzeuge hindurch, solange niemand
+// das Haus besetzt hält. `garrison` Trupps finden darin Platz und schießen heraus, bis das Haus einstürzt.
+[
+    (id: "house", name: "Wohnhaus", symbol: 'h', hit_points: 520, garrison: 1, thin: true),
+    (id: "block", name: "Wohnblock", symbol: 'H', hit_points: 1300, garrison: 3),
+    (id: "town_hall", name: "Rathaus", symbol: 'R', hit_points: 2600, garrison: 4),
+    (id: "petrol_station", name: "Tankstelle", symbol: 'T', hit_points: 320),
+]

@@ -47,8 +47,8 @@ const ORDERS: Array[Dictionary] = [
 		["Rechtsklick auf den Fliegerhorst", "Gewählte Flugzeuge kehren zurück und landen"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
 		["Rechtsklick auf Krankenhaus, Funkturm, Raffinerie, Bahnhof", "Gewählte Trupps besetzen es. Das dauert zehn Sekunden, und kein Gegner darf danebenstehen"],
-		["Rechtsklick auf Bunker oder Schützenpanzer", "Gewählte Trupps besetzen ihn oder steigen ein"],
-		[KEY_P, "Aussteigen, wenn der Bunker oder das Fahrzeug gewählt ist"],
+		["Rechtsklick auf Haus, Bunker oder Schützenpanzer", "Gewählte Trupps besetzen es oder steigen ein"],
+		[KEY_P, "Aussteigen, wenn das Haus, der Bunker oder das Fahrzeug gewählt ist"],
 	]},
 	{title = "Bauen und bestellen", lines = [
 		["Pionier wählen", "Unten ein Gebäude anklicken, dann den Platz. Umschalt: mehrere nacheinander"],
