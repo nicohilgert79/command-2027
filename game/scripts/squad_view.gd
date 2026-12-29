@@ -113,6 +113,12 @@ var town: Town
 var trenches: TrenchNet
 ## Findet im Gefecht Bäume, Felsen und Mauern.
 var cover: Cover
+## Dächer, über denen ihre Drohne bleibt
+var skyline: Skyline:
+	set(value):
+		skyline = value
+		if _drone:
+			_drone.skyline = value
 ## Von hier laufen genesene Soldaten herbei. Ohne Lazarett stehen sie auf, wo sie liegen.
 var refuge := Vector2.INF
 ## Drohne, die über einem stehenden Drohnentrupp schwebt

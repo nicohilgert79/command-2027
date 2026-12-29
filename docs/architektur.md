@@ -264,6 +264,8 @@ Schuss je Einsatz, Zeit in der Luft, Zeit zum Beladen.
   dem Beladen weiter. Wer seinen Horst verliert, sucht einen freien Platz auf einem anderen und stürzt sonst ab.
 - **Im Bild:** `JetFactory` baut die zehn Flugzeuge aus Maßen in echten Metern, `JetView` rechnet Höhe, Kurvenlage,
   Fahrwerk und Nachbrenner aus der Bewegung am Boden. `BuildingParts.flight_line` legt die Bahnen aller Horste an.
+- **Steigen und Sinken:** Die Simulation sagt nur, auf welchem Stück der Bahn ein Flugzeug ist. `JetView.climb` folgt
+  dieser Höhe mit begrenzter Geschwindigkeit, auch wenn sie springt, weil es durchstartet oder seinen Horst verliert.
 
 ## Waffen
 
@@ -393,6 +395,9 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   anfliegen. Der Kern kennt nur ihren Ort auf der Karte.
 - **Fluggeräte:** Höhe, Fluglage und das Kreisen der Drohnen rechnet allein `AircraftView`, für die
   Transportflugzeuge `TransportView`. Auch die Kisten am Fallschirm (`SupplyDrop`) gibt es nur im Bild.
+- **Über die Dächer:** Für die Regeln fliegen Drohnen, Marschflugkörper und Hubschrauber über Häuser hinweg, eine Höhe
+  kennen sie nicht. `Skyline` weiß, was wie hoch ist, und liefert für jede Stelle die nötige Höhe. Sie hängt nur vom Ort
+  ab, nicht vom Bild davor, darum springt nichts. Das Haus, auf das ein Geschoss zielt, zählt nicht mit.
 - **Effekte:** `Effects` übersetzt Ereignisse und Fahrverhalten in Teilchen. Jede Teilchenart ist ein `Swarm`, ein
   Ringpuffer in einem Zeichenaufruf. Der Shader rechnet Bewegung und Verblassen aus dem Startzustand, deshalb
   kosten auch Tausende kaum Rechenzeit. Feuerbälle, Rauch, Staub und Flammen sind Bildfolgen aus einer eigenen

@@ -12,6 +12,8 @@ const CIRCLE_SPEED := 11.0
 
 ## Fliegt sie gerade?
 var is_up := false
+## Dächer, über denen sie bleibt, auf Bildern `null`
+var skyline: Skyline
 
 var _circles := false
 var _height := 13.0
@@ -55,6 +57,9 @@ func _process(delta: float) -> void:
 	else:
 		out = Vector2(sin(_time * 0.31), sin(_time * 0.23 + 1.0)) * DRIFT
 	var here := Vector3(out.x * rise, 1.2 + (_height + sin(_time * 1.7) * 0.25 - 1.2) * rise, out.y * rise)
+	if skyline:
+		var place := global_transform * here
+		here.y = lerpf(here.y, Skyline.higher(here.y, skyline.over(Vector2(place.x, place.z), 2.5) - global_position.y), rise)
 	var way := here - _before
 	_before = here
 	_body.position = here

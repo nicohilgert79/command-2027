@@ -134,6 +134,7 @@ func show_selection(units: Array[VehicleView], structure: StructureView, plan :=
 		_show_units(units)
 	else:
 		_shown = ""
+		_projects.clear()
 
 
 ## Sperrt, was zu teuer ist oder noch ein anderes Gebäude braucht.

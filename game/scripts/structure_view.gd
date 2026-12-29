@@ -72,6 +72,10 @@ func setup(model: Dictionary) -> void:
 	_add_marker(StructureFactory.frame(model.size))
 
 
+func height() -> float:
+	return _height
+
+
 func _set_moving(moves: Array[Dictionary], on: Node3D) -> void:
 	for mover in moves:
 		var piece := _part(mover.mesh)

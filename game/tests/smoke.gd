@@ -2115,6 +2115,60 @@ func _test_pilots() -> void:
 	picture.update(0.1)
 	_check(not team.piloting and _world.effects.feeds.is_empty() and picture._distance.text == "KEIN SIGNAL", "nach dem Einschlag reißt das Bild ab")
 	_simulation.order_stop(0, PackedInt32Array([team.id]))
+	_test_roofs()
+
+
+## Drohnen fliegen über Häuser hinweg, nicht hindurch, und Hubschrauber auch.
+func _test_roofs() -> void:
+	var before: String = _main.map
+	_main.map = "kleinstadt"
+	_main.start(0, 3, -1)
+	_main.map = before
+	var random := RandomNumberGenerator.new()
+	random.seed = 7
+	var houses: Array = _world.houses.values()
+	var is_inside := func(at: Vector3) -> bool:
+		return houses.any(func(house: House) -> bool:
+			var size := Vector3(house.model.size.x - 1.4, house.model.height, house.model.size.y - 1.4)
+			return AABB(Vector3(-size.x / 2.0, 0.0, -size.z / 2.0), size).has_point(house.global_transform.affine_inverse() * at))
+	var crossed := 0
+	var flights := 0
+	var end := 0.0
+	var steepest := 0.0
+	while flights < 60:
+		var house: House = houses[random.randi() % houses.size()]
+		var goal := Vector2(house.position.x, house.position.z) + Vector2.from_angle(random.randf() * TAU) * random.randf_range(9.0, 30.0)
+		var way := Vector2.from_angle(random.randf() * TAU)
+		var length := random.randf_range(50.0, 130.0)
+		if _world.skyline.at(goal, Skyline.TOUCH) or _world.skyline.at(goal - way * length, Skyline.TOUCH):
+			continue
+		flights += 1
+		var last := NAN
+		for step in int(length) + 1:
+			var at := goal - way * (length - step)
+			var place := _world.effects._strike_place(at, -way.angle(), step / length, length, MissileFactory.Course.DRONE)
+			if is_inside.call(place.origin):
+				crossed += 1
+				break
+			if not is_nan(last) and step > 12 and step < length - 12:
+				steepest = maxf(steepest, absf(place.origin.y - last))
+			last = place.origin.y
+		end = maxf(end, _world.effects._strike_place(goal, -way.angle(), 1.0, length, MissileFactory.Course.DRONE).origin.y - _main._battlefield.ground(goal.x, goal.y).y)
+	_check(crossed == 0, "keine von %d Drohnen fliegt durch ein Haus (%d)" % [flights, crossed])
+	_check(end < 2.0 and steepest < 1.6, "sie treffen am Boden und steigen vorher ohne Sprung (%.1f m, %.1f je Meter)" % [end, steepest])
+	var tower: House = houses.filter(func(house: House) -> bool: return house.model.height > 13.0)[0]
+	var kind := _world.unit_types.find_custom(func(t: Dictionary) -> bool: return t.category == "attack_helicopter")
+	var copter := _world.new_unit_view(kind, 0) as AircraftView
+	copter.skyline = _world.skyline
+	_world.add_child(copter)
+	var hit := false
+	for step in 240:
+		var x := tower.position.x - 40.0 + step / 3.0
+		copter.apply_pose(_main._battlefield.terrain, x, tower.position.z, 0.0, 0.0, 1.0 / 60.0)
+		hit = hit or is_inside.call(copter.position + Vector3.DOWN * 1.5)
+	_check(not hit, "ein Hubschrauber steigt über den Wohnblock")
+	copter.free()
+
 
 
 ## Mitte der Karte in Metern
@@ -2212,6 +2266,7 @@ func _test_wings() -> void:
 	await process_frame
 	_check(is_equal_approx(_world.vehicles[id].cargo, 1.0), "danach ist er wieder voll")
 
+	_test_flight_levels()
 	# Ein Rechtsklick auf den Horst holt Kreisende zurück.
 	var fighter := _with_role("fighter", 0) as JetView
 	_simulation.order_move(0, PackedInt32Array([fighter.id]), Vector2(home.x, home.z), false)
@@ -2233,6 +2288,39 @@ func _test_wings() -> void:
 	_simulation.order_sell(0, base.id)
 	_advance(4)
 	_check(_own("payload").is_empty() and _structure("airbase") == null, "mit dem Horst gehen die Flugzeuge")
+
+## Kein Flugzeug springt von einem Bild zum nächsten in eine andere Höhe, auch nicht beim Durchstarten.
+func _test_flight_levels() -> void:
+	const FRAME := 1.0 / 60.0
+	var jets := PackedInt32Array(_own("payload").map(func(v: VehicleView) -> int: return v.id))
+	var out := Vector2(_structure("airbase").position.x, _structure("airbase").position.z).lerp(_battlefield_middle(), 0.6)
+	var before := {}
+	var worst := 0.0
+	var highest := 0.0
+	var landed := 0
+	for step in 70 * 60:
+		match step:
+			0, 34 * 60: _simulation.order_move(0, jets, out, false)
+			10 * 60, 35 * 60, 46 * 60: _simulation.order_retreat(0, jets)
+		if step > 14 * 60 and step < 34 * 60 and step % 240 == 0:
+			# Mitten im Anflug kommt ein neuer Auftrag, gleich danach geht es wieder heim.
+			_simulation.order_move(0, jets, out, false)
+		elif step > 14 * 60 and step < 34 * 60 and step % 240 == 40:
+			_simulation.order_retreat(0, jets)
+		_main._process(FRAME)
+		for id in jets:
+			var jet: JetView = _world.vehicles.get(id)
+			if jet:
+				if before.has(id):
+					worst = maxf(worst, absf(jet.position.y - before[id]))
+				before[id] = jet.position.y
+				highest = maxf(highest, jet.lift)
+	for id in jets:
+		var jet: JetView = _world.vehicles.get(id)
+		landed += int(jet != null and jet.parked and jet.lift < 0.01)
+	_check(highest > 0.98 and landed == jets.size(), "alle erreichen ihre Flughöhe und stehen am Ende wieder auf dem Beton")
+	_check(worst < 0.75, "in keinem Bild springt ein Flugzeug in der Höhe (höchstens %.2f m)" % worst)
+
 
 
 ## Freier Platz für ein Gebäude in der Nähe

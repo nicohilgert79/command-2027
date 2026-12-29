@@ -13,10 +13,14 @@ const TRACK_SECONDS := 80.0
 const SCAR_SECONDS := 240.0
 ## Abstand der Stücke einer Fahrspur in Metern.
 const TRACK_STEP := 1.2
+## So viel Luft lassen Geschosse über einem Dach.
+const ROOF_GAP := 2.4
 
 var battlefield: Battlefield
 var camera: RtsCamera
 var sounds: Sounds
+## Dächer, über die alles hinwegfliegt
+var skyline: Skyline
 ## Drohnen, die ein Trupp gerade steuert, nach dessen Kennung: `node` ist, wo sie fliegt, `weapon` ihre Waffe
 ## und `left` der Weg bis zum Ziel in Metern.
 var feeds: Dictionary[int, Dictionary] = {}
@@ -143,8 +147,9 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 			var place: Transform3D
 			if weapon.from_jet:
 				var rest := Vector2.from_angle(-values[i * STRIDE + 2]) * length * (1.0 - share)
-				var goal: float = air_height.call(spot + rest) if values[i * STRIDE + 7] > 0.5 else 0.8
-				place = _air_place(spot, values[i * STRIDE + 2], share, length, goal, strikes[number].course)
+				var is_airborne := values[i * STRIDE + 7] > 0.5
+				var goal: float = air_height.call(spot + rest) if is_airborne else 0.8
+				place = _air_place(spot, values[i * STRIDE + 2], share, length, goal, strikes[number].course, is_airborne)
 			else:
 				place = _strike_place(spot, values[i * STRIDE + 2], share, length, strikes[number].course)
 			var pilot := int(values[i * STRIDE + 8])
@@ -154,7 +159,11 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 			_draw_exhaust(place, strikes[number], weapon.speed * delta)
 			_put(_strikes[number], counts, place)
 			continue
-		var from := AircraftView.ALTITUDE - 0.6 if values[i * STRIDE + 6] > 0.5 else SHELL_HEIGHT
+		var is_from_air := values[i * STRIDE + 6] > 0.5
+		var from := SHELL_HEIGHT
+		if is_from_air:
+			var flown := Vector2.from_angle(-values[i * STRIDE + 2]) * length * share
+			from = air_height.call(Vector2(values[i * STRIDE], values[i * STRIDE + 1]) - flown) - 0.6
 		var to := SHELL_HEIGHT
 		if values[i * STRIDE + 7] > 0.5:
 			var rest := Vector2.from_angle(-values[i * STRIDE + 2]) * length * (1.0 - share)
@@ -163,6 +172,11 @@ func show_shells(values: PackedFloat32Array, weapons: Array[Dictionary], strikes
 		var height := lerpf(from, to, share) + 4.0 * rise * share * (1.0 - share)
 		var slope := (to - from + 4.0 * rise * (1.0 - 2.0 * share)) / length
 		var at := battlefield.ground(values[i * STRIDE], values[i * STRIDE + 1]) + Vector3.UP * height
+		if is_from_air and values[i * STRIDE + 7] < 0.5:
+			var spot := Vector2(values[i * STRIDE], values[i * STRIDE + 1])
+			var on := Vector2.from_angle(-values[i * STRIDE + 2])
+			at.y = _over_roofs(spot, on, share, length, at.y)
+			slope = _over_roofs(spot + on, on, share + 1.0 / length, length, at.y + slope) - at.y if share * length < length - 1.0 else slope
 		var way := (Vector3.RIGHT.rotated(Vector3.UP, values[i * STRIDE + 2]) + Vector3.UP * slope).normalized()
 		var kind := _shells
 		if weapon.guided:
@@ -201,34 +215,53 @@ static func _put(kind: MultiMesh, counts: Dictionary[MultiMesh, int], place: Tra
 
 ## Lage eines Geschosses, das einen Schlag führt, nach `share` seines `length` Meter langen Wegs.
 func _strike_place(at: Vector2, turn: float, share: float, length: float, course: MissileFactory.Course) -> Transform3D:
-	var left := (1.0 - share) * length
-	var height := _strike_height(left, course)
-	var slope := height - _strike_height(maxf(left - 1.0, 0.0), course)
+	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
+	var way := Vector2(flat.x, flat.z)
+	var level := _strike_level(at, way, share, length, course)
+	# Am Ende des Wegs zeigt es dorthin, wohin es auf dem letzten Meter flog.
+	var step := minf(1.0, length * 0.5) / length
+	var slope := (level - _strike_level(at - way * step * length, way, share - step, length, course)) / (step * length)
+	if share + step < 1.0:
+		slope = (_strike_level(at + way * step * length, way, share + step, length, course) - level) / (step * length)
+	return _pointing(at, level, flat + Vector3.UP * slope)
+
+
+## Höhe in der Welt, in der es dort fliegt
+func _strike_level(at: Vector2, way: Vector2, share: float, length: float, course: MissileFactory.Course) -> float:
+	var height := _strike_height((1.0 - share) * length, course)
 	if course == MissileFactory.Course.DRONE:
 		# Ein Trupp startet sie aus der Hand.
-		var risen := smoothstep(-3.0, 16.0, share * length)
-		slope = slope * risen - (1.0 - risen) * 0.6
-		height *= risen
-	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
-	return _pointing(at, height, flat + Vector3.DOWN * slope)
+		height *= smoothstep(-3.0, 16.0, share * length)
+	return _over_roofs(at, way, share, length, battlefield.ground(at.x, at.y).y + height)
+
+
+## Hebt eine Flughöhe über die Dächer an.
+func _over_roofs(at: Vector2, way: Vector2, share: float, length: float, level: float) -> float:
+	if skyline == null:
+		return level
+	var goal := at + way * (1.0 - share) * length
+	var ground := battlefield.ground(goal.x, goal.y).y
+	return Skyline.higher(level, skyline.along(at, ROOF_GAP, at - way * share * length, goal, ground))
 
 
 ## Lage einer Waffe, die ein Flugzeug aus seiner Flughöhe abgeworfen oder abgeschossen hat. `goal`
 ## ist die Höhe ihres Ziels.
-func _air_place(at: Vector2, turn: float, share: float, length: float, goal: float, course: MissileFactory.Course) -> Transform3D:
+func _air_place(at: Vector2, turn: float, share: float, length: float, goal: float, course: MissileFactory.Course, is_airborne: bool) -> Transform3D:
 	var start := JetView.CRUISE - 1.0
 	# Bomben fallen immer schneller, Lenkwaffen halten geradewegs auf ihr Ziel zu.
 	var fallen := share * share if course == MissileFactory.Course.FALL else share
 	var steepness := 2.0 * share if course == MissileFactory.Course.FALL else 1.0
 	var flat := Vector3.RIGHT.rotated(Vector3.UP, turn)
-	return _pointing(at, lerpf(start, goal, fallen), flat + Vector3.UP * (goal - start) * steepness / length)
+	var level := battlefield.ground(at.x, at.y).y + lerpf(start, goal, fallen)
+	if not is_airborne:
+		level = _over_roofs(at, Vector2(flat.x, flat.z), share, length, level)
+	return _pointing(at, level, flat + Vector3.UP * (goal - start) * steepness / length)
 
 
-func _pointing(at: Vector2, height: float, direction: Vector3) -> Transform3D:
+func _pointing(at: Vector2, level: float, direction: Vector3) -> Transform3D:
 	var way := direction.normalized()
 	var aside := way.cross(Vector3.UP).normalized()
-	var ground := battlefield.ground(at.x, at.y)
-	return Transform3D(Basis(way, aside.cross(way), aside), ground + Vector3.UP * height)
+	return Transform3D(Basis(way, aside.cross(way), aside), Vector3(at.x, level, at.y))
 
 
 ## Flughöhe, wenn es bis zum Ziel noch `left` Meter sind.

@@ -29,6 +29,8 @@ var works: Dictionary[int, WorkView] = {}
 var trenches := TrenchNet.new()
 ## Wo Soldaten im Gefecht Deckung finden
 var cover: Cover
+## Dächer von allem, was der Spieler kennt
+var skyline := Skyline.new()
 ## Eigene Trupps in Fahrzeugen und Bunkern, je Träger
 var crews: Dictionary[int, Array] = {}
 ## Zerstörte Gebäude, das älteste zuerst.
@@ -67,6 +69,8 @@ func reset(factions: Array[int]) -> void:
 	_unbuilt.clear()
 	trenches.legs = []
 	cover = Cover.new(battlefield)
+	skyline.clear()
+	effects.skyline = skyline
 	crews.clear()
 	ruins.clear()
 	oil_fields.clear()
@@ -272,12 +276,13 @@ func _knock_squads(event: Dictionary, weapon: Dictionary) -> void:
 func _air_height(at: Vector2) -> float:
 	var height := AircraftView.ALTITUDE
 	var nearest := 16.0
+	var ground := battlefield.ground(at.x, at.y).y
 	for vehicle: VehicleView in vehicles.values():
 		if vehicle is AircraftView:
 			var distance := at.distance_to(Vector2(vehicle.position.x, vehicle.position.z))
 			if distance < nearest:
 				nearest = distance
-				height = (vehicle as AircraftView).altitude()
+				height = vehicle.position.y - ground
 	return height
 
 
@@ -299,6 +304,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 				(vehicles[id] as SquadView).town = battlefield.town
 				(vehicles[id] as SquadView).trenches = trenches
 				(vehicles[id] as SquadView).cover = cover
+				(vehicles[id] as SquadView).skyline = skyline
+			if vehicles[id] is AircraftView:
+				(vehicles[id] as AircraftView).skyline = skyline
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
 		var at := i * 8
@@ -308,8 +316,8 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 			vehicle.aboard = is_aboard
 		if vehicle is JetView:
 			var jet := vehicle as JetView
-			jet.lift = poses[at + 7]
 			jet.parked = flags & RtsSimulation.PARKED != 0
+			jet.climb(poses[at + 7], delta)
 			jet.apron = _apron_height(poses[at], poses[at + 1]) if jet.lift < 0.3 else NAN
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.mending = maxf(vehicle.mending - delta, 0.0)
@@ -432,6 +440,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.dress(battlefield.look)
 			add_child(view)
 			structures[state.id] = view
+			skyline.raise(state.id, view.transform, state.size, view.height())
 			_clear_ruins(view.position, state.size)
 			_dig_again(state.position, state.size)
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
@@ -450,6 +459,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			_remove_structure(view, false)
 		else:
 			structures.erase(view.id)
+			skyline.lower(view.id)
 			view.queue_free()
 
 
@@ -462,6 +472,7 @@ func show_blackout(player: int, is_dark: bool) -> void:
 
 func _remove_structure(view: StructureView, destroyed: bool) -> void:
 	structures.erase(view.id)
+	skyline.lower(view.id)
 	if view.type.garrison:
 		var at := Vector2(view.position.x, view.position.z)
 		_rebuild_trenches(at - view.state.size / 2.0, at + view.state.size / 2.0)
@@ -522,6 +533,7 @@ func _sync_landmarks(states: Array[Dictionary]) -> void:
 			view.setup(battlefield.look.houses, battlefield.town.front_of(state.position, state.size))
 			add_child(view)
 			landmarks[state.id] = view
+			skyline.raise(state.id, view.transform, state.size, view.top().y - view.position.y - 2.0)
 			for pipe in view.smoke():
 				effects.chimney(view, pipe)
 			if view.flare() != Vector3.INF:
@@ -542,6 +554,10 @@ func _sync_houses(states: PackedInt32Array) -> void:
 	if houses.is_empty():
 		for house in town.houses:
 			houses[house.id] = house
+			skyline.raise(house.id, house.global_transform, house.model.size, house.model.height)
+	for house in town.houses:
+		if house.is_fallen:
+			skyline.lower(house.id)
 
 
 func _send_train(station: int, line: Dictionary) -> void:

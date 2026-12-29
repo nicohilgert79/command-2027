@@ -37,6 +37,31 @@ fetch_godot() {
 godot=${GODOT:-}
 [[ -n $godot ]] || fetch_godot
 
+# Spielt alle Teile von smoke.gd, jeden in einem eigenen Prozess und mehrere nebeneinander: Das geht schneller,
+# und keiner findet vor, was ein anderer hinterlassen hat. Zeigt nur, was schiefging.
+test_game() {
+    local logs jobs parts part failed=0
+    logs=$(mktemp -d)
+    jobs=$(($(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4) / 2))
+    parts=$(sed -n 's/^const PARTS.*= \[\(.*\)\]$/\1/p' game/tests/smoke.gd | tr -d '" ' | tr ',' '\n')
+    export godot logs
+    # shellcheck disable=SC2016 # Die innere Shell setzt die Namen ein.
+    echo "$parts" | xargs -P "$((jobs > 1 ? jobs : 1))" -I{} bash -c \
+        '"$godot" --headless --path game --script res://tests/smoke.gd -- {} >"$logs/{}" 2>&1 && touch "$logs/{}.done"' || true
+    for part in $parts; do
+        # Fehler in einem Skript beenden den Test nicht von selbst.
+        if [[ -f $logs/$part.done ]] && ! grep -q "SCRIPT ERROR" "$logs/$part"; then
+            echo "ok     $part ($(grep -c '^ok' "$logs/$part") Prüfungen)"
+        else
+            failed=1
+            echo "FEHLER $part"
+            grep -A 6 -E "^FEHLER|SCRIPT ERROR" "$logs/$part" | head -n 60 || tail -n 20 "$logs/$part"
+        fi
+    done
+    rm -r "$logs"
+    return $failed
+}
+
 cargo build -p rts-bridge
 
 if [[ ! -f game/.godot/extension_list.cfg ]]; then
@@ -52,7 +77,7 @@ case "${1:-play}" in
     test)
         cargo test --workspace
         cargo build -p rts-relay # Der Test des Spiels startet ihn.
-        "$godot" --headless --path game --script res://tests/smoke.gd
+        test_game
         ;;
     *)
         echo "Aufruf: ./run.sh [play|editor|test]" >&2

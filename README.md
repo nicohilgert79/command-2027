@@ -19,7 +19,7 @@ Mal selbst nach `.tools/`.
 ```sh
 ./run.sh          # spielen
 ./run.sh editor   # im Godot-Editor öffnen
-./run.sh test     # alle Tests
+./run.sh test     # alle Tests, mehrere nebeneinander
 ```
 
 Unter Windows die Befehle in der Git-Bash ausführen. Das Spiel startet im Vollbild, Alt+Enter wechselt zum Fenster.

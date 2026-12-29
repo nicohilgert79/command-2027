@@ -9,11 +9,17 @@ const DRONE_ALTITUDE := 24.0
 ## Drohnen können nicht stehen bleiben. Über ihrem Platz fliegen sie Kreise.
 const LOITER_RADIUS := 11.0
 const LOITER_SPEED := 13.0
+## So viel Luft bleibt mindestens unter dem Rumpf, wenn sie ein Dach überfliegen.
+const ROOF_GAP := 3.0
 
 ## Klein, langsam und ohne Besatzung
 var is_drone := false
 ## Hubschrauber neigen sich nach vorne, wenn sie fliegen.
 var hovers := true
+## Dächer, über die sie steigen, auf Bildern und in der Werkbank `null`
+var skyline: Skyline
+## Zusätzliche Höhe über einem Dach
+var _clearance := 0.0
 var _rotors: Array[Node3D] = []
 var _spins: Array[Dictionary] = []
 var _muzzles: Array = []
@@ -59,6 +65,17 @@ func altitude() -> float:
 	return DRONE_ALTITUDE + id % 3 * 1.5 if is_drone else ALTITUDE + (id % 3 - 1) * 2.6
 
 
+## Hebt die Höhe `level` in der Welt an, wo Dächer im Weg sind. Sie steigt schon vorher.
+func _over_roofs(here: Vector2, level: float, delta: float) -> float:
+	if skyline == null:
+		return level
+	var wanted := 0.0
+	for share: float in [0.0, 0.5, 1.0, 1.5]:
+		wanted = maxf(wanted, skyline.over(here + _velocity * share, ROOF_GAP + 1.5) - level)
+	_clearance = wanted if delta <= 0.0 else lerpf(_clearance, wanted, 1.0 - exp(-2.2 * delta))
+	return Skyline.higher(level + _clearance, skyline.over(here, ROOF_GAP))
+
+
 func apply_pose(
 	terrain: Terrain, x: float, z: float, hull_rotation: float, _turret_rotation: float, delta := 0.0
 ) -> void:
@@ -95,7 +112,7 @@ func apply_pose(
 	var bob := Vector3(sin(_sway * 0.7), sin(_sway * 1.1) * 0.8, cos(_sway * 0.9)) * (0.22 if hovers else 0.12)
 	transform = Transform3D(
 		Basis(Vector3.UP, facing) * Basis(Vector3.BACK, -_tilt.x) * Basis(Vector3.RIGHT, -_tilt.y),
-		Vector3(here.x, _height + altitude(), here.y) + bob)
+		Vector3(here.x, _over_roofs(here, _height + altitude(), delta), here.y) + bob)
 
 
 func recoil() -> void:
