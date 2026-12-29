@@ -103,6 +103,7 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 			grounded.append(vehicle.position)
 	battlefield.forest.reveal(grounded, delta)
 	if delta > 0.0:
+		effects.show_clouds(simulation.clouds(), delta)
 		for station in trains:
 			var landmark := landmarks[station]
 			trains[station].advance(delta, battlefield, effects.sounds, landmark.state.seconds, landmark.type.every, grounded)
@@ -144,7 +145,10 @@ func show_event(event: Dictionary) -> void:
 			effects.jam(_on_ground(event.position) + Vector3.UP * 12.0)
 		"destroyed":
 			if vehicles.has(event.id):
-				vehicles[event.id].perish(effects)
+				if event.is_decoy:
+					vehicles[event.id].deflate(effects)
+				else:
+					vehicles[event.id].perish(effects)
 				vehicles.erase(event.id)
 			elif structures.has(event.id):
 				_remove_structure(structures[event.id], true)
@@ -154,6 +158,10 @@ func show_event(event: Dictionary) -> void:
 				pipes.erase(event.id)
 			elif works.has(event.id):
 				effects.crumble(works[event.id].position)
+		"smoked":
+			if vehicles.has(event.unit):
+				var hidden := vehicles[event.unit]
+				effects.launch_smoke(hidden.position, hidden.muzzle_direction())
 		"delivered":
 			var source := deliverer(event.by)
 			if source:
@@ -311,6 +319,9 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		vehicle.jammed = flags & RtsSimulation.JAMMED != 0
 		vehicle.located = flags & RtsSimulation.LOCATED != 0
 		vehicle.plated = flags & RtsSimulation.PLATED != 0
+		vehicle.is_decoy = flags & RtsSimulation.DECOY != 0
+		vehicle.smoked = flags & RtsSimulation.SMOKED != 0
+		vehicle.smoke_ready = flags & RtsSimulation.SMOKE_READY != 0
 		vehicle.rank = ids[i * 4 + 3]
 		vehicle.show_damage()
 		if delta > 0.0 and not is_aboard:

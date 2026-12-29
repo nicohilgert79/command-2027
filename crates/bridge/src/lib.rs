@@ -13,13 +13,14 @@ use std::sync::Arc;
 use godot::prelude::*;
 use rts_sim::ground::{Footing, Ground};
 use rts_sim::map::{CELL_SIZE, Facing, Terrain, Wall};
+use rts_sim::projects::Gear;
 use rts_sim::rules::{
     Annex, Care, DamageKind, DataError, Faction, Flight, Form, Mobility, Role, RuleFiles,
     StructureType, UnitType,
 };
 use rts_sim::world::{
-    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal, Stage,
-    Structure, Task, Unit, View,
+    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal,
+    SMOKE_RELOAD, Stage, Structure, Task, Unit, View,
 };
 use rts_sim::{
     Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Fx, Game, Map, PlayerCommand,
@@ -93,6 +94,7 @@ impl RtsSimulation {
             ranks: &text("ranks"),
             landmarks: &text("landmarks"),
             houses: &text("houses"),
+            projects: &text("projects"),
         }) {
             Ok(rules) => {
                 self.rules = Some(Arc::new(rules));
@@ -355,6 +357,7 @@ impl RtsSimulation {
                     "radar" => unit.radar.to_num::<f32>(),
                     "jamming" => unit.jamming.to_num::<f32>(),
                     "sets_up" => unit.sets_up(),
+                    "has_smoke" => unit.has_smoke,
                     "weapon_index" => index(unit.weapon),
                     "armament" => unit.reality.armament.as_str(),
                     "source" => unit.reality.source.as_str(),
@@ -523,7 +526,7 @@ impl RtsSimulation {
                     // Ausbauten zur Wahl: `id`, `name`, `cost`, `seconds`, `power`, `care_…` wie oben, dazu
                     // `perks`, siehe `Perks` im Kern
                     "annexes" => &structure.annexes.iter().map(annex_to_dict).collect::<Array<_>>(),
-                    // `building`, `pipeline`, `trench`, `barrier` oder `minefield`. Pipelines verlegt
+                    // `building`, `pipeline`, `trench`, `barrier`, `minefield` oder `decoy`. Pipelines verlegt
                     // der Förderturm, Gräben und Sperren zieht ein Pionier als Linie.
                     "form" => identifier(&structure.form),
                     "is_line" => structure.form.is_line(),
@@ -882,6 +885,87 @@ impl RtsSimulation {
         player.map_or(0, |p| p.points.into())
     }
 
+    /// Forschung, die Gebäude gegen Nachschub betreiben. `structure` ist ein Index in
+    /// [`Self::structure_types`], `gear` je Fraktion `name`, `armament` und `source` des Geräts. Ein
+    /// leerer Name heißt, dass diese Nation es nicht hat.
+    #[func]
+    fn project_types(&self) -> Array<VarDictionary> {
+        let projects = self.rules.iter().flat_map(|r| &r.projects);
+        projects
+            .map(|project| {
+                let gear = Faction::ALL.map(|faction| {
+                    let gear = project.gear(faction);
+                    let text = |read: fn(&Gear) -> &str| gear.map_or("", read);
+                    vdict! {
+                        "name" => text(|g| &g.name),
+                        "armament" => text(|g| &g.reality.armament),
+                        "source" => text(|g| &g.reality.source),
+                    }
+                });
+                vdict! {
+                    "id" => project.id.as_str(),
+                    "name" => project.name.as_str(),
+                    "text" => project.text.as_str(),
+                    "structure" => project.structure as i64,
+                    "cost" => project.cost,
+                    "seconds" => project.ticks / TICKS_PER_SECOND,
+                    "gear" => &gear.into_iter().collect::<Array<_>>(),
+                }
+            })
+            .collect()
+    }
+
+    /// Stand jeder Forschung aus [`Self::project_types`] für einen Spieler: `open`, `running`, `done`
+    /// oder `foreign`, wenn seine Nation das Gerät nicht hat.
+    #[func]
+    fn project_states(&self, player: u8) -> PackedStringArray {
+        let player = PlayerId(player);
+        let world = self.game.as_ref().map(|g| g.world());
+        let Some((world, state)) = world.and_then(|w| Some((w, w.player(player)?))) else {
+            return PackedStringArray::new();
+        };
+        let projects = world.rules().projects.iter().enumerate();
+        projects
+            .map(|(index, project)| {
+                let mut own = world.structures().iter().filter(|s| s.owner == player);
+                if state.projects.contains(&index) {
+                    "done"
+                } else if project.gear(state.faction).is_none() {
+                    "foreign"
+                } else if own.any(|s| s.study.is_some_and(|study| study.project == index)) {
+                    "running"
+                } else {
+                    "open"
+                }
+            })
+            .map(GString::from)
+            .collect()
+    }
+
+    /// Je sichtbarer Nebelwand drei Zahlen: x, z und die Sekunden, die sie noch hält.
+    #[func]
+    fn clouds(&self) -> PackedFloat32Array {
+        let Some(game) = &self.game else {
+            return PackedFloat32Array::new();
+        };
+        let view = game.view(self.viewer);
+        let clouds = game.world().clouds().iter();
+        clouds
+            .filter(|cloud| view.is_none_or(|v| v.sees(cloud.pos)))
+            .flat_map(|cloud| {
+                let left = cloud.until.saturating_sub(game.world().tick());
+                let at = point(cloud.pos);
+                [at.x, at.y, left as f32 / TICKS_PER_SECOND as f32]
+            })
+            .collect()
+    }
+
+    /// Halber Durchmesser einer Nebelwand in Metern, und so viele Sekunden dauert das Nachladen der Werfer.
+    #[constant]
+    const SMOKE_RADIUS: i32 = 11;
+    #[constant]
+    const SMOKE_RELOAD_SECONDS: i32 = (SMOKE_RELOAD / TICKS_PER_SECOND) as i32;
+
     /// Stand jeder Stufe aus [`Self::upgrade_types`] für einen Spieler: `available`, `owned`,
     /// `points` (es fehlen Punkte), `step` (erst die Stufe davor), `closed` (ein anderer Weg
     /// verschließt sie), `centre` (es fehlt ein Forschungszentrum) oder `foreign`.
@@ -1052,6 +1136,15 @@ impl RtsSimulation {
     /// Das Flugzeug steht auf seinem Platz im Fliegerhorst.
     #[constant]
     const PARKED: i32 = 512;
+    /// Es ist eine Attrappe, und der Betrachter weiß das.
+    #[constant]
+    const DECOY: i32 = 1024;
+    /// Sie steht in einer Nebelwand.
+    #[constant]
+    const SMOKED: i32 = 2048;
+    /// Ihre Nebelwerfer sind geladen.
+    #[constant]
+    const SMOKE_READY: i32 = 4096;
 
     #[constant]
     const ON_THE_WAY: i32 = 0;
@@ -1062,7 +1155,7 @@ impl RtsSimulation {
 
     /// Je Einheit acht Zahlen in der Reihenfolge von [`Self::unit_ids`]: x, z, Drehung der
     /// Wanne, Drehung des Turms (beide um die Hochachse), Zustand und Ladung von 0 bis 1, die Summe
-    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::PARKED`] und bei Fluggeräten der
+    /// der zutreffenden Merkmale von [`Self::HIDDEN`] bis [`Self::SMOKE_READY`] und bei Fluggeräten der
     /// Anteil der Reiseflughöhe. Die Ladung eines Flugzeugs ist seine Bewaffnung.
     #[func]
     fn unit_poses(&self) -> PackedFloat32Array {
@@ -1089,7 +1182,7 @@ impl RtsSimulation {
                 blend_rotation(gun, unit.gun.direction, game.clock),
                 unit.hit_points as f32 / kind.hit_points as f32,
                 load(unit, kind),
-                flags(unit, view) as f32,
+                flags(unit, kind, view) as f32,
                 game.world().lift_of(unit).to_num(),
             ]);
         }
@@ -1445,6 +1538,28 @@ impl RtsSimulation {
         self.order(player, Command::Extend { structure, annex });
     }
 
+    /// Beginnt eine Forschung in einem fertigen Gebäude. `project` ist ein Index in
+    /// [`Self::project_types`].
+    #[func]
+    fn order_develop(&mut self, player: u8, structure: u32, project: u32) {
+        let (structure, project) = (EntityId(structure), project as usize);
+        self.order(player, Command::Develop { structure, project });
+    }
+
+    /// Bricht die laufende Forschung eines Gebäudes ab. Der Preis kommt zurück.
+    #[func]
+    fn order_abandon(&mut self, player: u8, structure: u32) {
+        let structure = EntityId(structure);
+        self.order(player, Command::Abandon { structure });
+    }
+
+    /// Lässt Fahrzeuge mit geladenen Nebelwerfern im Rauch verschwinden.
+    #[func]
+    fn order_smoke(&mut self, player: u8, units: PackedInt32Array) {
+        let units = id_list(&units);
+        self.order(player, Command::Smoke { units });
+    }
+
     /// `upgrade` ist ein Index in [`Self::upgrade_types`].
     #[func]
     fn order_research(&mut self, player: u8, upgrade: u32) {
@@ -1650,14 +1765,17 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
         // Von einem Gebäude sieht man vielleicht nur eine Ecke. Dass er es danach nicht mehr
         // kennt, heißt aber, dass er beim Einsturz zugesehen hat.
-        Event::Destroyed { id, owner, pos } => {
+        Event::Destroyed { id, owner, pos, .. } => {
             *owner == view.id()
                 || view.sees(*pos)
                 || known.contains(id) && view.structure(*id).is_none()
         }
         Event::Completed { structure } | Event::Extended { structure } => is_own(*structure),
         Event::Produced { owner, .. } | Event::Promoted { owner, .. } => *owner == view.id(),
-        Event::Researched { player, .. } => *player == view.id(),
+        Event::Researched { player, .. } | Event::Developed { player, .. } => *player == view.id(),
+        Event::Smoked { unit } => world
+            .unit(*unit)
+            .is_some_and(|u| u.owner == view.id() || view.sees(u.pos)),
         Event::Donated { from, to, .. } => [*from, *to].contains(&view.id()),
         // Vor Schlägen werden alle gewarnt.
         Event::Strike { .. } => true,
@@ -1704,6 +1822,10 @@ fn structure_to_dict(
         // Index des gewählten Ausbaus oder -1, und wie weit er ist
         "annex_choice" => annex.map_or(-1, |(chosen, _)| chosen.choice as i32),
         "annex" => annex.map_or(-1.0, |(chosen, a)| share(chosen.built, a.build_ticks)),
+        // Laufende Forschung als Index in `project_types` oder -1, und wie weit sie ist. Bei fremden
+        // Gebäuden bleibt sie verborgen.
+        "study" => structure.study.filter(|_| is_own).map_or(-1, |s| s.project as i64),
+        "study_progress" => structure.study.map_or(0.0, |s| share(s.done, rules.projects[s.project].ticks)),
         "power" => structure.power(rules),
         "waited" => kind.airdrop.map_or(0.0, |a| share(structure.zone.waited, a.interval)),
         // Was der Verkauf bringt, und wie viele Sekunden er nach einem Treffer noch gesperrt ist
@@ -1736,7 +1858,9 @@ fn is_jet_weapon(rules: &Rules, weapon: usize) -> bool {
 }
 
 /// Besonderheiten einer Einheit für [`RtsSimulation::unit_poses`]
-fn flags(unit: &Unit, view: Option<View>) -> i32 {
+fn flags(unit: &Unit, kind: &UnitType, view: Option<View>) -> i32 {
+    let is_known_decoy = view.map_or(!unit.is_real(), |v| v.is_known_decoy(unit));
+    let has_smoke = kind.has_smoke && unit.smoke_reload == 0;
     let is_located = view.is_some_and(|v| v.id() != unit.owner && v.has_located(unit));
     let marks = [
         (unit.hidden, RtsSimulation::HIDDEN),
@@ -1749,6 +1873,9 @@ fn flags(unit: &Unit, view: Option<View>) -> i32 {
         (is_located, RtsSimulation::LOCATED),
         (unit.plating > 0, RtsSimulation::PLATED),
         (is_parked(unit), RtsSimulation::PARKED),
+        (is_known_decoy, RtsSimulation::DECOY),
+        (unit.smoked, RtsSimulation::SMOKED),
+        (has_smoke, RtsSimulation::SMOKE_READY),
     ];
     marks.iter().filter(|(on, _)| *on).map(|(_, bit)| bit).sum()
 }
@@ -1959,10 +2086,14 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
             "hit" => hit.map_or(0, |id| id.0),
             "airborne" => *airborne,
         },
-        Event::Destroyed { id, pos, .. } => vdict! {
+        Event::Destroyed {
+            id, pos, is_decoy, ..
+        } => vdict! {
             "type" => "destroyed",
             "id" => id.0,
             "position" => point(*pos),
+            // Aus einer Attrappe ist nur die Luft heraus.
+            "is_decoy" => *is_decoy,
         },
         Event::Completed { structure } => vdict! {
             "type" => "completed",
@@ -2013,6 +2144,14 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
         Event::Researched { upgrade, .. } => vdict! {
             "type" => "researched",
             "upgrade" => *upgrade as i64,
+        },
+        Event::Developed { project, .. } => vdict! {
+            "type" => "developed",
+            "project" => *project as i64,
+        },
+        Event::Smoked { unit } => vdict! {
+            "type" => "smoked",
+            "unit" => unit.0,
         },
         Event::Donated { from, to, supplies } => vdict! {
             "type" => "donated",

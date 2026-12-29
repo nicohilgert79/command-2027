@@ -32,6 +32,8 @@ pub struct Bonus {
     pub intercept: i32,
     /// Trefferpunkte, die eine Einheit außer Gefecht in einer Minute zurückgewinnt.
     pub repair: i32,
+    /// So viel weniger Schaden richten Drohnen an ihr an.
+    pub cage: i32,
 }
 
 impl Add for Bonus {
@@ -48,6 +50,7 @@ impl Add for Bonus {
             accuracy: self.accuracy + other.accuracy,
             intercept: self.intercept + other.intercept,
             repair: self.repair + other.repair,
+            cage: self.cage + other.cage,
         }
     }
 }
@@ -65,12 +68,17 @@ impl Bonus {
             ("Treffgenauigkeit", self.accuracy),
             ("Abfangen von Lenkwaffen", self.intercept),
             ("Instandsetzung je Minute", self.repair),
+            ("Schutz vor Drohnen", self.cage),
         ]
         .into_iter()
         .filter(|(_, value)| *value != 0)
     }
 
-    fn values(&self) -> [i32; 9] {
+    pub(crate) fn is_moderate(&self) -> bool {
+        self.values().iter().all(|v| (0..=100).contains(v))
+    }
+
+    fn values(&self) -> [i32; 10] {
         [
             self.damage,
             self.armor,
@@ -81,6 +89,7 @@ impl Bonus {
             self.accuracy,
             self.intercept,
             self.repair,
+            self.cage,
         ]
     }
 }
@@ -146,7 +155,7 @@ pub(crate) fn load_ranks(text: &str) -> Result<Vec<Rank>, DataError> {
         if rank.worth <= last {
             return error("worth muss von Rang zu Rang steigen");
         }
-        if rank.bonus.values().iter().any(|v| !(0..=100).contains(v)) {
+        if !rank.bonus.is_moderate() {
             return error("Zuschläge liegen zwischen 0 und 100 Prozent");
         }
         // Wer weiter schießt, als er sieht, braucht jemanden, der ihm Ziele zeigt.
@@ -275,7 +284,7 @@ impl UpgradeFile {
             .flat_map(|(roles, bonus)| roles.iter().map(|role| (*role, *bonus)))
             .collect();
         for (_, bonus) in &boosts {
-            if bonus.values().iter().any(|v| !(0..=100).contains(v)) {
+            if !bonus.is_moderate() {
                 return Err(error("Zuschläge liegen zwischen 0 und 100 Prozent".into()));
             }
         }

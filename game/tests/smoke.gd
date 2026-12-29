@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -95,6 +95,8 @@ func _run() -> void:
 				await _test_skirmish()
 			"saves":
 				await _test_saves()
+			"ruse":
+				await _test_ruse()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
@@ -1060,7 +1062,7 @@ func _test_works() -> void:
 	await process_frame
 	await _press(KEY_M)
 	await process_frame
-	_check(_panel._tab == "fortification" and _panel._actions.size() == 6, "der dritte Reiter bietet sechs Stellungen an")
+	_check(_panel._tab == "fortification" and _panel._actions.size() == 7, "der dritte Reiter bietet sieben Stellungen an")
 	await _press(KEY_M)
 	await process_frame
 	_check(_panel._tab == "economy", "danach geht es von vorne los")
@@ -1695,6 +1697,74 @@ func _test_assembly_line() -> void:
 	_advance(1)
 	await process_frame
 
+
+
+## Forschung an der Kaserne, Nebelwand und eine Attrappe.
+func _test_ruse() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")).replace("supplies: 8000", "supplies: 30000") \
+		+ "army: [(role: Engineer, count: 1), (role: MainBattleTank, count: 2), (role: Infantry, count: 1)])"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var home := _structure("headquarters").position
+	await _build("barracks", home + Vector3(9.0, 0.0, 0.0) * CELL)
+
+	var barracks := _structure("barracks")
+	_choose(barracks)
+	await process_frame
+	_check(_panel._projects.size() == 2, "die Kaserne bietet zwei Forschungen an")
+	var first: int = _panel._projects.keys()[0]
+	var button := _panel._projects[first]
+	_check("MOBAST" in button.tooltip_text, "der Hinweis nennt das Gerät der eigenen Nation")
+	var before := _simulation.supplies(0)
+	await _press(KEY_F)
+	_advance(3)
+	await process_frame
+	var price: int = _panel.project_types[first].cost
+	_check(barracks.state.study == first and _simulation.supplies(0) == before - price, "F beginnt die erste und bezahlt sie")
+	_check(button.progress > 0.0 and _panel._projects.values()[1].disabled, "ein Balken zeigt den Fortschritt, die zweite muss warten")
+	button.pressed.emit()
+	_advance(1)
+	await process_frame
+	_check(barracks.state.study == -1 and _simulation.supplies(0) == before, "ein weiterer Klick bricht ab, der Preis kommt zurück")
+	button.pressed.emit()
+	_advance(190)
+	await process_frame
+	_check(_simulation.project_states(0)[first] == "done" and button.lit and button.disabled, "danach ist sie erforscht")
+
+	var tanks := _own("heavy")
+	_commander._select(tanks, false)
+	await process_frame
+	_check(_panel._smoke and not _panel._smoke.disabled, "Panzer haben einen Knopf für die Nebelwand")
+	await _press(KEY_N)
+	_advance(1)
+	await process_frame
+	_check(tanks[0].smoked and _simulation.clouds().size() == 6, "N hüllt beide in Rauch")
+	_check(_panel._smoke.disabled, "danach laden die Werfer nach")
+	_advance(75)
+	_check(_simulation.clouds().is_empty() and not tanks[0].smoked, "nach zwölf Sekunden ist der Rauch verzogen")
+
+	var all := _world.vehicles.size()
+	var kind := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == "decoy_tank")
+	_commander._select(_own("builds"), false)
+	_commander.place(kind)
+	await _click_at(home + Vector3(2.0, 0.0, -9.0) * CELL, MOUSE_BUTTON_LEFT)
+	_advance(1)
+	_check(_world.works.size() == 1, "die Attrappe beginnt als Baustelle")
+	for i in 60:
+		_advance(5)
+		if _world.vehicles.size() > all:
+			break
+	_check(_world.vehicles.size() == all + 1 and _world.works.is_empty(), "danach steht dort ein Fahrzeug")
+	var decoys := _world.vehicles.values().filter(func(v: VehicleView) -> bool: return v.is_decoy)
+	_check(decoys.size() == 1 and decoys[0].kind == tanks[0].kind, "sie sieht aus wie der eigene Kampfpanzer")
+	_check(decoys[0] not in _commander._mine(), "auswählen lässt sie sich nicht")
+	_simulation.viewer = 1
+	_world.show_event({type = "destroyed", id = decoys[0].id, position = Vector2.ZERO, is_decoy = true})
+	_check(not _world.vehicles.has(decoys[0].id) and is_instance_valid(decoys[0]), "getroffen fällt sie in sich zusammen")
+	_simulation.viewer = 0
+	await process_frame
 
 
 ## Werkstatt und Lazarett: Anbau, Reichweite, Schweißlicht und genesene Soldaten.

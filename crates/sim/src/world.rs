@@ -7,6 +7,8 @@ mod base;
 mod berth;
 mod care;
 mod combat;
+mod decoy;
+mod develop;
 mod house;
 mod landmark;
 mod mines;
@@ -17,6 +19,7 @@ mod progress;
 mod recon;
 mod sight;
 mod site;
+mod smoke;
 mod supply;
 mod teams;
 mod traffic;
@@ -34,6 +37,8 @@ pub use airdrop::{FALL_TICKS, Zone};
 pub use base::{Power, Structure};
 pub use berth::Berth;
 pub use combat::{Gun, Projectile};
+pub use decoy::Decoy;
+pub use develop::Study;
 pub use house::House;
 pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
 pub use mines::Mines;
@@ -43,6 +48,7 @@ pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
+pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
 pub use supply::{BOX_VALUE, Depot};
 pub use teams::{MOST_PLAYERS, Teams};
 pub use wings::{STANDS, Stage, Wing};
@@ -194,6 +200,20 @@ pub enum Command {
         /// Index in [`Rules::upgrades`].
         upgrade: usize,
     },
+    /// Forschung in einem fertigen Gebäude beginnen.
+    Develop {
+        structure: EntityId,
+        /// Index in [`Rules::projects`]
+        project: usize,
+    },
+    /// Laufende Forschung abbrechen.
+    Abandon {
+        structure: EntityId,
+    },
+    /// Nebelwerfer zünden.
+    Smoke {
+        units: Vec<EntityId>,
+    },
     /// Einem Verbündeten Nachschub schenken.
     Donate {
         to: PlayerId,
@@ -256,6 +276,8 @@ pub enum Event {
         id: EntityId,
         owner: PlayerId,
         pos: Vec2,
+        /// Es war nur eine Attrappe.
+        is_decoy: bool,
     },
     /// Gebäude fertiggestellt.
     Completed { structure: EntityId },
@@ -287,6 +309,10 @@ pub enum Event {
     Dropped { unit: EntityId, structure: EntityId },
     /// Stufe eines Entwicklungswegs erworben.
     Researched { player: PlayerId, upgrade: usize },
+    /// Forschung eines Gebäudes abgeschlossen.
+    Developed { player: PlayerId, project: usize },
+    /// Eine Einheit hat sich eingenebelt.
+    Smoked { unit: EntityId },
     /// Ein Verbündeter hat Nachschub geschenkt.
     Donated {
         from: PlayerId,
@@ -331,7 +357,11 @@ pub struct Player {
     pub strikes: Vec<Strike>,
     /// Bilanz der bisherigen Partie.
     pub record: Record,
-    /// Zuschläge aus den erworbenen Stufen, je Rolle.
+    /// Abgeschlossene Forschung als Index in [`Rules::projects`]
+    pub projects: BTreeSet<usize>,
+    /// Diese Rollen tarnen sich im Stand mit Netzen.
+    veiled: BTreeSet<Role>,
+    /// Zuschläge aus Stufen und Forschung, je Rolle.
     bonuses: [Bonus; Role::ALL.len()],
 }
 
@@ -372,6 +402,12 @@ pub struct Unit {
     pub aboard: Option<Berth>,
     /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
     pub wing: Option<Wing>,
+    /// Sieht nur aus wie eine Einheit ihrer Art.
+    pub decoy: Option<Decoy>,
+    /// Ticks, bis die Nebelwerfer wieder geladen sind
+    pub smoke_reload: u32,
+    /// Steht gerade in einer Nebelwand.
+    pub smoked: bool,
     /// So viele Ticks steht sie schon, bis ihr Gerät arbeitet.
     rest: u32,
     /// So viele Ticks lang verrät sich die Einheit noch durch ihren letzten Schuss.
@@ -451,6 +487,7 @@ pub struct World {
     /// Auch eingestürzte bleiben in der Liste.
     houses: Vec<House>,
     projectiles: Vec<Projectile>,
+    clouds: Vec<Cloud>,
     /// Was jedes Team sieht. Verbündete teilen alles, was sie wissen.
     sights: Vec<Sight>,
     events: Vec<Event>,
@@ -478,6 +515,7 @@ impl World {
             landmarks: Vec::new(),
             houses: Vec::new(),
             projectiles: Vec::new(),
+            clouds: Vec::new(),
             sights: vec![Sight::new(&map); count],
             events: Vec::new(),
             rules,
@@ -502,6 +540,8 @@ impl World {
                 supplies: scenario.supplies,
                 points: scenario.points,
                 upgrades: BTreeSet::new(),
+                projects: BTreeSet::new(),
+                veiled: BTreeSet::new(),
                 strikes: Vec::new(),
                 record: Record::default(),
                 bonuses: Default::default(),
@@ -579,6 +619,9 @@ impl World {
             jammed: false,
             aboard: None,
             wing: None,
+            decoy: None,
+            smoke_reload: 0,
+            smoked: false,
             rest: 0,
             exposed: 0,
             speed: Fx::ZERO,
@@ -670,13 +713,14 @@ impl World {
             landmarks,
             houses,
             projectiles,
+            clouds,
             sights,
         } = self;
         let mut hasher = StateHasher::default();
         (tick, rng, next_id, players, teams).hash(&mut hasher);
         (units, structures, depots).hash(&mut hasher);
         (landmarks, houses).hash(&mut hasher);
-        (projectiles, sights).hash(&mut hasher);
+        (projectiles, clouds, sights).hash(&mut hasher);
         hasher.finish()
     }
 
@@ -697,12 +741,14 @@ impl World {
         self.trigger_mines();
         self.drop_supplies();
         self.work();
+        self.raise_decoys();
         self.clear_mines();
         self.haul();
         let running = self.running();
         self.produce(&running);
         self.service_wings(&running);
         self.grow_annexes(&running);
+        self.advance_studies(&running);
         self.pump(&running);
         self.schedule_flights(&running);
         self.hold_landmarks();
@@ -711,6 +757,8 @@ impl World {
         self.launch();
         self.intercept();
         self.divert_drones();
+        self.drift_smoke();
+        self.blind_missiles();
         self.fly();
         self.lose_parked_wings();
         self.remove_destroyed();
@@ -725,7 +773,7 @@ impl World {
         let units = self.units.iter().filter(|u| u.is_outside());
         let units = units.map(|u| Contact {
             id: u.id,
-            foes: self.teams.foes_of(u.owner),
+            foes: self.teams.foes_of(u.owner) & !u.decoy.map_or(0, |d| d.known_to),
             place: Place::Point(u.pos),
             velocity: u.velocity,
             armor: wings::armor_of(&self.rules.units[u.kind], u),
@@ -823,6 +871,9 @@ impl World {
             Command::Sell { structure } => self.sell(player, *structure),
             Command::Pipeline { structure } => self.lay_pipeline(player, *structure),
             Command::Extend { structure, annex } => self.extend(player, *structure, *annex),
+            Command::Develop { structure, project } => self.develop(player, *structure, *project),
+            Command::Abandon { structure } => self.abandon(player, *structure),
+            Command::Smoke { units } => self.lay_smoke(player, units),
             Command::Research { upgrade } => self.research(player, *upgrade),
             Command::Donate { to, supplies } => self.donate(player, *to, *supplies),
             Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
@@ -840,7 +891,7 @@ impl World {
             .filter_map(|id| self.unit_index(*id))
             .filter(|i| self.units[*i].owner == player)
             .filter(|i| !matches!(self.units[*i].order, Order::Airdrop { .. }))
-            .filter(|i| self.units[*i].is_outside())
+            .filter(|i| self.units[*i].is_outside() && self.units[*i].is_real())
             .collect();
         indices.sort_unstable();
         indices.dedup();

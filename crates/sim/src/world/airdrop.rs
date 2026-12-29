@@ -65,7 +65,7 @@ impl World {
             return;
         };
         // Quer zur Richtung des Gegners, so bleibt das Flugzeug über der eigenen Seite.
-        let towards = self.map.centre() - self.map.starts()[usize::from(player.0)];
+        let towards = self.map.centre() - self.players[usize::from(player.0)].start;
         let across = towards.perp() / towards.length().max(Fx::ONE);
         // Der kürzere Anflug, dann ist es schneller außer Gefahr.
         let ends = [across, across * Fx::from_num(-1)].map(|way| beyond(&self.map, at, way));

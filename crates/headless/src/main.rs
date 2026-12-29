@@ -143,6 +143,7 @@ impl Setup {
                 ranks: &read(data, "ranks.ron")?,
                 landmarks: &read(data, "landmarks.ron")?,
                 houses: &read(data, "houses.ron")?,
+                projects: &read(data, "projects.ron")?,
             })?),
             maps: read_maps(options)?,
             scenario,

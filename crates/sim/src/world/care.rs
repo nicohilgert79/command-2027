@@ -65,7 +65,7 @@ impl World {
             let kind = &rules.units[unit.kind];
             let full = kind.hit_points;
             let resting = |w: Wound| w.alarm(*tick) == 0;
-            if unit.hit_points >= full || !unit.wound.is_none_or(resting) {
+            if unit.hit_points >= full || !unit.wound.is_none_or(resting) || !unit.is_real() {
                 continue;
             }
             // Zwei Werkstätten nebeneinander helfen nicht mehr als eine.

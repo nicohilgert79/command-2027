@@ -225,6 +225,16 @@ static func minefield(size: Vector2, count: int, at: Callable) -> MeshKit:
 
 
 ## Plätze der Minen, versetzt wie auf einem Würfel
+static func folded_decoy(size: Vector2) -> MeshKit:
+	# Zusammengelegte Hülle, daneben Gebläse und Schlauch
+	var kit := MeshKit.new()
+	kit.box(&"paint", Vector3(size.x * 0.5, 0.55, size.y * 0.24), Vector3(0.0, 0.28, 0.0))
+	kit.box(&"net", Vector3(size.x * 0.34, 0.3, size.y * 0.18), Vector3(-0.4, 0.68, 0.1))
+	kit.box(&"metal", Vector3(0.9, 0.6, 0.7), Vector3(size.x * 0.34, 0.3, size.y * 0.24))
+	kit.pipe(&"shell", 0.12, PackedVector3Array([Vector3(size.x * 0.34, 0.35, size.y * 0.24), Vector3(size.x * 0.32, 0.2, size.y * 0.1), Vector3(size.x * 0.22, 0.3, 0.0)]), 8)
+	return kit
+
+
 static func mine_spots(size: Vector2) -> Array[Vector2]:
 	var spots: Array[Vector2] = []
 	for share: Vector2 in [Vector2(-0.3, -0.28), Vector2(0.3, 0.28), Vector2(0.28, -0.3), Vector2(-0.28, 0.3), Vector2(0.02, 0.02), Vector2(-0.02, -0.36)]:

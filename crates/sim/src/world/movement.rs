@@ -225,7 +225,7 @@ impl World {
         for index in 0..self.units.len() {
             let unit = &self.units[index];
             let kind = &self.rules.units[unit.kind];
-            if kind.flies() || !unit.is_outside() {
+            if kind.flies() || !unit.is_outside() || !unit.is_real() {
                 continue;
             }
             let goal = match &unit.order {
@@ -269,7 +269,7 @@ impl World {
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
         let road = Road::new(map, rules, *teams, units);
         for (index, unit) in units.iter_mut().enumerate() {
-            if !unit.is_outside() || unit.wing.is_some() {
+            if !unit.is_outside() || unit.wing.is_some() || !unit.is_real() {
                 continue;
             }
             taken[index] = None;
@@ -456,7 +456,10 @@ impl World {
                 else {
                     continue;
                 };
-                let (share_a, share_b) = match (a.speed > 0, b.speed > 0) {
+                let moves = |u: &Unit| u.speed > 0 && u.is_real();
+                let (share_a, share_b) = match (moves(a), moves(b)) {
+                    _ if !a.is_real() => (0, 2),
+                    _ if !b.is_real() => (2, 0),
                     (true, false) => (2, 0),
                     (false, true) => (0, 2),
                     _ => (1, 1),
@@ -946,6 +949,7 @@ mod tests {
         ranks: include_str!("../../../../game/data/ranks.ron"),
         landmarks: include_str!("../../../../game/data/landmarks.ron"),
         houses: include_str!("../../../../game/data/houses.ron"),
+        projects: include_str!("../../../../game/data/projects.ron"),
     };
     const MAP: &str = include_str!("testdata/engstelle.txt");
 

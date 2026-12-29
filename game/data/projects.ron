@@ -1,0 +1,167 @@
+// Forschung an Gebäuden. Jede kostet Nachschub, dauert `time_s` Sekunden und läuft neben der
+// Produktion. Punkte braucht sie nicht, und keine schließt eine andere aus.
+//
+// `boosts` verbessert Rollen um Prozentwerte, `conceals` tarnt Rollen im Stand. Die Wirkung ist für
+// alle Nationen gleich, das Gerät dahinter nicht: `gear` nennt es je Nation mit Beleg. Fehlt eine
+// Nation dort, gibt es dafür keinen Beleg bei ihrer Truppe, und sie kann diese Forschung nicht betreiben.
+[
+    (
+        id: "camouflage", name: "Tarnausstattung", structure: "vehicle_factory",
+        text: "Haubitzen, Flugabwehr, Radare und Störsender sind im Stand erst aus der Nähe zu sehen, bis sie schießen.",
+        cost: 900, time_s: 40,
+        conceals: [Artillery, AirDefence, CounterBatteryRadar, Jammer],
+        gear: {
+            Usa: (name: "ULCANS", reality: (
+                status: InService,
+                armament: "Tarnnetz für Artillerie, Fahrzeuge und Gefechtsstände",
+                source: "https://soldiersystems.net/2024/04/20/hiding-in-plain-sight-ulcans-and-the-future-of-expeditionary-logistics/",
+            )),
+            // Die Quelle nennt den Leopard 2A7V, der Überzug sitzt am Fahrzeug.
+            Europe: (name: "Barracuda MCS", reality: (
+                status: InService,
+                armament: "Tarnüberzug für Fahrzeuge",
+                source: "https://www.upi.com/Defense-News/2017/12/19/New-German-tanks-getting-Saab-camouflage/7301513711681/",
+            )),
+            // Belegt ist ein Netz ohne Typbezeichnung.
+            China: (name: "Tarnnetz", reality: (
+                status: InService,
+                armament: "Tarnnetz über stehenden Fahrzeugen",
+                source: "https://www.janes.com/defence-intelligence-insights/defence-news/images-emerge-of-new-chinese-vehicle-mounted-point-protection-system",
+            )),
+            Russia: (name: "Nakidka", reality: (
+                status: InService,
+                armament: "Tarnüberzug gegen Radar und Wärmebild",
+                source: "https://en.wikipedia.org/wiki/Nakidka",
+            )),
+            Ukraine: (name: "Barracuda", reality: (
+                status: InService,
+                armament: "Tarnüberzug, gezeigt an einer Haubitze Archer",
+                source: "https://armyrecognition.com/focus-analysis-conflicts/army/conflicts-in-the-world/russia-ukraine-war-2022/ukraine-deploys-swedish-archer-155mm-self-propelled-howitzer-against-russian-troops",
+            )),
+        },
+    ),
+    (
+        id: "drone_cage", name: "Drohnenschutzgitter", structure: "vehicle_factory",
+        text: "Gitter über dem Turm: Drohnen richten an Kampf- und Schützenpanzern weniger Schaden an.",
+        cost: 800, time_s: 35,
+        boosts: [([MainBattleTank, InfantryFightingVehicle], (cage: 40))],
+        gear: {
+            // USA: Bei der US Army ist so ein Schutz bisher nur geplant.
+            Europe: (name: "Turmgitter Leopard 2A7A1", reality: (
+                status: InService,
+                armament: "Gitter über dem Turmdach",
+                source: "https://militarnyi.com/en/news/cage-armor-on-german-leopard-2-trophy-aps/",
+            )),
+            China: (name: "Drohnenkäfig Type 99A", reality: (
+                status: InService,
+                armament: "Käfig gegen FPV-Drohnen",
+                source: "https://www.armyrecognition.com/archives/archives-land-defense/defense-news-army-2025/china-highlights-advances-in-future-warfare-tactics-during-winter-exercises",
+            )),
+            Russia: (name: "Rundumschutz T-90M", reality: (
+                status: InService,
+                armament: "Seile, Gitter und Ketten ab Werk",
+                source: "https://www.pravda.com.ua/eng/news/2026/09/13/8053194/",
+            )),
+            Ukraine: (name: "Metinvest-Stahlgitter", reality: (
+                status: InService,
+                armament: "Schutzsatz aus Stahlgittern",
+                source: "https://www.twz.com/land/ukrainian-m1-abrams-tanks-get-elaborate-cope-cages-soviet-explosive-reactive-armor",
+            )),
+        },
+    ),
+    (
+        id: "vests", name: "Schutzwesten", structure: "barracks",
+        text: "Alle Trupps halten mehr aus.",
+        cost: 700, time_s: 30,
+        boosts: [([Infantry, AntiTankTeam, DroneTeam], (armor: 15))],
+        gear: {
+            Usa: (name: "Modular Scalable Vest", reality: (
+                status: InService,
+                armament: "Schutzweste mit Platten",
+                source: "https://www.armytimes.com/news/your-army/2021/09/17/new-army-and-air-force-body-armor-gets-fielded-to-the-82nd-airborne-division/",
+            )),
+            Europe: (name: "MOBAST", reality: (
+                status: InService,
+                armament: "Schutzwestensystem der Bundeswehr",
+                source: "https://esut.de/2024/12/meldungen/55553/das-200-000ste-schutzwesten-system-mobast-ist-ausgeliefert/",
+            )),
+            China: (name: "Weste Typ 06", reality: (
+                status: InService,
+                armament: "Schutzweste des Heeres",
+                source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_People%27s_Liberation_Army_Ground_Force",
+            )),
+            Russia: (name: "6B45", reality: (
+                status: InService,
+                armament: "Schutzweste der Ausrüstung Ratnik",
+                source: "https://en.wikipedia.org/wiki/6B45_ballistic_vest",
+            )),
+            Ukraine: (name: "Korsar-M3", reality: (
+                status: InService,
+                armament: "Schutzweste mit Platten",
+                source: "https://www.bodyarmornews.com/the-body-armor-of-the-war-in-ukraine-1/",
+            )),
+        },
+    ),
+    (
+        id: "night_vision", name: "Nachtsichtgeräte", structure: "barracks",
+        text: "Alle Trupps sehen weiter und treffen besser.",
+        cost: 800, time_s: 35,
+        boosts: [([Infantry, AntiTankTeam, DroneTeam], (sight: 15, accuracy: 15))],
+        gear: {
+            Usa: (name: "ENVG-B", reality: (
+                status: InService,
+                armament: "Nachtsichtbrille mit Wärmebild",
+                source: "https://www.army.mil/article/229352/1st_infantry_division_first_to_field_new_night_vision_equipment",
+            )),
+            Europe: (name: "MIKRON", reality: (
+                status: InService,
+                armament: "Nachtsichtbrille",
+                source: "https://defence-network.com/theon-occar-auftrag-nachtsichtgeraete/",
+            )),
+            China: (name: "BBG-011A", reality: (
+                status: InService,
+                armament: "Nachtsichtgerät",
+                source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_People%27s_Liberation_Army_Ground_Force",
+            )),
+            Russia: (name: "1PN138", reality: (
+                status: InService,
+                armament: "Nachtsichtgerät für ein Auge",
+                source: "https://spartanat.com/en/ratnik-1pn138-nachtsicht-fuer-russen",
+            )),
+            Ukraine: (name: "MT-GEKKO-PRO", reality: (
+                status: InService,
+                armament: "Nachtsichtgerät für ein Auge",
+                source: "https://mod.gov.ua/en/news/see-at-night-like-day-new-night-vision-monoculars-now-available-to-ukraine-s-military",
+            )),
+        },
+    ),
+    (
+        id: "armoured_cab", name: "Gepanzerte Fahrerhäuser", structure: "supply_centre",
+        text: "Transporter halten mehr aus.",
+        cost: 600, time_s: 30,
+        boosts: [([SupplyTruck], (armor: 30))],
+        gear: {
+            Usa: (name: "HEMTT A4 mit B-Kit", reality: (
+                status: InService,
+                armament: "Anbaupanzerung für das Fahrerhaus",
+                source: "https://en.wikipedia.org/wiki/Heavy_Expanded_Mobility_Tactical_Truck",
+            )),
+            Europe: (name: "MAN HX, geschütztes Fahrerhaus", reality: (
+                status: InService,
+                armament: "Geschütztes Fahrerhaus",
+                source: "https://www.rheinmetall.com/de/media/news-watch/news/2025/01/2025-01-20-rheinmetall-erhaelt-grossauftrag-zur-lieferung-von-logistikfahrzeugen",
+            )),
+            China: (name: "FAW MV3, gepanzerte Kabine", reality: (
+                status: InService,
+                armament: "Panzerkabine",
+                source: "https://en.wikipedia.org/wiki/FAW_MV3",
+            )),
+            Russia: (name: "KamAZ K-5350", reality: (
+                status: InService,
+                armament: "Panzerkabine",
+                source: "https://defence24.pl/sily-zbrojne/rosyjskie-opancerzone-ciezarowki-coraz-liczniejsze",
+            )),
+            // Ukraine: Belegt ist eine Panzerkabine nur an der Haubitze Bohdana, nicht an Transportern.
+        },
+    ),
+]

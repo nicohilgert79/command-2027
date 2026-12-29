@@ -53,16 +53,16 @@ Teams. In Godot sagt `Sides`, wer verbündet ist und welche Farbe er hat.
 1. Befehle ausführen
 2. Ziele wählen
 3. Nächste Aufträge beginnen, fahren und fliegen, danach überlappende Einheiten auseinanderschieben
-4. Bauen und reparieren, Nachschub laden, abliefern und abwerfen, Öl fördern, Fahrzeuge herstellen
+4. Bauen, reparieren und forschen, Nachschub laden, abliefern und abwerfen, Öl fördern, Fahrzeuge herstellen
 5. Türme und bewaffnete Gebäude richten und feuern
 6. Geschosse der Schläge starten und abfangen
-7. Geschosse bewegen, Treffer auswerten
+7. Nebelwände verziehen und lenken Lenkwaffen ab, Geschosse bewegen, Treffer auswerten
 8. Zerstörte Einheiten und Gebäude entfernen, Punkte vergeben
 9. Instandsetzung
 10. Sicht aller Spieler neu berechnen
 
 Der Code dazu liegt in `crates/sim/src/world.rs` und den Modulen `movement`, `traffic`, `plans`, `combat`, `base`,
-`supply`, `oil`, `airdrop`, `wings`, `works`, `berth`, `mines`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
+`supply`, `oil`, `airdrop`, `wings`, `works`, `berth`, `mines`, `decoy`, `smoke`, `develop`, `progress` und `sight`. Unzulässige Befehle bewirken nichts, denn im Mehrspielermodus kann ein Befehl eintreffen,
 wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Fahren und Befehle
@@ -151,6 +151,13 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Minen** (`world/mines.rs`) lösen nur fremde, fahrende Bodenfahrzeuge aus. Wer ein Feld kennt, umfährt es, wenn
   der Umweg nicht zu groß ist (`Costs::avoiding`). Welche Mine eine Nation legt, steht bei `minefield` in
   `structures.ron`, mit Beleg.
+- **Attrappen** (`world/decoy.rs`) entstehen als flaches Bauwerk (`Form::Decoy`). Ist es fertig, ersetzt es eine Einheit
+  mit dem Merkmal `Unit::decoy`: Sie nimmt keine Befehle an, sieht nichts, zählt nirgends mit und fällt beim ersten
+  Treffer. Jeder Gegner hält sie für echt, bis er sie aus der Nähe sieht (`Decoy::known_to`). Danach schießt er nicht mehr
+  von selbst darauf. Die Brücke verrät eine Attrappe nur dem, der sie durchschaut hat.
+- **Nebelwand** (`world/smoke.rs`): `Command::Smoke` stellt je Fahrzeug eine Wolke auf. Wer darin steht (`Unit::smoked`),
+  ist nur im Umkreis von 28 m zu sehen und sieht und zielt selbst nicht weiter. Jede Lenkwaffe prüft einmal, ob sie ihr
+  Ziel im Nebel verliert. Haubitzen schießen auch aus dem Nebel, sie zielen nach Karte.
 - **Im Bild:** `TrenchNet` kennt alle Gräben und stellt die Soldaten darin hintereinander auf. `Terrain` führt zwei
   Höhenkarten, mit und ohne Gräben. `FieldWorks` baut die Modelle: Wo ein Graben in den nächsten mündet, bleibt die
   Wand offen, deshalb bekommen auch seine Nachbarn ein neues.
@@ -234,6 +241,11 @@ Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Hö
 
 Die Stufen kosten 60, 130 und 220 Punkte. Zwischen Computern kommen nach fünf Minuten im Mittel 140 Punkte zusammen,
 nach zehn 390. Eine gewöhnliche Partie reicht also für etwa einen ganzen Weg.
+
+**Forschung** (`projects.ron`, `world/develop.rs`) kostet Nachschub statt Punkte und läuft als `Structure::study` neben der
+Produktion, je Gebäude eine. Ihre Zuschläge landen in derselben Summe `Player::bonuses` wie die der Stufen, getarnte Rollen
+in `Player::veiled`. Bei Strommangel geht sie so langsam voran wie die Fertigung. Die Wirkung ist für alle Nationen gleich,
+das Gerät mit Beleg steht je Nation unter `gear`. Ohne Beleg gibt es die Forschung für diese Nation nicht.
 
 Jede Nation hat drei Wege: zwei, die einander ausschließen, und einen freien. Ein Test achtet darauf. Der
 Computergegner erwartet sie in der Reihenfolge Panzer, Drohnen, Fernwaffen. Bilder von Stufen, die nur
@@ -369,6 +381,10 @@ Gefecht dorthin oder zum Lazarett zurück (`computer/care.rs`). Welche Ausbauten
 bekommt zuerst ein Kraftwerk einen zweiten Block. Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
+Geforscht wird nur auf „Mittel“ und „Schwer“ (`computer/develop.rs`): zuerst, was den meisten Einheiten hilft, die er gerade
+hat, und Schutzgitter erst, wenn ihm Drohnen begegnet sind. Schwer getroffene Fahrzeuge nebeln sich ein. Attrappen stellt er
+neben die Gasse durch seine Stellung und ersetzt zerstörte.
+
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
 (`computer/works.rs`), führt Gräben bis an seine Bunker, besetzt sie mit Trupps und lässt andere in Schützenpanzern
 mitfahren. Steht sein Sammelplatz in einer Ortschaft, verschanzen sich Trupps in den Häusern (`computer/house.rs`).
@@ -425,8 +441,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
-  56 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 45 bis
+  57 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
   eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der

@@ -43,6 +43,7 @@ const ORDERS: Array[Dictionary] = [
 		["F3", "Feuer einstellen: nur noch auf Ziele schießen, die du anklickst"],
 		["F4", "Patrouille zwischen hier und dem angeklickten Ort, mit Umschalt über mehrere Punkte"],
 		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
+		[KEY_N, "Nebelwand: Panzer und Schützenpanzer verschwinden für zwölf Sekunden im Rauch"],
 		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett, Flugzeuge auf ihren Horst"],
 		["Rechtsklick auf den Fliegerhorst", "Gewählte Flugzeuge kehren zurück und landen"],
 		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
@@ -54,6 +55,7 @@ const ORDERS: Array[Dictionary] = [
 		["Pionier wählen", "Unten ein Gebäude anklicken, dann den Platz. Umschalt: mehrere nacheinander"],
 		[KEY_R, "Gebäude vor dem Absetzen drehen, oder mit gedrückter Maustaste ziehen"],
 		["Graben, Panzersperre", "Mit gedrückter Maustaste ziehen. Grün entsteht, rot geht nicht"],
+		[[KEY_F, KEY_X], "Forschung im gewählten Gebäude beginnen oder abbrechen"],
 		["Umschalt + Klick", "Fünf Einheiten auf einmal bestellen"],
 		["Rechtsklick auf das Bild", "Einen Auftrag streichen"],
 		["Rechtsklick ins Gelände", "Sammelpunkt des gewählten Werks"],
@@ -83,6 +85,7 @@ var simulation: RtsSimulation
 var portraits: Portraits
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+var project_types: Array[Dictionary] = []
 var landmark_types: Array[Dictionary] = []
 
 var _tab := Tab.UNITS
@@ -349,6 +352,14 @@ func _show_structure(kind: int) -> void:
 		_write("[b]Ausbauten[/b]\nPlatz ist für einen davon, die Wahl gilt für immer.")
 	for annex: Dictionary in type.annexes:
 		_write(Briefing.of_annex(annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(annex.cost)))
+	var projects := project_types.filter(func(project: Dictionary) -> bool: return project.structure == kind)
+	if projects:
+		_write("[b]Forschung[/b]\nKostet Nachschub, läuft neben der Produktion und gilt danach für alle Einheiten, auch für die schon gebauten.")
+	for project: Dictionary in projects:
+		if project.gear[_faction].name:
+			_write(Briefing.of_project(project, _faction).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(project.cost)))
+		else:
+			_write("[b]%s[/b]\n%s\n[color=%s]Diese Nation hat dafür kein belegtes Gerät.[/color]" % [project.name, project.text, MUTED])
 
 
 func _show_landmark(kind: int) -> void:
@@ -403,7 +414,7 @@ func _show_orders() -> void:
 		lengths[side] += topic.lines.size() + 2
 		var text := "[font_size=20][b]%s[/b][/font_size]\n[table=2]" % topic.title
 		for line: Array in topic.lines:
-			var key: String = line[0] if line[0] is String else ActionButton.key_name(line[0])
+			var key: String = line[0] if line[0] is String else ActionButton.key_name(line[0]) if line[0] is int else " / ".join(line[0].map(ActionButton.key_name))
 			text += "[cell padding=0,3,18,3][color=#ffd76b]%s[/color][/cell][cell padding=0,3,0,3]%s[/cell]" % [key, line[1]]
 		sides[side].add_child(_text(text + "[/table]"))
 

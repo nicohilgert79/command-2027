@@ -27,7 +27,9 @@ func setup(value: Dictionary, battlefield: Battlefield, faction: int) -> void:
 	add_child(_body)
 	_stakes = _part(StructureFactory.pipe_stakes(_outline()).finish(StructureFactory.pipe_materials()))
 	add_child(_stakes)
-	battlefield.clear_strip(from, to, type.size.x if is_minefield() else 5.0)
+	battlefield.clear_strip(from, to, type.size.x if is_minefield() or is_decoy() else 5.0)
+	if is_decoy():
+		_body.mesh = FieldWorks.folded_decoy(type.size).finish(_materials)
 
 
 func is_trench() -> bool:
@@ -38,13 +40,20 @@ func is_minefield() -> bool:
 	return type.form == "minefield"
 
 
+## Nur die Baustelle. Steht die Attrappe, zeigt sie `WorldView` als Fahrzeug.
+func is_decoy() -> bool:
+	return type.form == "decoy"
+
+
 ## Liefert, ob sich das Bild geändert hat und das Stück neu gebaut werden muss.
 func apply(value: Dictionary) -> bool:
 	var had_mines: int = state.get("mines", -1)
 	var was_complete: bool = state.get("built", 0.0) >= 1.0
 	state = value
 	health = state.health
-	_body.visible = is_complete()
+	_body.visible = is_complete() or is_decoy()
+	if is_decoy():
+		_body.scale = Vector3(1.0, 0.25 + state.built * 1.6, 1.0)
 	_stakes.visible = not is_complete()
 	return is_complete() and (not was_complete or had_mines != state.mines)
 
@@ -93,7 +102,7 @@ func links_to(bunkers: Array[Rect2]) -> Array[PackedVector2Array]:
 func _outline() -> PackedVector3Array:
 	var line := PackedVector3Array()
 	var ends := [from, to]
-	if is_minefield():
+	if is_minefield() or is_decoy():
 		ends = [from - Vector2(type.size.x / 2.0, 0.0), from + Vector2(type.size.x / 2.0, 0.0)]
 	var steps := maxi(ceili((ends[0] as Vector2).distance_to(ends[1]) / 3.0), 1)
 	for i in steps + 1:
@@ -103,7 +112,7 @@ func _outline() -> PackedVector3Array:
 
 
 func is_hit_by(origin: Vector3, direction: Vector3) -> bool:
-	if is_minefield():
+	if is_minefield() or is_decoy():
 		var hit: Variant = Plane(Vector3.UP, position.y).intersects_ray(origin, direction)
 		return hit != null and absf(hit.x - position.x) < type.size.x / 2.0 and absf(hit.z - position.z) < type.size.y / 2.0
 	var ends := [_battlefield.ground(from.x, from.y), _battlefield.ground(to.x, to.y)]

@@ -129,9 +129,13 @@ Rehe, Rentiere, Kamele und Vogelschwärme flüchten vor allem, was sich ihnen n�
 | **Panzersperre** (50 je Stück) | Fahrzeuge müssen außen herum, Trupps gehen hindurch. Ganz verschließen lässt sich ein Weg nicht |
 | **Bunker** (800) | Platz für einen Trupp, der herausschießt und dabei ein Viertel weiter reicht. Fällt der Bunker, kommt er mit halber Kraft heraus |
 | **Minenfeld** (450) | Sechs Minen, die nur gegnerische Fahrzeuge auslösen. Sie bleiben verborgen, bis eine hochgeht, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Pioniere räumen fremde Felder |
+| **Panzerattrappe** (120) | Aufblasbar und aus der Ferne nicht vom eigenen Kampfpanzer zu unterscheiden, auch für den Computer. Fällt beim ersten Treffer zusammen, aus der Nähe ist sie durchschaut |
 
 Schützenpanzer nehmen einen Trupp mit: Trupp wählen, Rechtsklick auf das Fahrzeug. Wer darin sitzt, sieht und
 schießt nicht. P lässt ihn aussteigen, ebenso aus Bunkern und Häusern.
+
+**Nebelwand:** Kampf- und Schützenpanzer nebeln sich mit N ein. Im Rauch sind sie zwölf Sekunden lang nur aus der Nähe zu
+sehen, und Lenkwaffen verlieren meistens ihr Ziel. Sie selbst sehen dabei auch nichts. Das Nachladen dauert 45 Sekunden.
 
 **Entwicklung:** Für zerstörte Gegner gibt es Punkte, einen je 100 Nachschub ihres Preises. Mit R öffnest du die
 Entwicklung und kaufst dafür neue Einheiten, Verbesserungen und Schläge aus der Ferne. Die Ukraine wählt zwischen
@@ -151,6 +155,20 @@ Die erste Stufe jedes Wegs steht sofort offen, für die zweite und dritte brauch
 **Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. In der Nähe eines
 **Lazaretts** kehren gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei Strommangel und zehn Sekunden lang nach
 jedem Treffer. Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie wirken überall.
+
+**Forschung:** Einige Gebäude entwickeln neben ihrer Arbeit Ausrüstung. Das kostet Nachschub statt Punkte, gilt auch für
+schon gebaute Einheiten, und keine Forschung schließt eine andere aus.
+
+| Gebäude | Forschung | Wirkung |
+|---|---|---|
+| Fahrzeugwerk | Tarnausstattung (900) | Haubitzen, Flugabwehr, Radare und Störsender sind im Stand getarnt, bis sie schießen |
+| Fahrzeugwerk | Drohnenschutzgitter (800) | Drohnen richten an Kampf- und Schützenpanzern 40 % weniger Schaden an |
+| Kaserne | Schutzwesten (700) | Trupps nehmen 15 % weniger Schaden |
+| Kaserne | Nachtsichtgeräte (800) | Trupps sehen 15 % weiter und treffen genauer |
+| Nachschubzentrum | Gepanzerte Fahrerhäuser (600) | Transporter nehmen 30 % weniger Schaden |
+
+Jede Nation setzt dafür ihr eigenes Gerät ein, das der Hinweis am Knopf nennt. Wo es keinen Beleg gibt, fehlt die
+Forschung: den USA die Drohnenschutzgitter, der Ukraine die gepanzerten Fahrerhäuser.
 
 **Ausbauten:** Jedes größere Gebäude hat Platz für genau einen Ausbau, und die Wahl gilt für immer. Er wächst ohne Pionier
 und ist von weitem zu erkennen.
@@ -228,6 +246,8 @@ beendete Partie bleibt immer erhalten. Spielstände passen nur zu der Fassung de
 | Y bei gewähltem Pionier | Auto-Reparatur ein- und ausschalten |
 | F1 | Feldhandbuch: Einheiten, Gebäude, Gelände, Befehle und wer wen schlägt. Hält das Gefecht an und zeigt, was gerade ausgewählt ist |
 | F, dann Linksklick | Angriffsmarsch |
+| F, X bei gewähltem Gebäude | Forschung beginnen, noch einmal: abbrechen |
+| N | Nebelwand (nicht, wenn ein Pionier mit ausgewählt ist: dann baut die Taste) |
 | Umschalt + Rechtsklick | Wegpunkt oder weiteres Ziel anhängen |
 | F2, F3 | Position halten, Feuer einstellen – beides gilt, bis man es wieder abschaltet |
 | F4, dann Linksklick | Patrouille, mit Umschalt über mehrere Punkte |
@@ -267,6 +287,8 @@ Ohne diese Angaben lädt das Spiel nicht. Ihr Aussehen legen die Dateien `game/s
 
 Entwicklungswege stehen in `game/data/upgrades.ron`, auch jede Stufe braucht einen Beleg. Schläge sind gewöhnliche
 Waffen, ihre Geschosse baut `game/scripts/missile_factory.gd`.
+
+Forschung steht in `game/data/projects.ron`, mit einem Beleg je Nation. Fehlt eine Nation, bekommt sie die Forschung nicht.
 
 Gebäude stehen in `game/data/structures.ron`, ihr Aussehen in `game/scripts/structure_factory.gd`,
 die sechs großen Gebäude je Fraktion in `american_buildings.gd` und den anderen Dateien mit dieser Endung.

@@ -43,6 +43,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"trench": "Mit gedrückter Maustaste ziehen. Trupps darin sind schwer zu treffen und bleiben unentdeckt, auch wenn sie gehen. Gegen Drohnen schützt er weniger. Endet er an einem Bunker, gehen Trupps gedeckt hinein und heraus.",
 	"barrier": "Mit gedrückter Maustaste ziehen. Fahrzeuge müssen außen herum, Trupps gehen hindurch. Wege lassen sich nie ganz verschließen.",
 	"bunker": "Ein Trupp besetzt ihn mit einem Rechtsklick, schießt heraus und dabei weiter als sonst. Fällt der Bunker, kommt der Trupp angeschlagen heraus.",
+	"decoy_tank": "Ein aufblasbarer Panzer, der aus der Ferne echt aussieht. Der Gegner schießt darauf, bis er ganz nahe herankommt. Der erste Treffer lässt die Luft heraus. Baust du später an der Stelle, räumt der Pionier sie weg.",
 	"minefield": "Der Gegner sieht die Minen nicht, bis ein Fahrzeug darauffährt, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Trupps lösen sie nicht aus. Pioniere räumen fremde Felder.",
 	"pipeline": "Verbindet einen Förderturm mit dem Nachschubzentrum.",
 }
@@ -132,6 +133,13 @@ static func of_structure(type: Dictionary) -> String:
 	if type.airdrop:
 		text += "\n\n[color=#9fd08a]Ertrag:[/color] %s Nachschub alle %s min" % [Hud.format_number(type.airdrop), clock(type.airdrop_seconds)]
 	return text
+
+
+## Hinweis zu einer Forschung in BBCode, mit dem Gerät dieser Nation.
+static func of_project(project: Dictionary, faction: int) -> String:
+	var gear: Dictionary = project.gear[faction]
+	return "[b]%s[/b]\n[color=#a9b5a6]Forschung · %d s[/color]\n\n%s\n\n[color=#a9b5a6]Gerät: %s, %s[/color]" % [
+		project.name, project.seconds, project.text, gear.name, gear.armament]
 
 
 ## Hinweis zum Ausbau eines Gebäudes in BBCode.

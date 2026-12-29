@@ -623,6 +623,36 @@ func burn(node: Node3D, at: Vector3, size: float, flames: float, smoke: float) -
 		_puff(_smoke, spot + _any(size * 0.2), Vector3(0, randf_range(2.4, 3.6), 0) + _any(0.3), Vector2(0.7, 2.7) * size, randf_range(4.0, 6.5), 0.25, 0.9, Color(0.085, 0.08, 0.078, 0.55)))
 
 
+## Nebelwerfer: Im Halbkreis vor dem Rohr platzen Nebelkörper, der erste dichte Rauch steht sofort.
+func launch_smoke(at: Vector3, way: Vector3) -> void:
+	sounds.play("smoke", at)
+	var ahead := Vector3(way.x, 0.0, way.z).normalized()
+	for i in 9:
+		var side := ahead.rotated(Vector3.UP, lerpf(-1.4, 1.4, i / 8.0))
+		var spot := at + side * randf_range(7.0, 10.0)
+		spot.y = battlefield.terrain.at(spot.x, spot.z) + 3.0
+		_puff(_flash, spot, Vector3.ZERO, Vector2(0.5, 1.5), 0.14, 0.0, 0.0, Color(1.0, 0.94, 0.8, 0.9))
+		for k in 5:
+			_puff(_smoke, spot + _any(1.0), _any(4.5) + Vector3.DOWN, Vector2(1.6, randf_range(5.5, 8.5)), randf_range(2.6, 4.2), 1.6, 0.1, Color(0.86, 0.87, 0.88, 0.62))
+	for i in 16:
+		var out := Vector3.RIGHT.rotated(Vector3.UP, randf() * TAU)
+		_puff(_smoke, at + ahead * 2.0 + Vector3.UP * randf_range(0.6, 2.2), out * randf_range(2.0, 8.0), Vector2(2.4, randf_range(6.0, 9.0)), randf_range(2.4, 4.0), 1.4, 0.1, Color(0.84, 0.85, 0.86, 0.6))
+
+
+## Hält die Nebelwände aus `RtsSimulation.clouds` dicht, bis sie verziehen.
+func show_clouds(values: PackedFloat32Array, delta: float) -> void:
+	for i in range(0, values.size(), 3):
+		var left := values[i + 2]
+		# Zum Ende hin kommt nichts mehr nach, dann lichtet sich der Rauch.
+		if left < 2.0:
+			continue
+		for k in int(delta * 38.0 + randf()):
+			var out := Vector2.from_angle(randf() * TAU) * sqrt(randf()) * (RtsSimulation.SMOKE_RADIUS - 1.0)
+			var spot := Vector3(values[i] + out.x, 0.0, values[i + 1] + out.y)
+			spot.y = battlefield.terrain.at(spot.x, spot.z) + randf_range(0.8, 3.6)
+			_puff(_smoke, spot, Vector3(0.7, 0.25, 0.2) + _any(0.5), Vector2(4.0, randf_range(7.0, 10.0)), randf_range(2.8, 4.4), 0.5, 0.12, Color(0.83, 0.84, 0.86, 0.52))
+
+
 ## Dampf aus einem Kamin, solange es `node` gibt.
 func chimney(node: Node3D, at: Vector3) -> void:
 	_add_source(node, at, INF, 0.4, func(spot: Vector3) -> void:

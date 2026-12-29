@@ -184,6 +184,15 @@
         requires: "barracks",
         garrison: 1,
     ),
+    // Steht sie, wird daraus eine Einheit, die nur so aussieht wie das beste eigene Modell dieser Rolle.
+    (
+        id: "decoy_tank", name: "Panzerattrappe",
+        group: Fortification,
+        size: (3, 3), hit_points: 60, sight_m: 8, cost: 120, build_s: 5,
+        requires: "barracks",
+        form: Decoy,
+        decoy: MainBattleTank,
+    ),
     (
         id: "minefield", name: "Minenfeld",
         group: Fortification,

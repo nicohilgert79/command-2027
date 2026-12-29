@@ -224,6 +224,7 @@ impl Unit {
         matches!(self.order, Order::Idle | Order::Escort { .. })
             && self.gun.target.is_none()
             && self.is_outside()
+            && self.is_real()
             && !self.habits.holds
             && !self.habits.holds_fire
             && !self.plan.repeats

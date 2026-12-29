@@ -125,7 +125,9 @@ func _draw() -> void:
 		if lit:
 			draw_rect(area, Color(0.27, 0.47, 0.22))
 		var side := minf(area.size.x, area.size.y) * 0.56
-		draw_texture_rect(symbol, Rect2(area.get_center() - Vector2.ONE * side / 2.0, Vector2.ONE * side), false,
+		# Über der Beschriftung, falls es eine gibt
+		var middle := area.get_center() - Vector2(0.0, 10.0 if title else 0.0)
+		draw_texture_rect(symbol, Rect2(middle - Vector2.ONE * side / 2.0, Vector2.ONE * side), false,
 			Color(0.5, 0.53, 0.5) if disabled else Color(0.9, 0.95, 0.88))
 	if progress > 0.0:
 		# Was noch fehlt, liegt im Schatten.

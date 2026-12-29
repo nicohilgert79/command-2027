@@ -10,6 +10,7 @@
 
 mod annex;
 mod care;
+mod develop;
 mod house;
 mod landmark;
 mod progress;
@@ -138,6 +139,9 @@ impl Difficulty {
                 annexes: 1,
                 bunkers: 0,
                 minefields: 0,
+                decoys: 0,
+                projects: 0,
+                smokes: false,
                 carries: false,
                 scouts: false,
                 retreat: 0,
@@ -165,6 +169,9 @@ impl Difficulty {
                 annexes: 4,
                 bunkers: 1,
                 minefields: 1,
+                decoys: 1,
+                projects: 2,
+                smokes: true,
                 carries: true,
                 scouts: true,
                 retreat: 20,
@@ -193,6 +200,9 @@ impl Difficulty {
                 annexes: usize::MAX,
                 bunkers: 2,
                 minefields: 2,
+                decoys: 3,
+                projects: usize::MAX,
+                smokes: true,
                 carries: true,
                 scouts: true,
                 retreat: 35,
@@ -293,6 +303,12 @@ struct Style {
     bunkers: usize,
     /// Minenfelder auf dem Weg zum Gegner
     minefields: usize,
+    /// Panzerattrappen vor seiner Stellung
+    decoys: usize,
+    /// Forschungen, die er an seinen Gebäuden betreibt
+    projects: usize,
+    /// Nebelt er sich ein, wenn ihn eine Lenkwaffe anfliegt oder er sich zurückzieht?
+    smokes: bool,
     /// Nehmen seine Schützenpanzer Trupps mit?
     carries: bool,
     /// Nutzt er Spähwagen, Drohnentrupps, Radare und Störsender?
@@ -381,7 +397,8 @@ impl Computer {
         }
 
         let rules = view.rules();
-        for unit in view.units().filter(|u| view.is_foe(u.owner)) {
+        let foreign = view.units().filter(|u| view.is_foe(u.owner));
+        for unit in foreign.filter(|u| !view.is_known_decoy(u)) {
             let kind = &rules.units[unit.kind];
             self.threats.air |= kind.flies() && kind.weapon.is_some();
             self.threats.wings |= kind.is_jet();
@@ -406,6 +423,7 @@ impl Computer {
         turn.spend();
         turn.share();
         self.command_army(&mut turn);
+        turn.lay_smoke();
         turn.fly_sorties();
         self.orders = std::mem::take(&mut turn.orders);
         let player = self.player;
@@ -644,7 +662,10 @@ impl<'a> Turn<'a> {
             style,
             home,
             lookouts,
-            units: view.units().filter(|u| u.owner == player).collect(),
+            units: view
+                .units()
+                .filter(|u| u.owner == player && u.is_real())
+                .collect(),
             supplies: view.player().supplies,
             engineers: Vec::new(),
             focus: Focus::Armour,
@@ -700,6 +721,8 @@ impl<'a> Turn<'a> {
     /// lohnen keinen Marsch, und Flugzeugen läuft niemand nach.
     fn enemy_units(&self) -> impl Iterator<Item = &'a Unit> {
         let foreign = self.view.units().filter(|u| self.view.is_foe(u.owner));
+        // Auf eine Attrappe fällt er herein, bis er sie aus der Nähe gesehen hat.
+        let foreign = foreign.filter(|u| !self.view.is_known_decoy(u));
         foreign.filter(|u| !self.role(u).is_guest() && u.wing.is_none())
     }
 
@@ -972,6 +995,7 @@ impl<'a> Turn<'a> {
         self.expand()?;
         self.provide_care()?;
         self.extend()?;
+        self.develop()?;
         self.fortify()?;
         self.dig_in()?;
         self.call_flights()?;

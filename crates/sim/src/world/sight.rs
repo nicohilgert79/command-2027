@@ -21,6 +21,7 @@ const SITE_SIGHT: i32 = 6;
 const EXPOSED_SIGHT: i32 = 2;
 /// Aus dieser Nähe entdeckt jeder auch getarnte Einheiten, in Zellen.
 const REVEAL_SIGHT: i32 = 7;
+pub(super) const REVEAL_RANGE: Fx = Fx::const_from_int((REVEAL_SIGHT * CELL_SIZE) as i64);
 
 /// Wissen eines Spielers über die Karte.
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
@@ -147,6 +148,7 @@ impl World {
             sights,
             map,
             tick,
+            clouds,
             ..
         } = self;
         for unit in units.iter_mut() {
@@ -154,8 +156,12 @@ impl World {
             unit.settle();
             let kind = &rules.units[unit.kind];
             let conceals = kind.footing(map, unit.pos).conceals;
-            let lies_low = kind.lies_low && unit.is_set_up();
-            unit.hidden = (conceals || lies_low) && unit.exposed == 0;
+            let has_net = players[usize::from(unit.owner.0)]
+                .veiled
+                .contains(&kind.role);
+            let lies_low = (kind.lies_low || has_net) && unit.is_set_up() && unit.is_real();
+            unit.smoked = !kind.flies() && clouds.iter().any(|c| c.covers(unit.pos));
+            unit.hidden = unit.smoked || (conceals || lies_low) && unit.exposed == 0;
         }
         let emitters = recon::emitters(rules, *teams, units);
         for unit in units.iter_mut() {
@@ -182,11 +188,12 @@ impl World {
                 sight.revealed.add_disc(at, radius.min(REVEAL_SIGHT));
             };
             let mut watches = Vec::new();
-            let is_blind = |u: &Unit| u.aboard.is_some_and(|b| !b.fights);
+            let is_blind = |u: &Unit| u.aboard.is_some_and(|b| !b.fights) || !u.is_real();
             for unit in units.iter().filter(|u| !is_blind(u)) {
                 let radius = if is_ours(unit.owner) {
                     let bonus = progress::bonus_of(rules, players, map, unit);
-                    rules.units[unit.kind].sight_of(unit) * (100 + bonus.sight) / 100
+                    let radius = rules.units[unit.kind].sight_of(unit) * (100 + bonus.sight) / 100;
+                    radius.min(if unit.smoked { REVEAL_SIGHT } else { radius })
                 } else if (structures.iter()).any(|s| s.owner == unit.owner && s.form.is_building())
                 {
                     continue;
@@ -216,6 +223,13 @@ impl World {
                 look(landmark.area.centre(), kind.sight);
                 if kind.air_watch > 0 {
                     watches.push((landmark.area.centre(), kind.air_watch));
+                }
+            }
+            for unit in units.iter_mut().filter(|u| !is_ours(u.owner)) {
+                if let Some(decoy) = &mut unit.decoy
+                    && sight.revealed.contains(unit.pos)
+                {
+                    decoy.known_to |= ours;
                 }
             }
             sight.explored.add_all(&sight.visible);
@@ -460,6 +474,15 @@ impl<'a> View<'a> {
     /// Freie Stellplätze eines eigenen Fliegerhorsts
     pub fn free_stands(self, structure: &Structure) -> u32 {
         self.world.free_stands(structure)
+    }
+
+    /// Weiß der Spieler, dass diese Einheit nur eine Attrappe ist?
+    pub fn is_known_decoy(self, unit: &Unit) -> bool {
+        self.world.is_known_decoy(self.player, unit)
+    }
+
+    pub fn can_develop(self, structure: EntityId, project: usize) -> bool {
+        self.world.can_develop(self.player, structure, project)
     }
 
     /// Ist diese sichtbare Einheit in der Luft?

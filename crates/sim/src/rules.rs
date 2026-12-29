@@ -14,6 +14,7 @@ use crate::ground::{self, Footing, Ground};
 use crate::hash::StateHasher;
 use crate::map::{CELL_SIZE, Costs, Gait, Terrain, Wall};
 use crate::num::{Angle, Fx};
+use crate::projects::{self, Project};
 use crate::upgrades::{self, Path, Rank, Upgrade};
 use crate::world::{FIELD_SIZE, STANDS, TICKS_PER_SECOND};
 
@@ -280,6 +281,8 @@ struct UnitFile {
     #[serde(default)]
     seats: u32,
     #[serde(default)]
+    has_smoke: bool,
+    #[serde(default)]
     sortie: Option<SortieFile>,
     reality: Reality,
 }
@@ -324,6 +327,8 @@ struct StructureFile {
     form: Form,
     #[serde(default)]
     garrison: u32,
+    #[serde(default)]
+    decoy: Option<Role>,
     #[serde(default)]
     mines: Option<MinesFile>,
     #[serde(default)]
@@ -503,6 +508,8 @@ pub struct UnitType {
     pub cargo: u32,
     /// So viele Trupps fahren mit.
     pub seats: u32,
+    /// Trägt sie Nebelwerfer?
+    pub has_smoke: bool,
     /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
     pub sortie: Option<Sortie>,
     /// Index der Stufe in [`Rules::upgrades`], ohne die es die Einheit nicht gibt.
@@ -574,6 +581,8 @@ pub struct StructureType {
     pub form: Form,
     /// So viele Trupps können es besetzen und daraus schießen.
     pub garrison: u32,
+    /// Diese Rolle täuscht eine Attrappe vor.
+    pub decoy: Option<Role>,
     pub mines: Option<MineType>,
     /// Hier werfen Transportflugzeuge Nachschub ab.
     pub airdrop: Option<Airdrop>,
@@ -613,6 +622,8 @@ pub enum Form {
     Barrier,
     /// Vergräbt sich im Boden. Fremde Fahrzeuge lösen Minen aus.
     Minefield,
+    /// Wird, sobald sie steht, zu einer Einheit, die nur so aussieht.
+    Decoy,
 }
 
 impl Form {
@@ -622,7 +633,10 @@ impl Form {
 
     /// Kommen Fahrzeuge darüber hinweg?
     pub fn lies_flat(self) -> bool {
-        matches!(self, Self::Pipeline | Self::Trench | Self::Minefield)
+        matches!(
+            self,
+            Self::Pipeline | Self::Trench | Self::Minefield | Self::Decoy
+        )
     }
 
     /// Kann man es angreifen? Minen trifft nur, was in der Nähe hochgeht.
@@ -818,6 +832,7 @@ pub struct RuleFiles<'a> {
     pub ranks: &'a str,
     pub landmarks: &'a str,
     pub houses: &'a str,
+    pub projects: &'a str,
 }
 
 #[derive(Clone, Debug, Default)]
@@ -835,6 +850,8 @@ pub struct Rules {
     pub ranks: Vec<Rank>,
     pub landmarks: Vec<LandmarkType>,
     pub houses: Vec<HouseType>,
+    /// Forschung, die Gebäude gegen Nachschub betreiben.
+    pub projects: Vec<Project>,
     /// Wirkung in Prozent.
     damage: BTreeMap<(DamageKind, Armor), i32>,
 }
@@ -904,11 +921,13 @@ impl Rules {
             files.ranks,
             files.landmarks,
             files.houses,
+            files.projects,
         ];
         let mut checksum = StateHasher::default();
         texts.hash(&mut checksum);
         let rules = Self {
             checksum: checksum.finish(),
+            projects: projects::load(files.projects, &structures)?,
             units,
             structures,
             weapons,
@@ -930,6 +949,11 @@ impl Rules {
                         let message = format!("upgrades.ron: {id} braucht {faction} von Anfang an");
                         return Err(DataError(message));
                     }
+                }
+            }
+            for (faction, role) in Faction::ALL.into_iter().zip([structure.decoy; 5]) {
+                if let Some(role) = role {
+                    rules.require(faction, role)?;
                 }
             }
             for faction in Faction::ALL
@@ -1190,6 +1214,7 @@ impl UnitFile {
             weapon,
             cargo: self.cargo,
             seats: self.seats,
+            has_smoke: self.has_smoke,
             sortie: self.sortie.map(|sortie| Sortie {
                 payload: sortie.payload,
                 endurance: sortie.endurance_s * TICKS_PER_SECOND,
@@ -1327,6 +1352,9 @@ impl StructureFile {
         if mines.is_some() != (self.form == Form::Minefield) {
             return Err(DataError(format!("{owner}: mines gehört zu Minenfeldern")));
         }
+        if self.decoy.is_some() != (self.form == Form::Decoy) {
+            return Err(DataError(format!("{owner}: decoy gehört zu Attrappen")));
+        }
         let care = self.care.map(|care| care.check(&owner)).transpose()?;
         let annexes = self.annexes.into_iter().map(|annex| annex.check(&owner));
         let annexes = annexes.collect::<Result<_, _>>()?;
@@ -1348,6 +1376,7 @@ impl StructureFile {
             well: self.well,
             form: self.form,
             garrison: self.garrison,
+            decoy: self.decoy,
             mines,
             airdrop: self.airdrop.map(|airdrop| Airdrop {
                 supplies: airdrop.supplies,

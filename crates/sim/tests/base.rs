@@ -501,6 +501,7 @@ fn buildings_can_be_destroyed_and_free_their_ground() {
         id: target,
         owner: enemy_base.owner,
         pos: enemy_base.area.centre(),
+        is_decoy: false,
     };
     assert!(world.events().contains(&destroyed));
 }

@@ -92,6 +92,7 @@ impl Turn<'_> {
             return;
         }
         let units = self.view.units().filter(|u| self.view.is_foe(u.owner));
+        let units = units.filter(|u| !self.view.is_known_decoy(u));
         let units = units.map(|u| {
             let kind = &self.rules.units[u.kind];
             Mark {

@@ -38,6 +38,12 @@ var set_up := false
 var jammed := false
 ## Haubitze des Gegners, die nur durch das Artillerieradar bekannt ist.
 var located := false
+## Attrappe, und der Betrachter weiß das.
+var is_decoy := false
+## Steht in einer Nebelwand.
+var smoked := false
+## Ihre Nebelwerfer sind geladen.
+var smoke_ready := false
 ## Aus einem Werk mit Panzerungswerkstatt
 var plated := false
 ## Sitzt in einem Fahrzeug oder Bunker und ist draußen nicht zu sehen.
@@ -321,6 +327,20 @@ func perish(effects: Effects) -> void:
 	var tween := create_tween()
 	tween.tween_interval(WRECK_SECONDS)
 	tween.tween_property(self, "position:y", position.y - 3.5, 4.0)
+	tween.tween_callback(queue_free)
+
+
+## Eine Attrappe explodiert nicht, ihr geht die Luft aus.
+func deflate(effects: Effects) -> void:
+	_marker.free()
+	set_process(false)
+	effects.dust(position, 5)
+	effects.sounds.play("deflate", position)
+	var tween := create_tween()
+	tween.tween_property(self, "scale", Vector3(1.06, 0.12, 1.1), 1.6).set_trans(Tween.TRANS_SINE)
+	tween.parallel().tween_property(_turret, "rotation:z", 0.25, 0.7)
+	tween.tween_interval(WRECK_SECONDS * 0.4)
+	tween.tween_property(self, "position:y", position.y - 0.6, 2.0)
 	tween.tween_callback(queue_free)
 
 

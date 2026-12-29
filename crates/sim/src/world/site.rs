@@ -327,7 +327,9 @@ impl<'a> Layout<'a> {
             return Err(Refusal::BlocksGate);
         }
         // Auf Minen baut niemand, auch nicht auf eigene, und zwei Felder überlappen sich nicht.
-        let is_mined = |s: &&&Structure| s.form == Form::Minefield && s.area.overlaps(area);
+        let is_mined = |s: &&&Structure| {
+            matches!(s.form, Form::Minefield | Form::Decoy) && s.area.overlaps(area)
+        };
         if self.structures.iter().any(|s| is_mined(&s)) {
             return Err(Refusal::NearBuilding);
         }

@@ -100,7 +100,7 @@ impl World {
             let on_ground = |k: usize| !rules.units[k].flies();
             let near = units.iter().filter(|u| {
                 let is_near = landmark.area.is_within(u.pos, CLAIM_RADIUS);
-                is_near && u.is_outside() && on_ground(u.kind)
+                is_near && u.is_outside() && u.is_real() && on_ground(u.kind)
             });
             let near: Vec<_> = near.collect();
             let walks = |k: usize| rules.units[k].gait() == Gait::Walking;

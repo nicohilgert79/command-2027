@@ -408,9 +408,8 @@ impl Unit {
     /// Darf sie in diesem Augenblick schießen? Flugzeuge können das nur in der Luft und mit
     /// Bewaffnung unter den Flügeln.
     pub(super) fn is_armed_now(&self) -> bool {
-        self.wing
-            .as_ref()
-            .is_none_or(|w| w.stage == Stage::Aloft && w.ammo > 0)
+        let wing = self.wing.as_ref();
+        self.is_real() && wing.is_none_or(|w| w.stage == Stage::Aloft && w.ammo > 0)
     }
 
     fn fly(&mut self, kind: &UnitType, wing: &mut Wing, lane: &Lane, sky: &Sky) {

@@ -268,7 +268,7 @@ impl World {
 
     fn missile(&mut self, player: PlayerId, weapon: usize, at: Vec2) -> Projectile {
         let kind = &self.rules.weapons[weapon];
-        let from = launch_site(&self.map, player);
+        let from = launch_site(&self.map, self.players[usize::from(player.0)].start);
         let scatter = kind.scatter * self.rng.fraction();
         let mut at = at + self.rng.angle().unit() * scatter;
         let target = (kind.flight == Flight::Guided)
@@ -411,8 +411,7 @@ impl World {
 }
 
 /// Von hier kommen die Schläge eines Spielers: jenseits des Kartenrands hinter seinem Startplatz.
-pub(super) fn launch_site(map: &Map, player: PlayerId) -> Vec2 {
-    let start = map.starts()[usize::from(player.0)];
+pub(super) fn launch_site(map: &Map, start: Vec2) -> Vec2 {
     let way = start - map.centre();
     start + way / way.length().max(Fx::ONE) * LAUNCH_DISTANCE
 }
@@ -455,6 +454,7 @@ impl Projectile {
             power: 100,
             target,
             is_jammed: false,
+            has_met_smoke: false,
         }
     }
 }

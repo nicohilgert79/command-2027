@@ -48,6 +48,7 @@ const HOLD := preload("res://assets/icons/hold.svg")
 const JAMMED := preload("res://assets/icons/jammed.svg")
 const LOCATED := preload("res://assets/icons/located.svg")
 const HOLD_FIRE := preload("res://assets/icons/hold_fire.svg")
+const DECOY := preload("res://assets/icons/decoy.svg")
 ## Farben der Linien, die zeigen, was die Auswahl vorhat
 const PLAN_COLORS: Dictionary[int, Color] = {
 	RtsSimulation.ON_THE_WAY: LINE_COLOR,
@@ -223,6 +224,11 @@ func stop() -> void:
 func retreat() -> void:
 	simulation.order_retreat(player, _ids(selection()))
 	acted.emit("order")
+
+
+## Nebelwerfer aller ausgewählten Fahrzeuge, die welche haben
+func smoke() -> void:
+	simulation.order_smoke(player, _ids(selection(), "has_smoke"))
 
 
 ## Trupps verlassen die ausgewählten Fahrzeuge, den ausgewählten Bunker oder das ausgewählte Haus.
@@ -660,9 +666,9 @@ func _mine() -> Array[VehicleView]:
 	return _filter(world.vehicles.values(), _is_ours)
 
 
-## Transportflugzeuge fliegen nach Plan, niemand kann sie auswählen.
+## Transportflugzeuge fliegen nach Plan, und Attrappen können nichts. Beide kann niemand auswählen.
 func _is_ours(vehicle: VehicleView) -> bool:
-	return vehicle.player == player and not vehicle is TransportView
+	return vehicle.player == player and not vehicle is TransportView and not vehicle.is_decoy
 
 
 ## Eigene Einheit oder die eines Verbündeten
@@ -723,7 +729,7 @@ func _vehicle_at(at: Vector2, radius := PICK_RADIUS) -> VehicleView:
 	var best: VehicleView = null
 	var best_distance := radius
 	for vehicle: VehicleView in world.vehicles.values():
-		if vehicle is TransportView and vehicle.player == player:
+		if vehicle.player == player and (vehicle is TransportView or vehicle.is_decoy):
 			continue
 		var distance := _screen_position(vehicle).distance_to(at)
 		if _is_on_screen(vehicle) and distance < best_distance:
@@ -1032,6 +1038,8 @@ func _draw_signs(vehicle: VehicleView) -> void:
 		states.append(JAMMED)
 	if vehicle.located:
 		states.append(LOCATED)
+	if vehicle.is_decoy:
+		states.append(DECOY)
 	var is_treated := vehicle.mending > 0.0
 	if states.is_empty() and not is_treated:
 		return

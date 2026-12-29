@@ -16,7 +16,7 @@ const ALARM_PAUSE := 20 * 30
 const PLAN_INTERVAL := 15
 
 const GREETING := "Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört."
-const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses"]
+const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses", "projects"]
 
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
 var match_seed := -1
@@ -136,9 +136,16 @@ func _connect_panel() -> void:
 	panel.unit_types = _world.unit_types
 	panel.structure_types = _world.structure_types
 	panel.ranks = _simulation.ranks()
+	panel.project_types = _simulation.project_types()
+	panel.project_requested.connect(func(project: int) -> void:
+		_simulation.order_develop(PLAYER, _commander.selected_structure().id, project))
+	panel.project_cancelled.connect(func() -> void:
+		_simulation.order_abandon(PLAYER, _commander.selected_structure().id))
+	panel.smoke_requested.connect(_commander.smoke)
 	_hud.handbook.simulation = _simulation
 	_hud.handbook.unit_types = _world.unit_types
 	_hud.handbook.structure_types = _world.structure_types
+	_hud.handbook.project_types = panel.project_types
 	_hud.handbook.landmark_types = _world.landmark_types
 	_hud.handbook.portraits = _portraits
 	panel.portraits = _portraits
@@ -361,13 +368,15 @@ func _process(delta: float) -> void:
 				if _world.missile_model(event.weapon):
 					_commander.landed(event.position)
 			"destroyed":
-				_mourn(event.id)
+				_mourn(event.id, event.is_decoy)
 			"produced":
 				produced.append(event.unit)
 			"promoted":
 				_promote(event)
 			"researched":
 				_celebrate(event.upgrade)
+			"developed":
+				_report_project(event.project)
 			"donated":
 				_report_donation(event)
 			"strike":
@@ -607,6 +616,8 @@ func _update_interface() -> void:
 	_hud.show_strikes(_simulation.strikes(_me), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()
 	_hud.panel.mission = _commander.mission
+	_hud.panel.project_states = _simulation.project_states(_me)
+	_hud.panel.faction = _factions[_me]
 	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure), _commander.selected_house())
 	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(_me, kind))
@@ -686,6 +697,15 @@ func _celebrate(index: int) -> void:
 			return
 
 
+func _report_project(index: int) -> void:
+	var project := _hud.panel.project_types[index]
+	_sounds.signal_with("done")
+	for structure: StructureView in _world.structures.values():
+		if structure.player == _me and structure.kind == project.structure:
+			_hud.report(CommandPanel.PROJECT_ICONS[project.id], "%s erforscht" % project.name, Vector2(structure.position.x, structure.position.z))
+			return
+
+
 ## Vor Schlägen werden beide Seiten gewarnt.
 func _announce_strike(event: Dictionary) -> void:
 	var weapon := _world.weapon_types[event.weapon]
@@ -719,11 +739,13 @@ func _announce(id: int, is_annex := false) -> void:
 
 
 ## Meldet den Verlust eigener Einheiten und Gebäude.
-func _mourn(id: int) -> void:
+func _mourn(id: int, is_decoy := false) -> void:
 	var lost: EntityView = _world.vehicles.get(id)
 	if not lost:
 		lost = _world.structures.get(id)
-	if lost and lost.player == _me:
+	if lost and lost.player == _me and is_decoy:
+		_hud.report(preload("res://assets/icons/decoy.svg"), "Attrappe zerstört", Vector2(lost.position.x, lost.position.z))
+	elif lost and lost.player == _me:
 		_report(preload("res://assets/icons/lost.svg"), "%s verloren", lost, Hud.BAD)
 		_sounds.signal_with("lost")
 

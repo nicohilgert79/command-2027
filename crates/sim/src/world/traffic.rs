@@ -237,7 +237,7 @@ impl<'a> Road<'a> {
                 heading: unit.heading.unit(),
                 shape: Shape::of(&rules.units[unit.kind]),
                 is_going: unit.helm.waits || unit.speed > 0,
-                can_yield: is_idle && is_free && map.is_open_for(unit.pos, gait),
+                can_yield: unit.is_real() && is_idle && is_free && map.is_open_for(unit.pos, gait),
             }
         });
         Self {

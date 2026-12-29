@@ -72,7 +72,7 @@ impl World {
         buildings.any(|s| s.owner == player)
             || self.units.iter().any(|u| {
                 let kind = &self.rules.units[u.kind];
-                u.owner == player && !kind.role.is_guest() && u.wing.is_none()
+                u.owner == player && u.is_real() && !kind.role.is_guest() && u.wing.is_none()
             })
     }
 

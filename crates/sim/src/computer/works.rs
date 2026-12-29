@@ -45,12 +45,12 @@ const LONGEST_SAP: Fx = Fx::const_from_int(60);
 const TRENCH_ROOM: usize = 8;
 
 impl<'a> Turn<'a> {
-    fn own_works(&self, form: Form) -> impl Iterator<Item = &'a Structure> {
+    pub(super) fn own_works(&self, form: Form) -> impl Iterator<Item = &'a Structure> {
         let structures = self.view.structures();
         structures.filter(move |s| s.owner == self.player && s.form == form)
     }
 
-    fn work_kind(&self, form: Form) -> Option<usize> {
+    pub(super) fn work_kind(&self, form: Form) -> Option<usize> {
         self.rules.structures.iter().position(|s| s.form == form)
     }
 
@@ -97,6 +97,9 @@ impl<'a> Turn<'a> {
         let mines = self.own_works(Form::Minefield).count();
         if mines < self.style.minefields && strength >= 6 + 3 * mines {
             self.lay_mines(mines as i32)?;
+        }
+        if strength >= 7 {
+            self.set_decoys(at)?;
         }
         Some(())
     }
@@ -212,7 +215,7 @@ impl<'a> Turn<'a> {
     /// Verwaiste Baustellen im Feld und bekannte Minen des Gegners. `busy` sind Bauwerke, an denen
     /// schon jemand arbeitet, `free` die Pioniere ohne Auftrag.
     pub(super) fn work_in_the_field(&mut self, busy: &[EntityId], free: &mut Vec<&'a Unit>) {
-        let forms = [Form::Trench, Form::Barrier, Form::Minefield];
+        let forms = [Form::Trench, Form::Barrier, Form::Minefield, Form::Decoy];
         let sites = forms.into_iter().flat_map(|form| self.own_works(form));
         let sites: Vec<&Structure> = sites.filter(|s| !s.is_complete(self.rules)).collect();
         let is_served = |s: &&Structure| busy.contains(&s.id);

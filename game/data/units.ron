@@ -12,7 +12,7 @@
     // --- USA ---
     (
         id: "m1a2_sepv3", name: "M1A2 SEPv3 Abrams",
-        faction: Usa, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Usa, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 550, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
         sight_m: 80, cost: 1135, build_s: 14,
         weapon: "m256",
@@ -24,7 +24,7 @@
     ),
     (
         id: "m2a4", name: "M2A4 Bradley",
-        faction: Usa, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Usa, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 300, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 310,
         sight_m: 92, cost: 800, build_s: 11, seats: 1,
         weapon: "m242",
@@ -175,7 +175,7 @@
     // --- Europa ---
     (
         id: "leopard_2a7v", name: "Leopard 2A7V",
-        faction: Europe, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Europe, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
         sight_m: 80, cost: 1130, build_s: 14,
         weapon: "l55a1",
@@ -187,7 +187,7 @@
     ),
     (
         id: "puma", name: "Puma",
-        faction: Europe, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Europe, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 330, speed_cm_s: 1100, acceleration_cm_s2: 500, turn_deg_s: 90, radius_cm: 330,
         sight_m: 92, cost: 790, build_s: 12, seats: 1,
         weapon: "mk30_2",
@@ -338,7 +338,7 @@
     // --- China ---
     (
         id: "type_99a", name: "Type 99A",
-        faction: China, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: China, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 520, speed_cm_s: 1150, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 330,
         sight_m: 80, cost: 1150, build_s: 14,
         weapon: "zpt98",
@@ -350,7 +350,7 @@
     ),
     (
         id: "zbd_04a", name: "ZBD-04A",
-        faction: China, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: China, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 300, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
         sight_m: 92, cost: 800, build_s: 11, seats: 1,
         weapon: "zbd04a_30mm",
@@ -503,7 +503,7 @@
     // --- Russland ---
     (
         id: "t_90m", name: "T-90M Proryw",
-        faction: Russia, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Russia, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 525, speed_cm_s: 1050, acceleration_cm_s2: 440, turn_deg_s: 80, radius_cm: 320,
         sight_m: 80, cost: 1095, build_s: 13,
         weapon: "2a46m5",
@@ -515,7 +515,7 @@
     ),
     (
         id: "bmp_3", name: "BMP-3",
-        faction: Russia, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Russia, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 290, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
         sight_m: 92, cost: 750, build_s: 11, seats: 1,
         weapon: "2a72",
@@ -666,7 +666,7 @@
     // --- Ukraine ---
     (
         id: "t_64bv", name: "T-64BV (2017)",
-        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 502, speed_cm_s: 1050, acceleration_cm_s2: 430, turn_deg_s: 80, radius_cm: 320,
         sight_m: 80, cost: 1070, build_s: 12,
         weapon: "2a46m1",
@@ -678,7 +678,7 @@
     ),
     (
         id: "bmp_2", name: "BMP-2",
-        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 280, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 310,
         sight_m: 92, cost: 730, build_s: 10, seats: 1,
         weapon: "2a42",
@@ -829,7 +829,7 @@
     // --- Ukraine: Lieferungen und eigene Entwicklungen, freigeschaltet in upgrades.ron ---
     (
         id: "ua_bradley", name: "M2A2 Bradley ODS-SA",
-        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 310, speed_cm_s: 1050, acceleration_cm_s2: 480, turn_deg_s: 90, radius_cm: 310,
         sight_m: 92, cost: 770, build_s: 11, seats: 1,
         weapon: "m242",
@@ -853,7 +853,7 @@
     ),
     (
         id: "ua_abrams", name: "M1A1 SA Abrams",
-        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 560, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
         sight_m: 80, cost: 1040, build_s: 12,
         weapon: "m256",
@@ -877,7 +877,7 @@
     ),
     (
         id: "cv9040c", name: "CV9040C",
-        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked,
+        faction: Ukraine, role: InfantryFightingVehicle, armor: Light, mobility: Tracked, has_smoke: true,
         hit_points: 330, speed_cm_s: 1150, acceleration_cm_s2: 520, turn_deg_s: 95, radius_cm: 320,
         sight_m: 92, cost: 820, build_s: 12, seats: 1,
         weapon: "bofors_40",
@@ -901,7 +901,7 @@
     ),
     (
         id: "ua_leopard", name: "Leopard 2A6",
-        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked,
+        faction: Ukraine, role: MainBattleTank, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 530, speed_cm_s: 1100, acceleration_cm_s2: 480, turn_deg_s: 80, radius_cm: 340,
         sight_m: 80, cost: 1000, build_s: 13,
         weapon: "l55",
@@ -986,7 +986,7 @@
     ),
     (
         id: "bmpt", name: "BMPT Terminator",
-        faction: Russia, role: InfantryFightingVehicle, armor: Heavy, mobility: Tracked,
+        faction: Russia, role: InfantryFightingVehicle, armor: Heavy, mobility: Tracked, has_smoke: true,
         hit_points: 460, speed_cm_s: 1050, acceleration_cm_s2: 450, turn_deg_s: 75, radius_cm: 340,
         sight_m: 92, cost: 1250, build_s: 13,
         weapon: "2a42_twin",

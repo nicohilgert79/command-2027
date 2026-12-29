@@ -220,6 +220,45 @@ fn splash(seed: u32) -> Vec<f32> {
     sound
 }
 
+/// Nebelwerfer: sechs dumpfe Abschüsse kurz nacheinander, dann zischt der Rauch heraus.
+fn smoke_salvo(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(2.4)];
+    for i in 0..6 {
+        let at = i as f32 * 0.055 + rng.range(0.0, 0.02);
+        let pitch = rng.range(105.0, 150.0);
+        let thump: Vec<f32> = times(0.3)
+            .map(|t| {
+                sine(t, pitch * (1.0 - t)) * hit(t, 0.002, 0.05)
+                    + rng.white() * 0.35 * hit(t, 0.001, 0.018)
+            })
+            .collect();
+        add(&mut sound, &thump, at, rng.range(0.7, 1.0));
+        let burst = sweep(&mut rng, 0.5, 1500.0, 260.0, 0.002, 0.09);
+        add(&mut sound, &burst, at + 0.34, 0.75);
+    }
+    let hiss = sweep(&mut rng, 1.9, 5200.0, 1500.0, 0.15, 0.65);
+    add(&mut sound, &hiss, 0.4, 0.4);
+    fade_out(&mut sound, 0.6);
+    sound
+}
+
+/// Aus einer Attrappe entweicht die Luft: ein Riss, dann ein Pfeifen, das müde wird.
+fn deflate() -> Vec<f32> {
+    let mut rng = Rng::new(97);
+    let mut sound = vec![0.0; samples(2.0)];
+    let tear = sweep(&mut rng, 0.25, 2600.0, 600.0, 0.001, 0.05);
+    add(&mut sound, &tear, 0.0, 0.9);
+    let air = sweep(&mut rng, 1.9, 4300.0, 480.0, 0.04, 0.6);
+    add(&mut sound, &air, 0.04, 0.8);
+    let whistle: Vec<f32> = times(1.7)
+        .map(|t| sine(t, 640.0 - 150.0 * t + 14.0 * (t * 41.0).sin()) * hit(t, 0.06, 0.55))
+        .collect();
+    add(&mut sound, &whistle, 0.06, 0.16);
+    fade_out(&mut sound, 0.5);
+    sound
+}
+
 /// Fontäne aus einem Hydranten, als Schleife.
 fn water() -> Vec<f32> {
     let mut rng = Rng::new(64);
@@ -458,6 +497,9 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("bomb_1", bomb(91)),
         ("bomb_2", bomb(92)),
         ("bonk", bonk()),
+        ("smoke_1", smoke_salvo(94)),
+        ("smoke_2", smoke_salvo(95)),
+        ("deflate", deflate()),
         ("clank_1", clank(69)),
         ("clank_2", clank(70)),
         ("crunch_1", crunch(71)),

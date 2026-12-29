@@ -19,6 +19,7 @@ pub mod ground;
 pub mod hash;
 pub mod map;
 pub mod num;
+pub mod projects;
 pub mod rng;
 pub mod rules;
 pub mod scenario;

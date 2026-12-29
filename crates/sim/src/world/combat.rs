@@ -55,6 +55,8 @@ pub struct Projectile {
     pub(super) target: Option<EntityId>,
     /// Ferngelenkt und schon durch einen Störsender abgelenkt.
     pub(super) is_jammed: bool,
+    /// Ihr Ziel hat sich schon einmal eingenebelt.
+    pub(super) has_met_smoke: bool,
 }
 
 impl Projectile {
@@ -84,6 +86,8 @@ struct Shooter<'a> {
     weapon_index: usize,
     weapon: &'a WeaponType,
     bonus: Bonus,
+    /// Weiter reicht der Blick durch den Nebel nicht. Haubitzen zielen ohnehin nach Karte.
+    haze: Option<Fx>,
 }
 
 impl Shooter<'_> {
@@ -93,7 +97,11 @@ impl Shooter<'_> {
 
     fn has_in_range(&self, place: Place) -> bool {
         let too_close = self.weapon.min_range;
-        place.is_within(self.pos, self.range())
+        let haze = self
+            .haze
+            .filter(|_| self.weapon.flight != Flight::Ballistic);
+        haze.is_none_or(|haze| place.is_within(self.pos, haze))
+            && place.is_within(self.pos, self.range())
             && (too_close == 0 || !place.is_within(self.pos, too_close))
     }
 
@@ -169,7 +177,7 @@ impl World {
             let Some(shooter) = rules.shooter(unit, players, map) else {
                 continue;
             };
-            if unit.aboard.is_some_and(|b| !b.fights) {
+            if unit.aboard.is_some_and(|b| !b.fights) || !unit.is_real() {
                 unit.gun.target = None;
                 continue;
             }
@@ -356,6 +364,7 @@ impl World {
         let weapon = &rules.weapons[shell.weapon];
         let threat = shell.threat(weapon);
         // `protection` und `shelter` sind Prozent, die zusammen mehr als jedes für sich helfen.
+        let is_drone = weapon.is_drone;
         let damage = |armor, protection: i32, shelter: i32, gap: Fx| {
             let power = shell.power * (100 - protection) * (100 - shelter) / 10_000;
             weapon.weaken(rules.damage_against(weapon, armor, power, luck), gap)
@@ -370,7 +379,14 @@ impl World {
             {
                 let distance = (unit.pos - shell.pos).length();
                 let gap = (distance - kind.radius).max(Fx::ZERO);
-                let protection = progress::bonus_of(rules, &self.players, &self.map, unit).armor;
+                if !unit.is_real() {
+                    // Aus einer Attrappe ist nach jedem Treffer die Luft heraus.
+                    hits.push((gap, distance, unit.id, unit.hit_points));
+                    continue;
+                }
+                let bonus = progress::bonus_of(rules, &self.players, &self.map, unit);
+                let cage = if is_drone { bonus.cage } else { 0 };
+                let protection = 100 - (100 - bonus.armor) * (100 - cage) / 100;
                 let shelter = kind.footing(&self.map, unit.pos).shelter.against(threat);
                 let armor = wings::armor_of(kind, unit);
                 let damage = damage(armor, protection, shelter, gap);
@@ -444,16 +460,20 @@ impl World {
         let mut losses = Vec::new();
         self.units.retain(|u| {
             if u.hit_points <= 0 {
-                losses.push(Loss {
-                    owner: u.owner,
-                    wound: u.wound,
-                    cost: rules.units[u.kind].cost,
-                    is_unit: true,
-                });
+                // Für eine Attrappe gibt es weder Punkte noch einen Eintrag in der Bilanz.
+                if u.is_real() {
+                    losses.push(Loss {
+                        owner: u.owner,
+                        wound: u.wound,
+                        cost: rules.units[u.kind].cost,
+                        is_unit: true,
+                    });
+                }
                 events.push(Event::Destroyed {
                     id: u.id,
                     owner: u.owner,
                     pos: u.pos,
+                    is_decoy: !u.is_real(),
                 });
             }
             u.hit_points > 0
@@ -480,6 +500,7 @@ impl World {
                     id: s.id,
                     owner: s.owner,
                     pos: s.area.centre(),
+                    is_decoy: false,
                 });
             }
             s.hit_points > 0
@@ -515,6 +536,7 @@ impl Rules {
             weapon_index,
             weapon: &self.weapons[weapon_index],
             bonus: progress::bonus_of(self, players, map, unit),
+            haze: unit.haze().filter(|_| !kind.flies()),
         })
     }
 
@@ -531,6 +553,7 @@ impl Rules {
             weapon_index,
             weapon: &self.weapons[weapon_index],
             bonus: Bonus::default(),
+            haze: None,
         })
     }
 }
@@ -690,6 +713,7 @@ impl Gun {
             power: 100 + bonus.damage,
             target: target.filter(|_| guided),
             is_jammed: false,
+            has_met_smoke: false,
         })
     }
 }

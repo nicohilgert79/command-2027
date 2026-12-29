@@ -7,8 +7,8 @@ use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
 use super::{
-    EntityId, Event, Gun, Leg, Mines, Order, Place, PlayerId, REACH, TICKS_PER_SECOND, Unit, Well,
-    World, Wound, Zone,
+    EntityId, Event, Gun, Leg, Mines, Order, Place, PlayerId, REACH, Study, TICKS_PER_SECOND, Unit,
+    Well, World, Wound, Zone,
 };
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
@@ -62,6 +62,8 @@ pub struct Structure {
     pub zone: Zone,
     /// Ausbau, sobald einer bestellt ist.
     pub annex: Option<Extension>,
+    /// Laufende Forschung
+    pub study: Option<Study>,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -99,6 +101,7 @@ impl Structure {
             wound: None,
             well: Well::default(),
             zone: Zone::default(),
+            study: None,
             ..self.clone()
         }
     }
@@ -134,7 +137,8 @@ impl Structure {
         let left = self.hit_points.clamp(0, whole);
         let value = i64::from(price * percent / 100) * i64::from(left) / i64::from(whole);
         let ordered: u32 = self.queue.iter().map(|k| rules.units[*k].cost).sum();
-        value as u32 + ordered
+        let study = self.study.map_or(0, |s| rules.projects[s.project].cost);
+        value as u32 + ordered + study
     }
 
     /// Nimmt einen Auftrag aus der Warteschlange, die hinteren rücken auf.
@@ -265,6 +269,7 @@ impl World {
             ),
             zone: Zone::default(),
             annex: None,
+            study: None,
         });
         self.structures.len() - 1
     }
@@ -380,7 +385,7 @@ impl World {
             Form::Barrier => self.map.set_barred(structure.area, false),
             Form::Trench => self.mark_trenches(),
             Form::Minefield => self.mark_mines(),
-            Form::Pipeline => {}
+            Form::Pipeline | Form::Decoy => {}
         }
         self.remove_loose_pipes();
         *self.supplies_of(player) += structure.refund(&self.rules) + wings;

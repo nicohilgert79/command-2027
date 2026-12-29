@@ -12,6 +12,11 @@ signal pipeline_requested
 ## `annex` ist ein Index in `annexes` des Gebäudetyps.
 signal extend_requested(annex: int)
 signal development_requested
+## `project` ist ein Index in `project_types`.
+signal project_requested(project: int)
+signal project_cancelled
+## Die ausgewählten Fahrzeuge sollen sich einnebeln.
+signal smoke_requested
 ## Ein Befehl, für den danach ein Ziel anzuklicken ist.
 signal mission_requested(mission: Commander.Mission)
 signal stop_requested
@@ -37,11 +42,25 @@ const QUEUE_SLOTS := 9
 const QUEUE_SIZE := Vector2(55, 41)
 ## Reiter im Baumenü: `group` in `RtsSimulation.structure_types` und Aufschrift.
 const TABS: Dictionary[String, String] = {"economy": "Wirtschaft", "military": "Militär", "fortification": "Stellungen"}
+const PROJECT_HEIGHT := 50.0
+const PROJECT_KEYS: Array[Key] = [KEY_F, KEY_X]
+## Bilder der Forschungen nach `id`
+const PROJECT_ICONS: Dictionary[String, Texture2D] = {
+	"camouflage": preload("res://assets/icons/camouflage.svg"),
+	"drone_cage": preload("res://assets/icons/drone_cage.svg"),
+	"vests": preload("res://assets/icons/vests.svg"),
+	"night_vision": preload("res://assets/icons/night_vision.svg"),
+	"armoured_cab": preload("res://assets/icons/armoured_cab.svg"),
+}
 ## Wechselt zum nächsten Reiter.
 const TAB_KEY := KEY_M
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
+## Aus `RtsSimulation.project_types` und `project_states`
+var project_types: Array[Dictionary] = []
+var project_states: PackedStringArray = []
+var faction := 0
 ## Aus `RtsSimulation.ranks`
 var ranks: Array[Dictionary] = []
 var portraits: Portraits
@@ -67,6 +86,9 @@ var _actions: Array[Dictionary] = []
 var _tab: String = TABS.keys()[0]
 ## Knopf eines Ausbaus, der gerade entsteht.
 var _annex: ActionButton
+## Knöpfe der Forschungen
+var _projects: Dictionary[int, ActionButton] = {}
+var _smoke: ActionButton
 ## Knöpfe der Dauerbefehle: `RtsSimulation.TENDS`, `HOLDS` und `HOLDS_FIRE`
 var _habits: Dictionary[int, ActionButton] = {}
 ## Knöpfe der Befehle, die auf ein Ziel warten
@@ -115,6 +137,7 @@ func show_selection(units: Array[VehicleView], structure: StructureView, plan :=
 
 ## Sperrt, was zu teuer ist oder noch ein anderes Gebäude braucht.
 func update_actions(supplies: int, has_structure: Callable) -> void:
+	_update_projects(supplies)
 	for action in _actions:
 		if action.button == _annex:
 			_annex.disabled = true
@@ -161,6 +184,9 @@ func _show_units(units: Array[VehicleView]) -> void:
 			for kind in counts:
 				_add_member(kind, counts[kind])
 		_add_orders(not fighters.is_empty(), not engineers.is_empty())
+		if units.any(func(v: VehicleView) -> bool: return v.type.has_smoke):
+			# Bei Pionieren in der Auswahl gehört die Taste einem Gebäude.
+			_smoke = _add_order(preload("res://assets/icons/smoke.svg"), KEY_N if engineers.is_empty() else KEY_NONE, "", smoke_requested.emit)
 		if carriers:
 			_add_unload()
 		if engineers:
@@ -174,6 +200,11 @@ func _show_units(units: Array[VehicleView]) -> void:
 	for habit in _habits:
 		var addressed := engineers if habit == RtsSimulation.TENDS else fighters
 		_habits[habit].lit = addressed.all(func(v: VehicleView) -> bool: return v.has_habit(habit))
+	if _smoke:
+		var is_ready := units.any(func(v: VehicleView) -> bool: return v.smoke_ready)
+		_smoke.disabled = not is_ready
+		_smoke.tooltip_text = "[b]Nebelwand[/b]\nIm Rauch sind Fahrzeuge zwölf Sekunden lang nur aus der Nähe zu sehen, und Lenkwaffen fliegen meistens vorbei. Sie sehen dabei selbst nicht weit. Neue Nebelkörper brauchen %d Sekunden.%s" % [
+			RtsSimulation.SMOKE_RELOAD_SECONDS, "" if is_ready else "\n\n[color=#ff8a70]Die Werfer werden noch geladen[/color]"]
 	for waiting in _missions:
 		_missions[waiting].active = waiting == mission
 	if counts.size() == 1:
@@ -218,7 +249,7 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 	var annexes: Array = structure.type.annexes if complete else []
 	var chosen: int = structure.state.annex_choice
 	var products: PackedInt32Array = structure.state.products
-	if _begin("%d %s %s %s %s %s %s" % [structure.id, complete, products, plan, chosen, structure.has_annex(), crews.has(structure.id)]):
+	if _begin("%d %s %s %s %s %s %s" % [structure.id, complete, products, plan, chosen, structure.has_annex(), crews.has(structure.id)] + str(_offered_projects(structure))):
 		_single.show()
 		_group.hide()
 		_introduce(portraits.structure(structure.kind), structure.type.name, "", 1)
@@ -247,6 +278,8 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 				hint += "\n\n[color=#ffd58a]Nur ein Ausbau je Gebäude, die Wahl gilt für immer.[/color]"
 			var button := _add_action({name = annex.name, cost = annex.cost if chosen < 0 else 0}, portraits.annex(structure.kind, i), hint, -1, extend_requested.emit.bind(i))
 			_annex = button if chosen >= 0 else null
+		for i: int in _offered_projects(structure):
+			_add_project(i)
 		if complete and structure.type.is_research_centre:
 			_add_order(UpgradeCard.STAR, KEY_C, "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
 		if crews.has(structure.id):
@@ -262,6 +295,8 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 	_health.value = structure.health
 	if _annex:
 		_annex.progress = maxf(structure.state.annex, 0.001)
+	for i in _projects:
+		_projects[i].progress = maxf(structure.state.study_progress, 0.001) if structure.state.study == i else 0.0
 
 
 ## Die Warteschlange hat immer gleich viele Plätze, auch leere.
@@ -338,6 +373,61 @@ func _status(structure: StructureView) -> String:
 	return "\n".join(lines)
 
 
+## Forschungen, die dieses Gebäude der Nation des Spielers anbietet
+func _offered_projects(structure: StructureView) -> Array:
+	if not structure.is_complete():
+		return []
+	return range(project_types.size()).filter(func(i: int) -> bool:
+		return project_types[i].structure == structure.kind and i < project_states.size() and project_states[i] != "foreign")
+
+
+func _add_project(index: int) -> void:
+	var type := project_types[index]
+	var button := ActionButton.new(Vector2(150.0, PROJECT_HEIGHT))
+	button.symbol = PROJECT_ICONS[type.id]
+	button.title = type.name
+	button.set_key(PROJECT_KEYS[_projects.size()])
+	button.pressed.connect(func() -> void:
+		if _structure.state.study == index:
+			project_cancelled.emit()
+		else:
+			project_requested.emit(index))
+	button.right_pressed.connect(func() -> void:
+		if _structure.state.study == index:
+			project_cancelled.emit())
+	_orders.add_child(button)
+	_projects[index] = button
+
+
+## Welche Forschung gerade möglich ist, und warum eine andere nicht.
+func _update_projects(supplies: int) -> void:
+	for index in _projects:
+		var type := project_types[index]
+		var button := _projects[index]
+		var hint := Briefing.of_project(type, faction)
+		var problem := ""
+		var is_mine: bool = _structure.state.study == index
+		var is_done := project_states[index] == "done"
+		if is_done:
+			hint += "\n\n[color=#9fd08a]Erforscht[/color]"
+		elif is_mine:
+			hint += "\n\n[color=#a9b5a6]Klick bricht ab, der Preis kommt zurück.[/color]"
+		elif project_states[index] == "running":
+			problem = "Läuft schon in einem anderen Gebäude"
+		elif _structure.state.study >= 0:
+			problem = "Hier wird schon geforscht"
+		elif type.cost > supplies:
+			problem = "Zu wenig Nachschub"
+		if problem:
+			hint += "\n\n[color=#ff8a70]%s[/color]" % problem
+		button.lit = is_done
+		button.cost = 0 if is_done or is_mine else type.cost
+		button.update(false, type.cost <= supplies or is_done or is_mine)
+		button.disabled = is_done or not problem.is_empty()
+		if button.tooltip_text != hint:
+			button.tooltip_text = hint
+
+
 ## Knopf, der einen Förderturm anschließt oder seine Pipeline flickt.
 func _add_pipeline(plan: Dictionary) -> void:
 	var kind := structure_types.find_custom(func(type: Dictionary) -> bool: return type.form == "pipeline")
@@ -377,6 +467,8 @@ func _begin(description: String) -> bool:
 		return false
 	_shown = description
 	_annex = null
+	_smoke = null
+	_projects.clear()
 	_habits.clear()
 	_missions.clear()
 	_sell.hide()
@@ -460,7 +552,8 @@ func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) ->
 	button.symbol = symbol
 	button.tooltip_text = hint
 	button.pressed.connect(pressed)
-	button.set_key(key)
+	if key != KEY_NONE:
+		button.set_key(key)
 	_orders.add_child(button)
 	return button
 
