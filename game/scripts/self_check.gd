@@ -26,7 +26,7 @@ static func run(main: Node3D) -> void:
 		if error or simulation.tick() < SECONDS * 30 - 5:
 			missing.append("Karte %s (%s)" % [map, error])
 	main._try_map(Landscapes.MAPS[-1], false)
-	for title: String in ["europe", Speech.STAFF]:
+	for title: String in Speech.BOOKS + [Speech.STAFF]:
 		if (main._speech as Speech).count(title) == 0:
 			missing.append("Funksprüche " + title)
 	var picture := "".join(OS.get_cmdline_user_args()).get_slice("=", 1)
