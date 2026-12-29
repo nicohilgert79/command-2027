@@ -164,6 +164,8 @@ fn host(
         loop {
             lines.next()?;
             rooms.write(&code, "BEAT\n")?;
+            // Ein Spiel meldet sich alle zwanzig Sekunden. Öfter zu antworten wäre nur Last.
+            thread::sleep(Duration::from_secs(1));
         }
     };
     let result = listen();

@@ -327,9 +327,11 @@ Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und de
 | Leertaste | zum letzten Angriff springen |
 | F8, F9 | schnell speichern, diesen Stand laden |
 | F10 | wer mitspielt, und Nachschub für Verbündete |
-| Esc | Bauplatzsuche abbrechen, sonst Pause |
+| Esc | Bauplatzsuche abbrechen, sonst Pause. Eine gemeinsame Partie läuft dabei weiter |
 | `-` und `+` (nicht die am Ziffernblock) | langsamer und schneller spielen |
 | Alt+Enter | zwischen Vollbild und Fenster wechseln |
+| Enter, Umschalt+Enter | in einer gemeinsamen Partie den Verbündeten schreiben, allen schreiben |
+| Alt+Klick im Gelände oder auf der Übersichtskarte | Verbündeten diese Stelle zeigen |
 
 ## Weitergeben
 

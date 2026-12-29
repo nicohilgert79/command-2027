@@ -477,7 +477,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich gegenüber.
   Ungleich wird eine Karte erfahrungsgemäß aus vier Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20 Zellen
   hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, der nächste Gegner liegt genau diagonal, oder
-  jeder greift nur einen einzigen Nachbarn an. Dann zählt, dass Einheiten einander nach rechts ausweichen.
+  jemand ist für zwei Nachbarn zugleich der nächste Gegner. Auf „Seenplatte“ gewannen die Plätze an den Seiten darum nur 13
+  von 183 Partien, bis die vier Ecken näher zusammenrückten.
+- **Gespiegelte Plätze** sind nur gleich viel wert, wenn auch der Computer keine Seite bevorzugt. Er wich beim Graben immer zuerst
+  zur selben Seite aus, und auf „Talsperre“ gewannen deshalb zwei Plätze 143 und die beiden gespiegelten 95 Partien. Seit er die Seite
+  auslost, liegen alle vier gleichauf.
 - **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
 
 ## Pakete
@@ -666,4 +670,5 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 - Liegen zwei Lager so nah beieinander, dass ein Nachschubzentrum beide erreicht, nutzt der Computer nur das nähere. Die
   mitgelieferten Karten sind darauf abgestimmt, darum lässt sich das nicht ohne neue Messung aller Karten ändern.
 - Die Pakete tragen keine gekaufte Signatur. Das für macOS ist noch auf keinem Mac gelaufen, das für Windows auf keinem
-  Windows-Rechner. Geprüft ist dort nur die Simulation unter Wine.
+  Windows-Rechner. Geprüft sind dort nur Simulation und Netzwerk unter Wine: Eine Partie zwischen
+  einem Linux- und einem Windows-Programm blieb auf beiden Seiten gleich.

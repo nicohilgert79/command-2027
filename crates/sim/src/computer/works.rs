@@ -68,7 +68,11 @@ impl<'a> Turn<'a> {
         if self.style.bunkers == 0 || length == 0 {
             return Some(());
         }
-        let at = |ahead: i32, aside: i32| {
+        // Zu welcher Seite er zuerst ausweicht, ist ausgelost, sonst hinge es davon ab, ob ein Startplatz
+        // gespiegelt liegt.
+        let side = if self.luck & 4 == 0 { 1 } else { -1 };
+        let at = move |ahead: i32, aside: i32| {
+            let aside = aside * side;
             let ahead = way * Fx::from_num(ahead) / length;
             front + ahead + way.perp() * Fx::from_num(aside) / length
         };
