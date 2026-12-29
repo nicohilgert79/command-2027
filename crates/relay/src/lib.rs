@@ -21,7 +21,7 @@ use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 pub use line::Lines;
 pub use rooms::{ALPHABET, CODE_LENGTH, Rooms};
@@ -76,6 +76,33 @@ pub fn serve(listener: &TcpListener) {
         {
             lines.fetch_sub(1, Ordering::Relaxed);
         }
+    }
+}
+
+/// Wie viel eine Richtung einer Verbindung übertragen darf. Eine Partie braucht einige Kilobyte je Sekunde und ab
+/// und zu einen Spielstand am Stück. Wer viel mehr schickt, spielt nicht, und den bremst es.
+struct Budget {
+    left: f64,
+    since: Instant,
+}
+
+impl Budget {
+    const MOST: f64 = 8.0 * 1024.0 * 1024.0;
+    const PER_SECOND: f64 = 64.0 * 1024.0;
+
+    fn new(now: Instant) -> Self {
+        Self {
+            left: Self::MOST,
+            since: now,
+        }
+    }
+
+    /// Bucht so viele Bytes ab und sagt, wie lange die nächsten warten müssen.
+    fn spend(&mut self, bytes: usize, now: Instant) -> Duration {
+        let gained = (now - self.since).as_secs_f64() * Self::PER_SECOND;
+        self.left = (self.left + gained).min(Self::MOST) - bytes as f64;
+        self.since = now;
+        Duration::from_secs_f64((-self.left / Self::PER_SECOND).max(0.0))
     }
 }
 
@@ -182,11 +209,39 @@ fn take(mut host: TcpStream, token: &str, rooms: &Rooms) -> io::Result<()> {
 /// Reicht weiter, bis eine Seite aufhört, und trennt dann beide.
 fn pass_on(mut from: TcpStream, mut to: TcpStream) {
     let mut buffer = [0; 16 * 1024];
+    let mut budget = Budget::new(Instant::now());
     while let Ok(count @ 1..) = from.read(&mut buffer) {
         if to.write_all(&buffer[..count]).is_err() {
             break;
         }
+        thread::sleep(budget.spend(count, Instant::now()));
     }
     let _ = from.shutdown(Shutdown::Both);
     let _ = to.shutdown(Shutdown::Both);
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_match_flows_and_a_flood_is_slowed() {
+        let start = Instant::now();
+        let after = |ms: u64| start + Duration::from_millis(ms);
+        let mut budget = Budget::new(start);
+        for i in 0..100_000 {
+            assert_eq!(budget.spend(1000, after(i * 33)), Duration::ZERO);
+        }
+        // Ein großer Spielstand geht sofort durch.
+        let end = 100_000 * 33;
+        assert_eq!(budget.spend(6 << 20, after(end)), Duration::ZERO);
+        // Ein Dauerstrom läuft bald nur noch so schnell, wie das Guthaben wächst.
+        let mut budget = Budget::new(start);
+        let mut time = Duration::ZERO;
+        for _ in 0..2048 {
+            time += budget.spend(16 * 1024, start + time);
+        }
+        let expected = ((32 << 20) as f64 - Budget::MOST) / Budget::PER_SECOND;
+        assert!((time.as_secs_f64() - expected).abs() < 1.0, "{time:?}");
+    }
 }

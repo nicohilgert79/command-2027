@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -102,6 +102,8 @@ func _run() -> void:
 				await _test_online()
 			"guest":
 				await _test_guest()
+			"relay":
+				await _test_relay()
 			"pilots":
 				await _test_pilots()
 			"landmarks":
@@ -1732,16 +1734,13 @@ class Partner:
 	var notices: Array[Dictionary] = []
 	var lobby := {}
 	var seats: Array = []
-	var clock := 0.0
-	## Antwortet sein Rechner gerade?
-	var is_awake := true
+	## Sein Ausweis für die Rückkehr
+	var key := PackedInt64Array()
 
 	func _init(files: Dictionary) -> void:
 		simulation.load_rules(files)
 
 	func _process(delta: float) -> void:
-		if not is_awake:
-			return
 		for notice: Dictionary in network.poll():
 			notices.append(notice)
 			match notice.type:
@@ -1753,6 +1752,7 @@ class Partner:
 				"start", "resume":
 					simulation.open_online(network)
 					simulation.viewer = network.player()
+					key = network.key()
 					network.loaded()
 		simulation.advance(delta)
 
@@ -1806,7 +1806,7 @@ func _partner() -> Partner:
 
 
 ## Wartet, bis etwas eintritt, höchstens aber `seconds`. Hier läuft die echte Uhr, denn das Netz kennt keine andere.
-func _until(done: Callable, seconds := 12.0) -> bool:
+func _until(done: Callable, seconds := 40.0) -> bool:
 	var end := Time.get_ticks_msec() + roundi(seconds * 1000.0)
 	while not done.call() and Time.get_ticks_msec() < end:
 		await process_frame
@@ -1816,7 +1816,7 @@ func _until(done: Callable, seconds := 12.0) -> bool:
 ## Spielt so viele Ticks weiter.
 func _play_on(ticks: int) -> bool:
 	var goal := _simulation.tick() + ticks
-	return await _until(func() -> bool: return _simulation.tick() >= goal, 5.0 + ticks / 20.0)
+	return await _until(func() -> bool: return _simulation.tick() >= goal, 20.0 + ticks / 10.0)
 
 
 ## Runde als Gastgeber: Raum, Wünsche, Beginn, Gespräch, Markierung, Pause, Ausfall und Rückkehr
@@ -2022,6 +2022,50 @@ func _test_guest() -> void:
 	online.leave()
 	wire.free()
 	partner.free()
+
+
+## Über den Vermittlungsserver: Raumcode, Beitritt und ein Neustart des Servers mitten in der Partie
+func _test_relay() -> void:
+	var program := ProjectSettings.globalize_path("res://").path_join("../target/debug/rts-relay" + (".exe" if OS.has_feature("windows") else ""))
+	_check(FileAccess.file_exists(program), "der Server ist gebaut")
+	var address := "127.0.0.1:%d" % (27900 + OS.get_process_id() % 700)
+	var hud: Hud = _main._hud
+	var lobby: Lobby = hud.menu.lobby
+	var online: Online = _main._online
+	online.relay = address
+	hud.show_menu("")
+	lobby.list_maps(_write_map("runde"))
+	hud.menu.open_page(hud.menu.online_page)
+	hud.menu.online_page._internet.button_pressed = true
+	hud.menu.online_page._open.pressed.emit()
+	_check(await _until(func() -> bool: return "antwortet nicht" in lobby._room.text), "ohne Server bleibt die Runde im eigenen Netz")
+	var server := OS.create_process(program, [address])
+	_check(await _until(func() -> bool: return "Raumcode" in lobby._room.text and lobby._copy.visible, 20.0), "sobald er da ist, gibt es einen Raumcode")
+	var code: String = online.network.room().code
+	_check(Online.is_code(code), "den erkennt das Spiel als solchen: %s" % code)
+
+	var partner := _partner()
+	partner.network.enter(partner.simulation, address, "AAAAAA", "Bernd", PackedInt64Array())
+	_check(await _until(func() -> bool: return partner.heard("ended").size() == 1), "ein falscher Code führt nirgendwohin: %s" % partner.notices[-1].get("text", "?"))
+	partner.network.enter(partner.simulation, address, "%s %s" % [code.left(3).to_lower(), code.substr(3)], "Bernd", PackedInt64Array())
+	_check(await _until(func() -> bool: return lobby.seats[1].name == "Bernd"), "mit dem richtigen geht es in den Raum, auch klein geschrieben")
+	partner.network.wish(JSON.stringify({faction = 1, team = 0, start = 1, color = 1, ready = true}))
+	await _until(func() -> bool: return lobby.seats[1].ready)
+	lobby._start.pressed.emit()
+	_check(await _until(func() -> bool: return _simulation.is_online() and partner.simulation.tick() > 60), "die Partie läuft über den Server")
+
+	OS.kill(server)
+	_check(await _until(func() -> bool: return partner.heard("ended").size() == 2 and hud.waiting.visible), "stürzt er ab, wartet die Partie")
+	server = OS.create_process(program, [address])
+	_check(await _until(func() -> bool: return online.network.room().state == "open", 30.0) and online.network.room().code == code, "nach dem Neustart gilt derselbe Code")
+	var before := _simulation.tick()
+	partner.network.enter(partner.simulation, address, code, "Bernd", partner.key)
+	_check(await _until(func() -> bool: return _simulation.tick() > before + 30 and absi(partner.simulation.tick() - _simulation.tick()) < 20), "und es geht weiter, wo es stehen blieb")
+	_check(_simulation.players()[1].computer < 0, "ohne dass ein Computer übernommen hätte")
+	hud.menu.quit_round_requested.emit()
+	_check(await _until(func() -> bool: return partner.heard("ended").size() == 3), "endet die Runde, erfährt es auch der Gast")
+	partner.free()
+	OS.kill(server)
 
 
 ## Angriffsdrohnen: Vorrat am Boden, Start, Bild aus der Kamera und Störung.

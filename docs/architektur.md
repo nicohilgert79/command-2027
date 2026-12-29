@@ -84,6 +84,12 @@ die Partie aus diesen Zügen. Über die Leitung gehen darum nur wenige Bytes je 
   die Spieldaten. Nur wer in beidem übereinstimmt, darf herein.
 - **Suche:** `beacon` fragt per UDP reihum in jedes Netz des Rechners, Gastgeber antworten.
 
+Über das Internet erreichen sich zwei Rechner hinter Routern nicht direkt. `crates/relay` hält darum je Runde einen Raum
+offen: Der Gastgeber meldet sich an, bekommt einen Code und holt für jeden Gast eine eigene Verbindung ab. Danach gehen
+die Bytes unverändert durch, `Client` und `Host` merken keinen Unterschied. Der Server hängt von keiner anderen Kiste ab und
+kennt das Spiel nicht, er muss also bei einer neuen Version nicht mit erneuert werden. Einrichtung und Grenzen stehen in
+[server.md](server.md).
+
 `RtsNetwork` (`crates/bridge/src/network.rs`) reicht das an GDScript weiter, `RtsSimulation::open_online` hängt die Partie
 daran. In Godot führt `Online` die Runde und verbindet sich nach einem Abbruch von selbst neu. `Lobby` ist zugleich der
 gemeinsame Raum: Die Seite des Gastgebers ist maßgeblich und verteilt ihren Zustand als JSON, ein Gast schickt nur Wünsche.

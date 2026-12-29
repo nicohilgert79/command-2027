@@ -51,6 +51,7 @@ case "${1:-play}" in
     editor) "$godot" --path game --editor ;;
     test)
         cargo test --workspace
+        cargo build -p rts-relay # Der Test des Spiels startet ihn.
         "$godot" --headless --path game --script res://tests/smoke.gd
         ;;
     *)

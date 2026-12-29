@@ -4,6 +4,7 @@
 #
 #   ./package.sh                     alle drei
 #   ./package.sh linux windows macos  nur die genannten
+#   ./package.sh server              der Vermittlungsserver für Partien über das Internet, siehe docs/server.md
 #
 # Beim ersten Mal lädt es die Exportvorlagen von Godot (1,2 GB) und den Compiler Zig nach .tools. Mit Zig entstehen die
 # Bibliotheken für Windows und macOS ohne fremden Rechner, und die für Linux läuft auch auf älteren Systemen.
@@ -100,7 +101,29 @@ pack() { # System
     echo "Fertig: build/pakete/$name.zip ($(du -h "$out/$name.zip" | cut -f1))"
 }
 
+# Ein Programm ohne jede Bibliothek, das auf jedem Linux läuft.
+server() {
+    local folder=command2027-server
+    rm -rf "${out:?}/$folder"
+    mkdir -p "$out/$folder"
+    for machine in x86_64 aarch64; do
+        rustup target add $machine-unknown-linux-musl
+        cargo zigbuild --release -p rts-relay --target $machine-unknown-linux-musl
+        cp target/$machine-unknown-linux-musl/release/rts-relay "$out/$folder/rts-relay-$machine"
+    done
+    cp crates/relay/server/* "$out/$folder/"
+    cp LICENSE "$out/$folder/LIZENZ.txt"
+    cp docs/server.md "$out/$folder/ANLEITUNG.md"
+    local name="Command-2027-$number-server.tar.gz"
+    tar czf "$out/$name" --owner=0 --group=0 --numeric-owner -C "$out" "$folder"
+    echo "Fertig: build/pakete/$name ($(du -h "$out/$name" | cut -f1))"
+}
+
 prepare
+if [[ $* == server ]]; then
+    server
+    exit
+fi
 mkdir -p "$out" game/.godot
 echo "res://rts_bridge.gdextension" >game/.godot/extension_list.cfg
 # Die Bibliothek für dieses System lädt der Editor selbst, um das Projekt zu verstehen.
@@ -127,8 +150,12 @@ for system in "$@"; do
             export_for macOS "$title.zip" macos
             (cd "$out/macos" && unzip -oq "$title.zip" && rm "$title.zip")
             ;;
+        server)
+            server
+            continue
+            ;;
         *)
-            echo "Aufruf: ./package.sh [linux] [windows] [macos]" >&2
+            echo "Aufruf: ./package.sh [linux] [windows] [macos] [server]" >&2
             exit 2
             ;;
     esac

@@ -1,0 +1,46 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+[Unit]
+Description=Command 2027: vermittelt Partien über das Internet
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+ExecStart=/usr/local/bin/rts-relay [::]:27027
+Restart=on-failure
+RestartSec=5
+
+# Ein eigener Benutzer, den es nur gibt, solange das Programm läuft. Es liest und schreibt keine Dateien.
+DynamicUser=yes
+NoNewPrivileges=yes
+CapabilityBoundingSet=
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+PrivateDevices=yes
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+ProtectClock=yes
+ProtectHostname=yes
+ProtectProc=invisible
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+UMask=0077
+
+# Was sonst auf dem Rechner läuft, hat immer Vorrang.
+Nice=10
+CPUWeight=20
+CPUQuota=50%
+MemoryMax=256M
+TasksMax=1400
+LimitNOFILE=4096
+
+[Install]
+WantedBy=multi-user.target

@@ -15,6 +15,12 @@ Linux (glibc ab 2.28): „Command 2027.x86_64“ starten. Die Dateien daneben m�
 
 Gebraucht wird eine Grafikkarte mit Vulkan, unter Windows geht auch Direct3D 12, auf dem Mac Metal.
 
+MIT ANDEREN SPIELEN
+
+Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Einer eröffnet unter „Mehrspieler“ eine Runde. Im
+selben Netz sehen die anderen sie dort von selbst, über das Internet geben sie den Raumcode ein. Fragt die Firewall oder
+macOS nach dem Zugriff auf das Netzwerk, bitte erlauben, sonst findet das Spiel keine anderen.
+
 WO DAS SPIEL SEINE DATEN ABLEGT
 
 Einstellungen, Spielstände und eigene Karten liegen

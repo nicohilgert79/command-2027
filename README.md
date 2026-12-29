@@ -272,6 +272,8 @@ Friedenszeit und Restzeit zeigt die Uhr oben rechts.
 **Mehrspieler:** Bis zu acht Menschen spielen über „Mehrspieler“ zusammen oder gegeneinander, freie Plätze übernimmt auf
 Wunsch der Computer. Wer eine Runde eröffnet, bestimmt Karte und Regeln, eigene Karten bekommen die anderen dabei
 mitgeschickt. In demselben Netz erscheint die Runde bei allen von selbst in der Liste, sonst tritt man über die Adresse bei.
+Über das Internet geht es mit einem Raumcode aus sechs Zeichen, ohne am Router etwas einzustellen. Dafür muss ein
+[Vermittlungsserver](docs/server.md) laufen.
 Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Bricht eine Verbindung ab, wartet die Partie eine
 Minute, dann vertritt ein Computer den Fehlenden, bis er zurück ist. Endet das Spiel des Gastgebers, können die anderen
 allein weiterspielen. Fragt die Firewall beim ersten Mal nach, muss der Gastgeber das Spiel zulassen (TCP-Port 27027, für
@@ -334,6 +336,7 @@ Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und de
 ```sh
 ./package.sh                      # Pakete für Linux, Windows und macOS nach build/pakete
 ./package.sh linux                # nur eines
+./package.sh server               # der Vermittlungsserver für Partien über das Internet
 ```
 
 Das Skript läuft unter Linux und baut von dort aus für alle drei Systeme, einen Mac oder Windows-Rechner braucht es
