@@ -22,11 +22,12 @@
                 armament: "Tarnüberzug für Fahrzeuge",
                 source: "https://www.upi.com/Defense-News/2017/12/19/New-German-tanks-getting-Saab-camouflage/7301513711681/",
             )),
-            // Belegt ist ein Netz ohne Typbezeichnung.
+            // Belegt ist ein Netz ohne Typbezeichnung, auch vom chinesischen Militär selbst (nur ohne https zu
+            // erreichen): eng.chinamil.com.cn/MEDIA/PhotosChina/9876890.html
             China: (name: "Tarnnetz", reality: (
                 status: InService,
-                armament: "Tarnnetz über stehenden Fahrzeugen",
-                source: "https://www.janes.com/defence-intelligence-insights/defence-news/images-emerge-of-new-chinese-vehicle-mounted-point-protection-system",
+                armament: "Tarnnetz über stehenden Fahrzeugen und Geschützen",
+                source: "https://defence-blog.com/china-tests-air-defense-systems-in-urban-drill/",
             )),
             Russia: (name: "Nakidka", reality: (
                 status: InService,
@@ -87,8 +88,8 @@
             )),
             China: (name: "Weste Typ 06", reality: (
                 status: InService,
-                armament: "Schutzweste des Heeres",
-                source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_People%27s_Liberation_Army_Ground_Force",
+                armament: "Schutzweste, vor allem bei Eingreiftruppen",
+                source: "https://fareastmilsim.com/far-east-blog/2017/12/28/a-quick-and-dirty-guide-to-pla-rigs-and-vests",
             )),
             Russia: (name: "6B45", reality: (
                 status: InService,
@@ -120,13 +121,13 @@
             )),
             China: (name: "BBG-011A", reality: (
                 status: InService,
-                armament: "Nachtsichtgerät",
-                source: "https://en.wikipedia.org/wiki/List_of_equipment_of_the_People%27s_Liberation_Army_Ground_Force",
+                armament: "Nachtsichtgerät, dem europäischen Lucie nachgebaut",
+                source: "https://nationalinterest.org/blog/reboot/how-good-chinese-military-night-vision-gear-you-wont-see-them-coming-181757",
             )),
             Russia: (name: "1PN138", reality: (
                 status: InService,
-                armament: "Nachtsichtgerät für ein Auge",
-                source: "https://spartanat.com/en/ratnik-1pn138-nachtsicht-fuer-russen",
+                armament: "Nachtsichtgerät für ein Auge aus der Ausrüstung Ratnik",
+                source: "https://dfnc.ru/arhiv-zhurnalov/c147-2015-4-36/zavershilos-vypolnenie-okr-ratnik/",
             )),
             Ukraine: (name: "MT-GEKKO-PRO", reality: (
                 status: InService,
@@ -151,10 +152,10 @@
                 armament: "Geschütztes Fahrerhaus",
                 source: "https://www.rheinmetall.com/de/media/news-watch/news/2025/01/2025-01-20-rheinmetall-erhaelt-grossauftrag-zur-lieferung-von-logistikfahrzeugen",
             )),
-            China: (name: "FAW MV3, gepanzerte Kabine", reality: (
+            China: (name: "FAW MV3, gepanzert", reality: (
                 status: InService,
-                armament: "Panzerkabine",
-                source: "https://en.wikipedia.org/wiki/FAW_MV3",
+                armament: "Gepanzerter Aufbau auf dem Fahrgestell MV3",
+                source: "https://china-defense.blogspot.com/2026/05/boring-pla-logistics-of-day-new-armored.html",
             )),
             Russia: (name: "KamAZ K-5350", reality: (
                 status: InService,
