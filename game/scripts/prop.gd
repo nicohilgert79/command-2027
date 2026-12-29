@@ -53,6 +53,10 @@ func become(model: String) -> void:
 	_half = box.size / 2.0
 
 
+func height() -> float:
+	return _half.y * 2.0
+
+
 ## So weit reicht es zur Seite.
 func reach() -> float:
 	return maxf(_half.x, _half.z) * 0.85 if motion != Motion.TOPPLE else 0.5

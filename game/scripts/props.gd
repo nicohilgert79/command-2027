@@ -276,7 +276,7 @@ func _add_poles(rows: PackedStringArray, kept: Dictionary[Vector2i, bool]) -> vo
 				at += way * POLE_GAP
 				var cell := Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
 				var free := cell.x >= 0 and cell.y >= 0 and cell.y < rows.size() and cell.x < rows[0].length() \
-					and rows[cell.y][cell.x] in [".", "^", ":"] and not kept.has(cell) and _near(at, 9.0).is_empty()
+					and rows[cell.y][cell.x] in [".", "^", ":"] and not kept.has(cell) and near(at, 9.0).is_empty()
 				if free:
 					places.append(at)
 				if places.size() > longest.size():
@@ -400,7 +400,7 @@ func _drop(prop: Prop) -> void:
 
 
 ## Alle Stücke, die bis auf `radius` an `at` heranreichen
-func _near(at: Vector3, radius: float) -> Array[Prop]:
+func near(at: Vector3, radius: float) -> Array[Prop]:
 	var found: Array[Prop] = []
 	var reach := ceili((radius + 3.0) / Battlefield.CELL)
 	var middle := _cell(at)
@@ -419,20 +419,20 @@ func _near(at: Vector3, radius: float) -> Array[Prop]:
 ## Räumt eine Fläche, etwa für ein Gebäude.
 func clear(centre: Vector2, extent: Vector2) -> void:
 	var area := Rect2(centre - extent / 2.0, extent)
-	for prop in _near(Vector3(centre.x, 0.0, centre.y), extent.length() / 2.0):
+	for prop in near(Vector3(centre.x, 0.0, centre.y), extent.length() / 2.0):
 		if area.has_point(Vector2(prop.position.x, prop.position.z)):
 			_drop(prop)
 
 
 ## Ein Fahrzeug fährt durch den Punkt `at`.
 func cross(at: Vector3, radius: float, way: Vector3, tracked: bool) -> void:
-	for prop in _near(at, radius):
+	for prop in near(at, radius):
 		_strike(prop, Force.TRACKS if tracked else Force.WHEELS, way)
 
 
 ## Eine Explosion reißt alles im Umkreis mit, dahinter kommt nur noch die Druckwelle an.
 func blast(at: Vector3, radius: float) -> void:
-	for prop in _near(at, radius + 18.0):
+	for prop in near(at, radius + 18.0):
 		var out := (prop.centre() - at) * Vector3(1, 0, 1)
 		var is_close := out.length() < radius + prop.reach()
 		_strike(prop, Force.BLAST if is_close else Force.NUDGE, out.normalized() if out else Vector3.RIGHT)
@@ -440,7 +440,7 @@ func blast(at: Vector3, radius: float) -> void:
 
 ## Eine Kugel oder ein kleines Geschoss schlägt bei `at` ein.
 func graze(at: Vector3, way: Vector3) -> void:
-	for prop in _near(at, 0.8):
+	for prop in near(at, 0.8):
 		_strike(prop, Force.SHOT, way)
 
 
@@ -614,7 +614,7 @@ func _hit_container(box: Prop, force: Force, way: Vector3) -> void:
 			var push := 5.5 if force == Force.TRACKS else 2.6
 			box.launch(way * push + Vector3.UP * 0.9, Vector3.UP * randf_range(-0.8, 0.8))
 			effects.sounds.play("clank", box.position)
-			for other in _near(box.position, 0.6):
+			for other in near(box.position, 0.6):
 				# Was darauf stand, rutscht nach.
 				if other != box and other.kind == "container" and other.position.y > box.position.y + 1.5 and other.motion == Prop.Motion.REST:
 					other.launch(way * push * 0.4, Vector3.UP * randf_range(-0.3, 0.3))

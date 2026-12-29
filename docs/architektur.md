@@ -321,8 +321,14 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   stürzen von oben her ein und bleiben als Ruine liegen, bis dort neu gebaut wird. Für die Regeln ist der Platz frei,
   Fahrzeuge brechen durch die Reste.
 - **Trupps:** Die Simulation kennt nur die Mitte eines Trupps. `SquadView` lässt jeden Soldaten an seinen Platz
-  laufen und zeigt so viele, wie der Trupp noch Kraft hat. Alle Soldaten eines Typs sind Kopien eines Modells,
-  die Beine bewegt `soldier.gdshader`. Wer fällt, kippt vom Einschlag weg (`Event::Impact` nennt die Flugrichtung) und
+  laufen und zeigt so viele, wie der Trupp noch Kraft hat. Auf dem Marsch gehen sie in zwei Reihen und tragen die Waffe
+  gesenkt, im Gefecht legen sie an, knien oder legen sich hin, laden nach und suchen über `Cover` Schutz hinter Bäumen,
+  Felsen, Kleinkram und Hausecken. Der Führer gibt Handzeichen. Das alles gibt es nur im Bild, für die Regeln steht der
+  Trupp an einem Ort. Ändert sich bei einem Trupp nichts, rechnet er auch nichts.
+- **Soldaten:** `SoldierFactory` baut alle Soldaten eines Trupps als ein Modell. Jedes Teil trägt ein Bit je Platz, der
+  Shader blendet aus, was ein Soldat nicht hat. So sieht jeder anders aus, und der Trupp braucht nur einen
+  Zeichenaufruf. `soldier.gdshader` enthält das Skelett: Schrittkurven, Ellbogen und Knie, Griff an der Waffe. Vier Werte
+  je Soldat steuern es. Wer fällt, kippt vom Einschlag weg (`Event::Impact` nennt die Flugrichtung) und
   bleibt in einer von fünf Haltungen liegen, die ebenfalls der Shader stellt, seine Waffe neben ihm. Blut gibt es nicht.
 - **Bewegliche Teile an Fahrzeugen:** Rohr, Räumschild und Baggerarm sind eigene Meshes. Beim Schuss läuft nur das Rohr
   zurück, die Wanne nickt. Pioniere arbeiten mit Schild und Arm, solange `RtsSimulation.workplaces` sie an einer Baustelle nennt.

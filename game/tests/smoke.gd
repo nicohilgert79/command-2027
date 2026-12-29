@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -91,6 +91,8 @@ func _run() -> void:
 				await _test_works()
 			"recon":
 				await _test_recon()
+			"soldiers":
+				_test_soldiers()
 			"pilots":
 				await _test_pilots()
 			"landmarks":
@@ -1308,7 +1310,9 @@ func _test_works() -> void:
 	_advance(150)
 	var dug_in := squads[0] as SquadView
 	_check(dug_in.concealed and dug_in.position.distance_to(Vector3(middle.x, dug_in.position.y, middle.y)) < 6.0, "ein Trupp geht hinein und ist dort getarnt")
-	var strays := Array(dug_in._places).filter(func(at: Vector2) -> bool: return _world.trenches.leg_at(at).is_empty() or terrain.at(at.x, at.y) > terrain.natural(at.x, at.y) - 0.5)
+	var strays := dug_in._soldiers.filter(func(soldier: SquadView.Soldier) -> bool:
+		var at := soldier.place
+		return _world.trenches.leg_at(at).is_empty() or terrain.at(at.x, at.y) > terrain.natural(at.x, at.y) - 0.5)
 	_check(strays.is_empty(), "kein Soldat steht neben dem Graben (%d)" % strays.size())
 
 	var carrier := _own("seats")[0]
@@ -1479,6 +1483,80 @@ func _test_recon() -> void:
 	await process_frame
 	_check("Gestört" in _panel._details.text, "die Leiste meldet es")
 	_check(_world.vehicles.has(ids[2]), "wer sendet, ist zu sehen")
+
+
+## Wie sich die Soldaten eines Trupps bewegen: Marsch, Gefecht, Deckung und Nachladen.
+func _test_soldiers() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [(role: Infantry, count: 2), (role: AntiTankTeam, count: 1)])"
+	_main.map = "kleinstadt"
+	seed(4)
+	_main.match_seed = 4
+	_main.start(1, 3, -1)
+	_main.match_seed = -1
+	_main._scenario = original
+	_advance(2)
+	var squad := _with_role("infantry", 0) as SquadView
+	var soldiers := squad._soldiers
+	_check(soldiers.map(func(s: SquadView.Soldier) -> String: return s.role).count("leader") == 1 and soldiers.size() == 7, "ein Trupp hat einen Führer und sechs weitere Soldaten")
+	_check(soldiers.all(func(s: SquadView.Soldier) -> bool: return s.raised == 0.0), "ohne Gegner ist keine Waffe im Anschlag")
+	_advance(80)
+	_check(squad._is_settled and soldiers.any(func(s: SquadView.Soldier) -> bool: return s.posture == 1.0) and soldiers.any(func(s: SquadView.Soldier) -> bool: return s.posture == 0.0),
+		"in Ruhe knien einige, dann rechnet niemand mehr")
+
+	var seen: Dictionary[String, bool] = {}
+	_simulation.viewer = -1
+	_advance(30)
+	squad = _with_role("infantry", 0) as SquadView
+	soldiers = squad._soldiers
+	var foe := _with_role("infantry", 1)
+	var from := Vector2(squad.position.x, squad.position.z)
+	var to := Vector2(foe.position.x, foe.position.z)
+	_simulation.order_move(0, PackedInt32Array([squad.id]), (from + to) / 2.0, true)
+	_simulation.order_move(1, PackedInt32Array([foe.id]), (from + to) / 2.0, true)
+	for i in 3000:
+		_main._process(1.0 / 30.0)
+		if not is_instance_valid(squad) or squad.health <= 0.0 or not _world.vehicles.has(squad.id):
+			break
+		for soldier: SquadView.Soldier in soldiers:
+			if soldier.deed == SquadView.Deed.ADVANCE:
+				seen["signal"] = true
+			if soldier.stride > 0.8 and soldier.raised == 0.0 and not squad._engaged:
+				seen["march"] = true
+			if squad._engaged and soldier.fallen == 0.0:
+				if soldier.raised == 1.0:
+					seen["raised"] = true
+				if soldier.deed == SquadView.Deed.RELOAD:
+					seen["reload"] = true
+				if soldier.cover.z > 0.0:
+					seen["cover"] = true
+		if seen.size() == 5:
+			break
+	_check(seen.has("signal"), "der Führer gibt das Zeichen zum Abmarsch %s" % [seen.keys()])
+	_check(seen.has("march"), "auf dem Marsch bleibt die Waffe unten")
+	_check(seen.has("raised") and seen.has("cover"), "im Gefecht legen sie an und suchen Deckung")
+	_check(seen.has("reload"), "nach einigen Schüssen lädt einer nach")
+	var others := _world.vehicles.values().filter(func(view: VehicleView) -> bool: return view is SquadView and view.player == 0 and view.type.category == "infantry" and view != squad)
+	var spared := others[0] as SquadView
+	spared.hit_from(Vector2.ZERO, Vector2(spared.position.x + 9.0, spared.position.z))
+	_advance(12)
+	_check(spared._soldiers.all(func(s: SquadView.Soldier) -> bool: return s.fallen > 0.0 or s.posture == 2.0), "schlägt es neben ihnen ein, werfen sie sich hin")
+
+	# Wo Bäume stehen, findet sich Deckung auf der vom Gegner abgewandten Seite.
+	var field: Battlefield = _main.get_node("Battlefield")
+	var found := 0
+	for cell: Vector2i in field.forest._trees:
+		var at := (Vector2(cell) + Vector2.ONE * 0.5) * Battlefield.CELL
+		var trunks := field.forest.trunks_near(Vector3(at.x, 0.0, at.y), 4.0)
+		var spot := _world.cover.find(at, Vector2.RIGHT, PackedVector2Array())
+		if trunks and spot.z > 0.0:
+			found += 1
+			var is_behind := field.solid_near(Vector3(spot.x, 0.0, spot.y), 6.0).any(func(thing: Vector4) -> bool: return thing.x > spot.x and absf(thing.z - spot.y) < 0.1)
+			if not is_behind and field.props.near(Vector3(spot.x, 0.0, spot.y), 4.0).is_empty() and field.town.near(Vector3(spot.x, 0.0, spot.y), 6.0).is_empty():
+				_check(false, "die Deckung bei %s liegt auf der falschen Seite" % spot)
+		if found == 20:
+			break
+	_check(found == 20, "hinter Bäumen ist Deckung")
 
 
 ## Angriffsdrohnen: Vorrat am Boden, Start, Bild aus der Kamera und Störung.
@@ -2249,7 +2327,7 @@ func _test_care() -> void:
 			group = group.filter(is_alive)
 			if group.any(func(v: VehicleView) -> bool: return v is not SquadView and v.mending > 0.0):
 				seen["welded"] = true
-			if group.any(func(v: VehicleView) -> bool: return v is SquadView and (v as SquadView)._returning.has(1)):
+			if group.any(func(v: VehicleView) -> bool: return v is SquadView and (v as SquadView)._soldiers.any(func(soldier: SquadView.Soldier) -> bool: return soldier.returning)):
 				seen["returning"] = true
 			if group.all(func(v: VehicleView) -> bool: return v.health >= 1.0):
 				break

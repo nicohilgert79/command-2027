@@ -394,7 +394,7 @@ func _cell(at: Vector3) -> Vector2i:
 	return Vector2i(floori(at.x / Battlefield.CELL), floori(at.z / Battlefield.CELL))
 
 
-func _near(at: Vector3, radius: float) -> Array[House]:
+func near(at: Vector3, radius: float) -> Array[House]:
 	var found: Array[House] = []
 	var reach := ceili(radius / Battlefield.CELL)
 	var middle := _cell(at)
@@ -450,7 +450,7 @@ func apply(states: PackedInt32Array, types: Array[Dictionary], is_start: bool) -
 ## Explosion bei `at`, die bis `radius` reicht. Sie reißt Löcher.
 func blast(at: Vector3, radius: float) -> void:
 	var reach := radius * 0.8 + 1.0
-	for house in _near(at, reach):
+	for house in near(at, reach):
 		var gap := house.distance_to(at)
 		if gap >= reach or house.is_fallen:
 			continue

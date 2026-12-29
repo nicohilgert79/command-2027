@@ -55,6 +55,23 @@ func grows(at: Vector3) -> bool:
 	return _trees.has(_cell(at))
 
 
+## Stehende Stämme im Umkreis, je Stamm Ort, Höhe als y und Radius als w. Büsche zählen nicht.
+func trunks_near(at: Vector3, radius: float) -> Array[Vector4]:
+	var found: Array[Vector4] = []
+	var reach := ceili(radius / Battlefield.CELL)
+	var middle := _cell(at)
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			for tree: Dictionary in _trees.get(middle + Vector2i(x, y), []):
+				var place: Transform3D = tree.place
+				var growth := place.basis.y.length()
+				var tall := (tree.mesh as MultiMesh).mesh.get_aabb().size.y * growth
+				var off := place.origin - at
+				if tall > 3.5 and not tree.has("age") and Vector2(off.x, off.z).length() < radius:
+					found.append(Vector4(place.origin.x, tall, place.origin.z, 0.3 * growth))
+	return found
+
+
 ## Rodet eine Fläche, etwa für ein Gebäude.
 func clear(centre: Vector2, extent: Vector2) -> void:
 	var from := centre - extent / 2.0

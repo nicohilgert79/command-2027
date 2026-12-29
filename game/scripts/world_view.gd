@@ -27,6 +27,8 @@ var pipes: Dictionary[int, PipeView] = {}
 ## Gräben, Panzersperren und Minenfelder
 var works: Dictionary[int, WorkView] = {}
 var trenches := TrenchNet.new()
+## Wo Soldaten im Gefecht Deckung finden
+var cover: Cover
 ## Eigene Trupps in Fahrzeugen und Bunkern, je Träger
 var crews: Dictionary[int, Array] = {}
 ## Zerstörte Gebäude, das älteste zuerst.
@@ -64,6 +66,7 @@ func reset(factions: Array[int]) -> void:
 	works.clear()
 	_unbuilt.clear()
 	trenches.legs = []
+	cover = Cover.new(battlefield)
 	crews.clear()
 	ruins.clear()
 	oil_fields.clear()
@@ -295,6 +298,7 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 			if vehicles[id] is SquadView:
 				(vehicles[id] as SquadView).town = battlefield.town
 				(vehicles[id] as SquadView).trenches = trenches
+				(vehicles[id] as SquadView).cover = cover
 			add_child(vehicles[id])
 		var vehicle := vehicles[id]
 		var at := i * 8

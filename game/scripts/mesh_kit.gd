@@ -321,8 +321,9 @@ func finish(materials: Dictionary[StringName, Material]) -> ArrayMesh:
 
 ## Hängt alle Flächen an `arrays` (Mesh.ARRAY_MAX Felder) an, für Modelle aus einer einzigen
 ## Fläche. Statt der Eckenfarbe der Lackshader steht darin die Farbe aus `colors`, und `mark`
-## kennzeichnet in den Texturkoordinaten das Körperteil.
-func append_to(arrays: Array, colors: Dictionary[StringName, Color], mark: Vector2) -> void:
+## kennzeichnet in den Texturkoordinaten das Körperteil. `note` landet in den zweiten
+## Texturkoordinaten, wenn `arrays` welche hat.
+func append_to(arrays: Array, colors: Dictionary[StringName, Color], mark: Vector2, note := Vector2.ZERO) -> void:
 	for key: StringName in _surfaces:
 		var count: int = _surfaces[key].vertices.size()
 		var tints := PackedColorArray()
@@ -335,6 +336,9 @@ func append_to(arrays: Array, colors: Dictionary[StringName, Color], mark: Vecto
 		arrays[Mesh.ARRAY_NORMAL].append_array(_surfaces[key].normals)
 		arrays[Mesh.ARRAY_COLOR].append_array(tints)
 		arrays[Mesh.ARRAY_TEX_UV].append_array(marks)
+		if arrays[Mesh.ARRAY_TEX_UV2] != null:
+			marks.fill(note)
+			arrays[Mesh.ARRAY_TEX_UV2].append_array(marks)
 
 
 static func _mirrored(half: PackedVector2Array) -> PackedVector2Array:

@@ -58,11 +58,14 @@ var show_weather := true:
 			weather.visible = value
 
 var _grass: Array[MultiMeshInstance3D] = []
+## Große Felsen nach Zelle, siehe `solid_near`
+var _rocks: Dictionary[Vector2i, Array] = {}
 
 
 func build(map: String) -> void:
 	for child in get_children():
 		child.queue_free()
+	_rocks.clear()
 	_random.seed = hash(map)
 	look = Landscapes.look(map)
 
@@ -359,6 +362,18 @@ func _add_plane(
 	return instance
 
 
+## Felsen und Bäume im Umkreis, je Stück Ort, Höhe als y und Radius als w
+func solid_near(at: Vector3, radius: float) -> Array[Vector4]:
+	var found := forest.trunks_near(at, radius)
+	var reach := ceili(radius / CELL)
+	var middle := Vector2i(floori(at.x / CELL), floori(at.z / CELL))
+	for y in range(-reach, reach + 1):
+		for x in range(-reach, reach + 1):
+			for rock: Vector4 in _rocks.get(middle + Vector2i(x, y), []):
+				found.append(rock)
+	return found
+
+
 func _add_rocks(cells: Array[Vector2i]) -> void:
 	var material := Landscapes.surface(look.rock, look.rock_tint, 3.2, look.rock_cover)
 	material.set_shader_parameter("bump", 1.4)
@@ -384,6 +399,8 @@ func _add_rocks(cells: Array[Vector2i]) -> void:
 			var stretch := Vector3(width, width * _random.randf_range(0.65, 1.15), width * _random.randf_range(0.75, 1.2))
 			var turned := Basis(Vector3.UP, _random.randf() * TAU) * Basis.from_scale(stretch)
 			(places if large else pebbles).append(Transform3D(turned, ground(at.x, at.y) + Vector3.UP * stretch.y * 0.15))
+			if large:
+				_rocks.get_or_add(cell, []).append(Vector4(at.x, stretch.y * 1.05, at.y, maxf(stretch.x, stretch.z) * 0.8))
 	_scatter("Felsen", large_forms, places)
 	_scatter("Steine", small_forms, pebbles)
 
