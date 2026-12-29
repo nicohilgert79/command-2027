@@ -3,8 +3,6 @@ class_name EntityView
 extends Node3D
 ## Gemeinsamkeiten von Fahrzeugen, Gebäuden und Nachschublagern.
 
-const TEAM_COLORS: Array[Color] = [Color(0.2, 0.55, 1.0), Color(0.95, 0.25, 0.15)]
-
 ## Ein Material für alles Ausgebrannte.
 static var _burnt := _burnt_material()
 
@@ -58,7 +56,7 @@ func _part(mesh: ArrayMesh) -> MeshInstance3D:
 
 
 func _team_material() -> Material:
-	var color := TEAM_COLORS[player] if player >= 0 else Color(0.8, 0.75, 0.6)
+	var color := Sides.color(player)
 	var material := StandardMaterial3D.new()
 	material.albedo_color = color
 	material.emission_enabled = true

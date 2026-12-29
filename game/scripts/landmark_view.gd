@@ -71,8 +71,8 @@ func _raise() -> void:
 			shown = state.claimer
 	_flag.visible = shown >= 0
 	if shown >= 0:
-		_cloth.albedo_color = TEAM_COLORS[shown]
-		_cloth.emission = TEAM_COLORS[shown]
+		_cloth.albedo_color = Sides.color(shown)
+		_cloth.emission = Sides.color(shown)
 	_flag.position = _model.pole + Vector3(0.1, lerpf(LandmarkFactory.FLAG.y + 0.6, LandmarkFactory.FLAG_TOP, height), 0.0)
 
 

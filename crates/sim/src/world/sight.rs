@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Nebel des Krieges: was jeder Spieler sieht und woran er sich erinnert.
 
+use serde::{Deserialize, Serialize};
+
 use super::recon::Trace;
 use super::{
     Barrier, Contact, Depot, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
@@ -21,7 +23,7 @@ const EXPOSED_SIGHT: i32 = 2;
 const REVEAL_SIGHT: i32 = 7;
 
 /// Wissen eines Spielers über die Karte.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(super) struct Sight {
     /// Gerade einsehbar.
     visible: CellSet,
@@ -141,6 +143,7 @@ impl World {
             landmarks,
             houses,
             players,
+            teams,
             sights,
             map,
             tick,
@@ -154,22 +157,24 @@ impl World {
             let lies_low = kind.lies_low && unit.is_set_up();
             unit.hidden = (conceals || lies_low) && unit.exposed == 0;
         }
-        let emitters = recon::emitters(rules, units);
+        let emitters = recon::emitters(rules, *teams, units);
         for unit in units.iter_mut() {
             unit.lose_link(&rules.units[unit.kind], &emitters);
         }
         let mut found_mines = false;
         for field in structures.iter_mut().filter(|s| s.form == Form::Minefield) {
             let owner = field.owner;
-            for unit in units.iter().filter(|u| u.is_outside() && u.owner != owner) {
+            let foreign = units.iter().filter(|u| teams.are_foes(u.owner, owner));
+            for unit in foreign.filter(|u| u.is_outside()) {
                 let range = Fx::from_num(rules.units[unit.kind].mine_sight(unit) * CELL_SIZE);
                 if range > 0 && field.area.is_within(unit.pos, range) {
-                    found_mines |= field.reveal_to(unit.owner);
+                    found_mines |= field.reveal_to(teams.allies_of(unit.owner));
                 }
             }
         }
         for (index, sight) in sights.iter_mut().enumerate() {
-            let player = PlayerId(index as u8);
+            let is_ours = |player: PlayerId| teams.of(player) == index;
+            let ours = teams.members_of(index);
             sight.visible.clear();
             sight.revealed.clear();
             let mut look = |at: Vec2, radius: i32| {
@@ -179,7 +184,7 @@ impl World {
             let mut watches = Vec::new();
             let is_blind = |u: &Unit| u.aboard.is_some_and(|b| !b.fights);
             for unit in units.iter().filter(|u| !is_blind(u)) {
-                let radius = if unit.owner == player {
+                let radius = if is_ours(unit.owner) {
                     let bonus = progress::bonus_of(rules, players, map, unit);
                     rules.units[unit.kind].sight_of(unit) * (100 + bonus.sight) / 100
                 } else if (structures.iter()).any(|s| s.owner == unit.owner && s.form.is_building())
@@ -190,22 +195,23 @@ impl World {
                 };
                 look(unit.pos, radius);
             }
-            for structure in structures.iter().filter(|s| s.owner == player) {
+            for structure in structures.iter().filter(|s| is_ours(s.owner)) {
+                let has_power = powered[usize::from(structure.owner.0)];
                 let perks = structure.perks(rules);
                 let radius = if !structure.is_complete(rules) {
                     SITE_SIGHT
-                } else if powered[index] {
+                } else if has_power {
                     let extended = perks.sight_m as i32 / CELL_SIZE;
                     rules.structures[structure.kind].sight.max(extended)
                 } else {
                     rules.structures[structure.kind].sight
                 };
                 look(structure.area.centre(), radius);
-                if perks.air_watch_m > 0 && powered[index] {
+                if perks.air_watch_m > 0 && has_power {
                     watches.push((structure.area.centre(), Fx::from_num(perks.air_watch_m)));
                 }
             }
-            for landmark in landmarks.iter().filter(|l| l.holder == Some(player)) {
+            for landmark in landmarks.iter().filter(|l| l.holder.is_some_and(is_ours)) {
                 let kind = &rules.landmarks[landmark.kind];
                 look(landmark.area.centre(), kind.sight);
                 if kind.air_watch > 0 {
@@ -213,15 +219,15 @@ impl World {
                 }
             }
             sight.explored.add_all(&sight.visible);
-            sight.locate(player, units, &emitters, *tick);
-            sight.watch_sky(player, units, rules, &watches);
+            sight.locate(ours, units, &emitters, *tick);
+            sight.watch_sky(ours, units, rules, &watches);
 
             // Was gerade einsehbar ist, wird durch den wahren Stand ersetzt. Dabei verschwindet
             // auch, was es nicht mehr gibt.
             let visible = &sight.visible;
             sight.structures.retain(|s| !visible.touches(s.area));
-            let foreign = structures.iter().filter(|s| s.owner != player);
-            let known = foreign.filter(|s| s.is_known_to(player));
+            let foreign = structures.iter().filter(|s| !is_ours(s.owner));
+            let known = foreign.filter(|s| s.is_known_to_any(ours));
             let seen = known.filter(|s| visible.touches(s.area));
             sight.structures.extend(seen.map(Structure::appearance));
             sight.structures.sort_unstable_by_key(|s| s.id);
@@ -231,7 +237,7 @@ impl World {
             sight.depots.sort_unstable_by_key(|d| d.id);
             for (known, landmark) in sight.landmarks.iter_mut().zip(landmarks.iter()) {
                 // Wer eins verliert, erfährt es auch.
-                let was_own = known.holder == Some(player);
+                let was_own = known.holder.is_some_and(is_ours);
                 if was_own || visible.touches(landmark.area) {
                     known.clone_from(landmark);
                 } else {
@@ -239,7 +245,10 @@ impl World {
                 }
             }
             for (known, house) in sight.houses.iter_mut().zip(houses.iter()) {
-                let is_involved = [known.holder, house.holder].contains(&Some(player));
+                let is_involved = [known.holder, house.holder]
+                    .into_iter()
+                    .flatten()
+                    .any(is_ours);
                 if known != house && (is_involved || visible.touches(house.area)) {
                     known.clone_from(house);
                 }
@@ -251,7 +260,7 @@ impl World {
     }
 
     pub(super) fn sight_of(&self, player: PlayerId) -> &Sight {
-        &self.sights[usize::from(player.0)]
+        &self.sights[self.teams.of(player)]
     }
 
     /// Die Welt, wie dieser Spieler sie kennt. `None`, wenn es ihn nicht gibt.
@@ -305,6 +314,11 @@ impl<'a> View<'a> {
         self.world.map.find_path(from, to, &Costs::PLAIN)
     }
 
+    /// Wohin man von dort aus fahren kann
+    pub(crate) fn region(self, from: Vec2) -> CellSet {
+        self.world.map.region(from, Costs::PLAIN.gait)
+    }
+
     pub fn tick(self) -> u32 {
         self.world.tick()
     }
@@ -315,6 +329,22 @@ impl<'a> View<'a> {
 
     pub fn player(self) -> &'a Player {
         self.state
+    }
+
+    /// Gehört dieser Spieler zum eigenen Team? Für den Spieler selbst gilt das auch.
+    pub fn is_ally(self, player: PlayerId) -> bool {
+        self.world.teams.are_allied(self.player, player)
+    }
+
+    pub fn is_foe(self, player: PlayerId) -> bool {
+        !self.is_ally(player)
+    }
+
+    /// Alle anderen Spieler, die noch leben, mit ihrem Startplatz. Beides ist kein Geheimnis.
+    pub fn others(self) -> impl Iterator<Item = (PlayerId, &'a Player)> {
+        let players = self.world.players.iter().enumerate();
+        let players = players.map(|(i, state)| (PlayerId(i as u8), state));
+        players.filter(move |(id, _)| *id != self.player && self.world.is_alive(*id))
     }
 
     pub fn power(self) -> Power {
@@ -343,10 +373,10 @@ impl<'a> View<'a> {
         &self.sight.explored
     }
 
-    /// Eigene und sichtbare fremde Einheiten. Fremde an Bord bleiben verborgen.
+    /// Einheiten des eigenen Teams und sichtbare fremde. Fremde an Bord bleiben verborgen.
     pub fn units(self) -> impl Iterator<Item = &'a Unit> {
         let units = self.world.units().iter();
-        units.filter(move |u| u.owner == self.player || u.is_outside() && self.sight.spots_unit(u))
+        units.filter(move |u| self.is_ally(u.owner) || u.is_outside() && self.sight.spots_unit(u))
     }
 
     /// Kennt der Spieler den Standort der Einheit nur durch ein Radar oder ihre Störsignale?
@@ -354,10 +384,10 @@ impl<'a> View<'a> {
         self.sight.has_located(unit.id)
     }
 
-    /// Eigene Gebäude, danach fremde, so wie sie zuletzt aussahen.
+    /// Gebäude des eigenen Teams, danach fremde, so wie sie zuletzt aussahen.
     pub fn structures(self) -> impl Iterator<Item = &'a Structure> {
         let own = self.world.structures().iter();
-        own.filter(move |s| s.owner == self.player)
+        own.filter(move |s| self.is_ally(s.owner))
             .chain(&self.sight.structures)
     }
 

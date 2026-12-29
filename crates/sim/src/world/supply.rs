@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wirtschaft: Transporter holen Kisten aus den Lagern und bringen sie zum Nachschubzentrum.
 
+use serde::{Deserialize, Serialize};
+
 use super::{
     EntityId, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND, World,
 };
@@ -18,7 +20,7 @@ const UNLOAD_TICKS: u32 = 2 * TICKS_PER_SECOND;
 const SEARCH_RADIUS: Fx = Fx::const_from_int(120);
 
 /// Nachschublager auf der Karte. Es gehört niemandem und verschwindet, sobald es leer ist.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Depot {
     pub id: EntityId,
     pub area: Area,
@@ -100,7 +102,7 @@ impl World {
         let found = found.filter(|d| d.boxes > 0);
         if !*returning && found.is_none() {
             // Das Lager ist aufgebraucht. Im Nebel stellt sich das erst vor Ort heraus.
-            let sight = &self.sights[usize::from(unit.owner.0)];
+            let sight = &self.sights[self.teams.of(unit.owner)];
             if sight
                 .depot(*depot)
                 .is_some_and(|d| !sight.sees_part_of(d.area))

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Basisbau: Gebäude anlegen, errichten, reparieren, verkaufen und darin Fahrzeuge bauen.
 
+use serde::{Deserialize, Serialize};
+
 use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
@@ -27,7 +29,7 @@ pub const TEND_RADIUS: Fx = Fx::const_from_int(90);
 /// Eine neue Baustelle hat diesen Bruchteil der vollen Trefferpunkte.
 const SITE_FRACTION: i32 = 10;
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Structure {
     pub id: EntityId,
     pub owner: PlayerId,
@@ -257,7 +259,10 @@ impl World {
             form: self.rules.structures[kind].form,
             leg: None,
             feeds: None,
-            mines: Mines::laid(self.rules.structures[kind].mines.map_or(0, |m| m.count)),
+            mines: Mines::laid(
+                self.rules.structures[kind].mines.map_or(0, |m| m.count),
+                self.teams.allies_of(owner),
+            ),
             zone: Zone::default(),
             annex: None,
         });
@@ -286,7 +291,7 @@ impl World {
                 continue;
             };
             let site = &mut self.structures[index];
-            if site.owner != self.units[i].owner {
+            if self.teams.are_foes(site.owner, self.units[i].owner) {
                 continue;
             }
             let form = site.form;

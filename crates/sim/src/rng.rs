@@ -1,9 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Zufallszahlen der Simulation (SplitMix64). Der Zustand ist Teil der Prüfsumme.
 
+use serde::{Deserialize, Serialize};
+
 use crate::num::{Angle, Fx};
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Rng(u64);
 
 impl Rng {

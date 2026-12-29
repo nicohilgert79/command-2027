@@ -1,0 +1,197 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Eine ganze Partie: die Welt, die Computergegner und alles, was die Spieler befohlen haben.
+//!
+//! Weil die Simulation deterministisch ist, genügen Aufstellung und Befehle, um eine Partie noch
+//! einmal ablaufen zu lassen. Ein Spielstand enthält zusätzlich den ganzen Zustand, damit er sofort
+//! geladen ist.
+
+use std::hash::Hasher;
+use std::sync::Arc;
+
+use serde::{Deserialize, Serialize};
+
+use crate::computer::{Computer, Difficulty, Focus};
+use crate::hash::StateHasher;
+use crate::map::Map;
+use crate::rules::{DataError, Rules};
+use crate::scenario::Scenario;
+use crate::world::{PlayerCommand, PlayerId, TICKS_PER_SECOND, World};
+
+/// Erhöhen, sobald sich der Aufbau des Zustands oder das Verhalten der Simulation ändert. Ältere
+/// Spielstände lassen sich danach nicht mehr laden.
+const FORMAT: u32 = 1;
+/// Damit beginnt jede Datei.
+const MAGIC: [u8; 4] = *b"C2KG";
+/// Ticks zwischen zwei Messungen der Truppenstärke
+pub const HISTORY_INTERVAL: u32 = 5 * TICKS_PER_SECOND;
+
+/// Alles, woraus eine Partie entsteht.
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Setup {
+    pub scenario: Scenario,
+    /// Inhalt der Kartendatei
+    pub map: String,
+    /// Stufe des Computers je Spieler. Bei `None` gibt ein Mensch die Befehle.
+    pub computers: Vec<Option<Difficulty>>,
+}
+
+/// Befehle eines Ticks
+#[derive(Clone, Debug, Serialize, Deserialize)]
+struct Entry {
+    tick: u32,
+    commands: Vec<PlayerCommand>,
+}
+
+/// Eine laufende Partie oder die Wiederholung einer früheren
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct Game {
+    setup: Setup,
+    world: World,
+    computers: Vec<Computer>,
+    /// Was die Menschen befohlen haben
+    log: Vec<Entry>,
+    /// Stärke der Truppen je Spieler in Nachschub, in festen Abständen gemessen
+    history: Vec<Vec<u32>>,
+    /// Bei einer Wiederholung: wann die Aufzeichnung endet und wie weit das Protokoll abgespielt ist
+    replay: Option<(u32, usize)>,
+}
+
+impl Game {
+    pub fn new(rules: Arc<Rules>, setup: Setup) -> Result<Self, DataError> {
+        let map = Map::from_text(&setup.map)?;
+        let world = World::new(rules, map, &setup.scenario)?;
+        let seed = setup.scenario.seed;
+        let players = (0..setup.scenario.players.len() as u8).map(PlayerId);
+        let computers = players.zip(&setup.computers).filter_map(|(player, level)| {
+            Some(Computer::new(player, (*level)?, Focus::pick(seed, player)))
+        });
+        let mut game = Self {
+            computers: computers.collect(),
+            history: vec![Vec::new(); setup.scenario.players.len()],
+            setup,
+            world,
+            log: Vec::new(),
+            replay: None,
+        };
+        game.measure();
+        Ok(game)
+    }
+
+    pub fn world(&self) -> &World {
+        &self.world
+    }
+
+    pub fn setup(&self) -> &Setup {
+        &self.setup
+    }
+
+    pub fn history(&self, player: PlayerId) -> &[u32] {
+        let history = self.history.get(usize::from(player.0));
+        history.map_or(&[], Vec::as_slice)
+    }
+
+    pub fn is_replay(&self) -> bool {
+        self.replay.is_some()
+    }
+
+    /// Letzter Tick der Aufzeichnung, wenn das eine Wiederholung ist
+    pub fn end(&self) -> Option<u32> {
+        self.replay.map(|(end, _)| end)
+    }
+
+    /// Rechnet einen Tick. Eine Wiederholung nimmt keine Befehle an, sie kennt ihre schon, und an ihrem
+    /// Ende bleibt sie stehen. Liefert, ob es weiterging.
+    pub fn step(&mut self, commands: Vec<PlayerCommand>) -> bool {
+        let tick = self.world.tick();
+        let mut commands = match &mut self.replay {
+            Some((end, _)) if tick >= *end => return false,
+            Some((_, next)) => match self.log.get(*next).filter(|e| e.tick == tick) {
+                Some(entry) => {
+                    *next += 1;
+                    entry.commands.clone()
+                }
+                None => Vec::new(),
+            },
+            None => {
+                if !commands.is_empty() {
+                    let commands = commands.clone();
+                    self.log.push(Entry { tick, commands });
+                }
+                commands
+            }
+        };
+        for computer in &mut self.computers {
+            commands.extend(computer.commands(&self.world));
+        }
+        self.world.step(&commands);
+        self.measure();
+        true
+    }
+
+    /// Hält in festen Abständen fest, wie stark die Truppen sind.
+    fn measure(&mut self) {
+        if !self.world.tick().is_multiple_of(HISTORY_INTERVAL) {
+            return;
+        }
+        let rules = self.world.rules();
+        for (player, values) in self.history.iter_mut().enumerate() {
+            let units = self.world.units().iter();
+            let own = units.filter(|u| usize::from(u.owner.0) == player);
+            let armed = own.map(|u| (&rules.units[u.kind], u));
+            let armed = armed.filter(|(kind, _)| kind.weapon.is_some());
+            let worth = armed.map(|(kind, u)| {
+                let left = u64::from(u.hit_points.max(0).unsigned_abs());
+                (u64::from(kind.cost) * left / u64::from(kind.hit_points.unsigned_abs())) as u32
+            });
+            values.push(worth.sum());
+        }
+    }
+
+    /// Dieselbe Partie noch einmal von vorn, bis hierher
+    pub fn replay(&self) -> Result<Self, DataError> {
+        let end = self.replay.map_or(self.world.tick(), |(end, _)| end);
+        let mut game = Self::new(self.world.shared_rules(), self.setup.clone())?;
+        game.log = self.log.clone();
+        game.replay = Some((end, 0));
+        Ok(game)
+    }
+
+    /// Inhalt eines Spielstands
+    pub fn save(&self) -> Result<Vec<u8>, DataError> {
+        let state = postcard::to_allocvec(self);
+        let state = state.map_err(|e| DataError(format!("Speichern: {e}")))?;
+        let mut bytes = MAGIC.to_vec();
+        bytes.extend(FORMAT.to_le_bytes());
+        bytes.extend(self.world.rules().checksum.to_le_bytes());
+        bytes.extend(checksum(&state).to_le_bytes());
+        bytes.extend(state);
+        Ok(bytes)
+    }
+
+    pub fn load(rules: Arc<Rules>, bytes: &[u8]) -> Result<Self, DataError> {
+        let broken = || DataError("Der Spielstand ist beschädigt".into());
+        let (magic, rest) = bytes.split_first_chunk::<4>().ok_or_else(broken)?;
+        let (format, rest) = rest.split_first_chunk::<4>().ok_or_else(broken)?;
+        let (data, rest) = rest.split_first_chunk::<8>().ok_or_else(broken)?;
+        let (sum, state) = rest.split_first_chunk::<8>().ok_or_else(broken)?;
+        if *magic != MAGIC {
+            return Err(DataError("Das ist kein Spielstand".into()));
+        }
+        if u32::from_le_bytes(*format) != FORMAT || u64::from_le_bytes(*data) != rules.checksum {
+            let message = "Der Spielstand stammt aus einer anderen Version des Spiels";
+            return Err(DataError(message.into()));
+        }
+        if u64::from_le_bytes(*sum) != checksum(state) {
+            return Err(broken());
+        }
+        let mut game: Self = postcard::from_bytes(state).map_err(|_| broken())?;
+        game.world.set_rules(rules);
+        Ok(game)
+    }
+}
+
+fn checksum(bytes: &[u8]) -> u64 {
+    let mut hasher = StateHasher::default();
+    hasher.write(bytes);
+    hasher.finish()
+}

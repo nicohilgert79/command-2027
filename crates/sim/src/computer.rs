@@ -17,6 +17,8 @@ mod recon;
 mod wings;
 mod works;
 
+use serde::{Deserialize, Serialize};
+
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Flight, Role, Rules, StructureType};
@@ -28,6 +30,13 @@ use recon::{Orders, Threats};
 
 /// Feindliche Fahrzeuge in diesem Umkreis um ein eigenes Gebäude werden abgewehrt.
 const ALARM_RADIUS: Fx = Fx::const_from_int(80);
+/// So weit weg hilft er einem Verbündeten.
+const ALLY_RADIUS: Fx = Fx::const_from_int(260);
+/// Wer mehr Nachschub hat, als er verbauen kann, gibt in diesem Abstand einem armen Verbündeten ab.
+const GENEROUS: u32 = 5000;
+const POOR_ALLY: u32 = 800;
+const GIFT: u32 = 1000;
+const GIFT_INTERVAL: u32 = 15 * TICKS_PER_SECOND;
 /// Ein Zentrum versorgt Lager in diesem Umkreis.
 const SERVICE_RADIUS: Fx = Fx::const_from_int(80);
 /// So nah an gegnerischen Gebäuden wird kein Nachschubzentrum gebaut.
@@ -86,7 +95,7 @@ const ESCORT_RADIUS: Fx = Fx::const_from_int(25);
 /// Abstand der Punkte in Zellen, an denen er nach Lagern und versteckten Gegnern sucht.
 const SEARCH_GRID: i32 = 8;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Difficulty {
     Easy,
     Medium,
@@ -195,7 +204,7 @@ impl Difficulty {
 
 /// Worauf der Computer in einer Partie setzt. Danach richten sich die Reihenfolge der Gebäude und
 /// die Zusammensetzung der Truppe.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Focus {
     Armour,
     Infantry,
@@ -243,7 +252,7 @@ impl Focus {
 }
 
 /// Spielweise eines Schwierigkeitsgrads.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Style {
     /// Ticks zwischen zwei Entscheidungen.
     interval: u32,
@@ -295,16 +304,14 @@ struct Style {
 }
 
 /// Ort auf der Karte, an dem der Computer nachsehen kann.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 struct Lookout {
     at: Vec2,
-    /// Startplatz eines Gegners?
-    is_start: bool,
     /// Tick, in dem er den Ort zuletzt eingesehen hat.
     seen: Option<u32>,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Computer {
     player: PlayerId,
     style: Style,
@@ -374,7 +381,7 @@ impl Computer {
         }
 
         let rules = view.rules();
-        for unit in view.units().filter(|u| u.owner != self.player) {
+        for unit in view.units().filter(|u| view.is_foe(u.owner)) {
             let kind = &rules.units[unit.kind];
             self.threats.air |= kind.flies() && kind.weapon.is_some();
             self.threats.wings |= kind.is_jet();
@@ -382,7 +389,7 @@ impl Computer {
             self.threats.guns |= kind.role == Role::Artillery;
         }
         // Wer einen Fliegerhorst sieht, muss nicht erst auf die Flugzeuge warten.
-        let mut foreign = view.structures().filter(|s| s.owner != self.player);
+        let mut foreign = view.structures().filter(|s| view.is_foe(s.owner));
         self.threats.wings |= foreign.any(|s| rules.structures[s.kind].stands > 0);
         self.threats.air |= self.threats.wings;
 
@@ -397,6 +404,7 @@ impl Computer {
         turn.employ_trucks();
         turn.raise_supplies();
         turn.spend();
+        turn.share();
         self.command_army(&mut turn);
         turn.fly_sorties();
         self.orders = std::mem::take(&mut turn.orders);
@@ -417,7 +425,9 @@ impl Computer {
         for event in world.events() {
             match event {
                 // Vor einem Schlag wird jeder gewarnt. Auch dagegen hilft Flugabwehr.
-                Event::Strike { player, weapon, .. } if *player != self.player => {
+                Event::Strike { player, weapon, .. }
+                    if world.teams().are_foes(*player, self.player) =>
+                {
                     self.threats.air = true;
                     self.threats.drones |= weapons[*weapon].is_drone;
                 }
@@ -464,7 +474,8 @@ impl Computer {
             .copied()
             .filter(|u| !self.attackers.contains(&u.id) && self.scout != Some(u.id))
             .collect();
-        let intruder = turn.intruder();
+        // Wer selbst in Ruhe gelassen wird, hilft dem nächsten Verbündeten.
+        let intruder = turn.intruder().or_else(|| turn.plight_of_ally());
         if intruder.is_none() {
             let patients: Vec<_> = reserve
                 .iter()
@@ -682,17 +693,14 @@ impl<'a> Turn<'a> {
     /// Entdeckte Gebäude der Gegner ohne Pipelines.
     fn enemy_structures(&self) -> impl Iterator<Item = &'a Structure> {
         let structures = self.view.structures();
-        structures.filter(|s| s.owner != self.player && s.form.is_building())
+        structures.filter(|s| self.view.is_foe(s.owner) && s.form.is_building())
     }
 
     /// Sichtbare Einheiten der Gegner, die etwas ausrichten können. Drohnen und Transportflugzeuge
     /// lohnen keinen Marsch, und Flugzeugen läuft niemand nach.
     fn enemy_units(&self) -> impl Iterator<Item = &'a Unit> {
-        let foreign = self.view.units().filter(|u| u.owner != self.player);
-        foreign.filter(|u| {
-            let is_guest = matches!(self.role(u), Role::ReconDrone | Role::CargoPlane);
-            !is_guest && u.wing.is_none()
-        })
+        let foreign = self.view.units().filter(|u| self.view.is_foe(u.owner));
+        foreign.filter(|u| !self.role(u).is_guest() && u.wing.is_none())
     }
 
     /// Bestellte, noch nicht gebaute Fahrzeuge dieser Rolle.
@@ -1248,7 +1256,13 @@ impl<'a> Turn<'a> {
 
     /// Bekannte Lager, die sich lohnen und noch niemand nutzt, die nächsten zuerst.
     fn free_depots(&self) -> Vec<&'a Depot> {
-        let centres = self.structures(|t| t.takes_supplies);
+        // Auch an den Lagern der Verbündeten ist kein Platz mehr.
+        let allied = self
+            .view
+            .structures()
+            .filter(|s| self.view.is_ally(s.owner));
+        let is_centre = |s: &&Structure| self.rules.structures[s.kind].takes_supplies;
+        let centres: Vec<&Structure> = allied.filter(is_centre).collect();
         let mut depots: Vec<&Depot> = self.view.depots().iter().collect();
         depots.retain(|depot| {
             depot.boxes >= POOR_DEPOT
@@ -1418,10 +1432,17 @@ impl<'a> Turn<'a> {
         }
     }
 
-    /// Startplatz des Gegners
+    /// Startplätze aller Gegner, die noch leben
+    fn enemy_starts(&self) -> impl Iterator<Item = Vec2> {
+        let foes = self.view.others().filter(|(id, _)| self.view.is_foe(*id));
+        foes.map(|(_, player)| player.start)
+    }
+
+    /// Startplatz des nächsten Gegners
     fn enemy_start(&self) -> Vec2 {
-        let mut starts = self.lookouts.iter().filter(|l| l.is_start);
-        starts.next().map_or(self.view.centre(), |l| l.at)
+        let nearest = |at: &Vec2| ((*at - self.home).length_sq_raw(), self.tie(*at));
+        let start = self.enemy_starts().min_by_key(nearest);
+        start.unwrap_or(self.view.centre())
     }
 
     /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt. Ein Haus, in
@@ -1436,6 +1457,36 @@ impl<'a> Turn<'a> {
             .filter(|(_, at)| own.iter().any(|s| s.area.is_within(*at, ALARM_RADIUS)))
             .min_by_key(|(id, at)| ((*at - self.home).length_sq_raw(), *id))
             .map(|(_, at)| at)
+    }
+
+    /// Dasselbe bei einem Verbündeten in der Nähe
+    fn plight_of_ally(&self) -> Option<Vec2> {
+        let allied = self.view.structures().filter(|s| {
+            let is_worth_it = s.form.is_building() && self.rules.structures[s.kind].well.is_none();
+            s.owner != self.player && self.view.is_ally(s.owner) && is_worth_it
+        });
+        let near: Vec<&Structure> = allied
+            .filter(|s| s.area.is_within(self.home, ALLY_RADIUS))
+            .collect();
+        self.enemy_units()
+            .filter(|u| near.iter().any(|s| s.area.is_within(u.pos, ALARM_RADIUS)))
+            .min_by_key(|u| ((u.pos - self.home).length_sq_raw(), u.id))
+            .map(|u| u.pos)
+    }
+
+    /// Schenkt Überschüssiges dem ärmsten Verbündeten, der gerade nichts bauen kann.
+    fn share(&mut self) {
+        // In jedem Abstand liegt genau eine Entscheidung.
+        let is_time = self.view.tick() % GIFT_INTERVAL < self.style.interval;
+        if self.supplies < GENEROUS || !is_time {
+            return;
+        }
+        let allies = self.view.others().filter(|(id, _)| self.view.is_ally(*id));
+        let poorest = allies.min_by_key(|(id, player)| (player.supplies, *id));
+        if let Some((to, _)) = poorest.filter(|(_, player)| player.supplies < POOR_ALLY) {
+            self.supplies -= GIFT;
+            self.commands.push(Command::Donate { to, supplies: GIFT });
+        }
     }
 
     fn nearest_enemy_structure(&self, from: Vec2) -> Option<Vec2> {
@@ -1453,9 +1504,11 @@ impl<'a> Turn<'a> {
         self.nearest_enemy_structure(from)
             .or_else(|| units.chain(hideouts).min_by_key(|p| distance(*p)))
             .or_else(|| {
+                let starts: Vec<Vec2> = self.enemy_starts().collect();
+                let is_start = |l: &Lookout| starts.contains(&l.at);
                 let lookouts = self.lookouts.iter();
                 lookouts
-                    .min_by_key(|l| (l.seen, !l.is_start, distance(l.at)))
+                    .min_by_key(|l| (l.seen, !is_start(l), distance(l.at)))
                     .map(|l| l.at)
             })
     }
@@ -1528,15 +1581,11 @@ fn lookouts(view: View, home: Vec2) -> Vec<Lookout> {
     let grid = steps(height)
         .flat_map(|y| steps(width).map(move |x| (x, y)))
         .map(|(x, y)| Vec2::from_metres(x, y));
+    let region = view.region(home);
     starts
-        .map(|at| (at, true))
-        .chain(grid.map(|at| (at, false)))
-        .filter(|(at, _)| is_reachable(view, home, Area::around(*at, (1, 1))))
-        .map(|(at, is_start)| Lookout {
-            at,
-            is_start,
-            seen: None,
-        })
+        .chain(grid)
+        .filter(|at| region.touches(Area::around(*at, (1, 1)).grown(4)))
+        .map(|at| Lookout { at, seen: None })
         .collect()
 }
 

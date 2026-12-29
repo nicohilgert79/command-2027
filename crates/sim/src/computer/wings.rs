@@ -173,7 +173,7 @@ impl Turn<'_> {
 
     /// Bewaffnetes Fluggerät des Gegners, das der eigenen Truppe oder Basis zu nahe kommt
     fn airborne_threat(&self) -> Option<EntityId> {
-        let foreign = self.view.units().filter(|u| u.owner != self.player);
+        let foreign = self.view.units().filter(|u| self.view.is_foe(u.owner));
         let flying = foreign.filter(|u| {
             let is_worthy =
                 self.rules.units[u.kind].weapon.is_some() || self.role(u) == Role::CargoPlane;

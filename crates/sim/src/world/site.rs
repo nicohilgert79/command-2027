@@ -83,7 +83,9 @@ impl<'a> Layout<'a> {
     /// Was dieser Spieler weiß.
     pub(super) fn known(world: &'a World, player: PlayerId) -> Self {
         let sight = world.sight_of(player);
-        let own = world.structures.iter().filter(|s| s.owner == player);
+        let teams = world.teams;
+        let own = world.structures.iter();
+        let own = own.filter(|s| teams.are_allied(s.owner, player));
         let structures = own.chain(sight.structures()).collect();
         let depots = sight.depots().iter().collect();
         let foreign = |u: &&Unit| sight.spots_unit(u);

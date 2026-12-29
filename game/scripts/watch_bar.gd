@@ -1,0 +1,82 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name WatchBar
+extends PanelContainer
+## Leiste für Zuschauer und Wiederholungen: Tempo, wessen Sicht gezeigt wird und wie weit die Aufzeichnung
+## ist.
+
+## `player` ist -1, wenn alles zu sehen sein soll.
+signal view_requested(player: int)
+signal leave_requested
+
+const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0, 8.0]
+
+var speed := 1.0
+
+var _title := Menu.heading("", 18)
+var _view := OptionButton.new()
+var _progress := ProgressBar.new()
+var _clock := Menu.note("")
+var _speeds: Array[Button] = []
+
+
+func _init() -> void:
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER_BOTTOM)
+	grow_horizontal = Control.GROW_DIRECTION_BOTH
+	grow_vertical = Control.GROW_DIRECTION_BEGIN
+	offset_top = -16.0
+	offset_bottom = -16.0
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 8)
+	add_child(line)
+	line.add_child(_title)
+	var group := ButtonGroup.new()
+	for step in SPEEDS:
+		var button := Button.new()
+		button.text = "%d×" % int(step) if step > 0.0 else "II"
+		button.tooltip_text = "Tempo" if step > 0.0 else "Anhalten"
+		button.toggle_mode = true
+		button.button_group = group
+		button.focus_mode = Control.FOCUS_NONE
+		button.toggled.connect(func(on: bool) -> void:
+			if on:
+				speed = step)
+		line.add_child(button)
+		_speeds.append(button)
+	_view.focus_mode = Control.FOCUS_NONE
+	_view.item_selected.connect(func(item: int) -> void: view_requested.emit(item - 1))
+	line.add_child(_view)
+	_progress.custom_minimum_size = Vector2(160, 8)
+	_progress.show_percentage = false
+	_progress.max_value = 1.0
+	_progress.step = 0.001
+	_progress.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	line.add_child(_progress)
+	line.add_child(_clock)
+	var leave := Button.new()
+	leave.text = "Beenden"
+	leave.focus_mode = Control.FOCUS_NONE
+	leave.pressed.connect(leave_requested.emit)
+	line.add_child(leave)
+	hide()
+
+
+## `names` nennt die Fraktion jedes Spielers.
+func open(is_replay: bool, names: PackedStringArray, view: int) -> void:
+	_title.text = "Wiederholung" if is_replay else "Zuschauer"
+	_progress.visible = is_replay
+	_clock.visible = is_replay
+	_view.clear()
+	_view.add_item("Alles sehen")
+	for player in names.size():
+		_view.add_item("%s · %s" % [Sides.title(player), names[player]])
+	_view.select(view + 1)
+	_speeds[1].button_pressed = true
+	speed = 1.0
+	show()
+
+
+## Beides in Ticks
+func show_progress(tick: int, end: int) -> void:
+	if end > 0:
+		_progress.value = float(tick) / end
+		_clock.text = "%s / %s" % [Briefing.clock(tick / 30), Briefing.clock(end / 30)]

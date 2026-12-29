@@ -4,7 +4,9 @@
 //! Sie alle müssen dafür stehen. Wer anhält, richtet sich erst ein: Der Trupp lässt seine Drohne
 //! steigen, der Spähwagen tarnt sich, Radar und Störsender fahren ihre Antennen aus.
 
-use super::{EntityId, Event, PlayerId, Sight, TICKS_PER_SECOND, Unit, World};
+use serde::{Deserialize, Serialize};
+
+use super::{EntityId, Event, PlayerId, Players, Sight, TICKS_PER_SECOND, Teams, Unit, World, bit};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Flight, Rules, UnitType};
 
@@ -18,7 +20,7 @@ const TRACE_RADIUS: Fx = Fx::const_from_int(8);
 const DRIFT: (Fx, Fx) = (Fx::const_from_int(14), Fx::const_from_int(30));
 
 /// Fremdes Geschütz, das ein Radar beim Schießen geortet hat.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(super) struct Trace {
     unit: EntityId,
     /// Von hier fiel der Schuss.
@@ -30,24 +32,25 @@ pub(super) struct Trace {
 #[derive(Clone, Copy)]
 pub(super) struct Emitter {
     id: EntityId,
-    owner: PlayerId,
+    /// Wen er stört
+    foes: Players,
     pos: Vec2,
     range: Fx,
 }
 
 impl Emitter {
     fn disturbs(&self, owner: PlayerId, pos: Vec2) -> bool {
-        self.owner != owner && self.pos.is_within(pos, self.range)
+        self.foes & bit(owner) != 0 && self.pos.is_within(pos, self.range)
     }
 }
 
-pub(super) fn emitters(rules: &Rules, units: &[Unit]) -> Vec<Emitter> {
+pub(super) fn emitters(rules: &Rules, teams: Teams, units: &[Unit]) -> Vec<Emitter> {
     let active = units.iter().filter(|u| u.is_outside() && u.is_set_up());
     let emitter = |u: &Unit| {
         let range = rules.units[u.kind].jamming;
         (range > 0).then_some(Emitter {
             id: u.id,
-            owner: u.owner,
+            foes: teams.foes_of(u.owner),
             pos: u.pos,
             range,
         })
@@ -112,7 +115,7 @@ impl Sight {
     /// Hält fest, welche fremden Einheiten sich durch Schüsse oder Störsignale verraten.
     pub(super) fn locate(
         &mut self,
-        player: PlayerId,
+        allies: Players,
         units: &[Unit],
         emitters: &[Emitter],
         tick: u32,
@@ -122,7 +125,7 @@ impl Sight {
             let unit = unit.map(|i| &units[i]);
             tick < t.until && unit.is_some_and(|u| u.pos.is_within(t.pos, TRACE_RADIUS))
         });
-        let foreign = emitters.iter().filter(|e| e.owner != player);
+        let foreign = emitters.iter().filter(|e| e.foes & allies != 0);
         self.located.clear();
         self.located.extend(self.traces.iter().map(|t| t.unit));
         self.located.extend(foreign.map(|e| e.id));
@@ -132,7 +135,7 @@ impl Sight {
     /// Das Radar einer Kommandozentrale zeigt alle fremden Fluggeräte in seinem Umkreis.
     pub(super) fn watch_sky(
         &mut self,
-        player: PlayerId,
+        allies: Players,
         units: &[Unit],
         rules: &Rules,
         watches: &[(Vec2, Fx)],
@@ -140,7 +143,7 @@ impl Sight {
         if watches.is_empty() {
             return;
         }
-        let foreign = units.iter().filter(|u| u.owner != player);
+        let foreign = units.iter().filter(|u| allies & bit(u.owner) == 0);
         let flying = foreign.filter(|u| super::wings::is_aloft(&rules.units[u.kind], u));
         let seen = flying.filter(|u| {
             watches
@@ -185,8 +188,8 @@ impl World {
             };
             let (id, owner, pos) = (gun.id, gun.owner, gun.pos);
             for (player, at, range) in &radars {
-                if *player != owner && at.is_within(pos, *range) {
-                    self.sights[usize::from(player.0)].trace(id, pos, self.tick + TRACE_TICKS);
+                if self.teams.are_foes(*player, owner) && at.is_within(pos, *range) {
+                    self.sights[self.teams.of(*player)].trace(id, pos, self.tick + TRACE_TICKS);
                 }
             }
         }
@@ -199,7 +202,7 @@ impl World {
         if !self.projectiles.iter().any(|p| is_drone(p.weapon)) {
             return;
         }
-        let emitters = emitters(rules, &self.units);
+        let emitters = emitters(rules, self.teams, &self.units);
         for shell in &mut self.projectiles {
             let is_hit = |e: &Emitter| e.disturbs(shell.owner, shell.pos);
             if shell.is_jammed || !is_drone(shell.weapon) || !emitters.iter().any(is_hit) {

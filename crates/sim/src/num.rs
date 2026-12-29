@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Festkomma-Mathematik. Alle Längen sind Meter, alle Geschwindigkeiten Meter pro Tick.
 
+use serde::{Deserialize, Serialize};
+
 use std::ops::{Add, AddAssign, Div, Mul, Neg, Sub, SubAssign};
 
 /// Festkommazahl mit 32 Bit vor und 32 Bit nach dem Komma.
@@ -11,7 +13,7 @@ pub fn percent(value: Fx, percent: i32) -> Fx {
     value * i64::from(percent) / 100
 }
 
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Vec2 {
     pub x: Fx,
     pub y: Fx,
@@ -120,7 +122,7 @@ impl SubAssign for Vec2 {
 }
 
 /// Winkel als Bruchteil einer Umdrehung: 2³² entspricht 360°. Der Überlauf ist gewollt.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Angle(pub u32);
 
 /// atan(2⁻ⁱ) in der Einheit von [`Angle`].

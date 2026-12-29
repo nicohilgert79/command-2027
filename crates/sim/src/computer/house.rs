@@ -17,7 +17,7 @@ impl<'a> Turn<'a> {
     /// Häuser, in denen er einen Gegner weiß
     pub(super) fn enemy_houses(&self) -> impl Iterator<Item = &'a House> {
         let houses = self.view.houses().iter();
-        houses.filter(|h| h.is_standing() && h.holder.is_some_and(|p| p != self.player))
+        houses.filter(|h| h.is_standing() && h.holder.is_some_and(|p| self.view.is_foe(p)))
     }
 
     /// Schickt Trupps aus der Reserve in leere Häuser an der Front, zuerst in die großen. Wer

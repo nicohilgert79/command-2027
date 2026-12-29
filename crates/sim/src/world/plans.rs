@@ -2,6 +2,8 @@
 //! Befehle, die über den nächsten Schritt hinausgehen: Dauerbefehle, Wegpunkte, Streifen, Geleit und
 //! Rückzug.
 
+use serde::{Deserialize, Serialize};
+
 use std::collections::VecDeque;
 
 use super::{EntityId, Order, PlayerId, Route, Unit, World};
@@ -15,7 +17,7 @@ const SHORTEST_PATROL: Fx = Fx::const_from_int(12);
 const MOST_TASKS: usize = 16;
 
 /// Dauerbefehl, der über Aufträge hinweg gilt.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Habit {
     /// Bessert als Pionier von selbst Gebäude in der Nähe aus.
     Tend,
@@ -26,7 +28,7 @@ pub enum Habit {
 }
 
 /// Eingeschaltete Dauerbefehle einer Einheit
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Habits {
     pub tends: bool,
     pub holds: bool,
@@ -34,7 +36,7 @@ pub struct Habits {
 }
 
 /// Auftrag, der erst nach dem laufenden an die Reihe kommt
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Task {
     Move { to: Vec2, attack: bool },
     Attack { target: EntityId },
@@ -42,7 +44,7 @@ pub enum Task {
 }
 
 /// Alles, was eine Einheit nach ihrem laufenden Auftrag noch vorhat
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Plan {
     pub(super) tasks: VecDeque<Task>,
     /// Streife: Was erledigt ist, kommt wieder hinten dran.
@@ -147,10 +149,10 @@ impl World {
         }
     }
 
-    /// Begleitet eine eigene Einheit und bekämpft, was ihr zu nahe kommt.
+    /// Begleitet eine eigene oder verbündete Einheit und bekämpft, was ihr zu nahe kommt.
     pub(super) fn escort(&mut self, player: PlayerId, units: &[EntityId], target: EntityId) {
-        let is_own = |i: usize| self.units[i].owner == player;
-        if self.unit_index(target).is_some_and(is_own) {
+        let is_ally = |i: usize| self.teams.are_allied(self.units[i].owner, player);
+        if self.unit_index(target).is_some_and(is_ally) {
             for index in self.owned(player, units) {
                 if self.units[index].id != target {
                     self.units[index].order = Order::escort(target);

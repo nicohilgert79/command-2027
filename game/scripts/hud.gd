@@ -1,19 +1,13 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Hud
 extends Control
-## Startmenü, Anzeige der Vorräte, Meldungen.
+## Anzeige der Vorräte, Meldungen und alles, was darüber aufgeht: Menü, Handbuch, Auswertung.
 
-signal start_requested(own_faction: int, enemy_faction: int, difficulty: int, map: String)
 signal pause_requested
 signal idle_requested
 signal jump_requested(at: Vector2)
-signal settings_changed
 ## Ein Knopf für einen Schlag wurde gedrückt.
 signal strike_requested(weapon: int)
-## Die Auswertung wurde geschlossen.
-signal results_closed
-## Das Feldhandbuch soll aufgehen.
-signal handbook_requested
 
 ## Tasten für Schläge, eine Reihe über den Tasten zum Bauen
 const STRIKE_KEYS: Array[Key] = [KEY_Y, KEY_U, KEY_I, KEY_O]
@@ -22,10 +16,7 @@ const FEED_LINES := 6
 const GOOD := Color(0.65, 0.88, 0.56)
 const BAD := Color(1.0, 0.52, 0.42)
 
-var settings: Settings
 var _notice_tween: Tween
-var _faction_group := ButtonGroup.new()
-var _map_group := ButtonGroup.new()
 ## Einnahmen der letzten Minute: je Lieferung Spielzeit in Sekunden und Menge.
 var _deliveries: Array[Vector2i] = []
 ## Knöpfe für Schläge nach Waffe.
@@ -34,18 +25,15 @@ var _can_develop := false
 var _ground_info := GroundInfo.new()
 var results := Results.new()
 var handbook := Handbook.new()
+var menu := Menu.new()
+var players := PlayersPanel.new()
+var watch := WatchBar.new()
 
 @onready var panel: CommandPanel = $Selection
 @onready var minimap: Minimap = $Minimap
 @onready var development: Development = $Development
-@onready var _menu: Control = $Menu
-@onready var _message: Label = %Message
-@onready var _factions: HBoxContainer = %Factions
-@onready var _maps: HBoxContainer = %Maps
-@onready var _enemy: OptionButton = %EnemyFaction
-@onready var _difficulty: OptionButton = %Difficulty
-@onready var _start: Button = %Start
-@onready var _resume: Button = %Resume
+@onready var _status: Control = $Status
+@onready var _players: Button = %Players
 @onready var _supplies: Label = %Supplies
 @onready var _income: Label = %Income
 @onready var _power: Label = %Power
@@ -60,19 +48,17 @@ var handbook := Handbook.new()
 
 
 func _ready() -> void:
-	add_child(results)
-	results.closed.connect(results_closed.emit)
-	add_child(handbook)
+	add_child(players)
+	add_child(watch)
 	add_child(_ground_info)
 	move_child(_ground_info, minimap.get_index())
+	add_child(menu)
+	add_child(results)
+	add_child(handbook)
 	# Die Höhe des Textes steht erst nach dem Umbruch fest.
 	_ground_info.resized.connect(_place_ground_info)
-	_start.pressed.connect(_request_start)
-	_resume.pressed.connect(pause_requested.emit)
 	(%Pause as Button).pressed.connect(pause_requested.emit)
-	(%Quit as Button).pressed.connect(func() -> void: get_tree().quit())
-	(%ShowHelp as Button).pressed.connect(handbook_requested.emit)
-	(%ShowSettings as Button).toggled.connect(func(on: bool) -> void: (%Settings as Control).visible = on)
+	_players.pressed.connect(toggle_players)
 	_idle.pressed.connect(idle_requested.emit)
 	_points.pressed.connect(toggle_development)
 	_points.tooltip_text = "Punkte für zerstörte Gegner. Öffnet die Entwicklung  [%s]" % ActionButton.key_name(KEY_R)
@@ -86,79 +72,18 @@ static func format_number(value: int) -> String:
 	return text
 
 
-## `pictures` zeigt je Fraktion ein typisches Fahrzeug.
-func set_choices(factions: PackedStringArray, pictures: Array[Texture2D], difficulties: PackedStringArray) -> void:
-	for i in factions.size():
-		var card := FactionCard.new(factions[i], Briefing.FACTIONS[i], pictures[i], _faction_group)
-		_factions.add_child(card)
-		_enemy.add_icon_item(Briefing.FACTIONS[i].flag, factions[i])
-	_enemy.add_item("Zufällig")
-	(_factions.get_child(1) as FactionCard).button_pressed = true
-	_enemy.select(_enemy.item_count - 1)
-	for difficulty in difficulties:
-		_difficulty.add_item(difficulty)
-	_difficulty.select(1)
-	for map in Landscapes.MAPS:
-		_maps.add_child(MapCard.new(Landscapes.read(map), _map_group))
-	(_maps.get_child(0) as MapCard).button_pressed = true
-
-
-func set_settings(value: Settings) -> void:
-	settings = value
-	var quality: OptionButton = %Quality
-	for title in Settings.QUALITIES:
-		quality.add_item(title)
-	quality.select(settings.quality)
-	quality.item_selected.connect(func(index: int) -> void: _change("quality", index))
-	var scales: OptionButton = %Scale
-	for step in Settings.SCALES:
-		scales.add_item("%d %%" % roundi(step * 100))
-		if is_equal_approx(step, settings.scale):
-			scales.select(scales.item_count - 1)
-	scales.item_selected.connect(func(index: int) -> void: _change("scale", Settings.SCALES[index]))
-	var volume: HSlider = %Volume
-	volume.value = settings.volume * 100.0
-	volume.value_changed.connect(func(percent: float) -> void: _change("volume", percent / 100.0))
-	var speed: HSlider = %ScrollSpeed
-	speed.value = settings.scroll_speed * 100.0
-	speed.value_changed.connect(func(percent: float) -> void: _change("scroll_speed", percent / 100.0))
-	var fullscreen: CheckBox = %Fullscreen
-	fullscreen.button_pressed = settings.fullscreen
-	fullscreen.toggled.connect(func(on: bool) -> void: _change("fullscreen", on))
-	var edge: CheckBox = %EdgeScroll
-	edge.button_pressed = settings.edge_scroll
-	edge.toggled.connect(func(on: bool) -> void: _change("edge_scroll", on))
-
-
 func toggle_fullscreen() -> void:
-	var fullscreen: CheckBox = %Fullscreen
+	var fullscreen := menu.settings_page.fullscreen
 	fullscreen.button_pressed = not fullscreen.button_pressed
-
-
-func _change(key: String, value: Variant) -> void:
-	settings.set(key, value)
-	settings.save()
-	settings_changed.emit()
-
-
-func _request_start() -> void:
-	var own := _faction_group.get_pressed_button().get_index()
-	var enemy := _enemy.selected
-	if enemy == _enemy.item_count - 1:
-		enemy = randi() % (_enemy.item_count - 1)
-	start_requested.emit(own, enemy, _difficulty.selected, Landscapes.MAPS[_map_group.get_pressed_button().get_index()])
 
 
 ## `can_resume` bietet an, die laufende Partie fortzusetzen.
 func show_menu(message: String, can_resume := false) -> void:
-	_message.text = message
-	_resume.visible = can_resume
-	_start.text = "Neues Gefecht" if can_resume else "Gefecht beginnen"
-	_menu.show()
+	menu.open(message, can_resume)
 
 
 func hide_menu() -> void:
-	_menu.hide()
+	menu.hide()
 	results.hide()
 
 
@@ -168,6 +93,9 @@ func reset(faction: int) -> void:
 	_strike_buttons.clear()
 	_can_develop = false
 	development.reset(faction)
+	players.hide()
+	watch.hide()
+	_players.visible = Sides.seats.size() > 2
 	for button in _strikes.get_children():
 		button.queue_free()
 	for line in _feed.get_children():
@@ -210,6 +138,18 @@ func show_power(power: Vector2i) -> void:
 
 func toggle_development() -> void:
 	development.visible = not development.visible
+	players.hide()
+
+
+func toggle_players() -> void:
+	players.visible = not players.visible
+	development.hide()
+
+
+## Vorräte, Schläge und Entwicklung gehören zu einem Spieler. Wer alles sieht, braucht sie nicht.
+func show_stores(on: bool) -> void:
+	_status.visible = on
+	_strikes.visible = on
 
 
 ## `states` stammt aus `RtsSimulation.upgrade_states`.

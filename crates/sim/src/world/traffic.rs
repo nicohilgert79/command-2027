@@ -5,9 +5,11 @@
 //! wie nahe es dabei den anderen in den nächsten anderthalb Sekunden käme. Alle weichen lieber nach
 //! rechts aus, deshalb kommen Entgegenkommende aneinander vorbei.
 
+use serde::{Deserialize, Serialize};
+
 use std::cell::RefCell;
 
-use super::{EntityId, Order, PlayerId, TICKS_PER_SECOND, Unit};
+use super::{EntityId, Order, TICKS_PER_SECOND, Teams, Unit};
 use crate::map::{Gait, Map};
 use crate::num::{Fx, Vec2, percent};
 use crate::rules::{Mobility, Role, Rules, UnitType};
@@ -112,7 +114,7 @@ pub(super) fn overlap(
 /// Was ein Fahrer von einem anderen Fahrzeug weiß.
 struct Car {
     id: EntityId,
-    owner: PlayerId,
+    team: usize,
     pos: Vec2,
     velocity: Vec2,
     heading: Vec2,
@@ -144,6 +146,7 @@ struct Request {
 /// Die Karte mit allen, die am Boden unterwegs sind.
 pub(super) struct Road<'a> {
     pub map: &'a Map,
+    teams: Teams,
     cars: Vec<Car>,
     requests: RefCell<Vec<Request>>,
 }
@@ -156,7 +159,7 @@ pub(super) struct Course {
 }
 
 /// Zustand am Steuer
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 pub(super) struct Helm {
     /// Seite, zu der die Einheit gerade ausweicht: 1 rechts, -1 links.
     swerve: i32,
@@ -185,7 +188,7 @@ pub(super) struct Helm {
 }
 
 /// Platz machen und danach zurückkehren
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub(super) struct Aside {
     pub path: Vec<Vec2>,
     pub wait: u32,
@@ -220,7 +223,7 @@ fn extent(shape: Shape, heading: Vec2, direction: Vec2) -> (Fx, Fx) {
 }
 
 impl<'a> Road<'a> {
-    pub fn new(map: &'a Map, rules: &Rules, units: &[Unit]) -> Self {
+    pub fn new(map: &'a Map, rules: &Rules, teams: Teams, units: &[Unit]) -> Self {
         let on_ground = units.iter().filter(|u| !rules.units[u.kind].flies());
         let cars = on_ground.filter(|u| u.is_outside()).map(|unit| {
             let is_idle = matches!(unit.order, Order::Idle);
@@ -228,7 +231,7 @@ impl<'a> Road<'a> {
             let gait = rules.units[unit.kind].gait();
             Car {
                 id: unit.id,
-                owner: unit.owner,
+                team: teams.of(unit.owner),
                 pos: unit.pos,
                 velocity: unit.velocity,
                 heading: unit.heading.unit(),
@@ -239,6 +242,7 @@ impl<'a> Road<'a> {
         });
         Self {
             map,
+            teams,
             cars: cars.collect(),
             requests: RefCell::default(),
         }
@@ -271,7 +275,7 @@ impl<'a> Road<'a> {
         let shape = Shape::of(kind);
         let near: Vec<&Car> = (self.cars.iter())
             .filter(|c| c.id != me.id && c.pos.is_within(me.pos, LOOK_AHEAD))
-            .filter(|c| me.squeeze == 0 || c.owner != me.owner)
+            .filter(|c| me.squeeze == 0 || c.team != self.teams.of(me.owner))
             .filter(|c| dot(c.pos - me.pos, aim) > -shape.length)
             .collect();
         if near.is_empty() {
@@ -362,9 +366,12 @@ impl<'a> Road<'a> {
         hits.next().map_or(0, |(_, cost)| cost)
     }
 
-    /// Bittet untätige eigene Fahrzeuge auf dem geraden Weg um Platz.
+    /// Bittet untätige Fahrzeuge des eigenen Teams auf dem geraden Weg um Platz.
     fn ask(&self, me: &Unit, shape: Shape, aim: Vec2, near: &[&Car]) {
-        for car in near.iter().filter(|c| c.can_yield && c.owner == me.owner) {
+        for car in near
+            .iter()
+            .filter(|c| c.can_yield && c.team == self.teams.of(me.owner))
+        {
             let way = car.pos - me.pos;
             let gap = shape.width + car.shape.length + MARGIN;
             if (Fx::ZERO..ASK_DISTANCE).contains(&dot(way, aim)) && dot(way, aim.perp()).abs() < gap

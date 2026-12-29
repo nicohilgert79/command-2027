@@ -2,12 +2,20 @@
 extends Node3D
 ## Verbindet Simulation, Darstellung und Bedienung.
 
+## Wer an diesem Rechner spielt, sitzt immer auf dem ersten Platz.
 const PLAYER := 0
+## Steht statt eines Spielers, wenn jemand nur zuschaut.
+const NOBODY := 255
+## Ticks zwischen zwei automatischen Spielständen
+const AUTOSAVE_INTERVAL := 5 * 60 * 30
+## So oft wird nachgesehen, wer noch lebt.
+const ROLL_CALL := 10
 ## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
 const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
 const PLAN_INTERVAL := 15
 
+const GREETING := "Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört."
 const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses"]
 
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
@@ -21,8 +29,17 @@ var _power_short := false
 var _settings := Settings.new()
 ## Fraktion jedes Spielers der laufenden Partie
 var _factions: Array[int] = []
-## Karte der nächsten Partie, eine aus `Landscapes.MAPS`.
+## Karte der nächsten Partie, eine aus `Landscapes.all`.
 var map := Landscapes.MAPS[0]
+## Spieler, dessen Vorräte und Meldungen zu sehen sind, sonst `NOBODY`
+var _me := PLAYER
+## Gibt niemand mehr Befehle, weil das eine Wiederholung ist oder der Spieler nur zuschaut?
+var _watching := false
+## Die Partie kam aus dem Menü und wird deshalb gesichert.
+var _keeps := false
+var _next_save := 0
+## Die Auswertung war schon zu sehen.
+var _is_over := false
 
 ## Zuletzt mit Tab gewählter Arbeiter.
 var _last_idle := -1
@@ -74,24 +91,44 @@ func _ready() -> void:
 	_hud.minimap.world = _world
 	_hud.minimap.order_requested.connect(_commander.order_to)
 	_connect_panel()
-	_hud.start_requested.connect(func(own: int, enemy: int, difficulty: int, wanted: String) -> void:
-		map = wanted
-		start(own, enemy, difficulty))
 	_hud.pause_requested.connect(_toggle_pause)
 	_hud.idle_requested.connect(_next_idle)
-	_hud.results_closed.connect(_hud.show_menu.bind("Bereit für das nächste Gefecht?"))
 	_hud.jump_requested.connect(_jump)
 	_hud.strike_requested.connect(_commander.aim)
-	_hud.handbook_requested.connect(_open_handbook)
 	_hud.handbook.closed.connect(_close_handbook)
-	_hud.set_settings(_settings)
-	_hud.settings_changed.connect(_apply_settings)
+	_connect_menu()
 	_apply_settings()
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
 	start(1, 3, 1)
 	_set_running(false)
-	_hud.set_choices(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
-	_hud.show_menu("Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört.")
+	_hud.menu.lobby.fill(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
+	_hud.show_menu(GREETING)
+
+
+func _connect_menu() -> void:
+	var menu := _hud.menu
+	menu.settings_page.fill(_settings)
+	menu.settings_page.changed.connect(_apply_settings)
+	menu.start_requested.connect(func(wanted: String, seats: Array[Dictionary], supplies: int) -> void:
+		map = wanted
+		begin(seats, supplies)
+		_keeps = _running)
+	menu.resume_requested.connect(_toggle_pause)
+	menu.save_requested.connect(func(title: String) -> void: _save(Saves.fresh_name(), title))
+	menu.load_requested.connect(_load)
+	menu.replay_requested.connect(func(file: String) -> void:
+		if _load(file, false):
+			_replay())
+	menu.leave_requested.connect(_leave)
+	menu.handbook_requested.connect(_open_handbook)
+	_hud.players.donation_requested.connect(func(to: int, supplies: int) -> void: _simulation.order_donate(PLAYER, to, supplies))
+	_hud.watch.view_requested.connect(_watch)
+	_hud.watch.leave_requested.connect(_leave)
+	_hud.results.closed.connect(_hud.show_menu.bind("Bereit für das nächste Gefecht?"))
+	_hud.results.replay_requested.connect(_replay)
+	_hud.results.watch_requested.connect(func() -> void:
+		_watch(-1)
+		_set_running(true))
 
 
 func _connect_panel() -> void:
@@ -156,20 +193,51 @@ func _hold_mouse() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_CONFINED if _running and _settings.fullscreen else Input.MOUSE_MODE_VISIBLE
 
 
-## `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1 bleibt der Gegner untätig.
+## Kurzform für ein Gefecht zu zweit. `difficulty` zählt wie `RtsSimulation.difficulty_names`, bei -1
+## bleibt der Gegner untätig.
 func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
-	_simulation.viewer = PLAYER
-	var cells := Landscapes.read(map)
-	var error := _simulation.start(_scenario, cells, [own_faction, enemy_faction], difficulty, match_seed if match_seed >= 0 else randi())
+	begin([
+		{faction = own_faction, team = 0, start = 0, computer = -1, color = 0},
+		{faction = enemy_faction, team = 0, start = 1, computer = difficulty, color = 1},
+	])
+
+
+## Beginnt eine Partie auf der Karte `map`. `seats` ist wie in `Lobby.resolve` aufgebaut, bei `supplies` 0
+## gilt der Nachschub aus dem Szenario. Sitzt auf dem ersten Platz ein Computer, schaut der Spieler zu.
+func begin(seats: Array[Dictionary], supplies := 0) -> void:
+	var scenario := _scenario
+	if supplies > 0:
+		scenario = RegEx.create_from_string("\\bsupplies: *\\d+").sub(scenario, "supplies: %d" % supplies)
+	var error := _simulation.start(scenario, Landscapes.read(map), seats, match_seed if match_seed >= 0 else randi())
 	if error:
 		_hud.show_menu(error)
 		return
-	_factions = [own_faction, enemy_faction]
+	_keeps = false
+	_open(seats, PLAYER if seats[0].computer < 0 else -1)
+
+
+## Baut alles für die Partie auf, die gerade in der Simulation liegt. `own` ist der Platz des Spielers oder
+## -1, wenn er zuschaut.
+func _open(seats: Array[Dictionary], own: int) -> void:
+	Sides.own = own
+	Sides.seats = seats
+	var players := _simulation.players()
+	_factions.clear()
+	for player in players.size():
+		seats[player].team = players[player].team
+		_factions.append(players[player].faction)
+	_watching = own < 0 or _simulation.is_replay()
+	_me = own if own >= 0 else NOBODY
+	_is_over = false
+	_simulation.look_as(own)
+	var cells := _simulation.map_text()
 	_world.reset(_factions)
 	_world.prepare_models()
 	_commander.reset()
-	_hud.reset(own_faction)
+	_commander.player = NOBODY if _watching else _me
+	_hud.reset(_factions[maxi(own, 0)])
 	_next_alarm = 0
+	_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
 	_battlefield.build(cells)
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
 	_world.effects.reset()
@@ -180,12 +248,96 @@ func start(own_faction: int, enemy_faction: int, difficulty: int) -> void:
 	_world.sync(_simulation)
 
 	_camera.bounds = Rect2(Vector2.ZERO, _battlefield.size)
+	var home: Vector2 = players[maxi(own, 0)].start
 	for structure: StructureView in _world.structures.values():
-		if structure.player == PLAYER:
-			# Etwas unterhalb der Mitte, dort stehen die Fahrzeuge vor dem Tor
-			_camera.look_at_point(structure.position + Vector3(0.0, 0.0, 14.0), 0.0)
+		if structure.player == maxi(own, 0):
+			home = Vector2(structure.position.x, structure.position.z)
+			break
+	# Etwas unterhalb der Mitte, dort stehen die Fahrzeuge vor dem Tor
+	_camera.look_at_point(Vector3(home.x, 0.0, home.y + 14.0), 0.0)
+	_hud.show_stores(_me != NOBODY)
+	if _watching:
+		_hud.watch.open(_simulation.is_replay(), _faction_titles(), own)
 	_set_running(true)
 	_update_interface()
+
+
+func _faction_titles() -> PackedStringArray:
+	var names := _simulation.faction_names()
+	return PackedStringArray(_factions.map(func(faction: int) -> String: return names[faction]))
+
+
+## Zeigt von jetzt an die Sicht dieses Spielers, bei -1 die ganze Karte. Befehle gibt es dann keine mehr.
+func _watch(player: int) -> void:
+	_watching = true
+	_me = player if player >= 0 else NOBODY
+	_simulation.look_as(player)
+	_commander.reset()
+	_commander.player = NOBODY
+	_hud.show_stores(player >= 0)
+	if not _hud.watch.visible:
+		_hud.watch.open(false, _faction_titles(), player)
+	_world.sync(_simulation)
+	_fog.show_light(_simulation.fog())
+
+
+func _save(file: String, title := "") -> bool:
+	var landscape := Landscapes.about(_simulation.map_text())
+	var is_saved := Saves.write(file, _simulation, {
+		title = title if title else "%s, %s" % [landscape.name, Briefing.clock(_seconds())],
+		map = landscape.name, seconds = _seconds(), seats = Sides.seats, own = Sides.own, is_over = _is_over or _simulation.is_replay(),
+	})
+	if not is_saved:
+		_hud.notify("Speichern hat nicht geklappt.")
+	return is_saved
+
+
+## Mit `opens` false wird der Stand nur in die Simulation geladen, zum Beispiel für eine Wiederholung.
+func _load(file: String, opens := true) -> bool:
+	var notes := Saves.read_notes(file)
+	var error := "Den Spielstand gibt es nicht mehr."
+	if notes:
+		error = _simulation.load(Saves.read_state(file))
+	if not error and notes.seats.size() != _simulation.players().size():
+		error = "Der Spielstand ist beschädigt."
+	if error:
+		_hud.show_menu(error)
+		return false
+	var seats: Array[Dictionary] = []
+	seats.assign(notes.seats)
+	Sides.seats = seats
+	Sides.own = clampi(notes.own, -1, seats.size() - 1)
+	if opens:
+		_open(seats, Sides.own)
+		_keeps = true
+	return true
+
+
+## Zeigt die Partie, die gerade geladen ist, noch einmal von vorn.
+func _replay() -> void:
+	var error := _simulation.replay()
+	if error:
+		_hud.show_menu(error)
+		return
+	_keeps = false
+	_open(Sides.seats, Sides.own)
+
+
+## Zurück ins Hauptmenü. Die Aufzeichnung bleibt als letzte Partie erhalten.
+func _leave() -> void:
+	_keep_record()
+	_is_over = true
+	_set_running(false)
+	_hud.watch.hide()
+	_hud.show_menu(GREETING)
+
+
+func _keep_record() -> void:
+	if _keeps and not _simulation.is_replay():
+		_keeps = false
+		_is_over = true
+		_save(Saves.LAST)
+		Saves.erase(Saves.AUTO)
 
 
 func _process(delta: float) -> void:
@@ -193,6 +345,8 @@ func _process(delta: float) -> void:
 		if _simulation.winner() >= 0:
 			_world.effects.advance(delta)
 		return
+	if _watching:
+		delta *= _hud.watch.speed
 	_simulation.advance(delta)
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
 	var produced: Array[int] = []
@@ -214,13 +368,15 @@ func _process(delta: float) -> void:
 				_promote(event)
 			"researched":
 				_celebrate(event.upgrade)
+			"donated":
+				_report_donation(event)
 			"strike":
 				_announce_strike(event)
 			"jammed":
 				_report_jamming(event)
 			"delivered":
 				var source := _world.deliverer(event.by)
-				if source and source.player == PLAYER:
+				if source and source.player == _me:
 					_hud.add_income(event.supplies, _seconds())
 			"occupied":
 				_report_landmark(event)
@@ -236,29 +392,71 @@ func _process(delta: float) -> void:
 	_fog.show_light(_simulation.fog())
 	_update_interface()
 
+	if _keeps and _simulation.tick() >= _next_save:
+		_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
+		_save(Saves.AUTO)
+	_check_outcome()
+
+
+## Ist die Partie entschieden, für alle oder wenigstens für den Spieler?
+func _check_outcome() -> void:
 	var winner := _simulation.winner()
+	if _simulation.is_replay():
+		_hud.watch.show_progress(_simulation.tick(), _simulation.last_tick())
+		if _simulation.tick() < _simulation.last_tick():
+			return
+		if winner < 0:
+			_set_running(false)
+			_hud.watch.hide()
+			_hud.show_menu("Hier endet die Aufzeichnung.")
+			return
 	if winner >= 0:
 		_set_running(false)
+		_is_over = true
+		_keep_record()
 		_reveal()
-		_show_results(winner == PLAYER)
+		_show_results(winner, false)
+		return
+	if _watching or _simulation.tick() % ROLL_CALL > 0:
+		return
+	var players := _simulation.players()
+	if players[PLAYER].is_alive:
+		return
+	if range(players.size()).any(func(p: int) -> bool: return players[p].is_alive and Sides.are_allied(p, PLAYER)):
+		_watch(PLAYER)
+		_hud.notify("Deine Truppen sind geschlagen. Deine Verbündeten kämpfen weiter.")
+		_sounds.signal_with("lost")
+	else:
+		_set_running(false)
+		_show_results(-1, true)
 
 
-func _show_results(won: bool) -> void:
+## `winner` ist -1, wenn nur der Spieler ausgeschieden ist und andere weiterkämpfen.
+func _show_results(winner: int, can_watch: bool) -> void:
 	var names := PackedStringArray()
 	var records: Array[Dictionary] = []
 	var histories: Array[PackedFloat32Array] = []
-	for player in 2:
+	for player in _factions.size():
 		names.append(_simulation.faction_names()[_factions[player]])
 		records.append(_simulation.record(player))
 		histories.append(_simulation.history(player))
-	if names[0] == names[1]:
-		names[1] += " (Gegner)"
 	var best := ""
+	var clock := Briefing.clock(_seconds())
+	if Sides.own < 0:
+		var team := range(_factions.size()).filter(func(player: int) -> bool: return Sides.are_allied(player, winner))
+		var heroes := PackedStringArray(team.map(func(player: int) -> String: return "%s (%s)" % [Sides.title(player), names[player]]))
+		_sounds.signal_with("victory")
+		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], names, records, histories, best, can_watch)
+		return
 	var own := records[PLAYER]
 	if own.best_kind >= 0:
 		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
+	var won := winner >= 0 and Sides.are_allied(winner, PLAYER)
+	var foes := "Der Gegner hat" if Sides.foes_of(PLAYER).size() == 1 else "Die Gegner haben"
+	var losers := "Ihr habt" if Sides.foes_of(PLAYER).size() < _factions.size() - 1 else "Du hast"
 	_sounds.signal_with("victory" if won else "defeat")
-	_hud.results.show_results(won, _seconds(), names, records, histories, best)
+	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
+		"%s nach %s Minuten %s." % [foes if won else losers, clock, "nichts mehr" if won else "alles verloren"], names, records, histories, best, can_watch)
 
 
 func _promote(event: Dictionary) -> void:
@@ -299,18 +497,28 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		get_viewport().set_input_as_handled()
 	if event.is_action_pressed("development") and _running:
 		_hud.toggle_development()
+	if event.is_action_pressed("players") and _running:
+		_hud.toggle_players()
+	if event.is_action_pressed("quick_save") and _running and not _simulation.is_replay():
+		if _save(Saves.QUICK):
+			_hud.notify("Gespeichert. F9 kehrt hierher zurück.")
+	if event.is_action_pressed("quick_load") and not Saves.read_notes(Saves.QUICK).is_empty():
+		_load(Saves.QUICK)
 	if event.is_action_pressed("menu"):
-		if _running and _hud.development.visible:
+		if _hud.menu.visible and _hud.menu.go_back():
+			return
+		if _running and (_hud.development.visible or _hud.players.visible):
 			_hud.development.hide()
+			_hud.players.hide()
 		else:
 			_toggle_pause()
 
 
 func _toggle_pause() -> void:
-	if not _world.structure_types.is_empty() and _simulation.winner() < 0:
+	if not _world.structure_types.is_empty() and not _is_over and not _hud.results.visible and (_running or _hud.menu.can_resume):
 		_set_running(not _running)
 		if not _running:
-			_hud.show_menu("Pause. Esc setzt das Gefecht fort.", true)
+			_hud.show_menu("Pause. Esc setzt fort.", true)
 
 
 ## Schlägt nach, was ausgewählt ist, und hält so lange das Gefecht an.
@@ -322,12 +530,14 @@ func _open_handbook() -> void:
 	_reading = _running
 	if _running:
 		_set_running(false)
+	var foes := Sides.foes_of(PLAYER)
+	var enemy := _factions[foes[0] if foes else 1]
 	if structure:
-		_hud.handbook.open_structure(structure.kind, _factions[PLAYER], _factions[1])
+		_hud.handbook.open_structure(structure.kind, _factions[PLAYER], enemy)
 	elif units:
-		_hud.handbook.open_unit(units[0].kind, _factions[1])
+		_hud.handbook.open_unit(units[0].kind, enemy)
 	else:
-		_hud.handbook.open(_factions[PLAYER], _factions[1])
+		_hud.handbook.open(_factions[PLAYER], enemy)
 
 
 func _close_handbook() -> void:
@@ -342,7 +552,7 @@ func _jump(at: Vector2) -> void:
 
 ## Wählt reihum Pioniere und Transporter aus, die nichts zu tun haben.
 func _next_idle() -> void:
-	var ids := Array(_simulation.idle_workers(PLAYER)).filter(func(id: int) -> bool: return _world.vehicles.has(id))
+	var ids := Array(_simulation.idle_workers(_me)).filter(func(id: int) -> bool: return _world.vehicles.has(id))
 	if ids.is_empty():
 		return
 	var later := ids.filter(func(id: int) -> bool: return id > _last_idle)
@@ -368,31 +578,38 @@ func _set_running(value: bool) -> void:
 	else:
 		_hud.panel.hide()
 		_hud.development.hide()
+		_hud.players.hide()
 
 
 func _update_interface() -> void:
 	_camera.covered = maxf(_hud.panel.size.y if _hud.panel.visible else 0.0, _hud.minimap.size.y) + 16.0
-	var supplies := _simulation.supplies(PLAYER)
+	if _hud.players.visible:
+		_hud.players.update(_simulation.players(), _simulation.faction_names(), _simulation.difficulty_names(), _simulation.supplies(PLAYER) if not _watching else 0)
+	if _me == NOBODY:
+		_hud.panel.show_selection(_commander.selection(), null, {}, null)
+		_show_ground()
+		return
+	var supplies := _simulation.supplies(_me)
 	_hud.show_supplies(supplies)
 	_hud.show_time(_seconds())
-	_hud.show_units(_commander.unit_count(), _simulation.idle_workers(PLAYER).size())
-	var power := _simulation.power(PLAYER)
+	_hud.show_units(_commander.unit_count(_me), 0 if _watching else _simulation.idle_workers(_me).size())
+	var power := _simulation.power(_me)
 	_hud.show_power(power)
-	var is_powered := _simulation.is_powered(PLAYER)
+	var is_powered := _simulation.is_powered(_me)
 	if power.x < power.y and not _power_short:
 		_hud.notify("Strommangel! Deine Werke arbeiten langsamer, %s." % ("Stellungen und Werkstätten laufen mit Notstrom" if is_powered else "Flugabwehr und Werkstätten ruhen"))
 		_sounds.signal_with("lost")
 	_power_short = power.x < power.y
 	_hud.panel.power_short = _power_short
 	_hud.panel.backed_up = is_powered
-	_world.show_blackout(PLAYER, not is_powered)
-	_hud.show_development(_simulation.points(PLAYER), _simulation.upgrade_states(PLAYER))
-	_hud.show_strikes(_simulation.strikes(PLAYER), _world.weapon_types, _commander.aiming)
+	_world.show_blackout(_me, not is_powered)
+	_hud.show_development(_simulation.points(_me), _simulation.upgrade_states(_me))
+	_hud.show_strikes(_simulation.strikes(_me), _world.weapon_types, _commander.aiming)
 	var structure := _commander.selected_structure()
 	_hud.panel.mission = _commander.mission
 	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure), _commander.selected_house())
 	_show_ground()
-	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(PLAYER, kind))
+	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(_me, kind))
 
 
 ## Was es kostet, den gewählten Förderturm anzuschließen. Die Suche nach dem Weg lohnt nicht in jedem
@@ -402,7 +619,7 @@ func _pipeline_plan(structure: StructureView) -> Dictionary:
 		_plan = {}
 		return _plan
 	if _plan.is_empty() or _plan_for != structure.id or _simulation.tick() - _plan_tick >= PLAN_INTERVAL:
-		_plan = _simulation.pipeline_plan(PLAYER, structure.id)
+		_plan = _simulation.pipeline_plan(_me, structure.id)
 		_plan_for = structure.id
 		_plan_tick = _simulation.tick()
 	return _plan
@@ -426,14 +643,27 @@ func _report_landmark(event: Dictionary) -> void:
 	if not landmark:
 		return
 	var at := Vector2(landmark.position.x, landmark.position.z)
-	if event.player == PLAYER:
+	if event.player == _me:
 		_hud.report(preload("res://assets/icons/done.svg"), "%s besetzt" % landmark.type.name, at)
 		_sounds.signal_with("done")
-	elif event.previous == PLAYER:
+	elif event.previous == _me:
 		_hud.report(preload("res://assets/icons/lost.svg"), "%s verloren" % landmark.type.name, at, Hud.BAD)
 		_sounds.signal_with("lost")
+	elif Sides.are_allied(event.player, _me):
+		_hud.report(preload("res://assets/icons/done.svg"), "Verbündete haben etwas besetzt: %s" % landmark.type.name, at)
+	elif _me == NOBODY:
+		_hud.report(preload("res://assets/icons/done.svg"), "%s hat besetzt: %s" % [Sides.title(event.player), landmark.type.name], at)
 	else:
 		_hud.report(preload("res://assets/icons/alert.svg"), "Der Gegner hat etwas besetzt: %s" % landmark.type.name, at, Hud.BAD)
+
+
+func _report_donation(event: Dictionary) -> void:
+	var amount := Hud.format_number(event.supplies)
+	if event.to == _me:
+		_hud.notify("%s schenkt dir %s Nachschub." % [Sides.title(event.from), amount])
+		_sounds.signal_with("done")
+	elif event.from == _me:
+		_hud.notify("%s Nachschub an %s übergeben." % [amount, Sides.title(event.to)])
 
 
 func _show_ground() -> void:
@@ -451,7 +681,7 @@ func _celebrate(index: int) -> void:
 	_hud.notify("Entwickelt: %s" % upgrade.name)
 	_sounds.signal_with("promoted")
 	for structure: StructureView in _world.structures.values():
-		if structure.player == PLAYER:
+		if structure.player == _me:
 			_hud.report(UpgradeCard.STAR, "%s entwickelt" % upgrade.name, Vector2(structure.position.x, structure.position.z), UpgradeCard.GOLD)
 			return
 
@@ -459,9 +689,11 @@ func _celebrate(index: int) -> void:
 ## Vor Schlägen werden beide Seiten gewarnt.
 func _announce_strike(event: Dictionary) -> void:
 	var weapon := _world.weapon_types[event.weapon]
-	var own: bool = event.player == PLAYER
-	_commander.warn(event.position, event.weapon, own)
-	if own:
+	var own: bool = event.player == _me
+	_commander.warn(event.position, event.weapon, own or Sides.are_allied(event.player, _me))
+	if _me == NOBODY or Sides.are_allied(event.player, _me) and not own:
+		_hud.report(preload("res://assets/icons/attack.svg"), "%s: %s unterwegs" % [Sides.title(event.player), weapon.name], event.position)
+	elif own:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s unterwegs" % weapon.name, event.position)
 	else:
 		_hud.notify("Achtung, Beschuss: %s!" % weapon.name)
@@ -471,14 +703,16 @@ func _announce_strike(event: Dictionary) -> void:
 
 
 func _report_jamming(event: Dictionary) -> void:
-	var own: bool = event.player == PLAYER
+	var own: bool = event.player == _me
+	if _me == NOBODY or not own and Sides.are_allied(event.player, _me):
+		return
 	_hud.report(preload("res://assets/icons/jammed.svg"), "Dein Drohnenschlag ist gestört" if own else "Drohne abgelenkt", event.position, Hud.BAD if own else Hud.GOOD)
 
 
 ## Meldet ein fertiges Gebäude oder seinen Ausbau.
 func _announce(id: int, is_annex := false) -> void:
 	var structure: StructureView = _world.structures.get(id)
-	if structure and structure.player == PLAYER:
+	if structure and structure.player == _me:
 		var title: String = structure.planned_annex().name if is_annex else structure.type.name
 		_hud.report(preload("res://assets/icons/done.svg"), "%s fertiggestellt" % title, Vector2(structure.position.x, structure.position.z))
 		_sounds.signal_with("done")
@@ -489,7 +723,7 @@ func _mourn(id: int) -> void:
 	var lost: EntityView = _world.vehicles.get(id)
 	if not lost:
 		lost = _world.structures.get(id)
-	if lost and lost.player == PLAYER:
+	if lost and lost.player == _me:
 		_report(preload("res://assets/icons/lost.svg"), "%s verloren", lost, Hud.BAD)
 		_sounds.signal_with("lost")
 
@@ -504,16 +738,16 @@ func _warn(hit: int) -> void:
 		return
 	var text := ""
 	var target: EntityView = null
-	if _world.structures.has(hit) and _world.structures[hit].player == PLAYER:
+	if _world.structures.has(hit) and _world.structures[hit].player == _me:
 		target = _world.structures[hit]
 		text = "Deine Basis wird angegriffen!"
-	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit].type.hauls:
+	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == _me and _world.vehicles[hit].type.hauls:
 		target = _world.vehicles[hit]
 		text = "Deine Transporter werden angegriffen!"
-	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == PLAYER and _world.vehicles[hit] is TransportView:
+	elif _world.vehicles.has(hit) and _world.vehicles[hit].player == _me and _world.vehicles[hit] is TransportView:
 		target = _world.vehicles[hit]
 		text = "Dein Transportflugzeug wird beschossen!"
-	elif _world.pipes.has(hit) and _world.pipes[hit].player == PLAYER:
+	elif _world.pipes.has(hit) and _world.pipes[hit].player == _me:
 		target = _world.pipes[hit]
 		text = "Deine Pipeline wird angegriffen!"
 	if target:

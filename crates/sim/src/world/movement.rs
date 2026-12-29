@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahren: Aufträge, Wege, Ausweichen.
 
+use serde::{Deserialize, Serialize};
+
 use super::traffic::{self, Helm, Road, Shape};
 use super::{Contact, EntityId, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World};
 use super::{Place, base, find, progress, supply};
@@ -75,13 +77,13 @@ const BACKING_TICKS: u32 = 24;
 const SQUEEZE_TICKS: u32 = 3 * TICKS_PER_SECOND;
 
 /// Weg zu einem Ziel, das sich bewegen oder verschwinden kann. Er wird jede Sekunde erneuert.
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 pub struct Route {
     pub(super) path: Vec<Vec2>,
     renew_in: u32,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub enum Order {
     Idle,
     Move {
@@ -257,6 +259,7 @@ impl World {
             rules,
             sights,
             players,
+            teams,
             tick,
             ..
         } = self;
@@ -264,7 +267,7 @@ impl World {
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
         let mut taken: Vec<Option<Vec2>> = units.iter().map(|u| Some(u.destination())).collect();
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
-        let road = Road::new(map, rules, units);
+        let road = Road::new(map, rules, *teams, units);
         for (index, unit) in units.iter_mut().enumerate() {
             if !unit.is_outside() || unit.wing.is_some() {
                 continue;
@@ -272,7 +275,7 @@ impl World {
             taken[index] = None;
             let others = || taken.iter().flatten().copied();
             let kind = &rules.units[unit.kind];
-            let sight = &sights[usize::from(unit.owner.0)];
+            let sight = &sights[teams.of(unit.owner)];
             let bonus = progress::bonus_of(rules, players, map, unit);
             unit.pace = (100 + bonus.speed) * kind.footing(map, unit.pos).pace / 100;
             if unit.rams(kind, map).is_some() {
@@ -373,7 +376,7 @@ impl World {
                     by_itself,
                 } => {
                     let site = structures.iter().find(|s| s.id == structure);
-                    let is_mined = |s: &&Structure| s.owner != unit.owner;
+                    let is_mined = |s: &&Structure| teams.are_foes(s.owner, unit.owner);
                     let site = site.filter(|s| is_mined(s) || s.needs_work(rules));
                     let site = site.filter(|s| !by_itself || s.alarm(tick) == 0);
                     let goal = site.map(|s| Place::Area(s.area));
@@ -427,7 +430,7 @@ impl World {
             let (left, right) = self.units.split_at_mut(i);
             let b = &mut right[0];
             for a in left {
-                if a.owner == b.owner && (a.squeeze > 0 || b.squeeze > 0)
+                if self.teams.are_allied(a.owner, b.owner) && (a.squeeze > 0 || b.squeeze > 0)
                     || !a.is_outside()
                     || !b.is_outside()
                 {
@@ -962,6 +965,8 @@ mod tests {
             depot_boxes: 1000,
             base: "supply_centre".into(),
             army: Vec::new(),
+            teams: Vec::new(),
+            starts: Vec::new(),
         };
         let rules = Arc::new(Rules::from_ron(&FILES).unwrap());
         let map = Map::from_text(&rows.join("\n")).unwrap();

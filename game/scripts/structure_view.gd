@@ -260,7 +260,7 @@ func wounds() -> Array[Vector3]:
 
 
 func _team_material() -> Material:
-	return StructureFactory.team_material(TEAM_COLORS[player] if player >= 0 else Color(0.8, 0.75, 0.6))
+	return StructureFactory.team_material(Sides.color(player))
 
 
 ## Baut das Gebäude nach einem Verkauf ab und entfernt es dann.

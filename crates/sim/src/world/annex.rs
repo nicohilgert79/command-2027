@@ -1,11 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Ausbauten: Jedes Gebäude hat Platz für einen, und der Spieler wählt, welcher es wird.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, Event, PlayerId, Structure, World};
 use crate::rules::{Annex, Mobility, Perks, Rules, UnitType};
 
 /// Gewählter Ausbau eines Gebäudes
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Extension {
     /// Index in [`StructureType::annexes`]
     ///

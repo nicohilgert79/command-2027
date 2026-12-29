@@ -2,6 +2,8 @@
 //! Fortschritt während einer Partie: Punkte für Erfolge, Entwicklungswege und Schläge aus der
 //! Ferne.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, Event, Player, PlayerId, Projectile, Structure, TICKS_PER_SECOND, Unit};
 use super::{World, combat, wings};
 use crate::map::Map;
@@ -48,7 +50,7 @@ pub enum Hold {
 }
 
 /// Schlag, den ein Spieler anfordern kann, zum Beispiel ein Marschflugkörper.
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Strike {
     /// Index in [`Rules::weapons`].
     pub weapon: usize,
@@ -61,7 +63,7 @@ pub struct Strike {
 }
 
 /// Wer eine Einheit oder ein Gebäude zuletzt getroffen hat.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Wound {
     pub owner: PlayerId,
     pub shooter: EntityId,
@@ -76,7 +78,7 @@ impl Wound {
 }
 
 /// Bilanz eines Spielers für die Auswertung am Ende.
-#[derive(Clone, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Record {
     /// Ausgelieferte Einheiten
     pub produced: u32,
@@ -286,7 +288,7 @@ impl World {
             own.any(|p| p.target() == Some(id))
         };
         let units = self.units.iter().filter(|u| {
-            u.owner != player
+            self.teams.are_foes(u.owner, player)
                 && weapon.can_hit(self.is_aloft(u))
                 && u.pos.is_within(at, SEEKER_RADIUS)
                 && sight.spots_unit(u)
@@ -311,6 +313,7 @@ impl World {
             rules,
             rng,
             players,
+            teams,
             units,
             structures,
             projectiles,
@@ -324,7 +327,7 @@ impl World {
             }
             let batteries = units
                 .iter_mut()
-                .filter(|u| u.owner != shell.owner && u.wing.is_none())
+                .filter(|u| teams.are_foes(u.owner, shell.owner) && u.wing.is_none())
                 .filter_map(|u| {
                     rules.units[u.kind]
                         .weapon
@@ -332,7 +335,7 @@ impl World {
                 });
             let posts = structures
                 .iter_mut()
-                .filter(|s| s.owner != shell.owner && s.is_complete(rules))
+                .filter(|s| teams.are_foes(s.owner, shell.owner) && s.is_complete(rules))
                 .filter(|s| rules.structures[s.kind].power >= 0 || powered[usize::from(s.owner.0)])
                 .filter_map(|s| {
                     let faction = players[usize::from(s.owner.0)].faction;

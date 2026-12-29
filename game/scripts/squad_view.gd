@@ -49,9 +49,9 @@ var _drone: TeamDrone
 
 func setup(model: Dictionary) -> void:
 	_model = model
-	var key := Vector2i(type.faction, player)
+	var key := Vector2i(type.faction, Sides.hue(player))
 	if not _materials.has(key):
-		_materials[key] = SquadFactory.material(type.faction, TEAM_COLORS[player])
+		_materials[key] = SquadFactory.material(type.faction, Sides.color(player))
 	var used := PackedInt32Array()
 	for mesh: ArrayMesh in model.meshes:
 		var crowd := MultiMeshInstance3D.new()

@@ -4,12 +4,14 @@
 //! Wer an Bord ist, bleibt in der Liste der Einheiten, nimmt aber an nichts teil: Niemand sieht oder
 //! trifft ihn, und er steht niemandem im Weg. Aus einem Bunker oder Haus schießt er heraus.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, Order, Place, PlayerId, REACH, Unit, World};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::Mobility;
 
 /// Platz eines Trupps, der irgendwo mitfährt oder etwas besetzt hält.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Berth {
     /// Fahrzeug oder Gebäude
     pub carrier: EntityId,

@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Aufklärung des Computergegners: Spähwagen, Drohnentrupps, Artillerieradare und Störsender.
 
+use serde::{Deserialize, Serialize};
+
 use super::{Turn, is_idle};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, WeaponType};
@@ -25,7 +27,7 @@ const QUIET_RADIUS: Fx = Fx::const_from_int(30);
 const LANE_WIDTH: Fx = Fx::const_from_int(18);
 
 /// Was den Computergegner bedroht. Er merkt sich nur, was er selbst erlebt hat.
-#[derive(Clone, Copy, Debug, Default)]
+#[derive(Clone, Copy, Debug, Default, Serialize, Deserialize)]
 pub(super) struct Threats {
     /// Bewaffnete Fluggeräte oder Schläge aus der Ferne
     pub(super) air: bool,
@@ -159,7 +161,7 @@ impl<'a> Turn<'a> {
             let range = self.rules.units[u.kind].jamming;
             range > 0 && u.is_set_up() && u.pos.is_within(at, range)
         };
-        let mut foreign = self.view.units().filter(|u| u.owner != self.player);
+        let mut foreign = self.view.units().filter(|u| self.view.is_foe(u.owner));
         weapon.is_drone && foreign.any(covers)
     }
 }

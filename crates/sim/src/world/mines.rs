@@ -2,7 +2,11 @@
 //! Minenfelder: Sie treffen nur Fahrzeuge, und der Gegner sieht sie erst, wenn ein Pionier, ein
 //! Spähwagen oder eine Aufklärungsdrohne sie entdeckt oder wenn die erste hochgeht.
 
-use super::{Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World, Wound};
+use serde::{Deserialize, Serialize};
+
+use super::{
+    Event, Order, PlayerId, Players, REACH, Structure, TICKS_PER_SECOND, Unit, World, Wound, bit,
+};
 use crate::Vec2;
 use crate::map::Gait;
 use crate::rules::{Form, Role, UnitType};
@@ -17,41 +21,41 @@ const PROBE_SIGHT: i32 = 7;
 const DRONE_SIGHT: i32 = 13;
 
 /// Zustand eines Minenfelds, bei allen anderen Bauwerken leer.
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 pub struct Mines {
     /// So viele liegen noch.
     pub left: u32,
     pause: u32,
     /// Arbeit an der nächsten Mine, die ein Pionier räumt
     cleared: u32,
-    /// Ein Bit je Spieler, der davon weiß
-    known_to: u8,
+    /// Wer davon weiß
+    known_to: Players,
 }
 
 impl Mines {
-    pub(super) fn laid(count: u32) -> Self {
+    pub(super) fn laid(count: u32, known_to: Players) -> Self {
         Self {
             left: count,
+            known_to,
             ..Self::default()
         }
     }
 }
 
-fn bit(player: PlayerId) -> u8 {
-    1 << player.0.min(7)
-}
-
 impl Structure {
     /// Weiß dieser Spieler, dass hier etwas steht? Nur Minen bleiben verborgen.
     pub(super) fn is_known_to(&self, player: PlayerId) -> bool {
-        self.form != Form::Minefield
-            || self.owner == player
-            || self.mines.known_to & bit(player) != 0
+        self.form != Form::Minefield || self.mines.known_to & bit(player) != 0
     }
 
-    pub(super) fn reveal_to(&mut self, player: PlayerId) -> bool {
-        let is_new = !self.is_known_to(player);
-        self.mines.known_to |= bit(player);
+    /// Weiß es wenigstens einer von diesen?
+    pub(super) fn is_known_to_any(&self, players: Players) -> bool {
+        self.form != Form::Minefield || self.mines.known_to & players != 0
+    }
+
+    pub(super) fn reveal_to(&mut self, players: Players) -> bool {
+        let is_new = players & !self.mines.known_to != 0;
+        self.mines.known_to |= players;
         is_new
     }
 }
@@ -88,7 +92,7 @@ impl World {
             let victim = self.units.iter().position(|u| {
                 let kind = &self.rules.units[u.kind];
                 let drives = !kind.flies() && kind.gait() != Gait::Walking && u.speed > 0;
-                u.owner != owner && drives && area.contains(u.pos)
+                self.teams.are_foes(u.owner, owner) && drives && area.contains(u.pos)
             });
             let Some(victim) = victim else {
                 continue;
@@ -111,7 +115,7 @@ impl World {
                 hit: Some(unit.id),
                 airborne: false,
             });
-            let party = unit.owner;
+            let party = self.teams.allies_of(unit.owner);
             let field = &mut self.structures[index];
             field.mines.left -= 1;
             field.mines.pause = PAUSE;
@@ -136,7 +140,8 @@ impl World {
             let Some(field) = index.map(|i| &mut self.structures[i]) else {
                 continue;
             };
-            let is_mined = field.form == Form::Minefield && field.owner != unit.owner;
+            let is_mined =
+                field.form == Form::Minefield && self.teams.are_foes(field.owner, unit.owner);
             if is_mined && field.area.is_within(unit.pos, REACH) {
                 field.mines.cleared += 1;
                 if field.mines.cleared >= CLEARING_TICKS {
@@ -161,14 +166,14 @@ impl World {
     pub(super) fn mark_mines(&mut self) {
         let fields = self.structures.iter();
         let fields = fields.filter(|s| s.form == Form::Minefield);
-        let known = fields.map(|s| (s.area, s.mines.known_to & !bit(s.owner)));
+        let known = fields.map(|s| (s.area, s.mines.known_to & self.teams.foes_of(s.owner)));
         self.map.set_dangers(known);
     }
 
     /// Kann ein Pionier dieses Spielers hier Minen räumen?
     pub(super) fn is_clearable(&self, player: PlayerId, structure: &Structure) -> bool {
         structure.form == Form::Minefield
-            && structure.owner != player
+            && self.teams.are_foes(structure.owner, player)
             && structure.is_known_to(player)
     }
 }

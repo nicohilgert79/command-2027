@@ -193,11 +193,7 @@ impl<'a> Turn<'a> {
         let Some(kind) = self.work_kind(Form::Minefield) else {
             return Some(());
         };
-        let start = self.lookouts.iter().find(|l| l.is_start).map(|l| l.at);
-        let enemy = self.nearest_enemy_structure(self.home).or(start);
-        let Some(enemy) = enemy else {
-            return Some(());
-        };
+        let enemy = self.enemy_direction();
         let front = self.gathering_place();
         let path = self.view.find_path(front, enemy);
         let distance = Fx::from_num(FIRST_MINES + index * MINES_APART);
@@ -222,7 +218,7 @@ impl<'a> Turn<'a> {
         let is_served = |s: &&Structure| busy.contains(&s.id);
         let site = sites.first().filter(|_| !sites.iter().any(is_served));
         let mines = self.view.structures().find(|s| {
-            s.owner != self.player
+            self.view.is_foe(s.owner)
                 && s.form == Form::Minefield
                 && s.area.is_within(self.home, CLEARING_RADIUS)
                 && !busy.contains(&s.id)

@@ -9,6 +9,7 @@ publish.workspace = true
 
 [dependencies]
 fixed.workspace = true
+postcard.workspace = true
 ron.workspace = true
 serde.workspace = true
 

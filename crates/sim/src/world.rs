@@ -18,9 +18,12 @@ mod recon;
 mod sight;
 mod site;
 mod supply;
+mod teams;
 mod traffic;
 mod wings;
 mod works;
+
+use serde::{Deserialize, Serialize};
 
 use std::cmp::Reverse;
 use std::collections::BTreeSet;
@@ -41,6 +44,7 @@ pub use progress::{Barrier, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
 pub use supply::{BOX_VALUE, Depot};
+pub use teams::{MOST_PLAYERS, Teams};
 pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
 
@@ -52,6 +56,7 @@ use crate::rules::{Armor, DataError, Faction, Role, Rules};
 use crate::scenario::Scenario;
 use crate::upgrades::Bonus;
 use sight::Sight;
+use teams::{Players, bit};
 use traffic::Helm;
 
 pub const TICKS_PER_SECOND: u32 = 30;
@@ -61,15 +66,15 @@ pub const TICKS_PER_SECOND: u32 = 30;
 const REACH: Fx = Fx::const_from_int(9);
 
 /// Kennung einer Einheit, eines Gebäudes oder eines Nachschublagers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct EntityId(pub u32);
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
 pub struct PlayerId(pub u8);
 
 /// Alles, was ein Spieler tun kann. Nur Befehle verändern den Lauf der Simulation. Unzulässige
 /// Befehle bewirken nichts.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Command {
     Move {
         units: Vec<EntityId>,
@@ -189,6 +194,11 @@ pub enum Command {
         /// Index in [`Rules::upgrades`].
         upgrade: usize,
     },
+    /// Einem Verbündeten Nachschub schenken.
+    Donate {
+        to: PlayerId,
+        supplies: u32,
+    },
     /// Schlag aus der Ferne auf einen erkundeten Ort.
     Strike {
         /// Index in [`Rules::weapons`].
@@ -217,14 +227,14 @@ impl Command {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub struct PlayerCommand {
     pub player: PlayerId,
     pub command: Command,
 }
 
 /// Was im letzten Tick passiert ist, nur für Darstellung und Ton.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Event {
     /// Eine Einheit oder ein Gebäude hat geschossen.
     Fired {
@@ -277,6 +287,12 @@ pub enum Event {
     Dropped { unit: EntityId, structure: EntityId },
     /// Stufe eines Entwicklungswegs erworben.
     Researched { player: PlayerId, upgrade: usize },
+    /// Ein Verbündeter hat Nachschub geschenkt.
+    Donated {
+        from: PlayerId,
+        to: PlayerId,
+        supplies: u32,
+    },
     /// Schlag aus der Ferne ausgelöst.
     Strike {
         player: PlayerId,
@@ -301,9 +317,11 @@ pub enum Event {
     },
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Player {
     pub faction: Faction,
+    /// Startplatz auf der Karte
+    pub start: Vec2,
     pub supplies: u32,
     /// Lohn für zerstörte Gegner, der Preis für Erweiterungen.
     pub points: u32,
@@ -317,7 +335,7 @@ pub struct Player {
     bonuses: [Bonus; Role::ALL.len()],
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Unit {
     pub id: EntityId,
     pub owner: PlayerId,
@@ -395,7 +413,8 @@ impl Place {
 /// Momentaufnahme eines möglichen Ziels, damit während eines Schritts alle dasselbe sehen.
 struct Contact {
     id: EntityId,
-    owner: PlayerId,
+    /// Wer darauf schießt
+    foes: Players,
     place: Place,
     velocity: Vec2,
     armor: Armor,
@@ -407,14 +426,23 @@ struct Contact {
     shoots: bool,
 }
 
-#[derive(Clone, Debug)]
+impl Contact {
+    fn is_foe_of(&self, player: PlayerId) -> bool {
+        self.foes & bit(player) != 0
+    }
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct World {
+    /// Steht nicht im Spielstand, siehe [`World::set_rules`].
+    #[serde(skip)]
     rules: Arc<Rules>,
     map: Map,
     tick: u32,
     rng: Rng,
     next_id: u32,
     players: Vec<Player>,
+    teams: Teams,
     /// Einheiten, Gebäude und Lager sind aufsteigend nach Kennung sortiert.
     units: Vec<Unit>,
     structures: Vec<Structure>,
@@ -423,7 +451,7 @@ pub struct World {
     /// Auch eingestürzte bleiben in der Liste.
     houses: Vec<House>,
     projectiles: Vec<Projectile>,
-    /// Was jeder Spieler sieht, in der Reihenfolge von `players`.
+    /// Was jedes Team sieht. Verbündete teilen alles, was sie wissen.
     sights: Vec<Sight>,
     events: Vec<Event>,
 }
@@ -431,14 +459,10 @@ pub struct World {
 impl World {
     pub fn new(rules: Arc<Rules>, map: Map, scenario: &Scenario) -> Result<Self, DataError> {
         let error = |message: String| DataError(format!("{}: {message}", scenario.name));
-        let starts = map.starts().to_vec();
-        if scenario.players.len() > starts.len() {
-            return Err(error(format!(
-                "{} Spieler, aber nur {} Startpunkte",
-                scenario.players.len(),
-                starts.len()
-            )));
-        }
+        let starts = scenario.starts_on(&map).map_err(error)?;
+        let teams = Teams::new(&scenario.teams);
+        let count = (0..starts.len() as u8).map(|p| teams.of(PlayerId(p)));
+        let count = count.max().map_or(0, |last| last + 1);
         let base = rules
             .find_structure(&scenario.base)
             .ok_or_else(|| error(format!("Gebäude „{}“ gibt es nicht", scenario.base)))?;
@@ -447,13 +471,14 @@ impl World {
             tick: 0,
             next_id: 1,
             players: Vec::new(),
+            teams,
             units: Vec::new(),
             structures: Vec::new(),
             depots: Vec::new(),
             landmarks: Vec::new(),
             houses: Vec::new(),
             projectiles: Vec::new(),
-            sights: vec![Sight::new(&map); scenario.players.len()],
+            sights: vec![Sight::new(&map); count],
             events: Vec::new(),
             rules,
             map,
@@ -473,6 +498,7 @@ impl World {
             let owner = PlayerId(index as u8);
             world.players.push(Player {
                 faction: *faction,
+                start,
                 supplies: scenario.supplies,
                 points: scenario.points,
                 upgrades: BTreeSet::new(),
@@ -564,6 +590,14 @@ impl World {
         self.units.push(unit);
     }
 
+    pub(crate) fn shared_rules(&self) -> Arc<Rules> {
+        self.rules.clone()
+    }
+
+    pub(crate) fn set_rules(&mut self, rules: Arc<Rules>) {
+        self.rules = rules;
+    }
+
     pub fn rules(&self) -> &Rules {
         &self.rules
     }
@@ -617,23 +651,6 @@ impl World {
         self.structures.binary_search_by_key(&id, |s| s.id).ok()
     }
 
-    /// Sieger, sobald nur noch ein Spieler Einheiten oder Gebäude hat. Eine einzelne Drohne oder ein
-    /// Flugzeug ohne Fliegerhorst verlängert die Partie nicht.
-    pub fn winner(&self) -> Option<PlayerId> {
-        let units = self.units.iter();
-        let units = units
-            .filter(|u| {
-                let role = self.rules.units[u.kind].role;
-                let is_guest = matches!(role, Role::ReconDrone | Role::CargoPlane);
-                !is_guest && u.wing.is_none()
-            })
-            .map(|u| u.owner);
-        let buildings = self.structures.iter().filter(|s| s.form.is_building());
-        let mut owners = units.chain(buildings.map(|s| s.owner));
-        let first = owners.next()?;
-        (self.players.len() > 1 && owners.all(|o| o == first)).then_some(first)
-    }
-
     /// Prüfsumme über alles, was den weiteren Verlauf beeinflusst.
     pub fn state_hash(&self) -> u64 {
         // Ohne `..`, damit ein neues Feld hier einen Übersetzungsfehler auslöst.
@@ -646,6 +663,7 @@ impl World {
             rng,
             next_id,
             players,
+            teams,
             units,
             structures,
             depots,
@@ -655,7 +673,7 @@ impl World {
             sights,
         } = self;
         let mut hasher = StateHasher::default();
-        (tick, rng, next_id, players).hash(&mut hasher);
+        (tick, rng, next_id, players, teams).hash(&mut hasher);
         (units, structures, depots).hash(&mut hasher);
         (landmarks, houses).hash(&mut hasher);
         (projectiles, sights).hash(&mut hasher);
@@ -707,7 +725,7 @@ impl World {
         let units = self.units.iter().filter(|u| u.is_outside());
         let units = units.map(|u| Contact {
             id: u.id,
-            owner: u.owner,
+            foes: self.teams.foes_of(u.owner),
             place: Place::Point(u.pos),
             velocity: u.velocity,
             armor: wings::armor_of(&self.rules.units[u.kind], u),
@@ -723,7 +741,7 @@ impl World {
         let targets = structures.filter(|s| s.form.is_target());
         let structures = targets.map(|s| Contact {
             id: s.id,
-            owner: s.owner,
+            foes: self.teams.foes_of(s.owner),
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
@@ -736,7 +754,7 @@ impl World {
         let held = self.houses.iter().filter_map(|h| Some((h, h.holder?)));
         let held = held.map(|(house, owner)| Contact {
             id: house.id,
-            owner,
+            foes: self.teams.foes_of(owner),
             place: Place::Area(house.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
@@ -772,9 +790,10 @@ impl World {
                 facing,
             } => self.build(player, units, *kind, *at, *facing),
             Command::Work { units, structure } => {
-                let is_own = self.owned_structure(player, *structure).is_some();
-                let is_mined = |s: &Structure| self.is_clearable(player, s);
-                if is_own || self.structure(*structure).is_some_and(is_mined) {
+                // Auch bei Verbündeten packen sie mit an.
+                let is_ours = |s: &Structure| self.teams.are_allied(s.owner, player);
+                let has_work = |s: &Structure| is_ours(s) || self.is_clearable(player, s);
+                if self.structure(*structure).is_some_and(has_work) {
                     for index in self.owned_with(player, units, Role::Engineer) {
                         self.units[index].work_on(*structure);
                     }
@@ -805,6 +824,7 @@ impl World {
             Command::Pipeline { structure } => self.lay_pipeline(player, *structure),
             Command::Extend { structure, annex } => self.extend(player, *structure, *annex),
             Command::Research { upgrade } => self.research(player, *upgrade),
+            Command::Donate { to, supplies } => self.donate(player, *to, *supplies),
             Command::Strike { weapon, at } => self.call_strike(player, *weapon, *at),
         }
     }

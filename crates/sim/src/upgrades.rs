@@ -7,7 +7,7 @@
 
 use std::ops::Add;
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
 use crate::rules::{DataError, Faction, Flight, Reality, Role, UnitType, WeaponType, parse};
 
@@ -15,7 +15,7 @@ use crate::rules::{DataError, Faction, Flight, Reality, Role, UnitType, WeaponTy
 const COMMITTED: usize = 1;
 
 /// Zuschläge in Prozent auf die Werte einer Einheit.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 #[serde(default, deny_unknown_fields)]
 pub struct Bonus {
     pub damage: i32,

@@ -6,6 +6,8 @@
 //! vorne, deshalb stehen sich Flugzeuge am Boden nie im Weg. In der Luft bleiben sie immer in
 //! Bewegung: Wer auf etwas wartet, kreist.
 
+use serde::{Deserialize, Serialize};
+
 use super::plans::Task;
 use super::sight::Sight;
 use super::{Contact, EntityId, Order, Place, Structure, TICKS_PER_SECOND, Unit, World, find};
@@ -57,7 +59,7 @@ const SCAN_INTERVAL: u32 = 5;
 const WIDE: u32 = Angle::from_degrees(60).0;
 
 /// Was ein Flugzeug gerade tut.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Stage {
     /// Steht auf seinem Platz, wird beladen oder wartet auf einen Auftrag.
     Parked,
@@ -67,7 +69,7 @@ pub enum Stage {
 }
 
 /// Zustand eines Flugzeugs, das von einem Fliegerhorst aus kämpft
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Wing {
     /// Fehlt, wenn es ihn nicht mehr gibt.
     pub base: Option<EntityId>,
@@ -143,7 +145,7 @@ impl Base {
 }
 
 /// Bahn eines Stellplatzes.
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Serialize, Deserialize)]
 struct Lane {
     stand: Vec2,
     ahead: Vec2,
@@ -249,6 +251,7 @@ impl World {
             map,
             rules,
             sights,
+            teams,
             tick,
             ..
         } = self;
@@ -264,7 +267,7 @@ impl World {
                 rules,
                 map,
                 contacts,
-                sight: &sights[usize::from(unit.owner.0)],
+                sight: &sights[teams.of(unit.owner)],
                 tick: *tick,
             };
             let kind = &rules.units[unit.kind];
@@ -598,7 +601,7 @@ impl Unit {
 
     /// Kann und darf es dieses Ziel angreifen?
     fn is_prey(&self, weapon: &WeaponType, contact: &Contact, sky: &Sky) -> bool {
-        contact.owner != self.owner
+        contact.is_foe_of(self.owner)
             && !contact.is_minor
             && weapon.can_hit(contact.airborne)
             && sky.sight.place_of(sky.contacts, contact.id).is_some()

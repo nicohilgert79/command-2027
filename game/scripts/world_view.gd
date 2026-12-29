@@ -159,7 +159,7 @@ func show_event(event: Dictionary) -> void:
 			if source:
 				var height := 4.0 if source is VehicleView else 9.0
 				effects.float_text(source.position + Vector3.UP * height, "+%s" % Hud.format_number(event.supplies),
-					EntityView.TEAM_COLORS[source.player].lightened(0.4))
+					Sides.color(source.player).lightened(0.4))
 		"dropped":
 			var plane: VehicleView = vehicles.get(event.unit)
 			var zone: StructureView = structures.get(event.structure)

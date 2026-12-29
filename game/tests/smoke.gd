@@ -6,7 +6,9 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves"]
+## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
+var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
 const ENEMY_BASE := Vector2(330, 46)
 
@@ -24,6 +26,10 @@ func _initialize() -> void:
 
 func _run() -> void:
 	root.size = Vector2i(1600, 900)
+	DirAccess.make_dir_recursive_absolute(_folder)
+	Saves.folder = _folder
+	Landscapes.own_folder = _folder
+	Lobby.file = _folder.path_join("gefecht.cfg")
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
 	await process_frame
@@ -85,12 +91,19 @@ func _run() -> void:
 				await _test_animals()
 			"wings":
 				await _test_wings()
+			"skirmish":
+				await _test_skirmish()
+			"saves":
+				await _test_saves()
 
 	var sounds: Sounds = _main.get_node("Sounds")
 	sounds.silence()
 	for player in sounds._signals:
 		player.stop()
 	_main.queue_free()
+	for file in DirAccess.get_files_at(_folder):
+		DirAccess.remove_absolute(_folder.path_join(file))
+	DirAccess.remove_absolute(_folder)
 	# Der Ton läuft in einem eigenen Thread, der seine Klänge erst freigeben muss.
 	await create_timer(1.0).timeout
 	quit(1 if _failures > 0 else 0)
@@ -458,14 +471,14 @@ func _test_results() -> void:
 	_check(promoted, "bewährte Einheiten steigen im Rang")
 	var hud: Hud = _main.get_node("Interface/Hud")
 	await process_frame
-	_check(hud.results.visible and not hud._menu.visible, "danach kommt die Auswertung")
+	_check(hud.results.visible and not hud.menu.visible, "danach kommt die Auswertung")
 	_check(root.get_visible_rect().encloses(hud.results.get_global_rect()), "sie passt auf den Bildschirm")
 	_check(_simulation.history(0).size() == _simulation.history(1).size() and _simulation.history(0)[-1] == 0.0
 		and _simulation.history(1)[-1] > 0.0, "sie kennt den Verlauf beider Seiten")
 	_check(_simulation.record(1).units_destroyed == _simulation.record(0).units_lost, "die Bilanzen passen zueinander")
 	hud.results.hide()
 	hud.results.closed.emit()
-	_check(hud._menu.visible, "danach geht es zum Menü")
+	_check(hud.menu.visible, "danach geht es zum Menü")
 
 
 func _test_landscapes() -> void:
@@ -981,7 +994,7 @@ func _test_airdrop() -> void:
 	var dropped := false
 	var before := 0
 	var most := 0
-	var units: int = _commander.unit_count()
+	var units: int = _commander.unit_count(0)
 	var sounds: Sounds = _main.get_node("Sounds")
 	var heard := {}
 	for i in 1000:
@@ -1007,7 +1020,7 @@ func _test_airdrop() -> void:
 	_check(dropped and most >= 1500, "seine Kisten bringen Nachschub (%d)" % most)
 	_check(heard.has("plane"), "man hört es")
 	if plane and is_instance_valid(plane):
-		_check(_commander.unit_count() == units and not plane in _commander._mine(), "es untersteht niemandem")
+		_check(_commander.unit_count(0) == units and not plane in _commander._mine(), "es untersteht niemandem")
 	for faction in _simulation.faction_names().size():
 		var kind := _world.unit_types.find_custom(func(t: Dictionary) -> bool: return t.faction == faction and t.category == "cargo_plane")
 		var model := _world.unit_model(kind)
@@ -1084,7 +1097,7 @@ func _test_works() -> void:
 	await _click_at(carrier.position + Vector3.UP, MOUSE_BUTTON_RIGHT)
 	_advance(120)
 	_check(squads[1].aboard and not squads[1].visible and _world.crews.has(carrier.id), "ein Rechtsklick lässt einen Trupp in den Schützenpanzer steigen")
-	_check(not squads[1].selected and _commander.unit_count() == 4, "er ist nicht mehr auszuwählen, zählt aber noch")
+	_check(not squads[1].selected and _commander.unit_count(0) == 4, "er ist nicht mehr auszuwählen, zählt aber noch")
 	_commander._select([carrier], false)
 	await process_frame
 	_check("Fährt mit" in _panel._details.text, "die Leiste nennt ihn")
@@ -1503,11 +1516,10 @@ func _test_victory() -> void:
 
 
 func _test_opponent() -> void:
-	var start: Button = _main.get_node("Interface/Hud").get_node("%Start")
-	var difficulty: OptionButton = _main.get_node("Interface/Hud").get_node("%Difficulty")
-	_check(difficulty.item_count == 3, "das Menü bietet drei Schwierigkeitsgrade an")
-	difficulty.select(2)
-	start.pressed.emit()
+	var lobby: Lobby = _main._hud.menu.lobby
+	_check(lobby._levels.size() == 3, "das Menü bietet drei Schwierigkeitsgrade an")
+	lobby.seats[1].who = 2
+	lobby._start.pressed.emit()
 	await process_frame
 	_check(_simulation.tick() < 30 and _simulation.winner() < 0, "eine neue Partie beginnt")
 	_advance(360)
@@ -1872,3 +1884,156 @@ func _press(key: Key, ctrl := false) -> void:
 func _check(ok: bool, what: String) -> void:
 	print("%s %s" % ["ok    " if ok else "FEHLER", what])
 	_failures += int(not ok)
+
+
+## Vier Startplätze in den Ecken eines leeren Felds, ohne viel Rechenzeit
+func _write_map(title: String) -> String:
+	var rows: Array[String] = []
+	for y in 96:
+		rows.append(".".repeat(96))
+	for place: Array in [[12, 12, "1"], [83, 83, "2"], [83, 12, "3"], [12, 83, "4"], [22, 12, "$"], [73, 83, "$"], [73, 12, "$"], [22, 83, "$"]]:
+		rows[place[1]] = rows[place[1]].substr(0, place[0]) + place[2] + rows[place[1]].substr(place[0] + 1)
+	var path := _folder.path_join("%s.txt" % title)
+	var file := FileAccess.open(path, FileAccess.WRITE)
+	file.store_string("!name Vier Ecken\n!landscape steppe\n!text Zum Testen\n%s\n" % "\n".join(rows))
+	return path
+
+
+## Vier Spieler in Teams: Aufstellung im Menü, Farben, Sicht, Freund und Feind, Geschenke, Ausscheiden.
+func _test_skirmish() -> void:
+	var map := _write_map("vier")
+	var hud: Hud = _main._hud
+	var lobby := hud.menu.lobby
+	hud.menu.open_page(lobby)
+	lobby.list_maps(map)
+	await process_frame
+	_check(lobby.is_visible_in_tree() and not hud.menu._home.is_visible_in_tree(), "das Gefecht hat eine eigene Seite")
+	_check(root.get_visible_rect().encloses(lobby.get_global_rect()), "sie passt auf den Bildschirm")
+	_check(lobby.seats.size() == 4 and lobby._table.get_child_count() == 5 * 5, "die Karte bietet vier Plätze")
+	lobby._set_teams(func(i: int) -> int: return 1)
+	_check(lobby._start.disabled, "ein einziges Team hat keinen Gegner")
+	lobby._set_teams(func(i: int) -> int: return i % 2 + 1)
+	_check(not lobby._start.disabled, "mit zwei Teams geht es los")
+	lobby.seats[3].who = Lobby.FREE
+	lobby._take_start(0, 3)
+	_check(lobby.seats[0].start == 3 and lobby.seats[3].start == 0, "wer den Platz eines anderen nimmt, tauscht mit ihm")
+	lobby._next_color(0)
+	_check(lobby.seats[0].color == 4, "die Farbe wechselt zur nächsten freien")
+	for seat in lobby.seats.slice(1):
+		seat.who = mini(seat.who, 2)
+	lobby._start.pressed.emit()
+	await process_frame
+	_check(_main._running and _simulation.players().size() == 3, "ein freier Platz bleibt leer")
+	_check(Sides.are_allied(0, 2) and not Sides.are_allied(0, 1), "Spieler eins und drei gehören zusammen")
+	var bases := _world.structures.values()
+	_check(bases.size() >= 2 and bases.all(func(v: StructureView) -> bool: return v.player in [0, 2]), "man sieht, was Verbündete sehen")
+	var home: StructureView = bases.filter(func(v: StructureView) -> bool: return v.player == 0)[0]
+	_check(home.position.x < 100.0 and home.position.z > 250.0, "die eigene Basis steht auf dem gewählten Platz")
+	_check(Sides.color(0) == Sides.COLORS[4] and Sides.color(0) != Sides.color(2), "jeder hat seine Farbe")
+	var friend: VehicleView = _world.vehicles.values().filter(func(v: VehicleView) -> bool: return v.player == 2)[0]
+	_main._camera.jump_to(Vector2(friend.position.x, friend.position.z))
+	_main._camera._process(5.0)
+	await process_frame
+	_commander._select(_own("builds"), false)
+	var spot := _commander._screen_position(friend)
+	_check(_commander._target_at(spot) == null, "auf Verbündete schießt niemand")
+	_commander.mission = Commander.Mission.ESCORT
+	_check(_commander._act_at(spot, false) == Commander.Act.ESCORT, "man kann sie aber begleiten")
+	_commander.mission = Commander.Mission.NONE
+	await _press(KEY_F10)
+	await process_frame
+	_check(hud.players.visible and hud.players._rows.get_child_count() == 4, "F10 zeigt, wer mitspielt")
+	var before := [_simulation.supplies(0), _simulation.supplies(2)]
+	hud.players.donation_requested.emit(2, 500)
+	_advance(1)
+	_check(_simulation.supplies(0) == before[0] - 500 and _simulation.supplies(2) > before[1] - 5000, "Nachschub lässt sich verschenken")
+	_check("übergeben" in hud._notice.text, "eine Meldung bestätigt das")
+	await _press(KEY_F10)
+	# Noch einmal ohne Fahrzeuge: Wer dann seine Kommandozentrale verkauft, ist besiegt.
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [])"
+	lobby._start.pressed.emit()
+	_main._scenario = original
+	_simulation.order_sell(0, _structure("headquarters").id)
+	for i in 100:
+		_advance(2)
+		if _main._watching or not _main._running:
+			break
+	_check(_main._watching and _main._running, "wer ausscheidet, schaut seinen Verbündeten zu")
+	_check(hud.watch.visible and _commander.player == _main.NOBODY, "er gibt keine Befehle mehr, bekommt aber eine Leiste")
+	hud.watch.view_requested.emit(-1)
+	_check(_simulation.viewer == -1 and not hud._status.visible, "er darf auch alles sehen")
+	_advance(2)
+	hud.watch.leave_requested.emit()
+	_check(not _main._running and hud.menu.visible, "und kann jederzeit gehen")
+	_check(Saves.list().any(func(notes: Dictionary) -> bool: return notes.file == Saves.LAST and notes.is_over), "die Partie bleibt als Aufzeichnung erhalten")
+
+	# Nur Computer: Der Spieler schaut von Anfang an zu.
+	lobby.seats[0].who = 0
+	lobby._start.pressed.emit()
+	_check(_main._watching and _simulation.viewer == -1 and _simulation.fog().count(255) == _simulation.fog().size(), "ohne eigenen Platz sieht man alles")
+	_advance(20)
+	_check(_simulation.tick() == 100, "die Partie läuft trotzdem")
+	hud.watch.leave_requested.emit()
+	var again := Lobby.new()
+	again.fill(_simulation.faction_names(), lobby._pictures, _simulation.difficulty_names())
+	_check(again.seats.size() == 4 and again.seats[0].start == 3 and again._card.map == map, "das Menü merkt sich die Aufstellung")
+	again.free()
+
+
+## Speichern, Laden, Schnellspeicher und Wiederholung
+func _test_saves() -> void:
+	var hud: Hud = _main._hud
+	_main.match_seed = 3
+	_main.start(1, 3, 1)
+	_main._keeps = true
+	var tank := _own("heavy")[0]
+	_simulation.order_move(0, PackedInt32Array([tank.id]), Vector2(200, 150), true)
+	_advance(120)
+	hud.menu.save_requested.emit("Vor dem Angriff")
+	var hash := _simulation.state_hash()
+	var tick := _simulation.tick()
+	_advance(60)
+	await _press(KEY_F8)
+	_check(not Saves.read_notes(Saves.QUICK).is_empty(), "F8 speichert schnell")
+	_main._save(Saves.QUICK)
+	var later := _simulation.state_hash()
+	var end := _simulation.tick()
+	var saves := Saves.list()
+	_check(saves.size() == 2 and saves.any(func(notes: Dictionary) -> bool: return notes.title == "Vor dem Angriff"), "beide Spielstände stehen in der Liste")
+	var file: String = saves.filter(func(notes: Dictionary) -> bool: return notes.title == "Vor dem Angriff")[0].file
+	hud.menu.load_requested.emit(file)
+	_check(_simulation.state_hash() == hash and _simulation.tick() == tick, "ein Spielstand bringt alles zurück")
+	_check(_world.vehicles.has(tank.id) and not hud.menu.visible, "und zeigt es sofort")
+	while _simulation.tick() < end:
+		_simulation.advance(1.0 / 30.0)
+	_check(_simulation.state_hash() == later, "danach geht es genauso weiter wie beim ersten Mal")
+	_advance(20)
+	await _press(KEY_F9)
+	_check(_simulation.tick() - end in range(20), "F9 lädt den Schnellspeicher")
+	await _press(KEY_ESCAPE)
+	hud.menu._open_saves()
+	_check(hud.menu.saves_page._rows.get_child_count() == 2 and hud.menu.saves_page._writer.visible, "während der Partie kann man im Menü speichern")
+	await _press(KEY_ESCAPE)
+	_check(hud.menu._home.visible, "Esc führt eine Seite zurück")
+	await _press(KEY_ESCAPE)
+	_check(_main._running, "und dann in die Partie")
+	hud.menu.replay_requested.emit(Saves.QUICK)
+	_check(_simulation.is_replay() and _simulation.tick() == 0 and hud.watch.visible, "die Wiederholung beginnt von vorn")
+	hud.watch.speed = 8.0
+	for i in 400:
+		_main._process(1.0 / 60.0)
+		if not _main._running:
+			break
+	_check(_simulation.state_hash() == later, "sie endet genau dort, wo gespeichert wurde")
+	_check(hud.menu.visible, "danach geht es zurück zum Menü")
+	var broken := FileAccess.open(Saves.path_of("kaputt"), FileAccess.WRITE)
+	broken.store_var({title = "Kaputt"})
+	broken.close()
+	_check(Saves.list().size() == 2, "beschädigte Dateien fehlen in der Liste")
+	_main._next_save = 0
+	_main._load(Saves.QUICK)
+	_main._next_save = 0
+	_advance(1)
+	_check(not Saves.read_notes(Saves.AUTO).is_empty(), "zwischendurch wird automatisch gespeichert")
+	_main.match_seed = -1

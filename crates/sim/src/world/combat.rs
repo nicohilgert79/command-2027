@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Zielen, Schießen, Schaden.
 
+use serde::{Deserialize, Serialize};
+
 use super::progress::Loss;
 use super::{
     Contact, EntityId, Event, Order, Place, Player, PlayerId, Route, Sight, Structure,
@@ -23,7 +25,7 @@ const EXPOSURE: u32 = 3 * TICKS_PER_SECOND;
 const EDGE_DAMAGE: i64 = 30;
 
 /// Waffe im Turm eines Fahrzeugs, in der Hand eines Trupps oder auf einem Gebäude.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Gun {
     /// Richtung auf der Karte, unabhängig davon, wohin die Einheit fährt.
     pub direction: Angle,
@@ -34,7 +36,7 @@ pub struct Gun {
     burst_left: u32,
 }
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Projectile {
     pub owner: PlayerId,
     pub shooter: EntityId,
@@ -96,7 +98,7 @@ impl Shooter<'_> {
     }
 
     fn can_hit(&self, contact: &Contact) -> bool {
-        contact.owner != self.owner
+        contact.is_foe_of(self.owner)
             && self.weapon.can_hit(contact.airborne)
             && self.has_in_range(contact.place)
     }
@@ -106,7 +108,9 @@ impl World {
     pub(super) fn attack_group(&mut self, player: PlayerId, ids: &[EntityId], target: EntityId) {
         // Angreifen lässt sich nur, was der Spieler sieht oder als Gebäude in Erinnerung hat.
         let sight = self.sight_of(player);
-        let unit = self.unit(target).filter(|u| u.owner != player);
+        let unit = self
+            .unit(target)
+            .filter(|u| self.teams.are_foes(u.owner, player));
         let is_target = |s: &Structure| s.form.is_target();
         let aboard = unit.is_some_and(|u| !u.is_outside());
         if aboard || !self.structure(target).is_none_or(is_target) {
@@ -148,6 +152,7 @@ impl World {
             units,
             structures,
             sights,
+            teams,
             map,
             ..
         } = self;
@@ -168,7 +173,7 @@ impl World {
                 unit.gun.target = None;
                 continue;
             }
-            let sight = &sights[usize::from(unit.owner.0)];
+            let sight = &sights[teams.of(unit.owner)];
             if let Order::Attack { target, route } = &mut unit.order {
                 if sight.place_of(contacts, *target).is_some() {
                     unit.gun.target = Some(*target);
@@ -194,7 +199,7 @@ impl World {
         for structure in structures {
             let faction = players[usize::from(structure.owner.0)].faction;
             if let Some(shooter) = rules.shooter_on(structure, faction) {
-                let sight = &sights[usize::from(structure.owner.0)];
+                let sight = &sights[teams.of(structure.owner)];
                 let scan = is_turn(structure.id);
                 let gun = &mut structure.gun;
                 gun.choose_target(rules, &shooter, contacts, sight, scan, true);
@@ -358,7 +363,7 @@ impl World {
         // (Abstand vom Rand des Ziels, Abstand von seiner Mitte, Kennung, Schaden)
         let mut hits = Vec::new();
         let units = self.units.iter().filter(|u| u.is_outside());
-        for unit in units.filter(|u| u.owner != shell.owner) {
+        for unit in units.filter(|u| self.teams.are_foes(u.owner, shell.owner)) {
             let kind = &rules.units[unit.kind];
             let limit = kind.radius + weapon.splash;
             if wings::is_aloft(kind, unit) == shell.airborne && unit.pos.is_within(shell.pos, limit)
@@ -380,7 +385,7 @@ impl World {
                 _ => true,
             };
             let targets = self.structures.iter().filter(is_exposed);
-            for structure in targets.filter(|s| s.owner != shell.owner) {
+            for structure in targets.filter(|s| self.teams.are_foes(s.owner, shell.owner)) {
                 if structure.area.is_within(shell.pos, weapon.splash) {
                     let gap = (structure.area.nearest_point(shell.pos) - shell.pos).length();
                     let hardening = structure.perks(rules).hardening;

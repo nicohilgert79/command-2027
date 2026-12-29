@@ -4,8 +4,9 @@
 use std::cmp::Reverse;
 use std::collections::{BinaryHeap, VecDeque};
 
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 
+use crate::cells::CellSet;
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{DataError, HouseType};
 use crate::world::PlayerId;
@@ -22,7 +23,7 @@ const TRENCH_SPACING: Fx = Fx::lit("7.9");
 /// Abstand.
 pub const CLEARANCE: i32 = 3;
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
 pub enum Terrain {
     Ground,
     Rock,
@@ -90,7 +91,7 @@ impl Gait {
 }
 
 /// Woraus ein Haus besteht, das Fahrzeugen im Weg steht.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
 pub enum Wall {
     /// Ketten brechen hindurch.
     Thin,
@@ -158,7 +159,7 @@ impl Costs {
 pub(crate) type Cell = (i32, i32);
 
 /// Himmelsrichtung, in die das Tor eines Gebäudes zeigt. Süden ist auf der Karte unten.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Facing {
     #[default]
     South,
@@ -204,7 +205,7 @@ impl Facing {
 }
 
 /// Rechteck aus ganzen Zellen, `max` gehört nicht mehr dazu.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Area {
     min: Cell,
     max: Cell,
@@ -325,7 +326,7 @@ impl Area {
     }
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Map {
     width: i32,
     height: i32,
@@ -885,6 +886,25 @@ impl Map {
             cells.push(cell);
         }
         cells
+    }
+
+    /// Alle Zellen, die man von dort aus erreicht. Viel schneller, als für jede einen Weg zu suchen.
+    pub(crate) fn region(&self, from: Vec2, gait: Gait) -> CellSet {
+        let mut region = CellSet::new(self);
+        let mut open: Vec<Cell> = self.way_out(from, gait).into_iter().collect();
+        for start in &open {
+            region.insert(*start);
+        }
+        // Wo es schräg weitergeht, geht es auch über Eck, siehe [`Self::search`].
+        while let Some((x, y)) = open.pop() {
+            for (dx, dy, _) in &NEIGHBOURS[..4] {
+                let next = (x + dx, y + dy);
+                if self.is_open_cell(next, gait) && region.insert(next) {
+                    open.push(next);
+                }
+            }
+        }
+        region
     }
 
     /// Entfernt Zwischenpunkte, die sich auf gerader Linie überspringen lassen, ohne dass der Weg

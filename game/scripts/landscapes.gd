@@ -9,6 +9,9 @@ const LANDMARKS := "KFEB"
 const SURFACE := preload("res://scripts/surface.gdshader")
 const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt"]
 
+## Hier liegen die Karten des Spielers.
+static var own_folder := "user://karten"
+
 ## Bodenschichten `layers`: Grundfläche, Abwechslung, kahle Stellen, Ufer und Geröll, Waldboden,
 ## Straße, weicher Boden. `sizes` ist die Kachel jeder Schicht in Metern.
 ##
@@ -112,9 +115,36 @@ const LOOKS: Dictionary[String, Dictionary] = {
 }
 
 
+## Alle Karten: die mitgelieferten mit ihrem Namen, danach die eigenen mit ihrem Pfad.
+static func all() -> Array[String]:
+	var maps := MAPS.duplicate()
+	if DirAccess.dir_exists_absolute(own_folder):
+		for file in DirAccess.get_files_at(own_folder):
+			if file.ends_with(".txt"):
+				maps.append(own_folder.path_join(file))
+	return maps
+
+
 ## Inhalt der Kartendatei.
 static func read(map: String) -> String:
-	return FileAccess.get_file_as_string("res://data/maps/%s.txt" % map)
+	return FileAccess.get_file_as_string(map if map.contains("/") else "res://data/maps/%s.txt" % map)
+
+
+## Zellen der Startplätze, nach ihrer Nummer geordnet
+static func starts(map: String) -> Array[Vector2i]:
+	var found: Dictionary[int, Vector2i] = {}
+	var lines := rows(map)
+	for y in lines.size():
+		for number in range(1, 10):
+			var x := lines[y].find(str(number))
+			if x >= 0:
+				found[number] = Vector2i(x, y)
+	var numbers := found.keys()
+	numbers.sort()
+	var places: Array[Vector2i] = []
+	for number: int in numbers:
+		places.append(found[number])
+	return places
 
 
 ## Kopfzeilen: `name`, `landscape` und `text`.

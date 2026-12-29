@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Zivile Gebäude, die Trupps besetzen: Krankenhaus, Funkturm, Raffinerie und Bahnhof.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, Event, PlayerId, TICKS_PER_SECOND, World};
 use crate::map::{Area, Facing, Gait};
 use crate::num::{Fx, Vec2};
@@ -14,7 +16,7 @@ pub const CLAIM_TICKS: u32 = 10 * TICKS_PER_SECOND;
 const APPROACH: Fx = Fx::const_from_int(6);
 
 /// Ziviles Gebäude. Es bleibt bei dem, der es zuletzt besetzt hat, auch wenn der Trupp weiterzieht.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Landmark {
     pub id: EntityId,
     /// Index in [`crate::Rules::landmarks`]
@@ -25,7 +27,7 @@ pub struct Landmark {
 }
 
 /// Ein Trupp ist dabei, das Gebäude zu besetzen.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Claim {
     pub player: PlayerId,
     pub ticks: u32,
@@ -88,6 +90,7 @@ impl World {
             rules,
             units,
             landmarks,
+            teams,
             events,
             tick,
             ..
@@ -104,12 +107,12 @@ impl World {
             let squads = near.iter().filter(|u| walks(u.kind));
             let claimants = squads
                 .map(|u| u.owner)
-                .filter(|p| Some(*p) != landmark.holder);
+                .filter(|p| landmark.holder.is_none_or(|h| teams.are_foes(h, *p)));
             // Wer schon dabei ist, bleibt es, solange er dort steht.
             let earlier = landmark.claim;
             let is_later = |p: &PlayerId| (earlier.is_none_or(|c| c.player != *p), *p);
             landmark.claim = claimants.min_by_key(is_later).map(|player| {
-                let is_contested = near.iter().any(|u| u.owner != player);
+                let is_contested = near.iter().any(|u| teams.are_foes(u.owner, player));
                 let ticks = earlier.filter(|c| c.player == player);
                 let ticks = ticks.map_or(0, |c| c.ticks) + u32::from(!is_contested);
                 Claim {

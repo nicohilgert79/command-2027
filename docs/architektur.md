@@ -28,6 +28,26 @@ Clippy setzt die ersten Regeln durch (`crates/sim/src/lib.rs`, `crates/sim/clipp
 `World::state_hash` bildet eine Prüfsumme über den gesamten Zustand. Die CI spielt auf Linux,
 Windows und macOS dieselben Partien und vergleicht die Prüfsummen.
 
+## Partien, Spielstände und Wiederholungen
+
+`Game` (`crates/sim/src/game.rs`) hält eine Partie zusammen: die Aufstellung (`Setup` mit Szenario, Karte als Text und
+Computerstufen), die Welt und alle Befehle seit dem Anfang. Daraus folgt der Rest:
+
+- **Spielstand:** Aufstellung, Zustand der Welt und Befehle, mit `postcard` als Bytes. Eine Prüfsumme über die Spieldaten
+  verhindert, dass jemand einen Stand mit anderen Werten weiterspielt, eine zweite prüft den Zustand nach dem Laden. Wer den
+  Zustand oder das Verhalten der Simulation ändert, erhöht `FORMAT`.
+- **Wiederholung:** dieselbe Aufstellung noch einmal, die Befehle kommen aus der Aufzeichnung statt von Spielern und Computern.
+- **Mehrspieler:** Auch über das Netz soll später nur diese Liste von Befehlen wandern.
+
+In Godot legt `Saves` je Spielstand eine Datei mit einem Kopf (Name, Karte, Farben) und diesen Bytes ab.
+
+## Spieler und Teams
+
+`Teams` (`world/teams.rs`) kennt je Spieler die Menge seiner Verbündeten als Bitmaske, höchstens acht Spieler. Alles, was
+Freund und Feind unterscheidet, fragt `are_allied` oder `are_foes`, niemand vergleicht Spielernummern. Sicht und
+Gedächtnis (`Sight`) gehören dem Team, Vorräte und Entwicklung dem Spieler. `World::winner` nennt einen Lebenden des letzten
+Teams. In Godot sagt `Sides`, wer verbündet ist und welche Farbe er hat.
+
 ## Ablauf eines Ticks
 
 1. Befehle ausführen
@@ -310,7 +330,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Zivile Gebäude:** `LandmarkFactory` baut die vier Modelle, `LandmarkView` zieht die Fahne des Besitzers auf. `TrainView`
   fährt den Güterzug nach dem Fahrplan der Simulation, die selbst keinen Zug kennt: Er hupt und bremst vor Einheiten,
   die der Spieler sieht, und wartet, bis die Strecke frei ist. Der Nachschub kommt trotzdem pünktlich. `Town` verlängert die Gleise über den Kartenrand hinaus, damit er nicht aus dem Nichts kommt.
-- **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen, Menü), `CommandPanel` (Auswahl und Befehle) und
+- **Menü:** `Menu` hat eine Startseite, die während der Partie auch Pausenmenü ist, und eigene Seiten: `Lobby` (Aufstellung mit
+  `MapCard` und `MapSketch`), `SavesPage` und `SettingsPage`. `PlayersPanel` zeigt Mitspieler und Geschenke, `WatchBar`
+  Tempo und Sicht beim Zuschauen. Wer zuschaut, hat als Spielernummer `main.NOBODY`, und kein Befehl kommt durch.
+- **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Das Auswahlfenster ist immer gleich breit und wächst nur nach oben, die Warteschlange hat feste Plätze.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
   Feldhandbuch: Zahlen und die Übersicht, wer wen schlägt, kommen aus den Regeln (`Rules::time_to_destroy`), die
@@ -389,6 +412,10 @@ Flugabwehr auf.
 
 Vom Schwerpunkt hängt auch ab, welchen Entwicklungsweg er zuerst geht. Schläge führt er dorthin, wo sie nach
 seiner Kenntnis am meisten zerstören.
+
+**Mehrere Gegner:** Er greift den nächsten an, der noch lebt. Lager bei Verbündeten gelten als besetzt. Wird ein Verbündeter
+in seiner Basis angegriffen, schickt er ihm die Truppe, die gerade zu Hause steht (`plight_of_ally`). Wer reich ist,
+beschenkt alle fünfzehn Sekunden den ärmsten Verbündeten (`share`).
 
 Er rechnet mit denselben Regeln wie der Kern und kann im Mehrspielermodus auf jedem Rechner mitlaufen,
 ohne dass seine Befehle übertragen werden.

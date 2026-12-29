@@ -138,8 +138,8 @@ func selection() -> Array[VehicleView]:
 
 
 ## Zahl der eigenen Einheiten, Transportflugzeuge zählen nicht.
-func unit_count() -> int:
-	return _mine().size()
+func unit_count(of: int) -> int:
+	return world.vehicles.values().filter(func(view: VehicleView) -> bool: return view.player == of and not view is TransportView).size()
 
 
 ## Das ausgewählte Gebäude oder null.
@@ -250,7 +250,7 @@ func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
 			simulation.order_patrol(player, units, to, more)
 		Mission.ESCORT:
 			more = false
-			if not ward or not _is_ours(ward) or units == PackedInt32Array([ward.id]):
+			if not ward or not _is_friend(ward) or units == PackedInt32Array([ward.id]):
 				acted.emit("deny")
 				return
 			simulation.order_escort(player, units, ward.id)
@@ -409,7 +409,7 @@ func _target_at(at: Vector2) -> EntityView:
 		target = _house_at(at)
 		if target and target.player < 0:
 			return null
-	if not target or target.player == player or target is WorkView and target.type.form != "barrier":
+	if not target or Sides.are_allied(target.player, player) or target is WorkView and target.type.form != "barrier":
 		return null
 	return target
 
@@ -435,7 +435,7 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 			return Act.PATROL
 		Mission.ESCORT:
 			var ward := _vehicle_at(at)
-			return Act.ESCORT if ward and _is_ours(ward) and _ids(selection()) != PackedInt32Array([ward.id]) else Act.DENY
+			return Act.ESCORT if ward and _is_friend(ward) and _ids(selection()) != PackedInt32Array([ward.id]) else Act.DENY
 	var structure := _structure_at(at)
 	var own := selected_structure()
 	var units := selection()
@@ -455,7 +455,7 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 	if target:
 		return Act.ATTACK if _can_hit(units, target) else Act.DENY
 	var landmark := _landmark_at(at)
-	if landmark and landmark.player != player and not _squads(units).is_empty():
+	if landmark and not Sides.are_allied(landmark.player, player) and not _squads(units).is_empty():
 		return Act.CAPTURE
 	if structure and structure.player == player:
 		if structure.type.stands and not _ids(units, "payload").is_empty():
@@ -466,7 +466,7 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 		return Act.SUPPLY
 	if not _ids(units, "builds").is_empty():
 		var site: EntityView = structure if structure else _hit(world.pipes.values() + world.works.values(), at)
-		if site and site.player == player and (site.health < 1.0 or not site.is_complete()):
+		if site and Sides.are_allied(site.player, player) and (site.health < 1.0 or not site.is_complete()):
 			return Act.REPAIR
 	return Act.MOVE
 
@@ -517,7 +517,7 @@ func _order_at(at: Vector2, later: bool) -> void:
 		simulation.order_retreat(player, _ids(units, "payload"))
 		others = _without(others, _ids(units, "payload"))
 	var depot := _depot_at(at)
-	if depot or (structure and structure.type.takes_supplies):
+	if depot or structure and structure.type.takes_supplies and structure.player == player:
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)
 		others = _without(others, _ids(units, "hauls"))
 	var site: EntityView = structure if structure else _hit(world.pipes.values() + world.works.values(), at)
@@ -663,6 +663,11 @@ func _mine() -> Array[VehicleView]:
 ## Transportflugzeuge fliegen nach Plan, niemand kann sie auswählen.
 func _is_ours(vehicle: VehicleView) -> bool:
 	return vehicle.player == player and not vehicle is TransportView
+
+
+## Eigene Einheit oder die eines Verbündeten
+func _is_friend(vehicle: VehicleView) -> bool:
+	return Sides.are_allied(vehicle.player, player) and not vehicle is TransportView
 
 
 ## Nur die bewaffneten Fahrzeuge, damit ein Rahmen keine Transporter von der Arbeit abzieht.
@@ -845,7 +850,7 @@ func _draw() -> void:
 		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
 	if mission == Mission.ESCORT:
 		var ward := _vehicle_at(get_local_mouse_position())
-		if ward and _is_ours(ward):
+		if ward and _is_friend(ward):
 			_draw_circle_on_ground(Vector2(ward.position.x, ward.position.z), ward.type.radius + 3.0, PLAN_COLORS[RtsSimulation.ON_ESCORT], false)
 		else:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), "Wen begleiten?", PLAN_COLORS[RtsSimulation.ON_ESCORT])
@@ -881,7 +886,7 @@ func _draw_marks() -> void:
 		if not _is_on_screen(vehicle):
 			continue
 		var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 2.0)
-		var color := Color(EntityView.TEAM_COLORS[vehicle.player].lightened(0.15), strength)
+		var color := Color(Sides.color(vehicle.player).lightened(0.15), strength)
 		var dark := Color(0, 0, 0, 0.65 * strength)
 		var corners := 4 if vehicle.type.flies else 12
 		draw_colored_polygon(_polygon(at, 6.0, corners), dark)
@@ -1072,7 +1077,7 @@ func _draw_recon() -> void:
 			_draw_circle_on_ground(Vector2(vehicle.position.x, vehicle.position.z), reach, Color(color, 0.7 if vehicle.set_up else 0.25), false)
 	if minds_jammers:
 		for vehicle: VehicleView in world.vehicles.values():
-			if vehicle.player != player and vehicle.type.jamming > 0.0 and vehicle.set_up:
+			if not Sides.are_allied(vehicle.player, player) and vehicle.type.jamming > 0.0 and vehicle.set_up:
 				_draw_circle_on_ground(Vector2(vehicle.position.x, vehicle.position.z), vehicle.type.jamming, Color(1.0, 0.4, 0.3, 0.6), false)
 
 
@@ -1106,20 +1111,20 @@ func _draw_house(house: House) -> void:
 		_draw_bar(top, 60.0, house.health, health_color(house.health))
 	var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
 	draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
-	draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR if house.player == player else EntityView.TEAM_COLORS[house.player].lightened(0.25))
+	draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR if house.player == player else Sides.color(house.player).lightened(0.25))
 
 
 ## Schild über einem zivilen Gebäude in der Farbe dessen, der es hält. Der Ring zeigt, wie weit ein
 ## Trupp mit dem Besetzen ist, und pulst, solange ihn ein Gegner daran hindert.
 func _draw_landmark(landmark: LandmarkView) -> void:
 	var at := camera.camera.unproject_position(landmark.top())
-	var color := EntityView.TEAM_COLORS[landmark.player] if landmark.player >= 0 else LandmarkView.NEUTRAL
+	var color := Sides.color(landmark.player) if landmark.player >= 0 else LandmarkView.NEUTRAL
 	draw_circle(at, 15.0, Color(0, 0, 0, 0.6), true, -1.0, true)
 	draw_arc(at, 14.0, 0.0, TAU, 32, Color(color, 0.95), 2.5, true)
 	draw_texture_rect(Briefing.LANDMARKS[landmark.type.id].icon, Rect2(at - Vector2(9, 9), Vector2(18, 18)), false, color.lightened(0.45))
 	if landmark.state.claimer < 0:
 		return
-	var tone := EntityView.TEAM_COLORS[landmark.state.claimer]
+	var tone := Sides.color(landmark.state.claimer)
 	if landmark.state.is_contested:
 		tone = Color(1.0, 0.8, 0.3, 0.6 + 0.4 * sin(Time.get_ticks_msec() * 0.01))
 	draw_arc(at, 19.0, -PI / 2.0, -PI / 2.0 + TAU, 40, Color(0, 0, 0, 0.6), 6.0, true)
@@ -1131,17 +1136,19 @@ func _explain(landmark: LandmarkView, at: Vector2) -> void:
 	var holder := "gehört niemandem"
 	if landmark.player == player:
 		holder = "gehört dir"
+	elif Sides.are_allied(landmark.player, player):
+		holder = "gehört einem Verbündeten"
 	elif landmark.player >= 0:
 		holder = "in der Hand des Gegners"
 	if landmark.state.is_contested:
 		holder += ", umkämpft"
-	var color := EntityView.TEAM_COLORS[landmark.player].lightened(0.45) if landmark.player >= 0 else LINE_COLOR
+	var color := Sides.color(landmark.player).lightened(0.45) if landmark.player >= 0 else LINE_COLOR
 	_draw_text(at, "%s · %s" % [landmark.type.name, holder], color)
 	var note := Briefing.of_landmark(landmark.type)
 	if landmark.type.every >= 60:
 		note += ", der nächste Zug in %s" % Briefing.clock(ceili(landmark.state.seconds))
 	_draw_text(at + Vector2(0, 20), note, Color(0.85, 0.9, 0.82, 0.85))
-	if landmark.player != player and not _squads(selection()).is_empty():
+	if not Sides.are_allied(landmark.player, player) and not _squads(selection()).is_empty():
 		_draw_text(at + Vector2(0, 40), "Rechtsklick: besetzen", LINE_COLOR)
 
 

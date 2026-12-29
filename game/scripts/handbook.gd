@@ -72,6 +72,8 @@ const ORDERS: Array[Dictionary] = [
 	]},
 	{title = "Spiel", lines = [
 		["Esc", "Pause und Menü"],
+		["F8, F9", "Schnell speichern, diesen Stand laden"],
+		["F10", "Wer mitspielt. Hier schenkst du Verbündeten Nachschub"],
 		["F1", "Dieses Handbuch. Ist etwas ausgewählt, schlägt es dessen Seite auf."],
 		["Alt + Enter", "Vollbild"],
 	]},

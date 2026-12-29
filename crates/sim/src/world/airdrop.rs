@@ -4,6 +4,8 @@
 //! Sie kommen von jenseits des Kartenrands, fliegen geradeaus über die Zone und verschwinden auf der
 //! anderen Seite. Wer sie vorher abschießt, verhindert die Lieferung. Lenken kann sie niemand.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, Event, Order, PlayerId, TICKS_PER_SECOND, World};
 use crate::map::Map;
 use crate::num::{Fx, Vec2};
@@ -17,7 +19,7 @@ pub const FALL_TICKS: u32 = 5 * TICKS_PER_SECOND;
 const LEAD: Fx = Fx::const_from_int(14);
 
 /// Stand einer Abwurfzone, bei allen anderen Gebäuden leer.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Zone {
     /// Ticks seit dem letzten Flug.
     pub waited: u32,

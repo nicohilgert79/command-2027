@@ -4,12 +4,14 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::fmt;
+use std::hash::{Hash, Hasher};
 
 use ron::extensions::Extensions;
-use serde::Deserialize;
 use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
 
 use crate::ground::{self, Footing, Ground};
+use crate::hash::StateHasher;
 use crate::map::{CELL_SIZE, Costs, Gait, Terrain, Wall};
 use crate::num::{Angle, Fx};
 use crate::upgrades::{self, Path, Rank, Upgrade};
@@ -34,7 +36,7 @@ pub(crate) fn parse<T: DeserializeOwned>(file: &str, text: &str) -> Result<T, Da
         .map_err(|e| DataError(format!("{file}: {e}")))
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub enum Faction {
     Usa,
     Europe,
@@ -63,7 +65,7 @@ impl Faction {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Deserialize, Serialize)]
 pub enum Role {
     /// Errichtet und repariert Gebäude.
     Engineer,
@@ -99,6 +101,11 @@ pub enum Role {
 }
 
 impl Role {
+    /// Hält das Feld nicht: Wer nur noch solche hat, ist geschlagen, und niemand marschiert ihretwegen los.
+    pub fn is_guest(self) -> bool {
+        matches!(self, Self::ReconDrone | Self::CargoPlane)
+    }
+
     pub const ALL: [Self; 18] = [
         Self::Engineer,
         Self::SupplyTruck,
@@ -591,7 +598,7 @@ pub enum StructureGroup {
 }
 
 /// Wie ein Bauwerk in der Landschaft steht.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize)]
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Hash, Deserialize, Serialize)]
 pub enum Form {
     /// Richtiges Gebäude. Wer keines mehr hat, verliert.
     #[default]
@@ -813,8 +820,10 @@ pub struct RuleFiles<'a> {
     pub houses: &'a str,
 }
 
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct Rules {
+    /// Prüfsumme über alle Regeldateien. Spielstände passen nur zu den Regeln, mit denen sie entstanden.
+    pub checksum: u64,
     pub units: Vec<UnitType>,
     pub structures: Vec<StructureType>,
     pub weapons: Vec<WeaponType>,
@@ -885,7 +894,21 @@ impl Rules {
             .collect::<Result<_, _>>()?;
         require_unique("houses.ron", houses.iter().map(|h| h.id.as_str()))?;
 
+        let texts = [
+            files.units,
+            files.weapons,
+            files.damage,
+            files.structures,
+            files.upgrades,
+            files.terrain,
+            files.ranks,
+            files.landmarks,
+            files.houses,
+        ];
+        let mut checksum = StateHasher::default();
+        texts.hash(&mut checksum);
         let rules = Self {
+            checksum: checksum.finish(),
             units,
             structures,
             weapons,

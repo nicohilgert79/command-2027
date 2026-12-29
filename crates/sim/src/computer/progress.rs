@@ -91,7 +91,7 @@ impl Turn<'_> {
         if ready.is_empty() {
             return;
         }
-        let units = self.view.units().filter(|u| u.owner != self.player);
+        let units = self.view.units().filter(|u| self.view.is_foe(u.owner));
         let units = units.map(|u| {
             let kind = &self.rules.units[u.kind];
             Mark {

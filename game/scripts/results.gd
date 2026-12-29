@@ -1,14 +1,16 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Results
 extends PanelContainer
-## Auswertung am Ende einer Partie: Bilanz beider Seiten und die Truppenstärke im Verlauf.
+## Auswertung am Ende einer Partie: Bilanz aller Spieler und die Truppenstärke im Verlauf.
 
 signal closed
+signal watch_requested
+signal replay_requested
 
 const MUTED := Color(0.7, 0.75, 0.69)
 const ROWS: Array[Array] = [
-	["Einheiten ausgeliefert", "produced"], ["Einheiten verloren", "units_lost"], ["Gegner zerstört", "units_destroyed"],
-	["Gebäude verloren", "structures_lost"], ["Gebäude zerstört", "structures_destroyed"], ["Nachschub geliefert", "delivered"],
+	["Einheiten\ngebaut", "produced"], ["Einheiten\nverloren", "units_lost"], ["Gegner\nzerstört", "units_destroyed"],
+	["Gebäude\nverloren", "structures_lost"], ["Gebäude\nzerstört", "structures_destroyed"], ["Nachschub\ngeliefert", "delivered"],
 ]
 
 var _title := Label.new()
@@ -16,6 +18,7 @@ var _message := Label.new()
 var _table := GridContainer.new()
 var _best := Label.new()
 var _chart := StrengthChart.new()
+var _watch := Button.new()
 
 
 func _init() -> void:
@@ -23,81 +26,96 @@ func _init() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	var lines := VBoxContainer.new()
-	lines.add_theme_constant_override("separation", 12)
+	lines.add_theme_constant_override("separation", 10)
 	add_child(lines)
 	_title.add_theme_font_override("font", ActionButton.BOLD)
 	_title.add_theme_font_size_override("font_size", 38)
 	lines.add_child(_title)
 	_message.add_theme_color_override("font_color", MUTED)
 	lines.add_child(_message)
-	var halves := HBoxContainer.new()
-	halves.add_theme_constant_override("separation", 28)
-	lines.add_child(halves)
-	_table.columns = 3
-	_table.add_theme_constant_override("h_separation", 22)
-	_table.add_theme_constant_override("v_separation", 8)
-	halves.add_child(_table)
-	halves.add_child(_chart)
+	_table.columns = 1 + ROWS.size()
+	_table.add_theme_constant_override("h_separation", 24)
+	_table.add_theme_constant_override("v_separation", 4)
+	lines.add_child(_table)
 	_best.add_theme_color_override("font_color", UpgradeCard.GOLD)
 	lines.add_child(_best)
-	var button := Button.new()
-	button.text = "Weiter"
-	button.custom_minimum_size = Vector2(0, 44)
-	button.add_theme_font_override("font", ActionButton.BOLD)
-	button.add_theme_font_size_override("font_size", 20)
-	button.pressed.connect(func() -> void:
-		hide()
-		closed.emit())
-	lines.add_child(button)
+	lines.add_child(_chart)
+	var buttons := HBoxContainer.new()
+	buttons.add_theme_constant_override("separation", 8)
+	lines.add_child(buttons)
+	var button := Menu.big_button("Weiter")
+	button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	button.pressed.connect(_leave.bind(closed))
+	buttons.add_child(button)
+	_watch.text = "Weiter zuschauen"
+	_watch.focus_mode = Control.FOCUS_NONE
+	_watch.pressed.connect(_leave.bind(watch_requested))
+	buttons.add_child(_watch)
+	var replay := Button.new()
+	replay.text = "Wiederholung ansehen"
+	replay.focus_mode = Control.FOCUS_NONE
+	replay.pressed.connect(_leave.bind(replay_requested))
+	buttons.add_child(replay)
 	hide()
 
 
-## `names` sind die Fraktionen, `records` und `histories` stammen aus `RtsSimulation`, der eigene
-## Spieler steht jeweils vorne. `best` beschreibt die erfolgreichste eigene Einheit.
-func show_results(won: bool, seconds: int, names: PackedStringArray, records: Array[Dictionary], histories: Array[PackedFloat32Array], best: String) -> void:
-	_title.text = "Sieg" if won else "Niederlage"
-	_title.add_theme_color_override("font_color", Hud.GOOD if won else Hud.BAD)
-	@warning_ignore("integer_division")
-	_message.text = "%s nach %d:%02d Minuten." % ["Der Gegner hat nichts mehr" if won else "Du hast alles verloren", seconds / 60, seconds % 60]
+func _leave(done: Signal) -> void:
+	hide()
+	done.emit()
+
+
+## `names` sind die Fraktionen, `records` und `histories` stammen aus `RtsSimulation`, je Spieler ein
+## Eintrag. `title` und `message` sagen, wie es ausging, `best` beschreibt die erfolgreichste eigene Einheit.
+## Mit `can_watch` kämpfen andere noch weiter.
+func show_results(title: String, color: Color, message: String, names: PackedStringArray, records: Array[Dictionary], histories: Array[PackedFloat32Array], best: String, can_watch: bool) -> void:
+	_title.text = title
+	_title.add_theme_color_override("font_color", color)
+	_message.text = message
 	for cell in _table.get_children():
+		_table.remove_child(cell)
 		cell.queue_free()
 	_table.add_child(Control.new())
-	for player in 2:
-		_table.add_child(_heading(names[player], EntityView.TEAM_COLORS[player]))
 	for row in ROWS:
-		_table.add_child(_cell(row[0], MUTED, HORIZONTAL_ALIGNMENT_LEFT))
-		for player in 2:
+		_table.add_child(_cell(row[0], MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 14))
+	for player in names.size():
+		_table.add_child(_heading("%s · %s" % [Sides.title(player), names[player]], Sides.color(player)))
+		for row in ROWS:
 			_table.add_child(_cell(Hud.format_number(records[player][row[1]]), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT))
 	_best.text = best
 	_best.visible = not best.is_empty()
-	_chart.show_histories(names, histories)
+	_watch.visible = can_watch
+	var titles := PackedStringArray()
+	for player in names.size():
+		titles.append(Sides.title(player))
+	_chart.custom_minimum_size.y = 280.0 if names.size() <= 4 else 190.0
+	_chart.show_histories(titles, histories)
 	show()
 
 
 ## Name einer Seite mit ihrer Farbe davor.
 func _heading(text: String, color: Color) -> Control:
 	var box := HBoxContainer.new()
-	box.alignment = BoxContainer.ALIGNMENT_END
 	var mark := ColorRect.new()
 	mark.color = color
 	mark.custom_minimum_size = Vector2(12, 12)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(mark)
-	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT)
+	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
 	label.add_theme_font_override("font", ActionButton.BOLD)
 	box.add_child(label)
 	return box
 
 
-func _cell(text: String, color: Color, alignment: HorizontalAlignment) -> Label:
+func _cell(text: String, color: Color, alignment: HorizontalAlignment, font_size := 17) -> Label:
 	var label := Label.new()
 	label.text = text
 	label.horizontal_alignment = alignment
 	label.add_theme_color_override("font_color", color)
+	label.add_theme_font_size_override("font_size", font_size)
 	return label
 
 
-## Wert der kampfbereiten Truppe beider Seiten über die Spielzeit.
+## Wert der kampfbereiten Truppe aller Spieler über die Spielzeit.
 class StrengthChart extends Control:
 	const LEFT := 58.0
 	const TOP := 30.0
@@ -164,16 +182,19 @@ class StrengthChart extends Control:
 			var line := PackedVector2Array()
 			for i in count:
 				line.append(_point(area, i, _histories[player][i], count))
-			draw_polyline(line, EntityView.TEAM_COLORS[player], 2.0, true)
+			draw_polyline(line, Sides.color(player), 2.0, true)
 			ends.append(line[-1].y)
 		# Die Namen stehen am Ende der Linien und weichen einander aus.
-		if absf(ends[0] - ends[1]) < 16.0:
-			var middle := clampf((ends[0] + ends[1]) / 2.0, area.position.y + 8.0, area.end.y - 8.0)
-			var upper := 0 if ends[0] < ends[1] else 1
-			ends[upper] = middle - 8.0
-			ends[1 - upper] = middle + 8.0
+		var order := range(ends.size())
+		order.sort_custom(func(a: int, b: int) -> bool: return ends[a] < ends[b])
+		var gap := minf(16.0, area.size.y / maxf(order.size() - 1, 1.0))
+		for i in range(1, order.size()):
+			ends[order[i]] = maxf(ends[order[i]], ends[order[i - 1]] + gap)
+		for i in range(order.size() - 1, -1, -1):
+			var lowest := area.end.y if i == order.size() - 1 else ends[order[i + 1]] - gap
+			ends[order[i]] = minf(ends[order[i]], lowest)
 		for player in _histories.size():
-			draw_circle(Vector2(area.end.x + 10.0, ends[player]), 4.0, EntityView.TEAM_COLORS[player], true, -1.0, true)
+			draw_circle(Vector2(area.end.x + 10.0, ends[player]), 4.0, Sides.color(player), true, -1.0, true)
 			_text(Vector2(area.end.x + 18.0, ends[player] + 5.0), _names[player], Color.WHITE, 13)
 		_draw_reading(area, count)
 
@@ -191,16 +212,16 @@ class StrengthChart extends Control:
 		for player in _histories.size():
 			var spot := _point(area, index, _histories[player][index], count)
 			draw_circle(spot, 6.0, Color(0.045, 0.058, 0.056), true, -1.0, true)
-			draw_circle(spot, 4.0, EntityView.TEAM_COLORS[player], true, -1.0, true)
+			draw_circle(spot, 4.0, Sides.color(player), true, -1.0, true)
 			lines.append("%s  %s" % [Hud.format_number(roundi(_histories[player][index])), _names[player]])
-		var box := Rect2(x + 12.0, area.position.y + 4.0, 132.0, 58.0)
+		var box := Rect2(x + 12.0, area.position.y + 4.0, 150.0, 8.0 + 17.0 * lines.size())
 		if box.end.x > area.end.x:
 			box.position.x = x - 12.0 - box.size.x
 		draw_rect(box, Color(0.1, 0.13, 0.12, 0.96))
 		for i in lines.size():
 			_text(box.position + Vector2(24.0 if i > 0 else 10.0, 17.0 + i * 17.0), lines[i], Color.WHITE if i > 0 else MUTED, 13)
 			if i > 0:
-				draw_circle(box.position + Vector2(14.0, 12.5 + i * 17.0), 4.0, EntityView.TEAM_COLORS[i - 1], true, -1.0, true)
+				draw_circle(box.position + Vector2(14.0, 12.5 + i * 17.0), 4.0, Sides.color(i - 1), true, -1.0, true)
 
 	func _text(at: Vector2, text: String, color: Color, font_size: int, right := false, centred := false) -> void:
 		var font := get_theme_default_font()

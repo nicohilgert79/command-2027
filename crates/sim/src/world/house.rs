@@ -2,6 +2,8 @@
 //! Häuser einer Ortschaft. Sie stehen Fahrzeugen im Weg, Trupps verschanzen sich darin, und wer lange
 //! genug darauf schießt, legt sie in Schutt.
 
+use serde::{Deserialize, Serialize};
+
 use super::{EntityId, PlayerId, Projectile, TICKS_PER_SECOND, Unit, World};
 use crate::map::{Area, Gait, Map, Wall};
 use crate::num::{Fx, Vec2};
@@ -12,7 +14,7 @@ const RAMMING_TICKS: i32 = 5 * TICKS_PER_SECOND as i32 / 2;
 /// Zwischen der Grenze des Grundstücks und der Mauer liegen so viele Meter Garten.
 const GARDEN: Fx = Fx::lit("1.5");
 
-#[derive(Clone, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct House {
     pub id: EntityId,
     /// Index in [`crate::Rules::houses`]
@@ -66,7 +68,9 @@ impl World {
     /// Weiß der Spieler, dass sich in diesem Haus ein Gegner verschanzt hat?
     pub(super) fn is_foe_in(&self, player: PlayerId, house: EntityId) -> bool {
         let held = self.sight_of(player).held_house(house).is_some();
-        held && self.house(house).is_some_and(|h| h.holder != Some(player))
+        held && self
+            .house(house)
+            .is_some_and(|h| h.holder.is_none_or(|p| self.teams.are_foes(p, player)))
     }
 
     /// Kettenfahrzeuge drücken die Wände ein, gegen die sie fahren.
@@ -109,7 +113,8 @@ impl World {
         for house in &mut self.houses {
             let gap = (house.area.nearest_point(shell.pos) - shell.pos).length();
             let is_hit = house.is_standing() && gap <= weapon.splash;
-            if !is_hit || house.holder == Some(shell.owner) {
+            let is_ours = |p| self.teams.are_allied(p, shell.owner);
+            if !is_hit || house.holder.is_some_and(is_ours) {
                 continue;
             }
             house.hit_points -= weapon.weaken(damage, gap);

@@ -53,6 +53,7 @@ impl World {
             rules,
             tick,
             players,
+            teams,
             units,
             map,
             ..
@@ -69,7 +70,7 @@ impl World {
             }
             // Zwei Werkstätten nebeneinander helfen nicht mehr als eine.
             let near = stations.iter().filter(|s| {
-                s.owner == unit.owner
+                teams.are_allied(s.owner, unit.owner)
                     && s.care.patients.include(kind)
                     && s.area.is_within(unit.pos, s.care.radius)
             });

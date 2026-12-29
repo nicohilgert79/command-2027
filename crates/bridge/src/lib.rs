@@ -22,8 +22,8 @@ use rts_sim::world::{
     Structure, Task, Unit, View,
 };
 use rts_sim::{
-    Angle, Area, Bonus, Command, Computer, Difficulty, EntityId, Event, Focus, Fx, Map,
-    PlayerCommand, PlayerId, Rules, Scenario, TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Fx, Game, Map, PlayerCommand,
+    PlayerId, Rules, Scenario, Setup, TICKS_PER_SECOND, Vec2, World,
 };
 
 struct RtsExtension;
@@ -41,8 +41,6 @@ const EXPLORED: f32 = 0.42;
 const VISIBLE: f32 = 1.0;
 /// So viel ändert sich die Helligkeit pro Sekunde.
 const FADE_SPEED: f32 = 1.6;
-/// Ticks zwischen zwei Messungen der Truppenstärke.
-const HISTORY_INTERVAL: u32 = 5 * TICKS_PER_SECOND;
 
 /// Lage einer Einheit am Ende des vorigen Ticks, zum Überblenden zwischen zwei Ticks.
 struct Pose {
@@ -52,18 +50,15 @@ struct Pose {
     gun: Angle,
 }
 
-struct Game {
-    world: World,
+struct Session {
+    game: Game,
     previous: Vec<Pose>,
-    computers: Vec<Computer>,
     commands: Vec<PlayerCommand>,
     events: Array<VarDictionary>,
     /// Dargestellte Helligkeit jeder Zelle, nähert sich dem Stand der Simulation an.
     fog: Vec<f32>,
     /// Vergangene, noch nicht simulierte Zeit in Ticks.
     clock: f64,
-    /// Truppenstärke je Spieler, siehe [`RtsSimulation::history`].
-    history: Vec<Vec<f32>>,
 }
 
 /// Eine laufende Partie. Methoden mit Text als Ergebnis liefern bei Erfolg einen leeren Text,
@@ -75,7 +70,7 @@ struct RtsSimulation {
     #[var]
     viewer: i32,
     rules: Option<Arc<Rules>>,
-    game: Option<Game>,
+    game: Option<Session>,
 }
 
 #[godot_api]
@@ -114,7 +109,7 @@ impl RtsSimulation {
 
     /// Abstand der Werte aus [`Self::history`].
     #[constant]
-    const HISTORY_SECONDS: i32 = (HISTORY_INTERVAL / TICKS_PER_SECOND) as i32;
+    const HISTORY_SECONDS: i32 = (rts_sim::game::HISTORY_INTERVAL / TICKS_PER_SECOND) as i32;
 
     /// Ränge in aufsteigender Reihenfolge: `name` und `effects`, ein Text je Zuschlag.
     #[func]
@@ -134,7 +129,7 @@ impl RtsSimulation {
     #[func]
     fn record(&self, player: u8) -> VarDictionary {
         let game = self.game.as_ref();
-        let Some(player) = game.and_then(|g| g.world.player(PlayerId(player))) else {
+        let Some(player) = game.and_then(|g| g.world().player(PlayerId(player))) else {
             return VarDictionary::new();
         };
         let record = &player.record;
@@ -150,13 +145,13 @@ impl RtsSimulation {
         }
     }
 
-    /// Wert der bewaffneten Einheiten eines Spielers, gemessen alle [`Self::HISTORY_SECONDS`]
-    /// Sekunden seit Beginn. Beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist.
+    /// Wert der bewaffneten Einheiten eines Spielers, in festen Abständen seit Beginn gemessen.
+    /// Beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist.
     #[func]
     fn history(&self, player: u8) -> PackedFloat32Array {
-        let game = self.game.as_ref();
-        let values = game.and_then(|g| g.history.get(usize::from(player)));
-        values.map_or(PackedFloat32Array::new(), |v| v.as_slice().into())
+        let values = self.game.iter();
+        let values = values.flat_map(|g| g.game.history(PlayerId(player)));
+        values.map(|v| *v as f32).collect()
     }
 
     /// Schwierigkeitsgrade für [`Self::start`].
@@ -165,23 +160,97 @@ impl RtsSimulation {
         Difficulty::ALL.iter().map(|d| d.name().into()).collect()
     }
 
-    /// Beginnt eine Partie. `factions` ersetzt die Fraktionen aus dem Szenario, sofern gesetzt.
-    /// Alle Spieler außer dem ersten steuert der Computer. Bei `difficulty` -1 gibt er keine
-    /// Befehle, seine Einheiten wehren sich dann nur. `seed` bestimmt den Zufall und die Spielweise
-    /// des Computers.
+    /// Beginnt eine Partie. `seats` nennt je Spieler `faction`, `team` (0 heißt allein), `start` (Startplatz
+    /// ab 0) und `computer`, die Stufe des Computers. Bei -1 gibt er keine Befehle, und ein Mensch kann
+    /// welche geben. Eine leere Liste übernimmt die Fraktionen aus dem Szenario. `seed` bestimmt den
+    /// Zufall und die Spielweise des Computers.
     #[func]
     fn start(
         &mut self,
         scenario: String,
         map: String,
-        factions: PackedInt32Array,
-        difficulty: i32,
+        seats: Array<VarDictionary>,
         seed: u32,
     ) -> GString {
-        match self.try_start(&scenario, &map, &factions, difficulty, seed) {
-            Ok(()) => GString::new(),
-            Err(error) => message(&error),
-        }
+        let game = self.set_up(&scenario, map, &seats, seed);
+        self.open(game)
+    }
+
+    /// Startplätze einer Karte in Metern
+    #[func]
+    fn starts(map: String) -> PackedVector2Array {
+        let map = Map::from_text(&map);
+        map.map_or(PackedVector2Array::new(), |map| {
+            map.starts().iter().copied().map(point).collect()
+        })
+    }
+
+    /// Inhalt eines Spielstands, leer ohne Partie
+    #[func]
+    fn save(&self) -> PackedByteArray {
+        let state = self.game.as_ref().and_then(|g| g.game.save().ok());
+        state.map_or(PackedByteArray::new(), PackedByteArray::from)
+    }
+
+    #[func]
+    fn load(&mut self, state: PackedByteArray) -> GString {
+        let rules = self.known_rules();
+        let game = rules.and_then(|rules| Game::load(rules, state.as_slice()));
+        self.open(game)
+    }
+
+    /// Zeigt die laufende oder geladene Partie noch einmal von Anfang an.
+    #[func]
+    fn replay(&mut self) -> GString {
+        let missing = || DataError("Es gibt keine Partie".into());
+        let game = self.game.as_ref().ok_or_else(missing);
+        let game = game.and_then(|g| g.game.replay());
+        self.open(game)
+    }
+
+    #[func]
+    fn is_replay(&self) -> bool {
+        self.game.as_ref().is_some_and(|g| g.game.is_replay())
+    }
+
+    /// Letzter Tick der Aufzeichnung, -1, wenn das keine Wiederholung ist
+    #[func]
+    fn last_tick(&self) -> i64 {
+        let end = self.game.as_ref().and_then(|g| g.game.end());
+        end.map_or(-1, i64::from)
+    }
+
+    /// Inhalt der Karte, auf der gespielt wird
+    #[func]
+    fn map_text(&self) -> GString {
+        let map = self.game.as_ref().map(|g| g.game.setup().map.as_str());
+        GString::from(map.unwrap_or_default())
+    }
+
+    /// Alle Spieler. `team` zählt ab 0, Verbündete haben dasselbe, und `computer` ist die Stufe oder -1.
+    #[func]
+    fn players(&self) -> Array<VarDictionary> {
+        let Some(game) = &self.game else {
+            return Array::new();
+        };
+        let world = game.world();
+        let ids = (0..=u8::MAX).map(PlayerId);
+        let players = ids.map_while(|id| Some((id, world.player(id)?)));
+        players
+            .map(|(id, player)| {
+                let levels = &game.game.setup().computers;
+                let level = levels.get(usize::from(id.0)).copied().flatten();
+                let level = level.and_then(|l| Difficulty::ALL.iter().position(|d| *d == l));
+                let faction = Faction::ALL.iter().position(|f| *f == player.faction);
+                vdict! {
+                    "faction" => index(faction),
+                    "team" => world.teams().of(id) as i64,
+                    "start" => point(player.start),
+                    "computer" => index(level),
+                    "is_alive" => world.is_alive(id),
+                }
+            })
+            .collect()
     }
 
     /// Lässt die Simulation um `delta` Sekunden weiterlaufen.
@@ -192,19 +261,17 @@ impl RtsSimulation {
         game.clock = (game.clock + delta * f64::from(TICKS_PER_SECOND)).min(MAX_CATCH_UP);
         while game.clock >= 1.0 {
             game.clock -= 1.0;
-            game.previous = poses(&game.world);
-            let mut commands = std::mem::take(&mut game.commands);
-            for computer in &mut game.computers {
-                commands.extend(computer.commands(&game.world));
-            }
+            game.previous = poses(game.world());
+            let commands = std::mem::take(&mut game.commands);
             let known = game.known_structures(viewer);
-            game.world.step(&commands);
-            game.measure();
+            if !game.game.step(commands) {
+                break;
+            }
             let view = game.view(viewer);
-            let events = game.world.events().iter();
+            let events = game.world().events().iter();
             let noticed: Vec<VarDictionary> = events
-                .filter(|e| view.is_none_or(|v| notices(&game.world, v, &known, e)))
-                .map(|e| event_to_dict(&game.world, e))
+                .filter(|e| view.is_none_or(|v| notices(game.world(), v, &known, e)))
+                .map(|e| event_to_dict(game.world(), e))
                 .collect();
             game.events.extend(noticed);
         }
@@ -212,6 +279,16 @@ impl RtsSimulation {
         let wanted = game.brightness(viewer);
         for (shown, wanted) in game.fog.iter_mut().zip(wanted) {
             *shown += (wanted - *shown).clamp(-step, step);
+        }
+    }
+
+    /// Zeigt von jetzt an die Sicht dieses Spielers. Anders als bei einer Änderung von `viewer` lichtet
+    /// sich der Nebel sofort.
+    #[func]
+    fn look_as(&mut self, player: i32) {
+        self.viewer = player;
+        if let Some(game) = &mut self.game {
+            game.fog = game.brightness(player);
         }
     }
 
@@ -486,7 +563,7 @@ impl RtsSimulation {
             .map(|structure| {
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 let is_visible = is_own || view.is_none_or(|v| v.sees_part_of(structure.area));
-                structure_to_dict(&game.world, structure, is_visible, is_own)
+                structure_to_dict(game.world(), structure, is_visible, is_own)
             })
             .collect()
     }
@@ -503,7 +580,7 @@ impl RtsSimulation {
         structures
             .filter_map(|structure| {
                 let leg = structure.leg.filter(|_| structure.form == Form::Pipeline)?;
-                let kind = &game.world.rules().structures[structure.kind];
+                let kind = &game.world().rules().structures[structure.kind];
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 Some(vdict! {
                     "id" => structure.id.0,
@@ -532,7 +609,7 @@ impl RtsSimulation {
         structures
             .filter(is_work)
             .map(|structure| {
-                let kind = &game.world.rules().structures[structure.kind];
+                let kind = &game.world().rules().structures[structure.kind];
                 let is_own = i32::from(structure.owner.0) == self.viewer;
                 let middle = structure.area.centre();
                 let (from, to) = structure.leg.map_or((middle, middle), |l| (l.from, l.to));
@@ -573,9 +650,9 @@ impl RtsSimulation {
         let (Some(game), Some(from), Some(to)) = (&self.game, to_vec2(from), to_vec2(to)) else {
             return vdict! { "pieces" => &PackedFloat32Array::new(), "cost" => 0, "problem" => "Hier nicht" };
         };
-        let types = &game.world.rules().structures;
+        let types = &game.world().rules().structures;
         let kind = kind as usize;
-        let plan = game.world.plan_line(PlayerId(player), kind, from, to);
+        let plan = game.world().plan_line(PlayerId(player), kind, from, to);
         let problem = match &plan {
             Ok(plan) => plan.problem(),
             Err(refusal) => Some(*refusal),
@@ -603,7 +680,7 @@ impl RtsSimulation {
         match game.view(self.viewer) {
             Some(view) => view.oil_fields().map(point).collect(),
             None => {
-                let fields = game.world.map().oil_fields().iter();
+                let fields = game.world().map().oil_fields().iter();
                 fields.map(|field| point(*field)).collect()
             }
         }
@@ -616,7 +693,7 @@ impl RtsSimulation {
     fn pipeline_plan(&self, player: u8, structure: u32) -> VarDictionary {
         let plan = match &self.game {
             Some(game) => game
-                .world
+                .world()
                 .plan_pipeline(PlayerId(player), EntityId(structure)),
             None => Err(PipelineProblem::NoWell),
         };
@@ -694,16 +771,16 @@ impl RtsSimulation {
             return Array::new();
         };
         let view = game.view(self.viewer);
-        let landmarks = view.map_or(game.world.landmarks(), |view| view.landmarks());
+        let landmarks = view.map_or(game.world().landmarks(), |view| view.landmarks());
         let number = |player: Option<PlayerId>| player.map_or(-1, |p| i32::from(p.0));
         landmarks
             .iter()
             .map(|landmark| {
                 let claim = landmark.claim;
-                let kind = &game.world.rules().landmarks[landmark.kind];
+                let kind = &game.world().rules().landmarks[landmark.kind];
                 let left = kind
                     .delivery
-                    .map_or(0, |d| d.interval - game.world.tick() % d.interval);
+                    .map_or(0, |d| d.interval - game.world().tick() % d.interval);
                 vdict! {
                     "id" => landmark.id.0,
                     "kind" => landmark.kind as i64,
@@ -767,8 +844,8 @@ impl RtsSimulation {
             return PackedInt32Array::new();
         };
         let view = game.view(self.viewer);
-        let houses = view.map_or(game.world.houses(), |view| view.houses());
-        let types = &game.world.rules().houses;
+        let houses = view.map_or(game.world().houses(), |view| view.houses());
+        let types = &game.world().rules().houses;
         let states = houses.iter().flat_map(|house| {
             let whole = types[house.kind].hit_points;
             // Was noch steht, zeigt auch nie null an.
@@ -782,7 +859,7 @@ impl RtsSimulation {
     /// Wohin ein Trupp geht, der dieses Gebäude besetzen soll und von `from` kommt.
     #[func]
     fn landmark_approach(&self, landmark: u32, from: Vector2) -> Vector2 {
-        let landmarks = self.game.iter().flat_map(|g| g.world.landmarks());
+        let landmarks = self.game.iter().flat_map(|g| g.world().landmarks());
         let found = landmarks.into_iter().find(|l| l.id.0 == landmark);
         found.map_or(from, |l| {
             point(to_vec2(from).map_or(l.area.centre(), |from| l.approach(from)))
@@ -793,7 +870,7 @@ impl RtsSimulation {
     #[func]
     fn supplies(&self, player: u8) -> i64 {
         let game = self.game.as_ref();
-        let player = game.and_then(|g| g.world.player(PlayerId(player)));
+        let player = game.and_then(|g| g.world().player(PlayerId(player)));
         player.map_or(0, |p| p.supplies.into())
     }
 
@@ -801,7 +878,7 @@ impl RtsSimulation {
     #[func]
     fn points(&self, player: u8) -> i64 {
         let game = self.game.as_ref();
-        let player = game.and_then(|g| g.world.player(PlayerId(player)));
+        let player = game.and_then(|g| g.world().player(PlayerId(player)));
         player.map_or(0, |p| p.points.into())
     }
 
@@ -812,7 +889,7 @@ impl RtsSimulation {
     fn upgrade_states(&self, player: u8) -> PackedStringArray {
         let game = self.game.as_ref();
         let player = PlayerId(player);
-        let world = game.map(|g| &g.world);
+        let world = game.map(|g| g.world());
         let Some(world) = world.filter(|w| w.player(player).is_some()) else {
             return PackedStringArray::new();
         };
@@ -835,7 +912,7 @@ impl RtsSimulation {
     #[func]
     fn strikes(&self, player: u8) -> Array<VarDictionary> {
         let game = self.game.as_ref();
-        let Some(player) = game.and_then(|g| g.world.player(PlayerId(player))) else {
+        let Some(player) = game.and_then(|g| g.world().player(PlayerId(player))) else {
             return Array::new();
         };
         let strikes = player.strikes.iter();
@@ -856,7 +933,7 @@ impl RtsSimulation {
             return "Hier nicht".into();
         };
         let check = game
-            .world
+            .world()
             .check_strike(PlayerId(player), weapon as usize, at);
         match check {
             Ok(()) => GString::new(),
@@ -870,7 +947,7 @@ impl RtsSimulation {
     #[func]
     fn power(&self, player: u8) -> Vector2i {
         let game = self.game.as_ref();
-        let power = game.map_or(Default::default(), |g| g.world.power(PlayerId(player)));
+        let power = game.map_or(Default::default(), |g| g.world().power(PlayerId(player)));
         Vector2i::new(power.produced, power.used)
     }
 
@@ -878,7 +955,7 @@ impl RtsSimulation {
     #[func]
     fn is_powered(&self, player: u8) -> bool {
         let game = self.game.as_ref();
-        game.is_none_or(|g| g.world.is_powered(PlayerId(player)))
+        game.is_none_or(|g| g.world().is_powered(PlayerId(player)))
     }
 
     /// Prüft einen Bauplatz und rückt ihn bei Bedarf um ein paar Meter zurecht. `facing` zählt wie in
@@ -891,8 +968,10 @@ impl RtsSimulation {
             return vdict! { "position" => at, "rotation" => 0.0, "problem" => "Hier nicht" };
         };
         let kind = kind as usize;
-        let site = game.world.nearest_site(PlayerId(player), kind, at, facing);
-        let types = &game.world.rules().structures;
+        let site = game
+            .world()
+            .nearest_site(PlayerId(player), kind, at, facing);
+        let types = &game.world().rules().structures;
         let exact = types
             .get(kind)
             .map(|t| Area::around(at, facing.turn(t.size)));
@@ -914,13 +993,13 @@ impl RtsSimulation {
         let Some(game) = &self.game else {
             return PackedInt32Array::new();
         };
-        let units = game.world.units().iter();
+        let units = game.world().units().iter();
         units
             .filter(|u| {
                 u.owner == PlayerId(player) && matches!(u.order, Order::Idle) && !u.habits.tends
             })
             .filter(|u| {
-                let role = game.world.rules().units[u.kind].role;
+                let role = &game.world().rules().units[u.kind].role;
                 matches!(role, Role::Engineer | Role::SupplyTruck)
             })
             .map(|u| u.id.0 as i32)
@@ -1011,7 +1090,7 @@ impl RtsSimulation {
                 unit.hit_points as f32 / kind.hit_points as f32,
                 load(unit, kind),
                 flags(unit, view) as f32,
-                game.world.lift_of(unit).to_num(),
+                game.world().lift_of(unit).to_num(),
             ]);
         }
         values.into()
@@ -1026,7 +1105,7 @@ impl RtsSimulation {
         };
         let units = game.units(self.viewer).into_iter();
         units
-            .filter_map(|u| Some([u.id.0 as i32, game.world.toils_at(u)?.id.0 as i32]))
+            .filter_map(|u| Some([u.id.0 as i32, game.world().toils_at(u)?.id.0 as i32]))
             .flatten()
             .collect()
     }
@@ -1039,7 +1118,7 @@ impl RtsSimulation {
         let (Some(game), Some(rules), Some(at)) = (&self.game, &self.rules, to_vec2(at)) else {
             return VarDictionary::new();
         };
-        let map = game.world.map();
+        let map = game.world().map();
         let is_trench = match game.view(self.viewer) {
             Some(view) => view.has_trench(at),
             None => map.has_trench(at),
@@ -1089,7 +1168,7 @@ impl RtsSimulation {
             return PackedFloat32Array::new();
         };
         let view = game.view(self.viewer);
-        let shells = game.world.projectiles().iter();
+        let shells = game.world().projectiles().iter();
         shells
             .filter(|shell| view.is_none_or(|v| v.sees(shell.pos) || shell.owner == v.id()))
             .flat_map(|shell| {
@@ -1383,83 +1462,90 @@ impl RtsSimulation {
     }
 
     #[func]
+    fn order_donate(&mut self, player: u8, to: u8, supplies: u32) {
+        let to = PlayerId(to);
+        self.order(player, Command::Donate { to, supplies });
+    }
+
+    #[func]
     fn tick(&self) -> i64 {
-        self.game.as_ref().map_or(0, |g| g.world.tick().into())
+        self.game.as_ref().map_or(0, |g| g.world().tick().into())
     }
 
     /// Nummer des Siegers oder -1, solange gekämpft wird.
     #[func]
     fn winner(&self) -> i32 {
-        let winner = self.game.as_ref().and_then(|g| g.world.winner());
+        let winner = self.game.as_ref().and_then(|g| g.world().winner());
         winner.map_or(-1, |player| player.0.into())
     }
 
     /// Prüfsumme des Spielzustands, zum Vergleich zwischen Rechnern.
     #[func]
     fn state_hash(&self) -> GString {
-        let hash = self.game.as_ref().map_or(0, |g| g.world.state_hash());
+        let hash = self.game.as_ref().map_or(0, |g| g.world().state_hash());
         GString::from(&format!("{hash:016x}"))
     }
 }
 
 impl RtsSimulation {
-    fn try_start(
-        &mut self,
+    fn known_rules(&self) -> Result<Arc<Rules>, DataError> {
+        let missing = || DataError("Die Spielregeln sind noch nicht geladen".into());
+        self.rules.clone().ok_or_else(missing)
+    }
+
+    fn set_up(
+        &self,
         scenario: &str,
-        map: &str,
-        factions: &PackedInt32Array,
-        difficulty: i32,
+        map: String,
+        seats: &Array<VarDictionary>,
         seed: u32,
-    ) -> Result<(), DataError> {
-        let rules = self
-            .rules
-            .clone()
-            .ok_or_else(|| DataError("Die Spielregeln sind noch nicht geladen".into()))?;
+    ) -> Result<Game, DataError> {
+        let rules = self.known_rules()?;
         let mut scenario = Scenario::from_ron(scenario)?;
         scenario.seed = seed.into();
-        if !factions.is_empty() {
-            scenario.players = factions
-                .as_slice()
-                .iter()
-                .map(|i| {
-                    let faction = usize::try_from(*i).ok().and_then(|i| Faction::ALL.get(i));
-                    faction
-                        .copied()
-                        .ok_or_else(|| DataError(format!("Fraktion {i} gibt es nicht")))
-                })
-                .collect::<Result<_, _>>()?;
+        let mut computers = vec![None; scenario.players.len()];
+        if !seats.is_empty() {
+            scenario.players.clear();
+            computers.clear();
         }
-        let difficulty = match difficulty {
-            -1 => None,
-            index => {
-                let known = usize::try_from(index)
-                    .ok()
-                    .and_then(|i| Difficulty::ALL.get(i));
-                let error = || DataError(format!("Schwierigkeitsgrad {index} gibt es nicht"));
-                Some(*known.ok_or_else(error)?)
-            }
+        for (player, seat) in seats.iter_shared().enumerate() {
+            let number = |key: &str| seat.get(key).and_then(|v| v.try_to::<i64>().ok());
+            let wanted = number("faction").and_then(|i| usize::try_from(i).ok());
+            let faction = wanted.and_then(|i| Faction::ALL.get(i));
+            let error = || DataError(format!("Spieler {}: Fraktion fehlt", player + 1));
+            scenario.players.push(*faction.ok_or_else(error)?);
+            let team = number("team").and_then(|t| u8::try_from(t).ok());
+            scenario.teams.push(team.unwrap_or(0));
+            let start = number("start").and_then(|s| usize::try_from(s).ok());
+            scenario.starts.push(start.unwrap_or(player));
+            let level = number("computer").and_then(|l| usize::try_from(l).ok());
+            computers.push(level.and_then(|l| Difficulty::ALL.get(l)).copied());
+        }
+        let setup = Setup {
+            scenario,
+            map,
+            computers,
         };
-        let world = World::new(rules, Map::from_text(map)?, &scenario)?;
-        let opponents = (1..scenario.players.len()).map(|p| PlayerId(p as u8));
-        let mut game = Game {
-            previous: poses(&world),
-            computers: difficulty.map_or(Vec::new(), |difficulty| {
-                let focus = |p| Focus::pick(scenario.seed, p);
-                opponents
-                    .map(|p| Computer::new(p, difficulty, focus(p)))
-                    .collect()
-            }),
-            world,
+        Game::new(rules, setup)
+    }
+
+    /// Zeigt diese Partie von jetzt an.
+    fn open(&mut self, game: Result<Game, DataError>) -> GString {
+        let game = match game {
+            Ok(game) => game,
+            Err(error) => return message(&error),
+        };
+        let mut session = Session {
+            previous: poses(game.world()),
+            game,
             commands: Vec::new(),
             events: Array::new(),
             fog: Vec::new(),
             clock: 0.0,
-            history: vec![Vec::new(); scenario.players.len()],
         };
-        game.measure();
-        game.fog = game.brightness(self.viewer);
-        self.game = Some(game);
-        Ok(())
+        session.fog = session.brightness(self.viewer);
+        self.game = Some(session);
+        GString::new()
     }
 
     fn order(&mut self, player: u8, command: Command) {
@@ -1470,41 +1556,28 @@ impl RtsSimulation {
     }
 }
 
-impl Game {
+impl Session {
+    fn world(&self) -> &World {
+        self.game.world()
+    }
+
     /// Sicht des Spielers `viewer` oder `None`, wenn alles zu sehen ist.
     fn view(&self, viewer: i32) -> Option<View<'_>> {
         let player = u8::try_from(viewer).ok()?;
-        self.world.view(PlayerId(player))
-    }
-
-    /// Hält in festen Abständen fest, wie stark die Truppen sind.
-    fn measure(&mut self) {
-        if !self.world.tick().is_multiple_of(HISTORY_INTERVAL) {
-            return;
-        }
-        let rules = self.world.rules();
-        for (player, values) in self.history.iter_mut().enumerate() {
-            let units = self.world.units().iter();
-            let own = units.filter(|u| usize::from(u.owner.0) == player);
-            let worth = own.map(|u| (&rules.units[u.kind], u)).map(|(kind, u)| {
-                let armed = f32::from(u8::from(kind.weapon.is_some()));
-                armed * kind.cost as f32 * u.hit_points as f32 / kind.hit_points as f32
-            });
-            values.push(worth.sum());
-        }
+        self.world().view(PlayerId(player))
     }
 
     fn units(&self, viewer: i32) -> Vec<&Unit> {
         match self.view(viewer) {
             Some(view) => view.units().collect(),
-            None => self.world.units().iter().collect(),
+            None => self.world().units().iter().collect(),
         }
     }
 
     fn structures(&self, viewer: i32) -> Vec<&Structure> {
         match self.view(viewer) {
             Some(view) => view.structures().collect(),
-            None => self.world.structures().iter().collect(),
+            None => self.world().structures().iter().collect(),
         }
     }
 
@@ -1514,13 +1587,13 @@ impl Game {
 
     fn depots(&self, viewer: i32) -> &[Depot] {
         self.view(viewer)
-            .map_or(self.world.depots(), |view| view.depots())
+            .map_or(self.world().depots(), |view| view.depots())
     }
 
     /// Helligkeit jeder Zelle nach dem Stand der Simulation.
     fn brightness(&self, viewer: i32) -> Vec<f32> {
         let Some(view) = self.view(viewer) else {
-            let map = self.world.map();
+            let map = self.world().map();
             return vec![VISIBLE; (map.width() * map.height()) as usize];
         };
         let cells = view.visible().as_slice().iter();
@@ -1585,6 +1658,7 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Completed { structure } | Event::Extended { structure } => is_own(*structure),
         Event::Produced { owner, .. } | Event::Promoted { owner, .. } => *owner == view.id(),
         Event::Researched { player, .. } => *player == view.id(),
+        Event::Donated { from, to, .. } => [*from, *to].contains(&view.id()),
         // Vor Schlägen werden alle gewarnt.
         Event::Strike { .. } => true,
         Event::Intercepted { owner, pos, .. } | Event::Jammed { owner, pos, .. } => {
@@ -1939,6 +2013,12 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
         Event::Researched { upgrade, .. } => vdict! {
             "type" => "researched",
             "upgrade" => *upgrade as i64,
+        },
+        Event::Donated { from, to, supplies } => vdict! {
+            "type" => "donated",
+            "from" => i32::from(from.0),
+            "to" => i32::from(to.0),
+            "supplies" => *supplies,
         },
         Event::Strike { player, weapon, at } => vdict! {
             "type" => "strike",

@@ -17,7 +17,9 @@ impl<'a> Turn<'a> {
     pub(super) fn occupy(&mut self, reserve: &mut Vec<&'a Unit>) {
         let distance = |at: Vec2| (at - self.home).length_sq_raw();
         let all = self.view.landmarks().iter();
-        let mut goals: Vec<&Landmark> = all.filter(|l| l.holder != Some(self.player)).collect();
+        let mut goals: Vec<&Landmark> = all
+            .filter(|l| l.holder.is_none_or(|p| self.view.is_foe(p)))
+            .collect();
         let held = self.view.landmarks().len() - goals.len();
         goals.sort_by_key(|l| (distance(l.area.centre()), l.id));
         goals.retain(|l| {

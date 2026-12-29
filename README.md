@@ -4,7 +4,8 @@ Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: 
 China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht gegen den Computer mit Basisbau, Wirtschaft, Entwicklungswegen und Ton auf fünf Karten.
+**Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
+Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf fünf Karten.
 Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
 Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
@@ -26,7 +27,16 @@ Unter Windows die Befehle in der Git-Bash ausführen. Das Spiel startet im Vollb
 ## Spielablauf
 
 Jede Seite beginnt mit einer Kommandozentrale, einem Pionierfahrzeug, vier Panzern und 8.000
-Nachschub. Es gewinnt, wer dem Gegner alle Fahrzeuge und Gebäude zerstört.
+Nachschub. Es gewinnt das Team, das allen Gegnern alle Fahrzeuge und Gebäude zerstört.
+
+**Aufstellung:** Unter „Gefecht“ wählst du die Karte und für jeden Platz, wer ihn besetzt (du, ein Computer oder
+niemand), dazu Nation, Farbe, Team und Startplatz. Ein Klick auf eine Nummer in der Vorschau setzt dich dorthin. Besetzt du
+keinen Platz, spielen die Computer unter sich und du schaust zu. Die Auswahl merkt sich das Spiel.
+
+**Verbündete** teilen, was sie sehen, schießen nicht aufeinander und siegen gemeinsam. Du kannst ihre Einheiten begleiten,
+ihre Gebäude reparieren und ihnen über F10 Nachschub schenken. Deine Werkstätten und Lazarette helfen auch ihnen.
+Computer verstärken einen Verbündeten, dessen Basis angegriffen wird, und geben ab, was sie übrig haben. Wer
+ausscheidet, schaut seinem Team weiter zu.
 
 1. Pionierfahrzeug wählen und ein **Nachschubzentrum** in die Nähe eines Lagers bauen. Ein
    Transporter ist dabei und beginnt von selbst zu pendeln. Jede Fahrt bringt 300 Nachschub.
@@ -182,13 +192,18 @@ gerade gearbeitet wird.
 
 Unerkundetes Gelände ist fast schwarz, erkundetes halb dunkel. Gegnerische Fahrzeuge siehst du nur in
 Sichtweite deiner Einheiten und Gebäude, entdeckte Gebäude bleiben stehen, wie sie zuletzt aussahen.
-Schützenpanzer sehen am weitesten. Der Gegner beginnt in der Ecke gegenüber.
+Schützenpanzer sehen am weitesten.
 
 Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
 „Mittel“ nach vier. Auf „Schwer“ sammelt er erst eine dreimal so starke Truppe und kommt damit nach etwa fünf
 Minuten. Seine Angriffe werden mit der Zeit größer.
 
-Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstärke und deine erfolgreichste Einheit.
+Am Ende vergleicht eine Auswertung alle Spieler: Bilanz, Verlauf der Truppenstärke und deine erfolgreichste Einheit.
+
+**Spielstände und Wiederholungen:** F8 speichert schnell, F9 lädt diesen Stand, weitere legst du im Menü mit eigenem Namen
+an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält die ganze Partie von Anfang an und lässt
+sich deshalb auch als Wiederholung ansehen: mit bis zu achtfachem Tempo und aus der Sicht jedes Spielers. Die letzte
+beendete Partie bleibt immer erhalten. Spielstände passen nur zu der Fassung des Spiels, mit der sie entstanden sind.
 
 ## Bedienung
 
@@ -226,6 +241,8 @@ Am Ende vergleicht eine Auswertung beide Seiten: Bilanz, Verlauf der Truppenstä
 | Linksklick auf die Übersichtskarte | dorthin springen |
 | Rechtsklick auf die Übersichtskarte | Auswahl dorthin schicken |
 | Leertaste | zum letzten Angriff springen |
+| F8, F9 | schnell speichern, diesen Stand laden |
+| F10 | wer mitspielt, und Nachschub für Verbündete |
 | Esc | Bauplatzsuche abbrechen, sonst Pause |
 | Alt+Enter | zwischen Vollbild und Fenster wechseln |
 
@@ -258,7 +275,7 @@ Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `
 
 Karten sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
-`1` und `2` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
+`1` bis `8` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
 und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
 Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
 was Häuser aushalten, in `houses.ron`.

@@ -4,6 +4,8 @@
 //! Eine Pipeline besteht aus kurzen Stücken. Jedes ist ein eigenes, flaches Gebäude: Man fährt
 //! darüber hinweg, es lässt sich aber zerstören und reparieren. Der Turm fördert auch ohne sie.
 
+use serde::{Deserialize, Serialize};
+
 use super::base::next_site;
 use super::{EntityId, Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, World};
 use crate::map::{Area, Costs, cell_at, cell_centre};
@@ -18,7 +20,7 @@ const PIPE_LENGTH: Fx = Fx::const_from_int(12);
 const PAYOUT: u32 = 100;
 
 /// Stand eines Förderturms, bei allen anderen Gebäuden leer.
-#[derive(Clone, Debug, Default, Hash)]
+#[derive(Clone, Debug, Default, Hash, Serialize, Deserialize)]
 pub struct Well {
     pub pipeline: Option<Pipeline>,
     /// Ist die Pipeline fertig und unversehrt?
@@ -28,14 +30,14 @@ pub struct Well {
 }
 
 /// Verlauf einer Pipeline vom Turm zum Zentrum.
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Pipeline {
     pub centre: EntityId,
     legs: Vec<Leg>,
 }
 
 /// Gerades Stück einer Pipeline.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct Leg {
     pub from: Vec2,
     pub to: Vec2,

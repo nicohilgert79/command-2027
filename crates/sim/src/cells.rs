@@ -1,10 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Menge von Zellen der Karte, zum Beispiel alle gerade einsehbaren.
 
-use crate::map::{Area, Map, cell_at};
+use serde::{Deserialize, Serialize};
+
+use crate::map::{Area, Cell, Map, cell_at};
 use crate::num::Vec2;
 
-#[derive(Clone, Debug, Hash)]
+#[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct CellSet {
     width: i32,
     height: i32,
@@ -19,6 +21,11 @@ impl CellSet {
             height,
             cells: vec![false; (width * height) as usize],
         }
+    }
+
+    /// Nimmt eine Zelle auf der Karte auf. Liefert, ob sie neu ist.
+    pub(crate) fn insert(&mut self, (x, y): Cell) -> bool {
+        !std::mem::replace(&mut self.cells[(y * self.width + x) as usize], true)
     }
 
     pub fn clear(&mut self) {
@@ -56,7 +63,7 @@ impl CellSet {
         }
     }
 
-    fn has(&self, (x, y): (i32, i32)) -> bool {
+    fn has(&self, (x, y): Cell) -> bool {
         (0..self.width).contains(&x)
             && (0..self.height).contains(&y)
             && self.cells[(y * self.width + x) as usize]

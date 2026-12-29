@@ -1,4 +1,4 @@
-// Gefecht zu zweit. Karte und Fraktionen wählt man im Startmenü.
+// Grundlage jedes Gefechts. Karte, Spieler, Teams und Startplätze kommen aus dem Startmenü.
 (
     name: "Gefecht",
     seed: 2000,

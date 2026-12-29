@@ -1,0 +1,184 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+class_name Menu
+extends PanelContainer
+## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände und Einstellungen. Während einer
+## Partie dient dieselbe Startseite als Pausenmenü.
+
+signal start_requested(map: String, seats: Array[Dictionary], supplies: int)
+signal resume_requested
+signal save_requested(title: String)
+signal load_requested(file: String)
+signal replay_requested(file: String)
+signal leave_requested
+signal handbook_requested
+
+const SHADE := Color(0.01, 0.015, 0.015, 0.45)
+const MUTED := Color(0.75, 0.8, 0.74)
+
+var lobby := Lobby.new()
+var saves_page := SavesPage.new()
+var settings_page := SettingsPage.new()
+## Läuft im Hintergrund eine Partie, die man fortsetzen kann?
+var can_resume := false
+
+var _home := PanelContainer.new()
+var _message := Label.new()
+var _buttons := VBoxContainer.new()
+var _pages: Array[Control] = []
+var _latest: Dictionary = {}
+
+
+func _init() -> void:
+	name = "Menu"
+	var shade := StyleBoxFlat.new()
+	shade.bg_color = SHADE
+	add_theme_stylebox_override("panel", shade)
+	set_anchors_preset(Control.PRESET_FULL_RECT)
+	_add_home()
+	for page: Array in [["Gefecht", lobby], ["Spielstände", saves_page], ["Einstellungen", settings_page]]:
+		_add_page(page[0], page[1])
+	lobby.start_requested.connect(start_requested.emit)
+	saves_page.save_requested.connect(save_requested.emit)
+	saves_page.load_requested.connect(load_requested.emit)
+	saves_page.replay_requested.connect(replay_requested.emit)
+	hide()
+
+
+static func heading(text: String, font_size := 26) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_override("font", ActionButton.BOLD)
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+static func note(text: String, font_size := 15) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_color_override("font_color", MUTED)
+	label.add_theme_font_size_override("font_size", font_size)
+	return label
+
+
+## Großer Knopf für das, worauf es auf einer Seite ankommt
+static func big_button(text: String) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.custom_minimum_size = Vector2(0, 44)
+	button.focus_mode = Control.FOCUS_NONE
+	button.add_theme_font_override("font", ActionButton.BOLD)
+	button.add_theme_font_size_override("font_size", 20)
+	return button
+
+
+## Zeigt die Startseite. `resumable` bietet an, die laufende Partie fortzusetzen.
+func open(message: String, resumable: bool) -> void:
+	can_resume = resumable
+	_message.text = message
+	_fill_home()
+	open_page(_home)
+	show()
+
+
+## Eine Seite zurück. Liefert, ob es eine gab.
+func go_back() -> bool:
+	if _home.visible:
+		return false
+	_fill_home()
+	open_page(_home)
+	return true
+
+
+func open_page(page: Control) -> void:
+	for other in _pages:
+		other.visible = other == page or other.is_ancestor_of(page)
+
+
+func _add_home() -> void:
+	var margin := MarginContainer.new()
+	margin.add_theme_constant_override("margin_left", 70)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
+	_home.custom_minimum_size.x = 380
+	_home.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
+	_home.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	margin.add_child(_home)
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 10)
+	_home.add_child(lines)
+	lines.add_child(heading("COMMAND 2000", 42))
+	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	_message.add_theme_color_override("font_color", MUTED)
+	_message.custom_minimum_size.y = 50
+	lines.add_child(_message)
+	_buttons.add_theme_constant_override("separation", 8)
+	lines.add_child(_buttons)
+	_pages.append(_home)
+
+
+func _add_page(title: String, page: Control) -> void:
+	var margin := MarginContainer.new()
+	for side: String in ["left", "right", "top", "bottom"]:
+		margin.add_theme_constant_override("margin_" + side, 14)
+	margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	add_child(margin)
+	var frame := PanelContainer.new()
+	margin.add_child(frame)
+	if page != lobby:
+		frame.custom_minimum_size.x = 800
+		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	var lines := VBoxContainer.new()
+	lines.add_theme_constant_override("separation", 10)
+	frame.add_child(lines)
+	var line := HBoxContainer.new()
+	line.add_theme_constant_override("separation", 16)
+	lines.add_child(line)
+	var back := Button.new()
+	back.text = "‹  Zurück"
+	back.focus_mode = Control.FOCUS_NONE
+	back.pressed.connect(go_back)
+	line.add_child(back)
+	line.add_child(heading(title))
+	page.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	lines.add_child(page)
+	margin.hide()
+	_pages.append(margin)
+
+
+func _fill_home() -> void:
+	for button in _buttons.get_children():
+		_buttons.remove_child(button)
+		button.queue_free()
+	if can_resume:
+		_add_choice("Weiterspielen", resume_requested.emit, true)
+		_add_choice("Speichern und Laden", _open_saves)
+		_add_choice("Gefecht beenden", leave_requested.emit)
+	else:
+		_latest = {}
+		for notes in Saves.list():
+			if not notes.is_over:
+				_latest = notes
+				break
+		if _latest:
+			var clock := "%d:%02d" % [_latest.seconds / 60, _latest.seconds % 60]
+			_add_choice("Fortsetzen", func() -> void: load_requested.emit(_latest.file), true).tooltip_text = "%s, %s Minuten\n%s" % [_latest.map, clock, Saves.when(_latest)]
+		_add_choice("Gefecht", open_page.bind(lobby), _latest.is_empty())
+		_add_choice("Spielstände und Wiederholungen", _open_saves)
+	_add_choice("Feldhandbuch  [F1]", handbook_requested.emit)
+	_add_choice("Einstellungen", open_page.bind(settings_page))
+	_add_choice("Beenden", func() -> void: get_tree().quit())
+
+
+func _add_choice(text: String, action: Callable, is_first := false) -> Button:
+	var button := big_button(text)
+	button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	if is_first:
+		button.add_theme_color_override("font_color", Color(0.75, 1.0, 0.7))
+	button.pressed.connect(action)
+	_buttons.add_child(button)
+	return button
+
+
+func _open_saves() -> void:
+	saves_page.fill(can_resume)
+	open_page(saves_page)
