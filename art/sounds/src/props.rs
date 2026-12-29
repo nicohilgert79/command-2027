@@ -3,7 +3,7 @@
 
 use std::f32::consts::TAU;
 
-use crate::battle::{debris, metal};
+use crate::battle::{buckle, debris, metal};
 use crate::dsp::*;
 
 /// Rauschen, das von `from` nach `to` Hertz wandert.
@@ -28,25 +28,67 @@ fn thud(pitch: f32, length: f32) -> Vec<f32> {
         .collect()
 }
 
-/// Ein Auto wird platt gewalzt: Blech knickt in mehreren Stößen ein.
+/// Ein Auto wird platt gewalzt: Erst gibt das Dach nach, dann knickt in vielen kleinen Rucken der Rest, der
+/// Rahmen ächzt, und ein Reifen platzt.
 fn crush(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
-    let mut sound = debris(seed + 7, 1.3, 0.04, 0.22, 46, (500.0, 3600.0));
-    for i in 0..7 {
-        let at = i as f32 * 0.075 + rng.range(0.0, 0.04);
-        let base = rng.range(120.0, 330.0);
-        let sheet = metal(&mut rng, base, 0.07);
-        add(&mut sound, &sheet, at, rng.range(0.4, 0.8));
+    let seconds = 1.7;
+    let mut sound = vec![0.0; samples(seconds)];
+    // Dumpfes Mahlen unter der Kette
+    let (mut deep, mut grit) = (Filter::default(), 0.0);
+    let grind: Vec<f32> = times(seconds)
+        .map(|t| {
+            if rng.white() > 0.985 {
+                grit = rng.range(0.5, 1.6);
+            }
+            grit *= 0.9975;
+            let force = (t / 0.04).min(1.0) * decay((t - 0.25).max(0.0), 0.35);
+            deep.step(rng.white(), 420.0, 0.8).low * (0.35 + grit) * force * 1.6
+        })
+        .collect();
+    add(&mut sound, &grind, 0.0, 1.0);
+    for i in 0..38 {
+        let share = i as f32 / 38.0;
+        let at = share.powf(1.5) * 0.95 + rng.range(0.0, 0.05);
+        let tone = rng.range(150.0_f32.ln(), 620.0_f32.ln()).exp();
+        let length = rng.range(0.012, 0.05);
+        let dent = buckle(&mut rng, tone, length);
         add(
             &mut sound,
-            &sweep(&mut rng, 0.2, 2400.0, 300.0, 0.001, 0.045),
+            &dent,
             at,
-            0.9,
+            rng.range(0.35, 1.0) * (1.0 - share * 0.6),
         );
     }
-    add(&mut sound, &thud(62.0, 0.16), 0.02, 0.9);
-    drive(&mut sound, 1.8);
-    fade_out(&mut sound, 0.4);
+    // Der Rahmen ruckt und ächzt: viele kleine Stöße hintereinander.
+    let mut at = 0.12;
+    let hollow = rng.range(210.0, 290.0);
+    while at < 0.75 {
+        let push = buckle(&mut rng, hollow * (1.0 + at * 0.4), 0.009);
+        add(&mut sound, &push, at, 0.5);
+        at += rng.range(0.014, 0.024) * (1.0 + at);
+    }
+    for (at, pitch, gain) in [(0.0, 74.0, 1.3), (0.11, 58.0, 1.0), (0.38, 66.0, 0.7)] {
+        add(&mut sound, &thud(pitch, 0.11), at, gain);
+    }
+    // Reifen: Knall und ausströmende Luft
+    let burst = rng.range(0.3, 0.5);
+    add(
+        &mut sound,
+        &sweep(&mut rng, 0.1, 1600.0, 300.0, 0.0008, 0.018),
+        burst,
+        1.6,
+    );
+    add(
+        &mut sound,
+        &sweep(&mut rng, 0.6, 2600.0, 1500.0, 0.01, 0.16),
+        burst,
+        0.22,
+    );
+    drive(&mut sound, 1.2);
+    outdoors(&mut sound, &mut rng, 0.35, 0.5);
+    high_pass(&mut sound, 32.0);
+    fade_out(&mut sound, 0.5);
     sound
 }
 
@@ -323,7 +365,7 @@ fn clank(seed: u32) -> Vec<f32> {
     for (at, gain) in [(0.0, 1.0), (0.17, 0.55), (0.3, 0.35), (0.4, 0.2)] {
         let base = rng.range(205.0, 260.0);
         add(&mut sound, &metal(&mut rng, base, 0.13), at, gain);
-        add(&mut sound, &thud(96.0, 0.05), at, gain * 0.6);
+        add(&mut sound, &thud(96.0, 0.05), at, gain * 0.3);
     }
     fade_out(&mut sound, 0.3);
     sound

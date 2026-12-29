@@ -32,7 +32,9 @@ func fill(value: Settings) -> void:
 			scales.select(scales.item_count - 1)
 	scales.item_selected.connect(func(index: int) -> void: _change("scale", Settings.SCALES[index]))
 	_add("Größe der Oberfläche", scales)
-	_add("Lautstärke", _slider(0.0, 100.0, 5.0, settings.volume * 100.0, func(percent: float) -> void: _change("volume", percent / 100.0)))
+	for area: Array in [["Lautstärke", "volume", "Alles zusammen"], ["– Gefecht", "battle_volume", "Waffen, Fahrzeuge und Explosionen"],
+			["– Sprache", "voice_volume", "Funksprüche und Lagemeldungen"], ["– Umgebung", "ambience_volume", "Wind, Vögel, Brandung"]]:
+		_add(area[0], _slider(0.0, 100.0, 5.0, (settings.get(area[1]) as float) * 100.0, func(percent: float) -> void: _change(area[1], percent / 100.0)), area[2])
 	_add("Tempo der Kamera", _slider(50.0, 200.0, 10.0, settings.scroll_speed * 100.0, func(percent: float) -> void: _change("scroll_speed", percent / 100.0)))
 	var edge := CheckBox.new()
 	_switch(edge, settings.edge_scroll, func(on: bool) -> void: _change("edge_scroll", on))

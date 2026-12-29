@@ -6,3 +6,6 @@ game/.godot/
 *.tmp
 .idea/
 .vscode/
+
+# Hörproben zum Vergleichen, nicht Teil des Spiels
+/hoerproben/

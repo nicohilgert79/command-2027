@@ -5,22 +5,24 @@ use crate::dsp::*;
 
 type Sound = (String, Vec<f32>);
 
-/// Ein Knall besteht aus einem scharfen Riss, dem Körper (Rauschen, das immer dumpfer wird), einem
-/// fallenden Grundton und dem Nachgrollen.
+/// Ein Knall besteht aus der Druckfront, einem Körper zwischen etwa 120 und 700 Hertz, einem fallenden
+/// Grundton und dem Nachgrollen. Der Körper macht ihn auch auf kleinen Lautsprechern wuchtig: Fehlt er, bleibt
+/// dort nur das helle Prasseln der Front.
 struct Bang {
     seconds: f32,
-    crack: f32,
-    crack_length: f32,
-    /// Grenzfrequenz am Anfang und Ende, Dauer
-    body: (f32, f32, f32),
-    /// Tonhöhe am Anfang und Ende, Dauer, Stärke
+    /// Druckfront: Stärke, Dauer, Grenzfrequenz
+    front: (f32, f32, f32),
+    /// Körper: Grenzfrequenz am Anfang und Ende, Dauer, Stärke
+    body: (f32, f32, f32, f32),
+    /// Grundton: Tonhöhe am Anfang und Ende, Dauer, Stärke
     thump: (f32, f32, f32, f32),
-    /// Grenzfrequenz, Dauer, Stärke
+    /// Grollen: Grenzfrequenz, Dauer, Stärke
     rumble: (f32, f32, f32),
     /// Weitere Stöße kurz nach dem ersten
     bursts: u32,
     drive: f32,
-    echo: f32,
+    /// Nachhall im Freien: Stärke und Dauer
+    outdoors: (f32, f32),
 }
 
 fn bang(seed: u32, bang: &Bang) -> Vec<f32> {
@@ -30,41 +32,61 @@ fn bang(seed: u32, bang: &Bang) -> Vec<f32> {
         stages.push((rng.range(0.01, 0.045) * i as f32, rng.range(0.35, 0.75)));
     }
     let detune = rng.range(0.93, 1.07);
-    let (from, to, length) = bang.body;
+    let (from, to, length, weight) = bang.body;
     let (high, low, fall, thump) = bang.thump;
     let (dull, long, rumble) = bang.rumble;
-    let (mut riss, mut body, mut deep, mut floor) = (
-        Filter::default(),
-        Filter::default(),
-        Filter::default(),
-        Filter::default(),
-    );
+    let (sharp, short, bright) = bang.front;
+    let mut filters = [Filter::default(); 8];
+    let [front, tilt, body, chest, deep, floor, veil, haze] = &mut filters;
     let mut phase = 0.0;
     let mut swell = 1.0;
     let mut sound = Vec::new();
     for t in times(bang.seconds) {
         let force: f32 = stages
             .iter()
-            .map(|(at, gain)| gain * hit(t - at, 0.0012, length))
+            .map(|(at, gain)| gain * hit(t - at, 0.0015, length))
             .sum();
-        let crack = riss.step(rng.white(), 1400.0, 0.7).high
-            * hit(t, 0.0004, bang.crack_length)
-            * bang.crack;
-        let cutoff = to + (from - to) * decay(t, length * 0.45);
-        let mid = body.step(rng.white(), cutoff * detune, 0.75).low * force * 1.6;
+        let cutoff = (to + (from - to) * decay(t, length * 0.4)) * detune;
+        let noise = body.step(rng.white(), cutoff, 0.7).low * 1.3
+            + chest.step(rng.white(), 260.0 * detune, 0.55).band * 1.5;
         phase += (low + (high - low) * decay(t, fall * 0.35)) * detune / RATE;
         let tone = (phase * std::f32::consts::TAU).sin() * hit(t, 0.003, fall) * thump;
         // Das Grollen schwillt unregelmäßig an und ab.
         swell += (rng.range(0.2, 1.8) - swell) * 0.0009;
-        let noise = deep.step(rng.white(), dull, 0.8).low;
+        let distant = deep.step(rng.white(), dull, 0.7).low;
         let grumble =
-            floor.step(noise, dull * 1.4, 0.7).low * hit(t, 0.05, long) * rumble * swell * 5.0;
-        sound.push(crack + mid + tone + grumble);
+            floor.step(distant, dull * 1.4, 0.7).low * hit(t, 0.05, long) * rumble * swell * 4.0;
+        // Übersteuert bekommt der tiefe Stoß Obertöne, wie in jeder Aufnahme eines Geschützes.
+        let blow = ((noise * force * weight + tone) * bang.drive + 0.12).tanh() - 0.12_f32.tanh();
+        let crack = tilt.step(rng.white(), bright, 0.6).low;
+        let crack = front.step(crack, 500.0, 0.6).high * hit(t, 0.0006, short) * sharp;
+        // Auch das Übersteuerte wird rasch dunkel, sonst zischte es nach.
+        let bright = 650.0 + 8000.0 * decay(t, length * 0.45);
+        let shaded = veil.step(blow, bright, 0.6).low;
+        sound.push(haze.step(shaded, bright * 1.5, 0.6).low + crack + grumble);
     }
-    drive(&mut sound, bang.drive);
-    echo(&mut sound, &mut rng, bang.echo);
-    high_pass(&mut sound, 26.0);
-    fade_out(&mut sound, bang.seconds * 0.35);
+    let (amount, spread) = bang.outdoors;
+    outdoors(&mut sound, &mut rng, amount, spread);
+    drive(&mut sound, 0.9);
+    high_pass(&mut sound, 30.0);
+    fade_out(&mut sound, bang.seconds * 0.4);
+    sound
+}
+
+/// Derselbe Knall aus einigen Hundert Metern: Die Front ist verschluckt, was bleibt, rollt heran.
+fn from_afar(seed: u32, near: &[f32], cutoff: f32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = near.to_vec();
+    sound.resize(near.len() + samples(1.2), 0.0);
+    low_pass(&mut sound, cutoff * 1.6);
+    low_pass(&mut sound, cutoff);
+    outdoors(&mut sound, &mut rng, 1.5, 2.4);
+    // Druckfront verschliffen
+    for (i, value) in sound.iter_mut().enumerate().take(samples(0.02)) {
+        *value *= i as f32 / samples(0.02) as f32;
+    }
+    let whole = sound.len() as f32 / RATE;
+    fade_out(&mut sound, whole * 0.4);
     sound
 }
 
@@ -93,24 +115,53 @@ pub fn debris(
     sound
 }
 
-/// Angeschlagenes Metall: Teiltöne ohne gemeinsamen Grundton.
+/// Angeschlagenes Metall: viele eng liegende Teiltöne ohne gemeinsamen Grundton, die hohen verklingen zuerst,
+/// dazu das Geräusch des Aufschlags. Wenige reine Töne klängen wie eine Blechdose.
 pub fn metal(rng: &mut Rng, base: f32, length: f32) -> Vec<f32> {
-    let partials: Vec<_> = [1.0, 1.53, 2.17, 2.81, 3.64, 4.73, 5.9]
-        .iter()
-        .map(|p| {
+    let partials: Vec<_> = (0..22)
+        .map(|i| {
+            let ratio = 1.0 + i as f32 * 0.31 * rng.range(0.75, 1.25);
+            let gain = rng.range(0.25, 1.0) / ratio.powf(0.9);
+            let phase = rng.range(0.0, std::f32::consts::TAU);
             (
-                base * p * rng.range(0.97, 1.03),
-                rng.range(0.4, 1.0) / p.sqrt(),
-                length / p.sqrt(),
+                base * ratio,
+                gain,
+                length * rng.range(0.5, 1.0) / ratio.powf(0.8),
+                phase,
             )
         })
         .collect();
+    let mut knock = Filter::default();
+    times(length * 4.0)
+        .map(|t| {
+            let tones = partials.iter().map(|(f, gain, l, phase)| {
+                (t * f * std::f32::consts::TAU + phase).sin() * gain * hit(t, 0.0008, *l)
+            });
+            let strike = knock.step(rng.white(), base * 3.0, 0.7).low * hit(t, 0.0006, 0.007);
+            tones.sum::<f32>() * 0.2 + strike * 2.2
+        })
+        .collect()
+}
+
+/// Blech knickt: ein kurzes Rauschen, das einige stark gedämpfte Hohlräume anregt. `tone` ist der tiefste.
+pub fn buckle(rng: &mut Rng, tone: f32, length: f32) -> Vec<f32> {
+    let mut hollows: Vec<_> = [1.0, 1.7, 2.6, 4.1]
+        .iter()
+        .map(|p| {
+            let gain = rng.range(0.4, 1.0) / f32::sqrt(*p);
+            (Filter::default(), tone * p * rng.range(0.85, 1.2), gain)
+        })
+        .collect();
+    // Beim Knicken gleitet die Tonhöhe.
+    let slide = rng.range(-0.35, 0.2);
     times(length * 5.0)
         .map(|t| {
-            let tones = partials
-                .iter()
-                .map(|(f, gain, l)| sine(t, *f) * gain * hit(t, 0.0006, *l));
-            tones.sum::<f32>() * 0.4
+            let push = rng.white() * hit(t, 0.0015, length);
+            let bend = 1.0 + slide * (t / length).min(2.0) * 0.5;
+            let sum = hollows
+                .iter_mut()
+                .map(|(filter, f, gain)| filter.step(push, *f * bend, 2.6).band * *gain);
+            sum.sum::<f32>() * 2.0
         })
         .collect()
 }
@@ -135,14 +186,13 @@ fn launch(seed: u32) -> Vec<f32> {
         seed + 90,
         &Bang {
             seconds: 0.5,
-            crack: 0.5,
-            crack_length: 0.012,
-            body: (2600.0, 200.0, 0.05),
+            front: (0.4, 0.01, 3000.0),
+            body: (2200.0, 220.0, 0.05, 1.3),
             thump: (150.0, 60.0, 0.09, 0.7),
             rumble: (150.0, 0.1, 0.0),
             bursts: 0,
             drive: 1.4,
-            echo: 0.0,
+            outdoors: (0.0, 0.1),
         },
     );
     add(&mut sound, &pop, 0.0, 0.7);
@@ -228,92 +278,84 @@ fn collapse() -> Vec<f32> {
 
 pub fn all() -> Vec<Sound> {
     let cannon = Bang {
-        seconds: 2.4,
-        crack: 1.5,
-        crack_length: 0.014,
-        body: (6500.0, 150.0, 0.16),
-        thump: (125.0, 40.0, 0.3, 1.1),
-        rumble: (170.0, 0.75, 0.5),
+        seconds: 2.8,
+        front: (1.1, 0.01, 3800.0),
+        body: (2600.0, 170.0, 0.18, 1.6),
+        thump: (150.0, 46.0, 0.26, 1.0),
+        rumble: (210.0, 0.8, 0.4),
         bursts: 1,
-        drive: 2.2,
-        echo: 0.75,
+        drive: 1.9,
+        outdoors: (0.8, 1.6),
     };
     let howitzer = Bang {
-        seconds: 3.0,
-        crack: 0.9,
-        crack_length: 0.018,
-        body: (3600.0, 110.0, 0.24),
-        thump: (95.0, 31.0, 0.46, 1.4),
-        rumble: (130.0, 1.1, 0.7),
+        seconds: 3.4,
+        front: (0.7, 0.014, 2800.0),
+        body: (1900.0, 130.0, 0.27, 1.6),
+        thump: (115.0, 36.0, 0.42, 1.2),
+        rumble: (170.0, 1.2, 0.5),
         bursts: 2,
-        drive: 2.0,
-        echo: 0.8,
+        drive: 1.9,
+        outdoors: (0.9, 2.2),
     };
     let autocannon = Bang {
-        seconds: 0.8,
-        crack: 1.1,
-        crack_length: 0.008,
-        body: (4800.0, 260.0, 0.045),
-        thump: (190.0, 75.0, 0.07, 0.9),
-        rumble: (240.0, 0.16, 0.25),
+        seconds: 0.9,
+        front: (1.3, 0.006, 6000.0),
+        body: (3000.0, 280.0, 0.05, 1.5),
+        thump: (210.0, 85.0, 0.07, 0.8),
+        rumble: (280.0, 0.18, 0.2),
         bursts: 0,
-        drive: 1.9,
-        echo: 0.45,
+        drive: 1.7,
+        outdoors: (0.5, 0.6),
     };
     let rifle = Bang {
         seconds: 0.5,
-        crack: 1.3,
-        crack_length: 0.005,
-        body: (5200.0, 520.0, 0.02),
+        front: (2.6, 0.006, 11000.0),
+        body: (4600.0, 520.0, 0.02, 1.0),
         thump: (260.0, 130.0, 0.025, 0.35),
         rumble: (420.0, 0.09, 0.12),
         bursts: 0,
-        drive: 1.6,
-        echo: 0.4,
+        drive: 1.4,
+        outdoors: (0.45, 0.4),
     };
     let small = Bang {
-        seconds: 1.8,
-        crack: 0.9,
-        crack_length: 0.012,
-        body: (4200.0, 170.0, 0.13),
-        thump: (120.0, 42.0, 0.2, 0.9),
-        rumble: (190.0, 0.5, 0.5),
+        seconds: 2.0,
+        front: (0.7, 0.01, 4200.0),
+        body: (2800.0, 180.0, 0.15, 1.5),
+        thump: (135.0, 48.0, 0.2, 0.9),
+        rumble: (220.0, 0.55, 0.4),
         bursts: 2,
-        drive: 2.1,
-        echo: 0.55,
+        drive: 1.8,
+        outdoors: (0.6, 1.2),
     };
     let medium = Bang {
-        seconds: 3.4,
-        crack: 0.8,
-        crack_length: 0.018,
-        body: (3600.0, 105.0, 0.3),
-        thump: (88.0, 31.0, 0.45, 1.2),
-        rumble: (150.0, 1.0, 0.8),
+        seconds: 3.6,
+        front: (0.5, 0.015, 3000.0),
+        body: (1800.0, 130.0, 0.32, 1.5),
+        thump: (105.0, 36.0, 0.42, 1.1),
+        rumble: (180.0, 1.05, 0.6),
         bursts: 4,
-        drive: 2.3,
-        echo: 0.7,
+        drive: 1.9,
+        outdoors: (0.8, 2.0),
     };
     let large = Bang {
         seconds: 5.5,
-        crack: 0.7,
-        crack_length: 0.03,
-        body: (2700.0, 75.0, 0.55),
-        thump: (66.0, 25.0, 0.8, 1.5),
-        rumble: (115.0, 1.9, 1.1),
+        front: (0.4, 0.024, 2200.0),
+        body: (1200.0, 100.0, 0.55, 1.5),
+        thump: (80.0, 29.0, 0.75, 1.3),
+        rumble: (140.0, 1.9, 0.8),
         bursts: 6,
-        drive: 2.5,
-        echo: 0.9,
+        drive: 2.0,
+        outdoors: (0.9, 3.0),
     };
     let flak = Bang {
-        seconds: 0.9,
-        crack: 0.5,
-        crack_length: 0.008,
-        body: (2300.0, 240.0, 0.05),
-        thump: (170.0, 80.0, 0.06, 0.6),
-        rumble: (260.0, 0.2, 0.3),
+        seconds: 1.0,
+        front: (0.5, 0.006, 3600.0),
+        body: (1900.0, 260.0, 0.06, 1.4),
+        thump: (180.0, 85.0, 0.06, 0.6),
+        rumble: (280.0, 0.22, 0.25),
         bursts: 1,
-        drive: 1.6,
-        echo: 0.8,
+        drive: 1.5,
+        outdoors: (0.8, 0.8),
     };
     let mut sounds = Vec::new();
     let kinds = [
@@ -346,6 +388,16 @@ pub fn all() -> Vec<Sound> {
                 );
                 add(&mut sound, &rest, 0.0, gain);
                 fade_out(&mut sound, form.seconds * 0.25);
+            }
+            // Was weit trägt, hat eine eigene Fassung für die Ferne.
+            let dull = match name {
+                "cannon" | "explosion_medium" => 420.0,
+                "howitzer" | "explosion_large" => 330.0,
+                _ => 0.0,
+            };
+            if dull > 0.0 {
+                let far = from_afar(seed + 30, &sound, dull);
+                sounds.push((format!("{name}_far_{i}"), far));
             }
             sounds.push((format!("{name}_{i}"), sound));
         }

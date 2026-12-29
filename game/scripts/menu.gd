@@ -119,7 +119,7 @@ func _add_home() -> void:
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 10)
 	_home.add_child(lines)
-	lines.add_child(heading("COMMAND 2000", 42))
+	lines.add_child(heading("COMMAND 2027", 42))
 	_message.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	_message.add_theme_color_override("font_color", MUTED)
 	_message.custom_minimum_size.y = 50

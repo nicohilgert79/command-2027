@@ -358,7 +358,15 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
   Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.
   Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser
-  (`default_bus_layout.tres`). Zu hören ist nur, was der Spieler auch sieht.
+  (`default_bus_layout.tres`). Zu hören ist nur, was der Spieler auch sieht. Kanonen, Haubitzen und große
+  Explosionen haben für die Ferne eigene Fassungen (`carries` in `Sounds.BATTLE`), in denen nur das Grollen bleibt.
+  `Settings` regelt Gefecht, Sprache und Umgebung getrennt.
+- **Klangerzeugung** (`art/sounds`): Ein Knall (`battle.rs`, `Bang`) besteht aus Druckfront, Körper, Grundton und
+  Grollen, danach kommt der Nachhall im Freien. Der Körper zwischen 120 und 700 Hz muss bleiben, sonst hört man
+  über kleine Lautsprecher nur ein Prasseln. Blech (`buckle`) ist Rauschen durch stark gedämpfte Hohlräume. Reine
+  Töne klängen nach Dose.
+- **Daten des Spielers** liegen in einem Ordner mit dem Namen des Spiels. `OldFolder` holt beim ersten Start ab, was
+  noch unter dem früheren Namen „Command 2000 (Arbeitstitel)“ liegt.
 - **Grafikstufen:** `Settings` schaltet Schatten, Kantenglättung, Umgebungsverdeckung und Grasdichte um. Ohne eigene
   Grafikkarte beginnt das Spiel mit „Mittel“.
 

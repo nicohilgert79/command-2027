@@ -16,11 +16,20 @@ var edge_scroll := true
 var scroll_speed := 1.0
 ## Größe der Oberfläche.
 var scale := 1.0
-## Lautstärke von 0 bis 1.
+## Lautstärken von 0 bis 1: insgesamt und je Bereich
 var volume := 0.8
+var battle_volume := 1.0
+var voice_volume := 1.0
+var ambience_volume := 1.0
+
+## Grundlautstärke je Bereich, wie sie in `default_bus_layout.tres` abgestimmt ist
+static var _levels: Dictionary[StringName, float] = {}
 
 
 func _init() -> void:
+	# Tests lassen die Daten des Spielers in Ruhe.
+	if DisplayServer.get_name() != "headless":
+		OldFolder.fetch()
 	# Eingebaute Grafik schafft die höchste Stufe selten flüssig.
 	if RenderingServer.get_video_adapter_type() != RenderingDevice.DEVICE_TYPE_DISCRETE_GPU:
 		quality = 1
@@ -32,6 +41,9 @@ func _init() -> void:
 		edge_scroll = file.get_value("steuerung", "rand", edge_scroll)
 		scroll_speed = clampf(file.get_value("steuerung", "tempo", scroll_speed), 0.5, 2.0)
 		volume = clampf(file.get_value("ton", "lautstaerke", volume), 0.0, 1.0)
+		battle_volume = clampf(file.get_value("ton", "gefecht", battle_volume), 0.0, 1.0)
+		voice_volume = clampf(file.get_value("ton", "sprache", voice_volume), 0.0, 1.0)
+		ambience_volume = clampf(file.get_value("ton", "umgebung", ambience_volume), 0.0, 1.0)
 
 
 func save() -> void:
@@ -42,6 +54,9 @@ func save() -> void:
 	file.set_value("steuerung", "rand", edge_scroll)
 	file.set_value("steuerung", "tempo", scroll_speed)
 	file.set_value("ton", "lautstaerke", volume)
+	file.set_value("ton", "gefecht", battle_volume)
+	file.set_value("ton", "sprache", voice_volume)
+	file.set_value("ton", "umgebung", ambience_volume)
 	file.save(FILE)
 
 
@@ -62,11 +77,21 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	window.content_scale_factor = scale
 	camera.edge_scroll = edge_scroll
 	camera.scroll_speed = scroll_speed
-	AudioServer.set_bus_mute(0, volume <= 0.0)
-	# Das Ohr empfindet Lautstärke nicht linear.
-	AudioServer.set_bus_volume_linear(0, volume * volume)
+	_set_level(&"Master", volume)
+	_set_level(&"Battle", battle_volume)
+	_set_level(&"Voice", voice_volume)
+	_set_level(&"Ambience", ambience_volume)
 	if DisplayServer.get_name() != "headless":
 		_apply_mode(window)
+
+
+static func _set_level(area: StringName, share: float) -> void:
+	var bus := AudioServer.get_bus_index(area)
+	if not _levels.has(area):
+		_levels[area] = AudioServer.get_bus_volume_linear(bus)
+	AudioServer.set_bus_mute(bus, share <= 0.0)
+	# Das Ohr empfindet Lautstärke nicht linear.
+	AudioServer.set_bus_volume_linear(bus, _levels[area] * share * share)
 
 
 ## Das Spiel startet laut Projekteinstellung im Vollbild, damit kein Fenster aufblitzt.

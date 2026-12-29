@@ -7,27 +7,28 @@ extends Node3D
 const FOLDER := "res://assets/sounds/%s.wav"
 
 ## Klänge vom Schlachtfeld: Zahl der Fassungen `files`, Lautstärke in dB, Entfernung in Metern, in
-## der sie noch voll klingen (`reach`), und wie viele gleichzeitig zu hören sind (`voices`).
+## der sie noch voll klingen (`reach`), und wie viele gleichzeitig zu hören sind (`voices`). Was `carries`, hat
+## für die Ferne eigene, dumpfe Fassungen und ist weiter zu hören.
 const BATTLE: Dictionary[String, Dictionary] = {
-	"cannon": {files = 3, volume = 0.0, reach = 31.0, voices = 6},
-	"howitzer": {files = 2, volume = 1.0, reach = 40.0, voices = 4},
+	"cannon": {files = 3, volume = 0.0, reach = 31.0, voices = 6, carries = true},
+	"howitzer": {files = 2, volume = 1.0, reach = 40.0, voices = 4, carries = true},
 	"autocannon": {files = 3, volume = -7.0, reach = 23.0, voices = 7},
 	"rifle": {files = 4, volume = -9.0, reach = 17.0, voices = 6},
 	"launch": {files = 2, volume = -5.0, reach = 26.0, voices = 5},
 	"explosion_small": {files = 3, volume = -4.0, reach = 28.0, voices = 6},
-	"explosion_medium": {files = 3, volume = 0.0, reach = 39.0, voices = 6},
-	"explosion_large": {files = 2, volume = 4.0, reach = 65.0, voices = 4},
-	"flak": {files = 2, volume = -8.0, reach = 23.0, voices = 4},
-	"ricochet": {files = 3, volume = -13.0, reach = 15.0, voices = 4},
+	"explosion_medium": {files = 3, volume = 0.0, reach = 39.0, voices = 6, carries = true},
+	"explosion_large": {files = 2, volume = 3.0, reach = 65.0, voices = 4, carries = true},
+	"flak": {files = 2, volume = -11.0, reach = 23.0, voices = 4},
+	"ricochet": {files = 3, volume = -11.0, reach = 15.0, voices = 4},
 	"dirt": {files = 2, volume = -12.0, reach = 15.0, voices = 4},
 	"collapse": {files = 1, volume = 0.0, reach = 42.5, voices = 2},
-	"crush": {files = 2, volume = -5.0, reach = 24.0, voices = 3},
+	"crush": {files = 2, volume = -1.0, reach = 24.0, voices = 3},
 	"glass": {files = 2, volume = -11.0, reach = 20.0, voices = 3},
 	"alarm_dying": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
 	"horn": {files = 1, volume = -11.0, reach = 24.0, voices = 2},
 	"splash": {files = 2, volume = -9.0, reach = 20.0, voices = 3},
 	"bonk": {files = 1, volume = -6.0, reach = 22.0, voices = 2},
-	"clank": {files = 2, volume = -10.0, reach = 20.0, voices = 3},
+	"clank": {files = 2, volume = -8.0, reach = 20.0, voices = 3},
 	"crunch": {files = 2, volume = -10.0, reach = 18.0, voices = 3},
 	"timber": {files = 2, volume = -5.0, reach = 26.0, voices = 3},
 	"zap": {files = 1, volume = -9.0, reach = 24.0, voices = 2},
@@ -73,6 +74,12 @@ const LOOPS: Dictionary[String, Dictionary] = {
 	"water": {volume = -25.0, reach = 20.0, voices = 2},
 }
 
+## Ab dem Wievielfachen von `reach` die ferne Fassung klingt, um wie viel dB sie angehoben wird und wie weit
+## sie trägt
+const FAR_FROM := 2.8
+const FAR_GAIN := 8.0
+const FAR_REACH := 11.0
+const NEAR_REACH := 7.0
 const SIGNAL_VOICES := 6
 ## Derselbe Klang beginnt frühestens nach dieser Zeit noch einmal, sonst wird aus einer Salve Lärm.
 const PAUSE := 0.035
@@ -118,6 +125,8 @@ func _ready() -> void:
 		for title: String in kinds:
 			for file in _files(title, kinds[title].files):
 				_streams[file] = load(FOLDER % file)
+			for file in _files(title + "_far", kinds[title].files) if kinds[title].get("carries", false) else []:
+				_streams[file] = load(FOLDER % file)
 	for title in BATTLE:
 		_voices[title] = range(BATTLE[title].voices).map(func(_i: int) -> AudioStreamPlayer3D: return _voice())
 	for i in SIGNAL_VOICES:
@@ -162,13 +171,14 @@ func play(title: String, at: Vector3, size := 1.0) -> void:
 	if _now - _started.get(title, -INF) < PAUSE:
 		return
 	var distance := _listener.global_position.distance_to(at)
-	if distance > kind.reach * 7.0:
+	var is_far: bool = kind.get("carries", false) and distance > kind.reach * FAR_FROM
+	if distance > kind.reach * (FAR_REACH if is_far else NEAR_REACH):
 		return
 	var voice := _free_voice(title)
 	_started[title] = _now
-	voice.stream = _streams[_files(title, kind.files).pick_random()]
+	voice.stream = _streams[_files(title + "_far" if is_far else title, kind.files).pick_random()]
 	voice.unit_size = kind.reach
-	voice.volume_db = kind.volume + linear_to_db(clampf(size, 0.3, 2.0)) * 0.7 + randf_range(-1.5, 0.5)
+	voice.volume_db = kind.volume + (FAR_GAIN if is_far else 0.0) + linear_to_db(clampf(size, 0.3, 2.0)) * 0.7 + randf_range(-1.5, 0.5)
 	voice.pitch_scale = randf_range(0.93, 1.07) / pow(clampf(size, 0.5, 2.0), 0.2)
 	voice.global_position = at
 	voice.play()

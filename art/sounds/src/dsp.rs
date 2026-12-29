@@ -135,6 +135,34 @@ pub fn echo(sound: &mut [f32], rng: &mut Rng, amount: f32) {
     }
 }
 
+/// Nachhall im Freien: viele Rückwürfe von Boden, Bäumen und Hängen, die immer dichter und dumpfer werden.
+/// `seconds` ist die Dauer, bis sie verklungen sind.
+pub fn outdoors(sound: &mut [f32], rng: &mut Rng, amount: f32, seconds: f32) {
+    const RETURNS: usize = 150;
+    let dry = sound.to_vec();
+    let duller = |cutoff: f32| {
+        let mut copy = dry.clone();
+        low_pass(&mut copy, cutoff);
+        copy
+    };
+    let bands = [
+        (0.06, duller(2400.0)),
+        (0.2, duller(1200.0)),
+        (0.55, duller(600.0)),
+        (f32::INFINITY, duller(300.0)),
+    ];
+    for _ in 0..RETURNS {
+        let at = 0.004 + rng.range(0.0, 1.0).powf(1.7) * seconds;
+        let sign = if rng.white() < 0.0 { -1.0 } else { 1.0 };
+        let gain = sign * rng.range(0.3, 1.0) * decay(at, seconds * 0.3) * amount * 0.2;
+        let (_, part) = bands
+            .iter()
+            .find(|(end, _)| at < *end)
+            .expect("letztes Band endet nie");
+        add(sound, part, at, gain);
+    }
+}
+
 /// Kleiner Hallraum aus vier Kammfiltern und zwei Allpässen.
 pub fn reverb(sound: &mut [f32], amount: f32, feedback: f32) {
     let mut wet = vec![0.0; sound.len()];

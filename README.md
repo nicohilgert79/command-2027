@@ -1,4 +1,4 @@
-# Command 2000 (Arbeitstitel)
+# Command 2027
 
 Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: USA, Europa,
 China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
@@ -230,7 +230,8 @@ Ausschnitt. Gespiegelt entsteht alles auf jeder Seite zugleich. Rechts steht, wa
 Startplatz zu Lagern, Öl und Gegnern hat. „Fairness messen“ lässt dazu Computer gegeneinander spielen. „Ansehen“ und
 „Testen“ wechseln sofort auf die Karte und wieder zurück.
 
-Jede eigene Karte ist eine einzelne Textdatei, unter Linux in `~/.local/share/godot/app_userdata/Command 2000 (Arbeitstitel)/karten`.
+Jede eigene Karte ist eine einzelne Textdatei, unter Linux in `~/.local/share/Command 2027/karten`,
+unter Windows in `%APPDATA%\Command 2027\karten`, unter macOS in `~/Library/Application Support/Command 2027/karten`.
 „Öffnen“ zeigt diesen Ordner. Zum Weitergeben genügt die Datei. Wer sie bekommt, zieht sie in das Fenster des
 Editors oder wählt „Datei importieren“.
 

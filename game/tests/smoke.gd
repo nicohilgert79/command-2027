@@ -165,6 +165,26 @@ func _test_sounds() -> void:
 	settings.volume = before
 	_main._apply_settings()
 	_check(not AudioServer.is_bus_mute(0), "und wieder einschalten")
+	var battle := AudioServer.get_bus_index(&"Battle")
+	var level := AudioServer.get_bus_volume_db(battle)
+	settings.battle_volume = 0.5
+	_main._apply_settings()
+	_main._apply_settings()
+	_check(absf(AudioServer.get_bus_volume_db(battle) - level + 12.04) < 0.1, "das Gefecht lässt sich für sich leiser stellen")
+	settings.battle_volume = 1.0
+	_main._apply_settings()
+	_check(absf(AudioServer.get_bus_volume_db(battle) - level) < 0.1, "und zurück")
+	var ear: Vector3 = sounds._listener.global_position
+	var heard := func(distance: float) -> String:
+		sounds._now += 1.0
+		sounds._started.erase("cannon")
+		for voice: AudioStreamPlayer3D in sounds._voices["cannon"]:
+			voice.stop()
+		sounds.play("cannon", ear + Vector3.RIGHT * distance)
+		var playing: Array = sounds._voices["cannon"].filter(func(v: AudioStreamPlayer3D) -> bool: return v.playing)
+		return playing[0].stream.resource_path.get_file() if playing else ""
+	_check(heard.call(40.0).begins_with("cannon_") and not heard.call(40.0).contains("far"), "nah knallt eine Kanone hell")
+	_check(heard.call(250.0).begins_with("cannon_far_") and heard.call(600.0) == "", "von fern grollt sie nur, und ganz weit weg ist sie still")
 
 
 ## Vier Panzer schießen die gegnerische Zentrale in Trümmer.
@@ -1834,6 +1854,19 @@ func _test_editor() -> void:
 	_check(written.count("%") == 2 and written.count("$") == 2, "zwei davon stehen hochkant")
 	_check(copy.read(written) and copy.write() == written and copy.objects.map(func(o: Dictionary) -> Rect2i: return o.area).all(func(area: Rect2i) -> bool:
 		return turning.objects.any(func(o: Dictionary) -> bool: return o.area == area)), "und so liest er sie wieder")
+	# Daten aus der Zeit, als das Spiel noch anders hieß
+	var old := _folder.path_join("alt")
+	var new := _folder.path_join("neu")
+	for place: String in [old.path_join("karten"), new]:
+		DirAccess.make_dir_recursive_absolute(place)
+	for file: String in [old.path_join("gefecht.cfg"), old.path_join("karten/a.txt"), old.path_join("fremdes.txt"), new.path_join("gefecht.cfg")]:
+		FileAccess.open(file, FileAccess.WRITE).store_string(file)
+	_check(OldFolder.fetch(old, new) == 1 and FileAccess.file_exists(new.path_join("karten/a.txt")) and not FileAccess.file_exists(new.path_join("fremdes.txt")), "Daten aus dem alten Ordner kommen mit")
+	_check(FileAccess.get_file_as_string(new.path_join("gefecht.cfg")).contains("neu") and FileAccess.file_exists(old.path_join("karten/a.txt")), "nichts wird überschrieben oder weggenommen")
+	DirAccess.remove_absolute(new.path_join("karten/a.txt"))
+	_check(OldFolder.fetch(old, new) == 0, "Gelöschtes kommt nicht wieder")
+	for file: String in ["alt/karten/a.txt", "alt/karten", "alt/gefecht.cfg", "alt/fremdes.txt", "alt", "neu/karten", "neu/gefecht.cfg", "neu/uebernommen", "neu"]:
+		DirAccess.remove_absolute(_folder.path_join(file))
 	editor.import_map("res://project.godot")
 	_check(draft.title == "Prüf Straße", "eine fremde Datei nimmt er nicht an")
 
