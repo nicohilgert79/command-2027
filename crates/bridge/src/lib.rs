@@ -1091,6 +1091,30 @@ impl RtsSimulation {
             .collect()
     }
 
+    /// Rand des Schussfelds einer eigenen Einheit, eines Gebäudes oder besetzten Hauses, leer ohne Waffe
+    /// gegen Ziele am Boden.
+    #[func]
+    fn fire_field(&self, player: u8, gunner: i32) -> PackedVector2Array {
+        let game = self.game.as_ref();
+        let field = game.map(|g| {
+            g.world()
+                .fire_field(PlayerId(player), EntityId(gunner as u32))
+        });
+        field.into_iter().flatten().map(point).collect()
+    }
+
+    /// Schussfeld, das ein Gebäude dieser Art an diesem Ort hätte
+    #[func]
+    fn planned_fire_field(&self, player: u8, kind: u32, at: Vector2) -> PackedVector2Array {
+        let (Some(game), Some(at)) = (&self.game, to_vec2(at)) else {
+            return PackedVector2Array::new();
+        };
+        let field = game
+            .world()
+            .planned_fire_field(PlayerId(player), kind as usize, at);
+        field.into_iter().map(point).collect()
+    }
+
     /// Grund, warum ein Schlag dort nicht möglich ist, oder leer.
     #[func]
     fn strike_problem(&self, player: u8, weapon: u32, at: Vector2) -> GString {
@@ -2166,6 +2190,8 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
             // Kennungen beginnen bei 1.
             "hit" => hit.map_or(0, |id| id.0),
             "airborne" => *airborne,
+            // Gegen ein Haus, ein Gebäude oder hohe Felsen
+            "wall" => !airborne && world.map().is_walled(*pos),
         },
         Event::Destroyed {
             id, pos, is_decoy, ..

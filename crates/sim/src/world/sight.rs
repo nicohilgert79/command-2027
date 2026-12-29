@@ -11,7 +11,7 @@ use super::{
 };
 use crate::cells::CellSet;
 use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
-use crate::num::{Fx, Vec2};
+use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{Form, Rules};
 
 /// Von einer Baustelle aus sieht man nur die nächste Umgebung, in Zellen.
@@ -451,6 +451,23 @@ impl<'a> View<'a> {
     }
 
     /// Verläuft hier ein fertiger Graben, den der Spieler kennt?
+    /// Wie viele von neun Schüssen, die eine Stellung hier im Halbkreis um `towards` abgibt, bleiben nach
+    /// weniger als `range` Metern hängen?
+    pub(crate) fn blind_shots(self, at: Vec2, towards: Vec2, range: Fx) -> i32 {
+        let middle = (towards - at).angle();
+        let is_blind = |step: &i32| {
+            let turn = Angle::from_degrees(20 * step.unsigned_abs());
+            let angle = Angle(if *step < 0 {
+                middle.0.wrapping_sub(turn.0)
+            } else {
+                middle.0.wrapping_add(turn.0)
+            });
+            let end = at + angle.unit() * range;
+            self.world.map.shadow(at, end).is_some()
+        };
+        (-4..=4).filter(is_blind).count() as i32
+    }
+
     pub fn has_trench(self, pos: Vec2) -> bool {
         self.world.map.has_trench(pos) && self.has_explored(pos)
     }

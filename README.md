@@ -117,6 +117,12 @@ jemand zusammenschießt. Trupps verschanzen sich darin und schießen heraus, in 
 Rathaus vier: Trupps wählen, Rechtsklick auf das Haus. Ihre Fahne auf dem Dach verrät sie. Stürzt das Haus ein, kommen sie
 angeschlagen heraus. In ein besetztes Haus fährt niemand hinein.
 
+**Schusslinien:** Durch Häuser, Gebäude und hohe Felsen schießt niemand hindurch, die Mauer fängt den Schuss ab und nimmt
+Schaden. Wer angreifen soll, fährt so weit, bis sein Ziel frei liegt. Haubitzen, Bomben und alles, was fliegt, treffen auch
+dahinter. Flache Gebäude wie Fliegerhorst und Stellungen halten nichts auf, und über ein halb leeres Nachschublager
+schießt man hinweg. Das Schussfeld ist als Linie am Boden zu sehen: bei Stellungen und Bunkern, wenn du sie planst oder
+auswählst, bei einer einzelnen Einheit, solange du F oder Strg für einen Angriff gedrückt hast.
+
 Autos, Heuballen, Strommasten und was sonst noch herumsteht, halten niemanden auf und geben keine Deckung. Drüberfahren
 lohnt sich trotzdem.
 
@@ -330,7 +336,7 @@ Karten entstehen am einfachsten im Karten-Editor. Es sind Textdateien in `game/d
 `1` bis `8` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
 und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
 Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
-was Häuser aushalten, in `houses.ron`.
+was Häuser aushalten, in `houses.ron`. Wo ein Gebäude Schüsse aufhält, zeigt dort sein Muster `bulk`.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`, `coast`, `alpine`, `industrial`, `suburb`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 

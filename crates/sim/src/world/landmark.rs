@@ -64,6 +64,8 @@ impl World {
                 return Err(error("hat zu wenig Platz"));
             }
             self.map.occupy(area, Facing::default());
+            let profile = &self.rules.landmarks[kind].bulk;
+            self.map.erect(profile, area, Facing::default());
             let id = self.new_id();
             self.landmarks.push(Landmark {
                 id,

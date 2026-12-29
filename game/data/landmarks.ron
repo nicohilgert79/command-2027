@@ -3,12 +3,14 @@
 //
 // Wer eins hält, sieht `sight_m` weit in die Umgebung und erkennt Fluggeräte im Umkreis von `air_watch_m`. `care`
 // wirkt wie bei einem Gebäude, nur ohne Strom. `delivery` bringt Nachschub in einem Takt, der für alle gleich läuft.
+// `bulk` zeigt wie in structures.ron, wo Schüsse hängen bleiben.
 [
     (
         id: "hospital",
         name: "Krankenhaus",
         symbol: 'K',
         size: (9, 5),
+        bulk: ["#########", "#########", "#########", "..######.", "...###.#."],
         sight_m: 40,
         care: (patients: Squads, radius_m: 70, percent_per_min: 300),
     ),
@@ -17,6 +19,7 @@
         name: "Funkturm",
         symbol: 'F',
         size: (5, 5),
+        bulk: ["##...", "###..", "..##.", ".....", "#...."],
         sight_m: 112,
         air_watch_m: 260,
     ),
@@ -25,6 +28,7 @@
         name: "Raffinerie",
         symbol: 'E',
         size: (9, 7),
+        bulk: [".....#.#.", ".########", "..#######", ".########", "##......#", ".####.###", "...##...."],
         sight_m: 40,
         delivery: (supplies: 100, every_s: 20),
     ),
@@ -33,6 +37,7 @@
         name: "Bahnhof",
         symbol: 'B',
         size: (11, 4),
+        bulk: ["###########", "###########", "###########", "..........."],
         sight_m: 40,
         delivery: (supplies: 900, every_s: 120),
     ),

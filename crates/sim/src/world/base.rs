@@ -284,6 +284,14 @@ impl World {
         let kind = &self.rules.structures[structure.kind];
         structure.built = kind.build_ticks;
         structure.hit_points = kind.hit_points;
+        self.raise_structure(index);
+    }
+
+    /// Ein fertiges Gebäude hält Schüsse auf, seine Baustelle noch nicht.
+    fn raise_structure(&mut self, index: usize) {
+        let structure = &self.structures[index];
+        let profile = &self.rules.structures[structure.kind].bulk;
+        self.map.erect(profile, structure.area, structure.facing);
     }
 
     /// Pioniere an ihrer Baustelle arbeiten einen Tick.
@@ -306,6 +314,8 @@ impl World {
             if is_done && form == Form::Trench {
                 self.mark_trenches();
             } else if is_done && form.is_building() {
+                self.raise_structure(index);
+                let site = &self.structures[index];
                 self.events.push(Event::Completed { structure });
                 let faction = self.players[usize::from(site.owner.0)].faction;
                 let gift = self.rules.structures[site.kind].comes_with;

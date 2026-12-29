@@ -8,7 +8,7 @@ use super::{Contact, EntityId, PlayerId, REACH, Structure, TICKS_PER_SECOND, Uni
 use super::{Place, base, find, progress, supply};
 use crate::map::{Gait, Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
-use crate::rules::{Mobility, Rules, UnitType};
+use crate::rules::{Mobility, Rules, UnitType, WeaponType};
 use crate::upgrades::Bonus;
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
@@ -27,6 +27,8 @@ const ESCORT_DISTANCE: Fx = Fx::const_from_int(13);
 const CHASE_RANGE: Fx = Fx::lit("0.9");
 /// Beim Angriffsmarsch rücken Schützen bis auf diesen Anteil ihrer Reichweite an ihr Ziel heran.
 const CLOSING_RANGE: Fx = Fx::lit("0.8");
+/// So viel Platz braucht eine Schusslinie auf jeder Seite, bevor jemand dafür stehen bleibt.
+const ELBOW_ROOM: Fx = Fx::lit("0.8");
 
 const FULL_SPEED_ANGLE: u32 = Angle::from_degrees(8).0;
 const HALF_SPEED_ANGLE: u32 = Angle::from_degrees(30).0;
@@ -327,14 +329,16 @@ impl World {
                 }
                 Order::Attack { target, mut route } => {
                     let range = rules.range_of(unit, bonus) * CHASE_RANGE;
+                    let contact = find(contacts, target).filter(|c| !c.airborne);
+                    let weapon = rules.weapon_of(unit).filter(|_| contact.is_some());
                     let goal = sight.place_of(contacts, target);
-                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
+                    unit.close_in(kind, &road, &mut route, goal, range, weapon);
                     Order::Attack { target, route }
                 }
                 Order::Bombard { at, mut route } => {
                     let range = rules.range_of(unit, bonus) * CHASE_RANGE;
                     let goal = Some(Place::Point(at));
-                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
+                    unit.close_in(kind, &road, &mut route, goal, range, rules.weapon_of(unit));
                     Order::Bombard { at, route }
                 }
                 Order::Escort {
@@ -555,6 +559,36 @@ impl Unit {
     /// Steht die Einheit in Reichweite von `place` und nicht mehr in einem Gebäude?
     pub(super) fn has_reached(&self, rules: &Rules, map: &Map, place: Place, range: Fx) -> bool {
         place.is_within(self.pos, range) && rules.units[self.kind].fits(map, self.pos)
+    }
+
+    /// Fährt bis auf `range` Meter an ein Ziel heran und so weit um Häuser herum, dass `weapon` es trifft.
+    fn close_in(
+        &mut self,
+        kind: &UnitType,
+        road: &Road,
+        route: &mut Route,
+        goal: Option<Place>,
+        range: Fx,
+        weapon: Option<&WeaponType>,
+    ) {
+        let is_hidden = |goal: Place| {
+            let Some(weapon) = weapon.filter(|_| !kind.flies()) else {
+                return false;
+            };
+            // Links und rechts muss etwas Platz bleiben, sonst streift der Schuss die Ecke.
+            let aim = goal.aim_point(self.pos);
+            let way = aim - self.pos;
+            let aside = way.perp() / way.length().max(Fx::ONE) * ELBOW_ROOM;
+            [self.pos + aside, self.pos - aside]
+                .into_iter()
+                .any(|from| !weapon.has_line(road.map, from, goal))
+        };
+        let range = if goal.is_some_and(is_hidden) {
+            Fx::ZERO
+        } else {
+            range
+        };
+        self.approach(kind, road, route, goal, range, std::iter::empty());
     }
 
     /// Fährt bis auf `range` Meter an das Ziel heran und wartet dort. An einem Gebäude sucht

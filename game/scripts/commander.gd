@@ -862,6 +862,7 @@ func _draw() -> void:
 			_draw_bar(work.global_position + Vector3.UP * 2.0, 34.0, work.health, health_color(work.health))
 	_draw_care_radius()
 	_draw_recon()
+	_draw_fire_field()
 	if placing >= 0 and world.structure_types[placing].income > 0:
 		for field: Vector2 in world.oil_fields:
 			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
@@ -1112,6 +1113,43 @@ func _draw_recon() -> void:
 		for vehicle: VehicleView in world.vehicles.values():
 			if not Sides.are_allied(vehicle.player, player) and vehicle.type.jamming > 0.0 and vehicle.set_up:
 				_draw_circle_on_ground(Vector2(vehicle.position.x, vehicle.position.z), vehicle.type.jamming, Color(1.0, 0.4, 0.3, 0.6), false)
+
+
+## Schussfeld einer Stellung, die ausgewählt ist oder gerade geplant wird. Bei einer einzelnen Einheit
+## erscheint es, solange man ein Ziel für sie sucht. Häuser und Felsen schneiden Stücke heraus.
+func _draw_fire_field() -> void:
+	const COLOR := Color(1.0, 0.8, 0.45, 0.75)
+	if placing >= 0:
+		if not _draws_line():
+			_draw_area_on_ground(simulation.planned_fire_field(player, placing, _spot.position), COLOR)
+		return
+	var structure := selected_structure()
+	var house := selected_house()
+	var units := selection()
+	var gunner := -1
+	if structure:
+		gunner = structure.id
+	elif house:
+		gunner = house.id
+	elif units.size() == 1 and (mission == Mission.ATTACK or Input.is_key_pressed(KEY_CTRL)):
+		gunner = units[0].id
+	if gunner >= 0:
+		_draw_area_on_ground(simulation.fire_field(player, gunner), COLOR)
+
+
+## Geschlossene Linie auf dem Boden. Was davon hinter der Kamera liegt, bleibt weg.
+func _draw_area_on_ground(rim: PackedVector2Array, color: Color) -> void:
+	var points := PackedVector2Array()
+	for i in rim.size() + 1 if rim else 0:
+		var spot := rim[i % rim.size()]
+		var ground := world.battlefield.ground(spot.x, spot.y) + Vector3.UP * 0.3
+		if _in_front(ground):
+			points.append(camera.camera.unproject_position(ground))
+		if (not _in_front(ground) or i == rim.size()) and points.size() > 1:
+			draw_polyline(points, Color(0, 0, 0, color.a * 0.5), 4.0, true)
+			draw_polyline(points, color, 2.0, true)
+		if not _in_front(ground):
+			points.clear()
 
 
 func _draw_structure(structure: StructureView) -> void:

@@ -74,6 +74,10 @@ const ARMY_PER_WELL: usize = 3;
 const ARMY_PER_ZONE: usize = 10;
 /// Teurere Pipelines lohnen sich nicht.
 const LONGEST_PIPELINE: u32 = 1200;
+/// So weit soll eine Stellung zum Gegner hin freies Schussfeld haben, und so viele Meter ist der Bauplatz
+/// für jede von neun Richtungen weiter weg, in der ein Haus oder Felsen steht.
+const FIELD_OF_FIRE: Fx = Fx::const_from_int(56);
+const BLIND_SHOT: i32 = 5;
 /// Pioniere bleiben so weit von Bewaffneten entfernt, wenn sie eine Pipeline flicken.
 const DANGER_RADIUS: Fx = Fx::const_from_int(60);
 /// Rollen, aus denen er seine Truppe zusammenstellt.
@@ -1182,7 +1186,17 @@ impl<'a> Turn<'a> {
             return Some(());
         }
         self.build_power(structure.power.min(0))?;
-        self.build(wanted, near, |_| Fx::ZERO)
+        // Wer nach unten schießt, braucht freies Schussfeld zum Gegner hin.
+        let is_gun = structure.garrison > 0 || structure.armament == Some(Role::AntiTankTeam);
+        let (view, front) = (self.view, self.enemy_direction());
+        self.build(wanted, near, |site| {
+            let blind = if is_gun {
+                view.blind_shots(site, front, FIELD_OF_FIRE)
+            } else {
+                0
+            };
+            Fx::from_num(blind * BLIND_SHOT)
+        })
     }
 
     /// Zieht den Preis ab. Reicht der Nachschub nicht, lohnt sich Sparen (`None`) nur, solange

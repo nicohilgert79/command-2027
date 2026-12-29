@@ -12,6 +12,7 @@
 #![forbid(unsafe_code)]
 #![deny(clippy::float_arithmetic, clippy::disallowed_types)]
 
+pub mod bulk;
 pub mod cells;
 pub mod computer;
 pub mod game;

@@ -9,6 +9,7 @@ mod care;
 mod combat;
 mod decoy;
 mod develop;
+mod fire_field;
 mod house;
 mod landmark;
 mod mines;

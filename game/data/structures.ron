@@ -8,7 +8,8 @@
 // `care`, `power` und `perks`. `group` bestimmt den Reiter im
 // Baumenü. `form` unterscheidet, was kein Gebäude ist: Pipelines, Gräben, Panzersperren und
 // Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können, `stands` die der Flugzeuge,
-// die darauf Platz haben.
+// die darauf Platz haben. `bulk` zeigt Zeile für Zeile, wo das Gebäude hoch genug ist, um flache Schüsse
+// aufzuhalten (`#`) und wo sie darüber hinweggehen (`.`), das Tor unten. Ohne Angabe ist es überall hoch.
 [
     (
         id: "headquarters", name: "Kommandozentrale",
@@ -30,6 +31,7 @@
         id: "supply_centre", name: "Nachschubzentrum",
         group: Economy,
         size: (5, 5), hit_points: 2200, sight_m: 88, cost: 1800, build_s: 20, power: -2,
+        bulk: ["#...#", "#####", "#####", "#####", "#####"],
         requires: "headquarters",
         produces: [SupplyTruck], comes_with: SupplyTruck,
         takes_supplies: true,
@@ -48,6 +50,7 @@
         id: "power_plant", name: "Kraftwerk",
         group: Economy,
         size: (5, 5), hit_points: 1400, sight_m: 88, cost: 800, build_s: 12, power: 8,
+        bulk: ["#####", "#####", ".####", ".###.", ".###."],
         requires: "headquarters",
         annexes: [
             (id: "second_unit", name: "Zweiter Block", cost: 550, build_s: 12, power: 7),
@@ -81,6 +84,7 @@
         id: "barracks", name: "Kaserne",
         group: Military,
         size: (5, 5), hit_points: 1600, sight_m: 88, cost: 900, build_s: 14, power: -1,
+        bulk: ["#####", "#####", "##.##", "##.##", "#...#"],
         requires: "headquarters",
         produces: [Infantry, AntiTankTeam, DroneTeam],
         annexes: [
@@ -98,6 +102,7 @@
         id: "airfield", name: "Heeresflugplatz",
         group: Military,
         size: (7, 6), hit_points: 1900, sight_m: 92, cost: 2200, build_s: 26, power: -4,
+        bulk: ["######.", "####.##", "####...", ".......", ".......", "......."],
         requires: "vehicle_factory",
         produces: [AttackHelicopter, ReconDrone, CombatDrone],
     ),
@@ -105,6 +110,7 @@
         id: "airbase", name: "Fliegerhorst",
         group: Military,
         size: (7, 6), hit_points: 2400, sight_m: 100, cost: 1800, build_s: 28, power: -4,
+        bulk: ["...#...", ".......", ".......", ".......", ".......", "......."],
         requires: "vehicle_factory",
         produces: [Fighter, StrikeAircraft],
         stands: 4,
@@ -114,6 +120,7 @@
         id: "workshop", name: "Werkstatt",
         group: Military,
         size: (5, 5), hit_points: 1800, sight_m: 88, cost: 1200, build_s: 16, power: -2,
+        bulk: ["#####", "#####", "#####", ".....", "....."],
         requires: "vehicle_factory",
         care: (patients: Vehicles, radius_m: 40, percent_per_min: 200),
     ),
@@ -121,6 +128,7 @@
         id: "anti_tank_post", name: "Panzerabwehrstellung",
         group: Fortification,
         size: (3, 3), hit_points: 1000, sight_m: 88, cost: 1000, build_s: 12,
+        bulk: ["...", "...", "..."],
         requires: "barracks",
         armament: AntiTankTeam,
     ),
@@ -128,6 +136,7 @@
         id: "air_defence_post", name: "Flugabwehrstellung",
         group: Fortification,
         size: (3, 3), hit_points: 1000, sight_m: 104, cost: 1000, build_s: 12, power: -2,
+        bulk: ["...", "...", "..."],
         requires: "vehicle_factory",
         armament: AirDefence,
     ),
@@ -135,6 +144,7 @@
         id: "oil_derrick", name: "Ölförderturm",
         group: Economy,
         size: (5, 5), hit_points: 1500, sight_m: 88, cost: 1500, build_s: 18, power: -1,
+        bulk: ["....#", ".##.#", ".#..#", "..##.", "....."],
         requires: "headquarters",
         well: (income_per_min: 600, piped_per_min: 1000),
     ),
@@ -142,6 +152,7 @@
         id: "drop_zone", name: "Abwurfzone",
         group: Economy,
         size: (5, 5), hit_points: 1200, sight_m: 88, cost: 3000, build_s: 24, power: -2,
+        bulk: ["##...", ".....", ".....", ".....", "....."],
         requires: "airfield",
         airdrop: (supplies: 1500, every_s: 120),
         limit: 2,
@@ -150,6 +161,7 @@
         id: "research_centre", name: "Forschungszentrum",
         group: Economy,
         size: (5, 5), hit_points: 1700, sight_m: 88, cost: 1800, build_s: 22, power: -3,
+        bulk: ["#####", "#####", "#####", ".....", "#...."],
         requires: "vehicle_factory",
         is_research_centre: true,
         limit: 1,
@@ -181,6 +193,7 @@
         id: "bunker", name: "Bunker",
         group: Fortification,
         size: (3, 3), hit_points: 1700, sight_m: 88, cost: 800, build_s: 12,
+        bulk: [".#.", "###", ".#."],
         requires: "barracks",
         garrison: 1,
     ),

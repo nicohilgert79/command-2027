@@ -6,6 +6,7 @@ use std::collections::{BinaryHeap, VecDeque};
 
 use serde::{Deserialize, Serialize};
 
+use crate::bulk::{Bulk, Profile};
 use crate::cells::CellSet;
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{DataError, HouseType};
@@ -352,6 +353,8 @@ pub struct Map {
     /// Zellen mit einem Haus. Es steht mitten auf seinem Grundstück, darum bleibt rundherum keine Zelle
     /// frei.
     walls: Vec<Option<Wall>>,
+    /// Was flache Schüsse aufhält
+    bulk: Bulk,
     /// Zellen, deren Mitte niemand erreichen darf, der sich so fortbewegt, in der Reihenfolge von
     /// [`Gait`]. Um jedes Hindernis und um den Kartenrand bleibt eine Zelle frei, damit niemand mit der
     /// Kette im Felsen steht.
@@ -450,6 +453,7 @@ impl Map {
             trenches: vec![false; terrain.len()],
             dangers: vec![0; terrain.len()],
             walls: vec![None; terrain.len()],
+            bulk: Bulk::new(width as i32, height as i32),
             blocked: Gait::ALL.map(|_| vec![false; terrain.len()]),
             terrain,
             starts: starts.into_iter().map(|(_, pos)| pos).collect(),
@@ -459,6 +463,7 @@ impl Map {
             lots: find_lots(&rows),
         };
         map.update_blocked(map.area());
+        map.raise_rocks();
         Ok(map)
     }
 
@@ -478,6 +483,44 @@ impl Map {
     /// Gibt die Fläche wieder frei.
     pub fn vacate(&mut self, area: Area) {
         self.set_occupied(area, None);
+        self.bulk.level(area);
+    }
+
+    /// Von jetzt an hält das Gebäude auf dieser Fläche Schüsse auf.
+    pub(crate) fn erect(&mut self, profile: &Profile, area: Area, facing: Facing) {
+        self.bulk.erect(profile, area, facing);
+    }
+
+    /// Was auf dieser Fläche steht, ist nur noch flach.
+    pub(crate) fn level(&mut self, area: Area) {
+        self.bulk.level(area);
+    }
+
+    /// Wo ein flacher Schuss hängen bleibt, siehe [`Bulk::obstacle`]
+    pub fn obstacle(&self, from: Vec2, to: Vec2) -> Option<Vec2> {
+        self.bulk.obstacle(from, to)
+    }
+
+    /// Wie [`Self::obstacle`], auch wenn der Weg erst in einem Hindernis endet
+    pub(crate) fn shadow(&self, from: Vec2, to: Vec2) -> Option<Vec2> {
+        self.bulk.shadow(from, to)
+    }
+
+    /// Ist hier eine Mauer oder ein hoher Fels?
+    pub fn is_walled(&self, pos: Vec2) -> bool {
+        self.bulk.is_solid(pos)
+    }
+
+    /// Nur mitten in einer Gruppe von Felsen liegen hohe Brocken, am Rand sind es niedrige Steine.
+    fn raise_rocks(&mut self) {
+        let is_rock = |cell: Cell| self.contains(cell) && self.terrain_of(cell) == Terrain::Rock;
+        let is_high = |cell: &Cell| {
+            let beside = NEIGHBOURS[..4].iter();
+            let beside = beside.filter(|(dx, dy, _)| is_rock((cell.0 + dx, cell.1 + dy)));
+            is_rock(*cell) && beside.count() >= 2
+        };
+        let high: Vec<Cell> = self.area().cells().filter(is_high).collect();
+        self.bulk.raise(high.into_iter());
     }
 
     fn set_occupied(&mut self, area: Area, occupied: Option<Facing>) {
@@ -524,6 +567,11 @@ impl Map {
         for cell in area.cells() {
             let index = self.index(cell);
             self.walls[index] = wall;
+        }
+        if wall.is_some() {
+            self.bulk.raise(area.cells());
+        } else {
+            self.bulk.level(area);
         }
         self.update_blocked(area);
     }

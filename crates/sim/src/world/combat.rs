@@ -24,6 +24,9 @@ const EXPOSURE: u32 = 3 * TICKS_PER_SECOND;
 /// Am Rand des Wirkungskreises bleibt dieser Teil des Schadens, in Prozent.
 const EDGE_DAMAGE: i64 = 30;
 
+/// So tief schlägt ein Geschoss in eine Mauer ein.
+const WALL_DEPTH: Fx = Fx::lit("0.1");
+
 /// Waffe im Turm eines Fahrzeugs, in der Hand eines Trupps oder auf einem Gebäude.
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Gun {
@@ -88,6 +91,7 @@ struct Shooter<'a> {
     bonus: Bonus,
     /// Weiter reicht der Blick durch den Nebel nicht. Haubitzen zielen ohnehin nach Karte.
     haze: Option<Fx>,
+    map: &'a Map,
 }
 
 impl Shooter<'_> {
@@ -105,10 +109,17 @@ impl Shooter<'_> {
             && (too_close == 0 || !place.is_within(self.pos, too_close))
     }
 
+    /// Steht nichts zwischen der Waffe und ihrem Ziel? Was hoch oder im Bogen fliegt, kommt überall
+    /// hin.
+    fn has_line_to(&self, place: Place, airborne: bool) -> bool {
+        self.airborne || airborne || self.weapon.has_line(self.map, self.pos, place)
+    }
+
     fn can_hit(&self, contact: &Contact) -> bool {
         contact.is_foe_of(self.owner)
             && self.weapon.can_hit(contact.airborne)
             && self.has_in_range(contact.place)
+            && self.has_line_to(contact.place, contact.airborne)
     }
 }
 
@@ -206,7 +217,7 @@ impl World {
         }
         for structure in structures {
             let faction = players[usize::from(structure.owner.0)].faction;
-            if let Some(shooter) = rules.shooter_on(structure, faction) {
+            if let Some(shooter) = rules.shooter_on(structure, faction, map) {
                 let sight = &sights[teams.of(structure.owner)];
                 let scan = is_turn(structure.id);
                 let gun = &mut structure.gun;
@@ -267,7 +278,7 @@ impl World {
             if needs_power && !powered[owner] {
                 continue;
             }
-            if let Some(shooter) = rules.shooter_on(structure, players[owner].faction) {
+            if let Some(shooter) = rules.shooter_on(structure, players[owner].faction, map) {
                 shoot(&mut structure.gun, &shooter, None);
             }
         }
@@ -293,14 +304,35 @@ impl World {
             if let Some(target) = shell.target.and_then(|id| self.unit(id)) {
                 shell.velocity = (target.pos - shell.pos) / Fx::from_num(shell.ticks_left);
             }
-            shell.pos += shell.velocity;
-            shell.ticks_left -= 1;
+            if let Some(wall) = self.wall_ahead(shell) {
+                shell.pos = wall;
+                shell.target = None;
+                shell.ticks_left = 0;
+            } else {
+                shell.pos += shell.velocity;
+                shell.ticks_left -= 1;
+            }
             if shell.ticks_left == 0 {
                 self.explode(shell);
             }
             shell.ticks_left > 0
         });
         self.projectiles = projectiles;
+    }
+
+    /// Mauer oder Fels, wogegen das Geschoss in diesem Tick prallt
+    fn wall_ahead(&self, shell: &Projectile) -> Option<Vec2> {
+        let is_flat = self.rules.weapons[shell.weapon].flies_flat();
+        if shell.from_air || shell.airborne || !is_flat {
+            return None;
+        }
+        // Erst am Ende des Wegs zeigt sich, in welchem Haus das Ziel selbst ist.
+        let end = shell.pos + shell.velocity * Fx::from_num(shell.ticks_left);
+        let wall = self.map.obstacle(shell.pos, end)?;
+        let step = shell.velocity.length();
+        // Ein kleines Stück hinein, damit der Einschlag sicher am Hindernis zählt
+        let depth = shell.velocity / step.max(Fx::DELTA) * WALL_DEPTH;
+        wall.is_within(shell.pos, step).then(|| wall + depth)
     }
 
     /// Schießt das Ziel die Lenkwaffe im letzten Augenblick ab?
@@ -525,7 +557,7 @@ impl Rules {
         self.weapon_of(unit).map_or(Fx::ZERO, |w| w.reach(bonus))
     }
 
-    fn shooter(&self, unit: &Unit, players: &[Player], map: &Map) -> Option<Shooter<'_>> {
+    fn shooter<'a>(&'a self, unit: &Unit, players: &[Player], map: &'a Map) -> Option<Shooter<'a>> {
         let kind = &self.units[unit.kind];
         kind.weapon.map(|weapon_index| Shooter {
             id: unit.id,
@@ -537,11 +569,17 @@ impl Rules {
             weapon: &self.weapons[weapon_index],
             bonus: progress::bonus_of(self, players, map, unit),
             haze: unit.haze().filter(|_| !kind.flies()),
+            map,
         })
     }
 
     /// Bewaffnetes Gebäude, sobald es fertig ist.
-    fn shooter_on(&self, structure: &Structure, faction: Faction) -> Option<Shooter<'_>> {
+    fn shooter_on<'a>(
+        &'a self,
+        structure: &Structure,
+        faction: Faction,
+        map: &'a Map,
+    ) -> Option<Shooter<'a>> {
         let kind = &self.structures[structure.kind];
         let weapon_index = self.weapon_on(kind, faction)?;
         structure.is_complete(self).then(|| Shooter {
@@ -554,6 +592,7 @@ impl Rules {
             weapon: &self.weapons[weapon_index],
             bonus: Bonus::default(),
             haze: None,
+            map,
         })
     }
 }
@@ -566,6 +605,11 @@ impl WeaponType {
         }
         let lost = (gap / self.splash * (100 - EDGE_DAMAGE)).to_num::<i32>();
         damage * (100 - lost) / 100
+    }
+
+    /// Steht von hier aus nichts im Weg, wogegen ihr Geschoss prallen würde?
+    pub(super) fn has_line(&self, map: &Map, from: Vec2, place: Place) -> bool {
+        !self.flies_flat() || map.obstacle(from, place.aim_point(from)).is_none()
     }
 
     fn reach(&self, bonus: Bonus) -> Fx {
@@ -681,7 +725,11 @@ impl Gun {
         }
         let way = aim - shooter.pos;
         let off = self.direction.turn_towards(way.angle(), weapon.turret_turn);
-        if off > AIM_TOLERANCE || self.reload > 0 || !shooter.has_in_range(place) {
+        if off > AIM_TOLERANCE
+            || self.reload > 0
+            || !shooter.has_in_range(place)
+            || !shooter.has_line_to(place, airborne)
+        {
             return None;
         }
 

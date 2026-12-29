@@ -148,6 +148,15 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   `Gait`: Räder kommen nirgends durch, Ketten nur durch dünne Mauern (`Wall::Thin`), und das mit einem Zuschlag bei der
   Wegsuche (`Costs::BREAKING`). Jeder Einschlag beschädigt die Häuser ringsum. Als Träger einer Besatzung gelten für sie
   dieselben Regeln wie für Bunker. `Sight` merkt sich je Spieler, wie er jedes Haus zuletzt gesehen hat.
+- **Schusslinien** (`bulk.rs`): `Bulk` ist ein Raster aller hohen Hindernisse. Häuser füllen es über `Map::set_walls`, Gebäude
+  nach ihrem Muster `bulk`, sobald sie fertig sind, Felsen dort, wo mindestens zwei Seiten an weiteren Fels grenzen. Nur dort
+  liegen auch im Bild hohe Brocken. Ein Meter am Rand bleibt frei. `Bulk::obstacle` verfolgt die Linie durch das Raster. Das
+  Hindernis, in dem sie beginnt oder endet, zählt nicht: So schießt man aus Häusern heraus und auf Gebäude. Die Waffen fragen
+  danach bei der Zielwahl und vor jedem Schuss (`Shooter::has_line_to`), das Geschoss in jedem Tick (`World::wall_ahead`). Wer
+  angreift, fährt weiter, bis links und rechts der Linie etwas Platz ist (`Unit::close_in`). Es gilt nur für flache
+  Flugbahnen vom Boden zum Boden (`WeaponType::flies_flat`). `World::fire_field` zeichnet das Schussfeld für die Anzeige und
+  lässt dabei aus, was der Spieler noch nicht entdeckt hat. Die Muster sind an den Modellen gemessen: Hoch ist eine Zelle, die auf
+  1,7 m Höhe etwa zur Hälfte gefüllt ist, denn so hoch fliegen die Geschosse.
 - **Minen** (`world/mines.rs`) lösen nur fremde, fahrende Bodenfahrzeuge aus. Wer ein Feld kennt, umfährt es, wenn
   der Umweg nicht zu groß ist (`Costs::avoiding`). Welche Mine eine Nation legt, steht bei `minefield` in
   `structures.ron`, mit Beleg.
@@ -447,7 +456,8 @@ neben die Gasse durch seine Stellung und ersetzt zerstörte.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
 (`computer/works.rs`), führt Gräben bis an seine Bunker, besetzt sie mit Trupps und lässt andere in Schützenpanzern
-mitfahren. Steht sein Sammelplatz in einer Ortschaft, verschanzen sich Trupps in den Häusern (`computer/house.rs`).
+mitfahren. Steht sein Sammelplatz in einer Ortschaft, verschanzen sich Trupps in den Häusern (`computer/house.rs`). Für
+Stellungen und Bunker sucht er Plätze mit freiem Schussfeld zum Gegner (`View::blind_shots`).
 
 Alles, was er sucht oder vergleicht, muss von beiden Kartenhälften aus gleich aussehen: Bei Gleichstand entscheidet
 `tie`, das Suchraster liegt mittig, und auch die Wegsuche zählt in der unteren Hälfte rückwärts. Sonst gewinnt auf einer
@@ -550,12 +560,13 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 - Der Ausgleich beruht auf Partien des Computers gegen sich selbst und auf offenen Schlachten, nicht auf
   Partien zwischen Menschen.
 - Die Wegfindung umfährt auch Gebäude, die der Spieler noch nicht entdeckt hat.
-- Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht.
+- Häuser, Felsen und Wald verdecken die Sicht auf das, was dahinter liegt, nicht. Häuser und Felsen halten nur Schüsse auf.
 - Werkstatt, Forschungszentrum, Nachschubzentrum und Stellungen unterscheiden sich je Fraktion nur in Material,
   Dach und Zubehör, nicht im Grundriss.
 - Eine Einheit hat nur eine Waffe. Zweitwaffen wie die Lenkflugkörper der Schützenpanzer fehlen, ebenso die
   Bordkanonen der Flugzeuge.
-- Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
+- Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Aus einem
+  Hochhaus schießt niemand über das Haus davor hinweg, und Wracks, Fahrzeuge und Bäume halten keine Schüsse auf.
 - Musik fehlt. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.
 - Liegen zwei Lager so nah beieinander, dass ein Nachschubzentrum beide erreicht, nutzt der Computer nur das nähere. Die

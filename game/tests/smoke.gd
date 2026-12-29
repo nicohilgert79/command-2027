@@ -1364,6 +1364,14 @@ func _test_houses() -> void:
 	var block: House = blocks[0]
 	_check(block.form == "flats" and block.type.garrison == 3, "auf der Karte stehen Wohnblocks mit Platz für drei Trupps")
 
+	var kind := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == "bunker")
+	var stand := Vector2(block.position.x, block.position.z) + Vector2(0.0, 12.0)
+	var field := _simulation.planned_fire_field(0, kind, stand)
+	var reaches := Array(field).map(func(rim: Vector2) -> float: return rim.distance_to(stand))
+	_check(field.size() == 180 and reaches.min() < 9.0 and reaches.max() > 30.0, "neben einem Haus endet das Schussfeld an seiner Mauer (%.0f bis %.0f m)" % [reaches.min(), reaches.max()])
+	var tank: VehicleView = _own("heavy")[0]
+	_check(_simulation.fire_field(0, tank.id).size() == 180 and _simulation.fire_field(0, _own("builds")[0].id).is_empty(), "nur wer eine Waffe hat, hat auch ein Schussfeld")
+
 	var squads := _own("infantry")
 	_commander._select([squads[0], squads[1]], false)
 	_commander.camera.look_at_point(block.position, 0.0)

@@ -248,6 +248,8 @@ func _show_impact(event: Dictionary) -> void:
 			target = "structure"
 			if weapon.kind != "small_arms":
 				battlefield.town.blast(at, 2.6)
+		elif event.wall:
+			target = "structure"
 		effects.impact(at, target, weapon)
 
 

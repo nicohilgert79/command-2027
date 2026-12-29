@@ -10,6 +10,7 @@ use ron::extensions::Extensions;
 use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 
+use crate::bulk::Profile;
 use crate::ground::{self, Footing, Ground};
 use crate::hash::StateHasher;
 use crate::map::{CELL_SIZE, Costs, Gait, Terrain, Wall};
@@ -327,6 +328,9 @@ struct StructureFile {
     form: Form,
     #[serde(default)]
     garrison: u32,
+    /// Hohe und flache Zellen. Ohne Angabe ist ein Gebäude überall hoch, alles andere flach.
+    #[serde(default)]
+    bulk: Option<Vec<String>>,
     #[serde(default)]
     decoy: Option<Role>,
     #[serde(default)]
@@ -419,6 +423,8 @@ struct LandmarkFile {
     name: String,
     symbol: char,
     size: (i32, i32),
+    #[serde(default)]
+    bulk: Option<Vec<String>>,
     sight_m: u32,
     #[serde(default)]
     air_watch_m: u32,
@@ -581,6 +587,8 @@ pub struct StructureType {
     pub form: Form,
     /// So viele Trupps können es besetzen und daraus schießen.
     pub garrison: u32,
+    /// Wo es so hoch ist, dass es Schüsse aufhält
+    pub bulk: Profile,
     /// Diese Rolle täuscht eine Attrappe vor.
     pub decoy: Option<Role>,
     pub mines: Option<MineType>,
@@ -753,6 +761,8 @@ pub struct LandmarkType {
     pub symbol: char,
     /// Breite und Tiefe in Zellen.
     pub size: (i32, i32),
+    /// Wo es so hoch ist, dass es Schüsse aufhält
+    pub bulk: Profile,
     /// Sichtweite in Zellen.
     pub sight: i32,
     /// In diesem Umkreis bleibt kein fremdes Fluggerät verborgen.
@@ -817,6 +827,12 @@ impl WeaponType {
             Targets::Air => airborne,
             Targets::Ground => !airborne,
         }
+    }
+
+    /// Fliegt ihr Geschoss dicht über dem Boden, sodass Häuser und Felsen im Weg sind? Von Drohnen
+    /// und allem, was im Bogen fliegt, sieht das Hindernis nur die Unterseite.
+    pub fn flies_flat(&self) -> bool {
+        matches!(self.flight, Flight::Direct | Flight::Guided) && !self.is_drone
     }
 }
 
@@ -1243,6 +1259,24 @@ impl CareFile {
     }
 }
 
+/// Welche Zellen eines Gebäudes hoch sind. Ohne Zeilen sind es alle oder keine.
+fn profile(
+    owner: &str,
+    size: (i32, i32),
+    is_high: bool,
+    rows: Option<Vec<String>>,
+) -> Result<Profile, DataError> {
+    match rows {
+        None => Ok(Profile::uniform(size, is_high)),
+        Some(rows) => Profile::from_rows(size, &rows).ok_or_else(|| {
+            let (width, depth) = size;
+            DataError(format!(
+                "{owner}: bulk braucht {depth} Zeilen zu {width} Zeichen, `#` für hoch und `.` für flach"
+            ))
+        }),
+    }
+}
+
 impl LandmarkFile {
     fn check(self) -> Result<LandmarkType, DataError> {
         let owner = format!("landmarks.ron, {}", self.id);
@@ -1261,6 +1295,7 @@ impl LandmarkFile {
             name: self.name,
             symbol: self.symbol,
             size: self.size,
+            bulk: profile(&owner, self.size, true, self.bulk)?,
             sight: cells_from_metres(self.sight_m),
             air_watch: Fx::from_num(self.air_watch_m),
             delivery: self.delivery.map(|delivery| Delivery {
@@ -1376,6 +1411,7 @@ impl StructureFile {
             well: self.well,
             form: self.form,
             garrison: self.garrison,
+            bulk: profile(&owner, self.size, self.form.is_building(), self.bulk)?,
             decoy: self.decoy,
             mines,
             airdrop: self.airdrop.map(|airdrop| Airdrop {

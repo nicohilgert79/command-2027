@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::{
     EntityId, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND, World,
 };
+use crate::bulk::Profile;
 use crate::map::{Area, Facing};
 use crate::num::{Fx, Vec2};
 use crate::rules::{DataError, Role, Rules};
@@ -45,6 +46,8 @@ impl World {
             )));
         }
         self.map.occupy(area, Facing::default());
+        let profile = Profile::uniform(facing.turn(DEPOT_SIZE), true);
+        self.map.erect(&profile, area, Facing::default());
         let id = self.new_id();
         self.depots.push(Depot {
             id,
@@ -87,6 +90,9 @@ impl World {
         self.depots.retain(|depot| {
             if depot.boxes == 0 {
                 map.vacate(depot.area);
+            } else if depot.boxes * 2 <= depot.initial_boxes {
+                // Die obere Lage ist abgetragen, über die untere schießt man hinweg.
+                map.level(depot.area);
             }
             depot.boxes > 0
         });

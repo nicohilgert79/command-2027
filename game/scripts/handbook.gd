@@ -36,6 +36,7 @@ const ORDERS: Array[Dictionary] = [
 	{title = "Führen", lines = [
 		["Rechtsklick", "Bewegen, angreifen, Nachschub holen, weiterbauen, reparieren – je nach Ziel. Der Mauszeiger zeigt vorher, was geschieht"],
 		["Strg + Klick", "Beliebigen Punkt beschießen, etwa ein Waldstück, in dem du jemanden vermutest. Endet mit dem nächsten Befehl"],
+		["Linie am Boden", "Schussfeld der gewählten Stellung, bei einer einzelnen Einheit mit gedrückter Strg-Taste. Häuser und Felsen halten Schüsse auf"],
 		[KEY_F, "Angriffsmarsch: unterwegs alles bekämpfen, was auftaucht"],
 		["Umschalt + Rechtsklick", "Wegpunkt: erst dorthin, wenn alles andere erledigt ist. Geht auch auf Gegner und beim Angriffsmarsch"],
 		[KEY_X, "Halt: laufenden Befehl abbrechen und Wegpunkte vergessen"],
