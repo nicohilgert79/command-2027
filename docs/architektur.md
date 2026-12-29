@@ -475,13 +475,18 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Mitgelieferte Karten** zeichnet zum Teil `art/maps.py`. Ein Ausschnitt wird mehrfach gedreht oder gespiegelt, danach prüft
   `rts-headless survey` alle Karten und lässt auf Wunsch Partien laufen. Bei sechs und acht Startplätzen gleichen sich nicht alle
   Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich gegenüber.
-  Ungleich wird eine Karte erfahrungsgemäß aus vier Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20 Zellen
-  hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, der nächste Gegner liegt genau diagonal, oder
-  jemand ist für zwei Nachbarn zugleich der nächste Gegner. Auf „Seenplatte“ gewannen die Plätze an den Seiten darum nur 13
-  von 183 Partien, bis die vier Ecken näher zusammenrückten.
+  Ungleich wird eine Karte erfahrungsgemäß aus drei Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20 Zellen
+  hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, oder jemand ist für zwei Nachbarn zugleich der
+  nächste Gegner. Auf „Seenplatte“ gewannen die Plätze an den Seiten darum nur 13 von 183 Partien, bis die vier Ecken näher
+  zusammenrückten. Baut der Computer an einem Platz kein zweites Zentrum, halbiert das dort den Nachschub. Ein Lager um wenige
+  Zellen zu versetzen kann eine Karte deshalb kippen: Auf „Packeis“ fielen die Seiten so von 89 auf 2 Siege. Nach jeder Änderung
+  ist neu zu messen.
+- **Drei Plätze** gehen im Raster nicht durch Drehen auf. `Board.third` setzt Lager und Öl, `Board.fold` spiegelt das Gelände von
+  rechts nach links.
 - **Gespiegelte Plätze** sind nur gleich viel wert, wenn auch der Computer keine Seite bevorzugt. Er wich beim Graben immer zuerst
   zur selben Seite aus, und auf „Talsperre“ gewannen deshalb zwei Plätze 143 und die beiden gespiegelten 95 Partien. Seit er die Seite
-  auslost, liegen alle vier gleichauf.
+  auslost, liegen alle vier gleichauf. Liegt der nächste Gegner genau schräg, zeigen die Tore zur Kartenmitte. Vorher zeigten sie
+  immer nach Norden oder Süden, und auf „Oase“ gewannen oben und unten 304 Partien, links und rechts 206.
 - **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
 
 ## Pakete

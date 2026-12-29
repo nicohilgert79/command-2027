@@ -240,6 +240,12 @@ class Board:
         action(*right)
         self.ops = kept
 
+    def fold(self):
+        """Spiegelt das Gelände der rechten Hälfte nach links. Danach kommen nur noch Lager, Öl und Bauten hinzu."""
+        for row in self.cells:
+            for x in range(self.w // 2):
+                row[x] = row[self.w - 1 - x]
+
     # Ausgabe
 
     def rows(self):
@@ -432,12 +438,6 @@ def dreilaendereck():
     b.road((78, 29), (78, 56), width=3)
     b.road((55, 0), (55, 40))
     b.road((48, 95), (62, 118), (96, 118), (109, 95))
-    b.third(b.put, ("$", 69, 33), ("%", 114, 106))
-    b.third(b.put, ("$", 94, 32), ("%", 128, 86))
-    b.third(b.put, ("$", 97, 49), ("%", 113, 77))
-    b.third(b.put, ("o", 91, 15), ("o", 125, 119))
-    b.third(b.put, ("o", 62, 50), ("o", 93, 104))
-    b.put("F", 78, 63)
     for cell in [(0, 0), (156, 0)]:
         x, y = cell
         b.ops, kept = b.ops[:1], b.ops
@@ -447,6 +447,14 @@ def dreilaendereck():
         b.ops = kept
     b.houses(66, 60, ["hh"])
     b.houses(84, 58, ["hh"])
+    # Gedreht gleicht links nicht genau rechts, und das entschied hier Partien.
+    b.fold()
+    b.third(b.put, ("$", 69, 33), ("%", 114, 106))
+    b.third(b.put, ("$", 94, 32), ("%", 128, 86))
+    b.third(b.put, ("$", 97, 49), ("%", 113, 77))
+    b.third(b.put, ("o", 91, 15), ("o", 125, 119))
+    b.third(b.put, ("o", 62, 50), ("o", 93, 104))
+    b.put("F", 78, 63)
     return b
 
 
@@ -475,13 +483,6 @@ def dreibrunnen():
     b.level()
     b.road((78, 29), (78, 53), width=3)
     b.road((78, 53), (57.2, 65), (57.2, 89), (78, 101))
-    b.third(b.put, ("$", 60, 28), ("$", 129, 85))
-    b.third(b.put, ("$", 96, 28), ("$", 111, 118))
-    b.third(b.put, ("$", 86, 47), ("$", 100, 99))
-    b.third(b.put, ("$", 97, 59), ("$", 84, 102))
-    b.third(b.put, ("o", 64, 13), ("o", 140, 97))
-    b.third(b.put, ("o", 94, 14), ("o", 125, 122))
-    b.put("F", 78, 77)
     b.houses(66, 55, ["hh"])
     b.houses(86, 57, ["h"])
     b.ops, kept = b.ops[:1], b.ops
@@ -490,6 +491,15 @@ def dreibrunnen():
         b.blob("^", x, 14, 17, 9)
         b.blob(":", x, 32, 14, 8)
     b.ops = kept
+    # Gedreht gleicht links nicht genau rechts, und das entschied hier Partien.
+    b.fold()
+    b.third(b.put, ("$", 60, 28), ("$", 129, 85))
+    b.third(b.put, ("$", 96, 28), ("$", 111, 118))
+    b.third(b.put, ("$", 86, 47), ("$", 100, 99))
+    b.third(b.put, ("$", 97, 59), ("$", 84, 102))
+    b.third(b.put, ("o", 64, 13), ("o", 140, 97))
+    b.third(b.put, ("o", 94, 14), ("o", 125, 122))
+    b.put("F", 78, 77)
     return b
 
 
@@ -968,7 +978,7 @@ def salzwueste():
     b.road((130, 83), (111, 50.1))
     b.houses(133, 77, ["hh"])
     b.ops = [(1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1)]
-    for symbol, x, y in [("$", 162, 71), ("$", 140, 69), ("o", 178, 97), ("o", 151, 64)]:
+    for symbol, x, y in [("$", 170, 65), ("$", 148, 71), ("o", 178, 97), ("o", 151, 64)]:
         b.put(symbol, x, y)
     for symbol, x, y in [("$", 140, 137), ("$", 112, 139), ("$", 129, 119), ("$", 122, 158), ("o", 139, 154), ("o", 145, 122)]:
         b.put(symbol, x, y)
@@ -1014,6 +1024,7 @@ def packeis():
     b.put("$", 74, 48)
     b.put("$", 31, 76)
     b.put("$", 32, 66)
+    b.put("$", 90, 32)
     b.put("o", 50, 36)
     b.put("o", 76, 35)
     b.put("o", 20, 76)
@@ -1060,10 +1071,10 @@ def rangierbahnhof():
     b.put("$", 80, 22)
     b.put("$", 52, 20)
     b.put("$", 80, 38)
-    b.put("$", 28, 83)
-    b.put("$", 38, 86)
+    b.put("$", 24, 79)
+    b.put("$", 40, 86)
     b.put("$", 40, 47)
-    b.put("o", 50, 40)
+    b.put("o", 52, 39)
     b.put("o", 81, 9)
     b.put("o", 8, 90)
     b.put("F", 43, 64)
@@ -1130,7 +1141,7 @@ def vorstadtring():
     b.blob("#", 20, 80, 3, 3)
     b.blob("#", 57, 26, 3, 2.5)
     b.start(18, 50)
-    b.start(78, 22)
+    b.start(82, 24)
     b.level()
     # Der Ring und die Straßen hinein
     b.road((44, 62), (44, 40), (58, 34), (112, 34), width=2)
@@ -1153,7 +1164,7 @@ def vorstadtring():
     b.put("$", 10, 37)
     b.put("$", 61, 72)
     b.put("$", 90, 30)
-    b.put("$", 97, 12)
+    b.put("$", 90, 13)
     b.put("$", 103, 48)
     b.put("o", 22, 36)
     b.put("o", 34, 46)
@@ -1316,8 +1327,8 @@ def hochebene():
     b.road(at(104, 10), at(71, 3))
     b.houses(150, 88, ["hh", "h."])
     b.houses(124, 91, ["hh"])
-    b.put("$", *at(96, -7))
-    b.put("$", *at(65, 13))
+    b.put("$", *at(95, -10))
+    b.put("$", *at(63, 14))
     b.put("$", *at(24, 14))
     b.put("o", *at(93, 13))
     b.put("o", *at(64, -16.5))

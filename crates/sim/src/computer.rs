@@ -1434,7 +1434,11 @@ impl<'a> Turn<'a> {
         // Startplätze gleich viel wert.
         let front = self.enemy_start();
         let way = front - self.home;
-        let is_sideways = self.view.starts().len() > 2 && way.x.abs() > way.y.abs();
+        // Liegt er genau schräg, entscheidet die Mitte der Karte. Sonst zeigten die Tore auf manchen
+        // Startplätzen zu ihr hin und auf anderen an ihr vorbei.
+        let inwards = self.view.centre() - self.home;
+        let spread = |way: Vec2| way.x.abs().cmp(&way.y.abs());
+        let is_sideways = self.view.starts().len() > 2 && spread(way).then(spread(inwards)).is_gt();
         let facing = Facing::towards(way, is_sideways);
         let sites = self.view.sites_around(kind, near, reach, facing);
         let site = sites.into_iter().map(Area::centre).min_by_key(|site| {
