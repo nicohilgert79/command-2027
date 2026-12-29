@@ -153,6 +153,22 @@ impl World {
         }
     }
 
+    /// Steht das Ziel in Reichweite und nichts dazwischen?
+    pub(super) fn has_shot(&self, unit: &Unit, target: EntityId) -> bool {
+        let Some(shooter) = self.rules.shooter(unit, &self.players, &self.map) else {
+            return false;
+        };
+        let target = match (self.unit(target), self.structure(target)) {
+            (Some(unit), _) => (Place::Point(unit.pos), self.is_aloft(unit)),
+            (_, Some(structure)) => (Place::Area(structure.area), false),
+            _ => return false,
+        };
+        let (place, airborne) = target;
+        shooter.weapon.can_hit(airborne)
+            && shooter.has_in_range(place)
+            && shooter.has_line_to(place, airborne)
+    }
+
     /// Beschießt einen Punkt, auch wenn dort niemand zu sehen ist.
     pub(super) fn bombard(&mut self, player: PlayerId, ids: &[EntityId], at: Vec2) {
         for index in self.owned(player, ids) {

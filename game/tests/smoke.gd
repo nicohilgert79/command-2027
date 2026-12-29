@@ -615,7 +615,7 @@ func _props() -> Array[Prop]:
 ## Der Gegner überrennt einen untätigen Spieler.
 func _test_results() -> void:
 	_main.match_seed = 5
-	_main.start(0, 3, 2)
+	_main.start(0, 3, 3)
 	var promoted := false
 	for i in 9000:
 		_main._process(5.0 / 30.0)
@@ -632,6 +632,8 @@ func _test_results() -> void:
 	_check(_simulation.history(0).size() == _simulation.history(1).size() and _simulation.history(0)[-1] == 0.0
 		and _simulation.history(1)[-1] > 0.0, "sie kennt den Verlauf beider Seiten")
 	_check(_simulation.record(1).units_destroyed == _simulation.record(0).units_lost, "die Bilanzen passen zueinander")
+	var plans: Array = hud.results._table.get_children().filter(func(cell: Node) -> bool: return cell is Label and "," in cell.text)
+	_check(plans.size() == 1 and "ab 0:00" in plans[0].tooltip_text, "die Auswertung verrät, wie der Computer gespielt hat")
 	hud.results.hide()
 	hud.results.closed.emit()
 	_check(hud.menu.visible, "danach geht es zum Menü")
@@ -1794,10 +1796,21 @@ func _test_victory() -> void:
 
 func _test_opponent() -> void:
 	var lobby: Lobby = _main._hud.menu.lobby
-	_check(lobby._levels.size() == 3, "das Menü bietet drei Schwierigkeitsgrade an")
-	lobby.seats[1].who = 2
+	_check(lobby._levels.size() == 6, "das Menü bietet sechs Schwierigkeitsgrade an")
+	_check("+30 %" in lobby._levels[5] and "%" not in "".join(lobby._levels.slice(0, 5)), "nur der stärkste bekommt mehr Nachschub, und das steht dabei")
+	lobby.seats[1].who = 3
+	lobby._refresh()
+	var ways: Array = lobby._table.get_children().filter(func(cell: Node) -> bool: return cell is MenuButton)
+	_check(ways[0].disabled and ways[0].text == "–" and ways[1].text == "Zufällig", "die Spielweise eines Computers ist zunächst offen")
+	var popup: PopupMenu = ways[1].get_popup()
+	for item in popup.item_count:
+		if popup.get_item_text(item) in ["Defensiv", "Drohnen"]:
+			popup.index_pressed.emit(item)
+	_check(ways[1].text == "Defensiv · Drohnen", "Haltung und Schwerpunkt lassen sich wählen: %s" % ways[1].text)
 	lobby._start.pressed.emit()
 	await process_frame
+	var plan := _simulation.strategies(1)
+	_check(_simulation.strategies(0).is_empty() and plan.size() == 1 and plan[0].stance == 2 and plan[0].focus == 4, "der Gegner hält sich daran")
 	_check(_simulation.tick() < 30 and _simulation.winner() < 0, "eine neue Partie beginnt")
 	_advance(360)
 	_check(not _enemy_base(), "vom Aufbau des Gegners ist nichts zu sehen")
@@ -2379,7 +2392,7 @@ func _test_skirmish() -> void:
 	await process_frame
 	_check(lobby.is_visible_in_tree() and not hud.menu._home.is_visible_in_tree(), "das Gefecht hat eine eigene Seite")
 	_check(root.get_visible_rect().encloses(lobby.get_global_rect()), "sie passt auf den Bildschirm")
-	_check(lobby.seats.size() == 4 and lobby._table.get_child_count() == 5 * 5, "die Karte bietet vier Plätze")
+	_check(lobby.seats.size() == 4 and lobby._table.get_child_count() == 6 * 5, "die Karte bietet vier Plätze")
 	lobby._set_teams(func(i: int) -> int: return 1)
 	_check(lobby._start.disabled, "ein einziges Team hat keinen Gegner")
 	lobby._set_teams(func(i: int) -> int: return i % 2 + 1)
@@ -2449,8 +2462,22 @@ func _test_skirmish() -> void:
 	_check(_simulation.tick() == 100, "die Partie läuft trotzdem")
 	hud.watch.leave_requested.emit()
 	var again := Lobby.new()
-	again.fill(_simulation.faction_names(), lobby._pictures, _simulation.difficulty_names())
+	again.fill(_simulation, lobby._pictures)
 	_check(again.seats.size() == 4 and again.seats[0].start == 3 and again._card.map == map, "das Menü merkt sich die Aufstellung")
+	# So sah die Datei aus, als es drei Stufen ohne Spielweise gab.
+	var memory := ConfigFile.new()
+	memory.load(Lobby.file)
+	var older: Array = memory.get_value("gefecht", "plaetze")
+	for seat: Dictionary in older:
+		seat.erase("stance")
+		seat.erase("focus")
+	older[1].who = 1
+	memory.set_value("gefecht", "plaetze", older)
+	memory.erase_section_key("gefecht", "stufen")
+	memory.save(Lobby.file)
+	again.seats.clear()
+	again.fill(_simulation, lobby._pictures)
+	_check(again.seats[1].who == Lobby.MEDIUM and again.seats[1].stance == -1, "aus einer älteren Aufstellung bleibt „Mittel“ „Mittel“")
 	again.free()
 
 
@@ -2458,7 +2485,7 @@ func _test_skirmish() -> void:
 func _test_saves() -> void:
 	var hud: Hud = _main._hud
 	_main.match_seed = 3
-	_main.start(1, 3, 1)
+	_main.start(1, 3, 2)
 	_main._keeps = true
 	var tank := _own("heavy")[0]
 	_simulation.order_move(0, PackedInt32Array([tank.id]), Vector2(200, 150), true)

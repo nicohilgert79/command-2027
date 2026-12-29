@@ -352,6 +352,8 @@ pub struct Player {
     /// Startplatz auf der Karte
     pub start: Vec2,
     pub supplies: u32,
+    /// So viel Prozent mehr bringt ihm jede Lieferung.
+    pub subsidy: u32,
     /// Lohn für zerstörte Gegner, der Preis für Erweiterungen.
     pub points: u32,
     /// Erworbene Stufen als Index in [`Rules::upgrades`].
@@ -543,6 +545,7 @@ impl World {
                 faction: *faction,
                 start,
                 supplies: scenario.supplies,
+                subsidy: 0,
                 points: scenario.points,
                 upgrades: BTreeSet::new(),
                 projects: BTreeSet::new(),
@@ -655,6 +658,13 @@ impl World {
 
     pub fn map(&self) -> &Map {
         &self.map
+    }
+
+    /// Dieser Spieler bekommt von jetzt an so viel Prozent mehr aus jeder Lieferung.
+    pub fn subsidize(&mut self, player: PlayerId, percent: u32) {
+        if let Some(state) = self.players.get_mut(usize::from(player.0)) {
+            state.subsidy = percent;
+        }
     }
 
     pub fn tick(&self) -> u32 {

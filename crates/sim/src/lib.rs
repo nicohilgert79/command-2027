@@ -28,8 +28,8 @@ pub mod survey;
 pub mod upgrades;
 pub mod world;
 
-pub use computer::{Computer, Difficulty, Focus};
-pub use game::{Game, Setup};
+pub use computer::{Computer, Difficulty, Focus, Stance, Strategy};
+pub use game::{Game, Opponent, Setup};
 pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;

@@ -435,8 +435,9 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 ## Computergegner
 
 `crates/sim/src/computer.rs` sieht die Welt durch denselben Nebel wie ein Mensch und gibt dieselben
-Befehle. Er bekommt keinen zusätzlichen Nachschub und baut nicht schneller. Die Schwierigkeitsgrade unterscheiden
-sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In jeder Runde
+Befehle. Die sechs Stufen (`computer/level.rs`) unterscheiden sich darin, wie oft er entscheidet, wie viel er ausbaut,
+wann er angreift und welche Kniffe er kennt. Nur „Übermacht“ bekommt mehr Nachschub (`World::subsidize`), und das steht
+überall dabei, wo die Stufe genannt wird. In jeder Runde
 
 1. verteilt er Pioniere auf Baustellen und Schäden und untätige Transporter auf Lager,
 2. gibt er Nachschub nach Dringlichkeit aus und spart auf den wichtigsten offenen Posten, solange
@@ -445,7 +446,9 @@ sich darin, wie oft er entscheidet, wie viel er ausbaut und wann er angreift. In
    sobald genug Reserve beisammen ist,
 4. lässt er ein Fahrzeug unerkundetes Gelände abfahren, falls er kein freies Lager oder Ölfeld mehr kennt.
 
-Je nach Schwierigkeit betreibt er bis zu einen, zwei oder vier Fördertürme, schließt sie an, flickt ihre Pipelines
+Was im Folgenden für „Schwer“ gilt, gilt auch für „Elite“ und „Übermacht“. „Rekrut“ kennt nichts davon.
+
+Je nach Stufe betreibt er bis zu einen, zwei oder vier Fördertürme, schließt sie an, flickt ihre Pipelines
 und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
 Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
 
@@ -456,7 +459,8 @@ bekommt zuerst ein Kraftwerk einen zweiten Block. Auf das Forschungszentrum spar
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Geforscht wird nur auf „Mittel“ und „Schwer“ (`computer/develop.rs`): zuerst, was den meisten Einheiten hilft, die er gerade
-hat, und Schutzgitter erst, wenn ihm Drohnen begegnet sind. Schwer getroffene Fahrzeuge nebeln sich ein. Attrappen stellt er
+hat, und Schutzgitter erst, wenn ihm Drohnen begegnet sind. Wer sich angeschlagen zurückzieht, nebelt sich ein. Mitten im Angriff
+nahm der Nebel vor allem den eigenen Leuten die Sicht. Attrappen stellt er
 neben die Gasse durch seine Stellung und ersetzt zerstörte.
 
 Auf „Mittel“ und „Schwer“ sichert er die Seite zum Gegner mit Gräben, Sperren, Bunkern und Minen
@@ -472,9 +476,11 @@ Ausgelost ist dort auch, ob er vor dem zweiten Nachschubzentrum nach Öl bohrt.
 
 Zivile Gebäude besetzt er mit Trupps seiner Reserve (`computer/landmark.rs`), auf „Leicht“ eines, auf „Mittel“ zwei und
 auf „Schwer“ alle, die er halten kann. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“
-bleibt beim Plan seines Schwerpunkts, denn dort kostete die vorgezogene Kaserne mehr, als die Gebäude einbrachten.
+bleibt beim Plan seines Schwerpunkts, denn dort kostete die vorgezogene Kaserne mehr, als die Gebäude einbrachten. Das erste
+Gebäude auf diesem Plan zieht er ab „Mittel“ den Panzern vor (`starts_on_focus`), sonst käme es nie an die Reihe.
 
-Weitere Nachschubzentren baut er nur dicht an einem Lager. Findet er dort keinen Platz, lässt er es: Ein Zentrum
+Weitere Nachschubzentren baut er nur dicht an einem Lager, das dritte erst mit genug Truppe zu ihrem Schutz. Findet er dort
+keinen Platz, schickt er einen Kundschafter hin, denn meistens ist nur zu wenig erkundet, und spart nicht darauf: Ein Zentrum
 mitten auf der Karte verlor er regelmäßig samt der Truppe, die es schützen sollte. Wächst seine Reserve
 zweieinhalb Minuten lang nicht mehr, greift er auch mit einer kleineren Welle an. Nach sechs Minuten ohne Angriff genügt
 ihm die Stärke der ersten. „Schwer“ stellt ab der dritten Minute erst diese erste Welle und eine Werkstatt auf, bevor
@@ -499,9 +505,27 @@ Von der Karte kennt er nur Gelände und Startplätze. Die erste Angriffswelle f�
 Startplatz des Gegners. Findet sie dort nichts, sucht sie dort weiter, wo am längsten niemand
 nachgesehen hat.
 
-Jede Partie bekommt er zufällig einen Schwerpunkt (`Focus`): Panzer, Infanterie oder Luft. Davon hängt ab, welche
-Gebäude er nach dem ersten Werk baut und wie er seine Truppe mischt. Sieht er gegnerische Fluggeräte, stellt er mehr
-Flugabwehr auf.
+**Strategie** (`computer/strategy.rs`): Der Spieler legt Haltung und Schwerpunkt fest oder lässt sie auslosen.
+
+- Die Haltung (`Stance`) verschiebt die Werte der Stufe: „Offensiv“ greift früher an und spart sich Stellungen, „Defensiv“
+  baut mehr davon und kommt später mit größerer Übermacht. Bei „Störangriffe“ fährt ein kleiner, schneller Trupp zu
+  Lagern und Nachschubzentren des Gegners, jagt Transporter und dreht ab, sobald sich jemand wehrt
+  (`computer/raid.rs`). Kennt er noch keine Quelle, sucht er an den Lagern auf der Seite des Gegners.
+- Vom Schwerpunkt (`Focus`: Panzer, Infanterie, Luft, Artillerie, Drohnen) hängt ab, welche Gebäude er nach dem ersten Werk
+  baut und wie er seine Truppe mischt. Sieht er gegnerische Fluggeräte, stellt er mehr Flugabwehr auf.
+
+Ab „Mittel“ prüft er seine Strategie (`computer/adapt.rs`): Nach jedem Angriff vergleicht er, was er verloren und was er
+zerstört hat, und gibt nach einem Fehlschlag die Haltung auf. Den Schwerpunkt wechselt er, wenn ein anderer deutlich besser
+zu dem passt, was er vom Heer des Gegners gesehen hat. Dafür merkt er sich vier Minuten lang jede gesichtete bewaffnete
+Einheit und rechnet aus, welche eigenen Rollen im Tausch gut abschneiden (`computer/counter.rs`). `Game::strategies` hält den
+Verlauf für die Auswertung fest, vorher zeigt ihn das Spiel nicht.
+
+**Elite** nutzt drei weitere Kniffe (`computer/assault.rs`). Ein Angriff sammelt sich hundert Meter vor dem Ziel, statt
+Fahrzeug für Fahrzeug einzutreffen. Ist die Spitze nur noch halb so viel wert wie die sichtbaren Verteidiger, bricht er ab.
+Und mehrere schießen auf dasselbe Ziel, nämlich auf das, dessen Verlust den Gegner je Salve am meisten kostet. Dazu mischt er
+schon die laufende Produktion nach dem, was er gesehen hat, baut das zweite Nachschubzentrum vor dem ersten Werk und
+entscheidet zehnmal in der Sekunde. Gemessen brachte das gegen „Schwer“ den größten Gewinn: gezieltes Feuer, das frühe Zentrum und
+der Verzicht auf Rücklagen beim Ausbau.
 
 Vom Schwerpunkt hängt auch ab, welchen Entwicklungsweg er zuerst geht. Schläge führt er dorthin, wo sie nach
 seiner Kenntnis am meisten zerstören.
@@ -519,8 +543,8 @@ ohne dass seine Befehle übertragen werden.
 Die Werte sind an zwei Stellen gemessen, denn eine allein täuscht:
 
 - **Computer gegen Computer:** `cargo run --release -p rts-headless -- duel` zeigt die Siegquoten aller
-  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 45 bis
-  57 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
+  Paarungen. Ziel sind 40 bis 60 % für jede Fraktion auf jedem Schwierigkeitsgrad, zuletzt waren es 43 bis
+  56 %. `--level` und `--seed` liefern unabhängige Stichproben: Bei 40 Partien je Paarung und Startplatz schwankt
   eine Quote noch um etwa drei Punkte. Die Computer machen dabei zufällige Denkpausen. Ohne sie liefe jede Partie fast gleich ab, und
   ein paar Ticks beim Aufbau entschieden, wer immer gewinnt.
 - **Freies Feld:** Gleich viel Nachschub in Panzern soll gleich viel wert sein. Zuletzt lag der
@@ -545,8 +569,10 @@ Was dabei zählt, von stark nach schwach:
 | Russland | günstig und schnell gebaut, streut mehr als westliches Gerät |
 | Ukraine | beginnt mit altem, billigem Gerät, bekommt mit Punkten westliches |
 
-Die Schwierigkeitsgrade sind deutlich gestaffelt: „Mittel“ gewinnt gegen „Leicht“ gut acht von zehn Partien,
-„Schwer“ gegen „Mittel“ je nach Karte 85 bis 89 %. Den Ausschlag gibt die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
+Die Stufen sind deutlich gestaffelt. Gleiche Nation, zufällige Strategie, alle Karten für zwei, jede Paarung mit getauschten
+Seiten: „Leicht“ schlägt „Rekrut“ in 97 % der Partien, „Mittel“ „Leicht“ in 91 %, „Schwer“ „Mittel“ in 91 %, „Elite“ „Schwer“
+in 84 % und „Übermacht“ „Elite“ in 89 %. Haltungen und Schwerpunkte liegen untereinander meist zwischen 40 und 60 %, „Defensiv“ ist mit etwa 60 %
+die stärkste. Zwischen „Leicht“ und „Schwer“ gibt den Ausschlag die Größe der ersten Angriffswelle. Kleine Angriffe schon nach
 zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpufften.
 
 ## Vergleich mit dem Original

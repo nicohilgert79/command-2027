@@ -485,8 +485,9 @@ impl World {
         fitting.next().ok_or(refusal)
     }
 
-    /// Alle Bauplätze im Umkreis von `cells` Zellen um einen Ort. Wo rundherum noch eine Fahrspur
-    /// bleibt, ist besser. Gibt es solche Plätze, stehen nur sie in der Liste.
+    /// Alle Bauplätze im Umkreis von `cells` Zellen um einen Ort, ob das Gebäude gerade zu bezahlen ist oder
+    /// nicht. Wo rundherum noch eine Fahrspur bleibt, ist besser. Gibt es solche Plätze, stehen nur sie in
+    /// der Liste.
     pub(super) fn sites_around(
         &self,
         player: PlayerId,
@@ -495,7 +496,7 @@ impl World {
         cells: i32,
         facing: Facing,
     ) -> Vec<Area> {
-        let Ok(size) = self.may_place(player, kind) else {
+        let Ok(size) = self.is_available(player, kind) else {
             return Vec::new();
         };
         let size = facing.turn(size);
@@ -518,8 +519,17 @@ impl World {
 
     /// Hat der Spieler, was er für dieses Gebäude braucht? Liefert dessen Größe.
     pub(super) fn may_place(&self, player: PlayerId, kind: usize) -> Result<(i32, i32), Refusal> {
-        let (Some(state), Some(structure)) = (self.player(player), self.rules.structures.get(kind))
-        else {
+        let size = self.is_available(player, kind)?;
+        let supplies = self.player(player).map_or(0, |state| state.supplies);
+        if supplies < self.rules.structures[kind].cost {
+            return Err(Refusal::Unaffordable);
+        }
+        Ok(size)
+    }
+
+    /// Dasselbe ohne den Preis
+    fn is_available(&self, player: PlayerId, kind: usize) -> Result<(i32, i32), Refusal> {
+        let Some(structure) = self.rules.structures.get(kind) else {
             return Err(Refusal::Unknown);
         };
         if structure.form == Form::Pipeline {
@@ -542,9 +552,6 @@ impl World {
             if !self.structures.iter().any(is_ready) {
                 return Err(Refusal::Requires(required));
             }
-        }
-        if state.supplies < structure.cost {
-            return Err(Refusal::Unaffordable);
         }
         Ok(structure.size)
     }

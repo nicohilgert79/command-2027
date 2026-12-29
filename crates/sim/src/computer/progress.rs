@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Wie der Computergegner seine Punkte ausgibt und Schläge einsetzt.
 
-use super::{Focus, Turn};
+use super::Turn;
 use crate::num::Vec2;
 use crate::rules::{Armor, Flight, WeaponType};
 use crate::world::{Barrier, Command};
@@ -16,17 +16,6 @@ struct Mark {
     cost: i64,
     hit_points: i64,
     armor: Armor,
-}
-
-impl Focus {
-    /// Platz des bevorzugten Entwicklungswegs unter denen einer Nation.
-    fn preferred_path(self) -> usize {
-        match self {
-            Self::Armour => 0,
-            Self::Air => 1,
-            Self::Infantry => 2,
-        }
-    }
 }
 
 impl Turn<'_> {

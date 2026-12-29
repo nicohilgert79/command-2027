@@ -33,7 +33,7 @@ func _init() -> void:
 	lines.add_child(_title)
 	_message.add_theme_color_override("font_color", MUTED)
 	lines.add_child(_message)
-	_table.columns = 1 + ROWS.size()
+	_table.columns = 2 + ROWS.size()
 	_table.add_theme_constant_override("h_separation", 24)
 	_table.add_theme_constant_override("v_separation", 4)
 	lines.add_child(_table)
@@ -64,10 +64,10 @@ func _leave(done: Signal) -> void:
 	done.emit()
 
 
-## `names` sind die Fraktionen, `records` und `histories` stammen aus `RtsSimulation`, je Spieler ein
-## Eintrag. `title` und `message` sagen, wie es ausging, `best` beschreibt die erfolgreichste eigene Einheit.
+## `names` sind die Fraktionen, `records` und `histories` stammen aus `RtsSimulation`, `plans` nennt die
+## Spielweisen der Computer als [Beginn in Sekunden, Name], je Spieler ein Eintrag. `title` und `message` sagen, wie es ausging, `best` beschreibt die erfolgreichste eigene Einheit.
 ## Mit `can_watch` kämpfen andere noch weiter.
-func show_results(title: String, color: Color, message: String, names: PackedStringArray, records: Array[Dictionary], histories: Array[PackedFloat32Array], best: String, can_watch: bool) -> void:
+func show_results(title: String, color: Color, message: String, names: PackedStringArray, records: Array[Dictionary], histories: Array[PackedFloat32Array], plans: Array[Array], best: String, can_watch: bool) -> void:
 	_title.text = title
 	_title.add_theme_color_override("font_color", color)
 	_message.text = message
@@ -77,10 +77,12 @@ func show_results(title: String, color: Color, message: String, names: PackedStr
 	_table.add_child(Control.new())
 	for row in ROWS:
 		_table.add_child(_cell(row[0], MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 14))
+	_table.add_child(_cell("Spielweise\ndes Computers" if plans.any(func(plan: Array) -> bool: return not plan.is_empty()) else "", MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
 	for player in names.size():
 		_table.add_child(_heading("%s · %s" % [Sides.title(player), names[player]], Sides.color(player)))
 		for row in ROWS:
 			_table.add_child(_cell(Hud.format_number(records[player][row[1]]), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT))
+		_table.add_child(_plan(plans[player]))
 	_best.text = best
 	_best.visible = not best.is_empty()
 	_watch.visible = can_watch
@@ -104,6 +106,17 @@ func _heading(text: String, color: Color) -> Control:
 	label.add_theme_font_override("font", ActionButton.BOLD)
 	box.add_child(label)
 	return box
+
+
+## Womit der Computer begann und wobei er endete. Alles dazwischen steht im Hinweis.
+func _plan(steps: Array) -> Control:
+	var text: String = steps[0][1] if steps else ""
+	if steps.size() > 1:
+		text += "\n%s %s" % ["→" if steps.size() == 2 else "→ … →", steps[-1][1]]
+	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 14)
+	label.mouse_filter = Control.MOUSE_FILTER_PASS
+	label.tooltip_text = "\n".join(PackedStringArray(steps.map(func(step: Array) -> String: return "ab %s  %s" % [Briefing.clock(step[0]), step[1]])))
+	return label
 
 
 func _cell(text: String, color: Color, alignment: HorizontalAlignment, font_size := 17) -> Label:

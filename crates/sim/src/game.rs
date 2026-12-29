@@ -10,7 +10,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
-use crate::computer::{Computer, Difficulty, Focus};
+use crate::computer::{Computer, Difficulty, Focus, Stance, Strategy};
 use crate::hash::StateHasher;
 use crate::map::Map;
 use crate::rules::{DataError, Rules};
@@ -25,14 +25,41 @@ const MAGIC: [u8; 4] = *b"C2KG";
 /// Ticks zwischen zwei Messungen der Truppenstärke
 pub const HISTORY_INTERVAL: u32 = 5 * TICKS_PER_SECOND;
 
+/// Ein Computergegner, wie ihn jemand vor der Partie wählt. Was offen bleibt, wird ausgelost.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Opponent {
+    pub level: Difficulty,
+    pub stance: Option<Stance>,
+    pub focus: Option<Focus>,
+}
+
+impl From<Difficulty> for Opponent {
+    fn from(level: Difficulty) -> Self {
+        Self {
+            level,
+            stance: None,
+            focus: None,
+        }
+    }
+}
+
+impl Opponent {
+    /// Setzt ihn auf diesen Platz.
+    pub fn join(self, world: &mut World, player: PlayerId, seed: u64) -> Computer {
+        world.subsidize(player, self.level.subsidy());
+        let strategy = Strategy::draw(self.stance, self.focus, seed, player);
+        Computer::with(player, self.level, strategy)
+    }
+}
+
 /// Alles, woraus eine Partie entsteht.
 #[derive(Clone, Debug, Serialize, Deserialize)]
 pub struct Setup {
     pub scenario: Scenario,
     /// Inhalt der Kartendatei
     pub map: String,
-    /// Stufe des Computers je Spieler. Bei `None` gibt ein Mensch die Befehle.
-    pub computers: Vec<Option<Difficulty>>,
+    /// Der Computer je Spieler. Bei `None` gibt ein Mensch die Befehle.
+    pub computers: Vec<Option<Opponent>>,
 }
 
 /// Befehle eines Ticks
@@ -59,14 +86,15 @@ pub struct Game {
 impl Game {
     pub fn new(rules: Arc<Rules>, setup: Setup) -> Result<Self, DataError> {
         let map = Map::from_text(&setup.map)?;
-        let world = World::new(rules, map, &setup.scenario)?;
+        let mut world = World::new(rules, map, &setup.scenario)?;
         let seed = setup.scenario.seed;
         let players = (0..setup.scenario.players.len() as u8).map(PlayerId);
-        let computers = players.zip(&setup.computers).filter_map(|(player, level)| {
-            Some(Computer::new(player, (*level)?, Focus::pick(seed, player)))
-        });
+        let computers = players.zip(&setup.computers);
+        let computers = computers
+            .filter_map(|(player, computer)| Some((*computer)?.join(&mut world, player, seed)))
+            .collect();
         let mut game = Self {
-            computers: computers.collect(),
+            computers,
             history: vec![Vec::new(); setup.scenario.players.len()],
             setup,
             world,
@@ -88,6 +116,12 @@ impl Game {
     pub fn history(&self, player: PlayerId) -> &[u32] {
         let history = self.history.get(usize::from(player.0));
         history.map_or(&[], Vec::as_slice)
+    }
+
+    /// Seit welchem Tick dieser Computer welche Strategie verfolgt. Bei Menschen leer.
+    pub fn strategies(&self, player: PlayerId) -> &[(u32, Strategy)] {
+        let computer = self.computers.iter().find(|c| c.player() == player);
+        computer.map_or(&[], Computer::history)
     }
 
     pub fn is_replay(&self) -> bool {

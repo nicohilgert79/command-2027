@@ -30,7 +30,7 @@ Jede Seite beginnt mit einer Kommandozentrale, einem Pionierfahrzeug, vier Panze
 Nachschub. Es gewinnt das Team, das allen Gegnern alle Fahrzeuge und Gebäude zerstört.
 
 **Aufstellung:** Unter „Gefecht“ wählst du die Karte und für jeden Platz, wer ihn besetzt (du, ein Computer oder
-niemand), dazu Nation, Farbe, Team und Startplatz. Ein Klick auf eine Nummer in der Vorschau setzt dich dorthin. „Zwei Teams“
+niemand), dazu Nation, Farbe, Team und Startplatz, bei einem Computer auch Stufe und Spielweise. Ein Klick auf eine Nummer in der Vorschau setzt dich dorthin. „Zwei Teams“
 lässt Verbündete nebeneinander beginnen, den Gegnern genau gegenüber. Besetzt du
 keinen Platz, spielen die Computer unter sich und du schaust zu. Die Auswahl merkt sich das Spiel.
 
@@ -226,11 +226,23 @@ Unerkundetes Gelände ist fast schwarz, erkundetes halb dunkel. Gegnerische Fahr
 Sichtweite deiner Einheiten und Gebäude, entdeckte Gebäude bleiben stehen, wie sie zuletzt aussahen.
 Schützenpanzer sehen am weitesten.
 
-Der Computer hat dieselben Mittel wie du und sieht auch nicht mehr. Auf „Leicht“ greift er frühestens nach sechs Minuten an, auf
-„Mittel“ nach vier. Auf „Schwer“ sammelt er erst eine dreimal so starke Truppe und kommt damit nach etwa fünf
-Minuten. Seine Angriffe werden mit der Zeit größer.
+Der Computer sieht nicht mehr als du und lernt deine Truppe nur kennen, indem er sie aufklärt. Seine sechs Stufen:
 
-Am Ende vergleicht eine Auswertung alle Spieler: Bilanz, Verlauf der Truppenstärke und deine erfolgreichste Einheit.
+| Stufe | Spielweise |
+|---|---|
+| Rekrut | baut wenig, kommt frühestens nach neun Minuten mit drei Panzern |
+| Leicht | kommt frühestens nach sechs Minuten |
+| Mittel | baut ein zweites Nachschubzentrum, Flugplatz und Stellungen, forscht und kommt nach etwa vier Minuten |
+| Schwer | sammelt erst eine dreimal so starke Truppe und kommt damit nach etwa fünf Minuten |
+| Elite | sammelt seinen Angriff vor deiner Basis, bündelt das Feuer, bricht rechtzeitig ab und baut, was gegen deine Truppe hilft |
+| Übermacht +30 % | spielt wie „Elite“ und bekommt als einziger 30 % mehr Nachschub |
+
+Jede Stufe schlägt die vorige in mehr als acht von zehn Partien. Für jeden Computer kannst du auch die Spielweise wählen oder
+auslosen lassen: eine Haltung (offensiv, ausgewogen, defensiv oder Störangriffe auf deinen Nachschub) und einen
+Schwerpunkt (Panzer, Infanterie, Luft, Artillerie oder Drohnen). Ab „Mittel“ ändert er beides, wenn sein Angriff
+scheitert oder er sieht, dass dir etwas fehlt, zum Beispiel Flugabwehr. Wie er gespielt hat, verrät die Auswertung am Ende.
+
+Am Ende vergleicht eine Auswertung alle Spieler: Bilanz, Verlauf der Truppenstärke, Spielweise der Computer und deine erfolgreichste Einheit.
 
 **Spielstände und Wiederholungen:** F8 speichert schnell, F9 lädt diesen Stand, weitere legst du im Menü mit eigenem Namen
 an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält die ganze Partie von Anfang an und lässt

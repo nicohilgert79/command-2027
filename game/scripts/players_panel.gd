@@ -67,7 +67,7 @@ func _row(player: int, players: Array[Dictionary], names: PackedStringArray, lev
 	if state.is_alive:
 		kind = "Computer, %s" % levels[state.computer] if state.computer >= 0 else ""
 	var note := Menu.note(kind)
-	note.custom_minimum_size.x = 130
+	note.custom_minimum_size.x = 172
 	line.add_child(note)
 	var relation := Menu.note("Verbündet" if is_ally else ("" if player == Sides.own else ("Gegner" if Sides.own >= 0 else "Team %d" % (state.team + 1))))
 	relation.add_theme_color_override("font_color", Hud.GOOD if is_ally else Hud.BAD if Sides.own >= 0 else Menu.MUTED)

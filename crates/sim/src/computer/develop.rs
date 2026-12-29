@@ -5,7 +5,7 @@ use super::{Command, EXPANSION_RESERVE, Turn};
 use crate::num::{Fx, Vec2};
 use crate::projects::Project;
 use crate::rules::Form;
-use crate::world::{Structure, Unit};
+use crate::world::{Order, Structure, Unit};
 
 /// Vorher ist die Truppe wichtiger als ihre Ausrüstung, und für jede weitere Forschung muss sie größer
 /// sein.
@@ -66,7 +66,7 @@ impl<'a> Turn<'a> {
         units.map(|u| self.rules.units[u.kind].cost).sum()
     }
 
-    /// Wer schwer getroffen ist und weiter beschossen wird, nebelt sich ein.
+    /// Wer auf dem Rückzug beschossen wird, nebelt sich ein. Wer weiterkämpft, sähe im Rauch selbst nichts.
     pub(super) fn lay_smoke(&mut self) {
         if !self.style.smokes {
             return;
@@ -78,6 +78,7 @@ impl<'a> Turn<'a> {
             is_ready
                 && u.wound.is_some_and(|w| w.alarm(tick) > 0)
                 && u.hit_points * 100 < kind.hit_points * SMOKE_BELOW
+                && matches!(u.order, Order::Move { attack: false, .. })
         };
         let units: Vec<_> = self.units.iter().filter(in_trouble).map(|u| u.id).collect();
         if !units.is_empty() {

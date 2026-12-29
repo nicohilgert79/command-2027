@@ -11,12 +11,20 @@ const SUPPLIES: Array[int] = [4000, 8000, 16000, 40000]
 const SUPPLY_NAMES: Array[String] = ["Knapp", "Normal", "Reichlich", "Überfluss"]
 ## Wer auf einem Platz sitzt
 enum { HUMAN = -1, FREE = -2 }
+## Stufe, mit der ein neuer Gegner beginnt
+const MEDIUM := 2
+## So viele Stufen kannte das Menü, bevor es sich ihre Zahl merkte.
+const OLD_LEVELS := 3
+const STANCES: Array[String] = [
+	"Greift früh an und baut kaum Stellungen.", "Hält sich an keinen festen Plan.",
+	"Baut Stellungen aus und kommt spät, dafür mit Übermacht.", "Ein schneller Trupp jagt Transporter, Fördertürme und Nachschubzentren.",
+]
 
 ## Merkt sich die letzte Aufstellung. Bildskripte und Tests benutzen eine eigene Datei.
 static var file := "user://gefecht.cfg"
 
-## Je Platz `who` (HUMAN, FREE oder die Stufe des Computers), `faction` (-1 zufällig), `team` (0 allein), `start`
-## (-1 zufällig) und `color`
+## Je Platz `who` (HUMAN, FREE oder die Stufe des Computers), `stance` und `focus` (Spielweise des Computers, -1
+## zufällig), `faction` (-1 zufällig), `team` (0 allein), `start` (-1 zufällig) und `color`
 var seats: Array[Dictionary] = []
 var supplies := 1
 
@@ -37,6 +45,8 @@ var _portrait := TextureRect.new()
 var _nation := Menu.note("")
 var _factions := PackedStringArray()
 var _levels := PackedStringArray()
+var _stances := PackedStringArray()
+var _focuses := PackedStringArray()
 var _pictures: Array[Texture2D] = []
 
 
@@ -48,11 +58,13 @@ func _init() -> void:
 	visibility_changed.connect(func() -> void: set_process(is_visible_in_tree()))
 
 
-## `pictures` zeigt je Fraktion ein typisches Fahrzeug.
-func fill(factions: PackedStringArray, pictures: Array[Texture2D], levels: PackedStringArray) -> void:
-	_factions = factions
+## `pictures` zeigt je Fraktion ein typisches Fahrzeug, die Namen stammen aus `simulation`.
+func fill(simulation: RtsSimulation, pictures: Array[Texture2D]) -> void:
+	_factions = simulation.faction_names()
+	_levels = simulation.difficulty_names()
+	_stances = simulation.stance_names()
+	_focuses = simulation.focus_names()
 	_pictures = pictures
-	_levels = levels
 	list_maps(_recall())
 
 
@@ -98,7 +110,7 @@ func resolve() -> Array[Dictionary]:
 		result.append({
 			faction = seat.faction if seat.faction >= 0 else nations.pop_back(),
 			team = seat.team, start = seat.start if seat.start >= 0 else open.pop_back(),
-			computer = seat.who, color = seat.color,
+			computer = seat.who, stance = seat.stance, focus = seat.focus, color = seat.color,
 		})
 	return result
 
@@ -159,7 +171,7 @@ func _add_seats() -> void:
 	var column := VBoxContainer.new()
 	column.add_theme_constant_override("separation", 8)
 	add_child(column)
-	_table.columns = 5
+	_table.columns = 6
 	_table.add_theme_constant_override("h_separation", 6)
 	_table.add_theme_constant_override("v_separation", 5)
 	column.add_child(_table)
@@ -228,7 +240,7 @@ func _seat() -> void:
 		var colors := seats.map(func(seat: Dictionary) -> int: return seat.color)
 		var free := range(_card.places).filter(func(place: int) -> bool: return place not in starts)
 		seats.append({
-			who = HUMAN if seats.is_empty() else 1, faction = 1 if seats.is_empty() else -1, team = 0,
+			who = HUMAN if seats.is_empty() else MEDIUM, stance = -1, focus = -1, faction = 1 if seats.is_empty() else -1, team = 0,
 			start = free[0], color = range(Sides.MOST).filter(func(hue: int) -> bool: return hue not in colors)[0],
 		})
 
@@ -237,7 +249,7 @@ func _refresh() -> void:
 	for cell in _table.get_children():
 		_table.remove_child(cell)
 		cell.queue_free()
-	for title: String in ["", "Spieler", "Nation", "Team", "Start"]:
+	for title: String in ["", "Spieler", "Spielweise", "Nation", "Team", "Start"]:
 		_table.add_child(Menu.note(title, 14))
 	for i in seats.size():
 		_add_row(i)
@@ -276,7 +288,7 @@ func _add_row(index: int) -> void:
 	swatch.pressed.connect(_next_color.bind(index))
 	_table.add_child(swatch)
 
-	var who := _choice(118, func(id: int) -> void: seat.who = id)
+	var who := _choice(136, func(id: int) -> void: seat.who = id)
 	if index == 0:
 		who.add_item("Du", 0)
 		who.set_item_metadata(0, HUMAN)
@@ -287,8 +299,10 @@ func _add_row(index: int) -> void:
 		who.add_item("Computer: %s" % _levels[level] if index == 0 else _levels[level])
 		who.set_item_metadata(level + 1, level)
 	who.tooltip_text = "Wenn hier ein Computer spielt, schaust du zu." if index == 0 else "Stärke des Computers"
+	who.tooltip_text += "\nBis „Elite“ spielt er nach denselben Regeln wie du. Nur „Übermacht“ bekommt mehr Nachschub."
 	_pick(who, seat.who)
 	var is_free: bool = seat.who == FREE
+	_add_strategy(seat)
 
 	var nation := _choice(128, func(id: int) -> void: seat.faction = id)
 	nation.add_item("Zufällig")
@@ -317,12 +331,57 @@ func _add_row(index: int) -> void:
 		choice.disabled = is_free
 
 
+## Haltung und Schwerpunkt des Computers in einem Menü, das beim Wählen offen bleibt
+func _add_strategy(seat: Dictionary) -> void:
+	var button := MenuButton.new()
+	button.flat = false
+	button.focus_mode = Control.FOCUS_NONE
+	button.custom_minimum_size.x = 172
+	button.clip_text = true
+	button.add_theme_font_size_override("font_size", 15)
+	button.disabled = seat.who < 0
+	button.tooltip_text = "Haltung und Schwerpunkt des Computers. Geht der Plan nicht auf, ändert er ihn ab „Mittel“ von selbst."
+	button.text = strategy_title(seat)
+	var popup := button.get_popup()
+	popup.hide_on_checkable_item_selection = false
+	for part: Array in [["stance", "Haltung", _stances], ["focus", "Schwerpunkt", _focuses]]:
+		popup.add_separator(part[1])
+		for value in range(-1, part[2].size()):
+			popup.add_radio_check_item(part[2][value] if value >= 0 else "Zufällig")
+			var item := popup.item_count - 1
+			popup.set_item_metadata(item, [part[0], value])
+			popup.set_item_checked(item, seat[part[0]] == value)
+			if part[0] == "stance" and value >= 0:
+				popup.set_item_tooltip(item, STANCES[value])
+	popup.index_pressed.connect(func(item: int) -> void:
+		var choice: Array = popup.get_item_metadata(item)
+		seat[choice[0]] = choice[1]
+		for other in popup.item_count:
+			var meta: Variant = popup.get_item_metadata(other)
+			if meta is Array and meta[0] == choice[0]:
+				popup.set_item_checked(other, other == item)
+		button.text = strategy_title(seat))
+	_table.add_child(button)
+
+
+func strategy_title(seat: Dictionary) -> String:
+	if seat.who < 0:
+		return "–"
+	var parts := PackedStringArray()
+	if seat.stance >= 0:
+		parts.append(_stances[seat.stance])
+	if seat.focus >= 0:
+		parts.append(_focuses[seat.focus])
+	return " · ".join(parts) if parts else "Zufällig"
+
+
 func _choice(width: float, action: Callable) -> OptionButton:
 	var choice := OptionButton.new()
 	choice.custom_minimum_size.x = width
 	choice.focus_mode = Control.FOCUS_NONE
 	choice.add_theme_font_size_override("font_size", 15)
 	choice.clip_text = true
+	choice.fit_to_longest_item = false
 	choice.item_selected.connect(func(item: int) -> void:
 		action.call(choice.get_item_metadata(item))
 		_refresh())
@@ -421,6 +480,7 @@ func _request_start() -> void:
 	var memory := ConfigFile.new()
 	memory.set_value("gefecht", "karte", _card.map)
 	memory.set_value("gefecht", "plaetze", seats)
+	memory.set_value("gefecht", "stufen", _levels.size())
 	memory.set_value("gefecht", "nachschub", supplies)
 	memory.save(file)
 	start_requested.emit(_card.map, resolve(), SUPPLIES[supplies])
@@ -436,15 +496,21 @@ func _recall() -> String:
 	supplies = clampi(memory.get_value("gefecht", "nachschub", supplies), 0, SUPPLIES.size() - 1)
 	var map: String = memory.get_value("gefecht", "karte", "")
 	var before: Array = memory.get_value("gefecht", "plaetze", [])
+	# Früher gab es nur Leicht, Mittel und Schwer. Heute kommt Rekrut davor.
+	var shift := 1 if memory.get_value("gefecht", "stufen", OLD_LEVELS) == OLD_LEVELS else 0
 	var colors := {}
 	var starts := {}
 	for i in mini(before.size(), Sides.MOST):
 		var seat: Variant = before[i]
 		if not seat is Dictionary or not seat.has_all(["who", "faction", "team", "start", "color"]):
 			return map
+		if seat.who >= 0:
+			seat.who += shift
 		seat.who = clampi(seat.who, HUMAN if i == 0 else FREE, _levels.size() - 1)
 		if i > 0 and seat.who == HUMAN:
-			seat.who = 1
+			seat.who = MEDIUM
+		seat.stance = clampi(seat.get("stance", -1), -1, _stances.size() - 1)
+		seat.focus = clampi(seat.get("focus", -1), -1, _focuses.size() - 1)
 		seat.faction = clampi(seat.faction, -1, _factions.size() - 1)
 		seat.team = clampi(seat.team, 0, 4)
 		seat.start = clampi(seat.start, -1, Sides.MOST - 1)

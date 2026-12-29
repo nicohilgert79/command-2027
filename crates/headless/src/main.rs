@@ -17,8 +17,8 @@ use rts_sim::map::Facing;
 use rts_sim::rng::Rng;
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::{
-    Command, Computer, Difficulty, EntityId, Focus, Map, PlayerCommand, PlayerId, Rules, Scenario,
-    TICKS_PER_SECOND, Vec2, World,
+    Command, Computer, Difficulty, EntityId, Map, Opponent, PlayerCommand, PlayerId, Rules,
+    Scenario, TICKS_PER_SECOND, Vec2, World,
 };
 
 const USAGE: &str = "\
@@ -183,9 +183,11 @@ impl Setup {
         let map = map.ok_or("Karte nicht gefunden")?;
         let count = map.starts().len();
         let players: Vec<Faction> = Faction::ALL.into_iter().cycle().take(count).collect();
+        let mut world = self.start(map, &players, 1)?;
         let computers = (0..count as u8).map(PlayerId);
-        let computers = computers.map(|p| Computer::new(p, Difficulty::Hard, Focus::pick(1, p)));
-        Ok((self.start(map, &players, 1)?, computers.collect()))
+        let computers = computers.map(|p| Opponent::from(Difficulty::Elite).join(&mut world, p, 1));
+        let computers = computers.collect();
+        Ok((world, computers))
     }
 }
 
@@ -391,13 +393,12 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
             print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
                 commands(&mut players, world)
             });
+            let mut world = setup.world([a, b], seed)?;
             let mut computers = [0, 1]
                 .map(PlayerId)
-                .map(|player| Computer::new(player, Difficulty::Hard, Focus::pick(seed, player)));
+                .map(|player| Opponent::from(Difficulty::Elite).join(&mut world, player, seed));
             println!("# {} gegen {}, Computer", a.name(), b.name());
-            print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
-                decide(&mut computers, world)
-            });
+            print_hashes(world, options.ticks, |world| decide(&mut computers, world));
         }
     }
     let (world, mut computers) = setup.crowd()?;
@@ -507,10 +508,9 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
 fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> (Option<PlayerId>, u32) {
     const LIMIT: u32 = 40 * 60 * TICKS_PER_SECOND;
     let mut rng = Rng::new(seed);
-    let mut computers = [0, 1].map(PlayerId).map(|player| {
-        let focus = Focus::ALL[rng.below(3) as usize];
-        Computer::new(player, difficulty, focus)
-    });
+    let mut computers = [0, 1]
+        .map(PlayerId)
+        .map(|player| Opponent::from(difficulty).join(&mut world, player, rng.next_u64()));
     let mut paused_until = [0; 2];
     while world.winner().is_none() && world.tick() < LIMIT {
         if world.tick().is_multiple_of(3 * TICKS_PER_SECOND) {

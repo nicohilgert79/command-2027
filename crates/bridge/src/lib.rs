@@ -24,8 +24,8 @@ use rts_sim::world::{
     SMOKE_RELOAD, Stage, Structure, Task, Unit, View,
 };
 use rts_sim::{
-    Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Fx, Game, Map, PlayerCommand,
-    PlayerId, Rules, Scenario, Setup, TICKS_PER_SECOND, Vec2, World,
+    Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map, Opponent,
+    PlayerCommand, PlayerId, Rules, Scenario, Setup, Stance, TICKS_PER_SECOND, Vec2, World,
 };
 
 mod trials;
@@ -162,15 +162,49 @@ impl RtsSimulation {
         values.map(|v| *v as f32).collect()
     }
 
-    /// Schwierigkeitsgrade für [`Self::start`].
+    /// Schwierigkeitsgrade für [`Self::start`]. Bekommt der Computer dabei mehr Nachschub als ein Mensch, steht
+    /// es im Namen.
     #[func]
     fn difficulty_names(&self) -> PackedStringArray {
-        Difficulty::ALL.iter().map(|d| d.name().into()).collect()
+        let title = |level: Difficulty| match level.subsidy() {
+            0 => level.name().into(),
+            more => GString::from(&format!("{} +{more} %", level.name())),
+        };
+        Difficulty::ALL.into_iter().map(title).collect()
+    }
+
+    /// Haltungen des Computers für [`Self::start`]
+    #[func]
+    fn stance_names(&self) -> PackedStringArray {
+        Stance::ALL.iter().map(|s| s.name().into()).collect()
+    }
+
+    /// Schwerpunkte des Computers für [`Self::start`]
+    #[func]
+    fn focus_names(&self) -> PackedStringArray {
+        Focus::ALL.iter().map(|f| f.name().into()).collect()
+    }
+
+    /// Wie dieser Computer gespielt hat: `seconds`, `stance` und `focus` für den Anfang und jeden Wechsel. Bei
+    /// Menschen leer. Erst nach der Partie zeigen, vorher verriete es seine Pläne.
+    #[func]
+    fn strategies(&self, player: u8) -> Array<VarDictionary> {
+        let history = self.game.iter();
+        let history = history.flat_map(|g| g.game.strategies(PlayerId(player)));
+        history
+            .map(|(tick, strategy)| {
+                vdict! {
+                    "seconds" => f64::from(*tick) / f64::from(TICKS_PER_SECOND),
+                    "stance" => index(Stance::ALL.iter().position(|s| *s == strategy.stance)),
+                    "focus" => index(Focus::ALL.iter().position(|f| *f == strategy.focus)),
+                }
+            })
+            .collect()
     }
 
     /// Beginnt eine Partie. `seats` nennt je Spieler `faction`, `team` (0 heißt allein), `start` (Startplatz
     /// ab 0) und `computer`, die Stufe des Computers. Bei -1 gibt er keine Befehle, und ein Mensch kann
-    /// welche geben. Eine leere Liste übernimmt die Fraktionen aus dem Szenario. `seed` bestimmt den
+    /// welche geben. `stance` und `focus` legen die Spielweise des Computers fest, sonst wird sie ausgelost. Eine leere Liste übernimmt die Fraktionen aus dem Szenario. `seed` bestimmt den
     /// Zufall und die Spielweise des Computers.
     #[func]
     fn start(
@@ -322,7 +356,7 @@ impl RtsSimulation {
             .map(|(id, player)| {
                 let levels = &game.game.setup().computers;
                 let level = levels.get(usize::from(id.0)).copied().flatten();
-                let level = level.and_then(|l| Difficulty::ALL.iter().position(|d| *d == l));
+                let level = level.and_then(|o| Difficulty::ALL.iter().position(|d| *d == o.level));
                 let faction = Faction::ALL.iter().position(|f| *f == player.faction);
                 vdict! {
                     "faction" => index(faction),
@@ -1746,8 +1780,13 @@ impl RtsSimulation {
             scenario.teams.push(team.unwrap_or(0));
             let start = number("start").and_then(|s| usize::try_from(s).ok());
             scenario.starts.push(start.unwrap_or(player));
-            let level = number("computer").and_then(|l| usize::try_from(l).ok());
-            computers.push(level.and_then(|l| Difficulty::ALL.get(l)).copied());
+            let choice = |key: &str| number(key).and_then(|i| usize::try_from(i).ok());
+            let level = choice("computer").and_then(|l| Difficulty::ALL.get(l));
+            computers.push(level.map(|level| Opponent {
+                level: *level,
+                stance: choice("stance").and_then(|s| Stance::ALL.get(s)).copied(),
+                focus: choice("focus").and_then(|f| Focus::ALL.get(f)).copied(),
+            }));
         }
         let setup = Setup {
             scenario,

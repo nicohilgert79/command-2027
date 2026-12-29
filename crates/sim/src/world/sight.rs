@@ -514,6 +514,11 @@ impl<'a> View<'a> {
         self.world.can_develop(self.player, structure, project)
     }
 
+    /// Könnte diese eigene Einheit das Ziel treffen, ohne sich zu bewegen?
+    pub(crate) fn has_shot(self, unit: &Unit, target: EntityId) -> bool {
+        self.world.has_shot(unit, target)
+    }
+
     /// Ist diese sichtbare Einheit in der Luft?
     pub fn is_aloft(self, unit: &Unit) -> bool {
         self.world.is_aloft(unit)

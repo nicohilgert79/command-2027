@@ -274,6 +274,7 @@ impl World {
     /// Schreibt dem Spieler Nachschub gut, den eine Einheit oder ein Gebäude eingebracht hat.
     pub(super) fn deliver(&mut self, player: PlayerId, by: EntityId, supplies: u32) {
         let state = &mut self.players[usize::from(player.0)];
+        let supplies = supplies * (100 + state.subsidy) / 100;
         state.supplies += supplies;
         state.record.delivered += supplies;
         self.events.push(Event::Delivered { by, supplies });

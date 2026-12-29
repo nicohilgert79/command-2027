@@ -19,7 +19,7 @@ static func run(main: Node3D) -> void:
 	for map in Landscapes.MAPS:
 		var seats: Array[Dictionary] = []
 		for place in Landscapes.starts(Landscapes.read(map)).size():
-			seats.append({faction = place % 5, team = 0, start = place, computer = 1, color = place})
+			seats.append({faction = place % 5, team = 0, start = place, computer = Lobby.MEDIUM, color = place})
 		var error := simulation.start(main._scenario, Landscapes.read(map), seats, 1)
 		for step in SECONDS * 10:
 			simulation.advance(0.1)

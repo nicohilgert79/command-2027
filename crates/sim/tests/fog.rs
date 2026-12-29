@@ -268,8 +268,14 @@ fn buildings_see_everyone_who_can_shoot_at_them() {
 
 #[test]
 fn computer_decides_without_knowing_what_is_hidden() {
+    for level in [Difficulty::Hard, Difficulty::Elite] {
+        decides_the_same_whatever_is_hidden(level);
+    }
+}
+
+fn decides_the_same_whatever_is_hidden(level: Difficulty) {
     let mut worlds = [world(), world()];
-    let mut computers = [(); 2].map(|()| Computer::new(ME, Difficulty::Hard, Focus::Armour));
+    let mut computers = [(); 2].map(|()| Computer::new(ME, level, Focus::Armour));
     // In der zweiten Welt fährt der Gegner im Verborgenen umher.
     let units = units_of(&worlds[1], 1);
     let (to, attack) = (Vec2::from_metres(360, 20), false);

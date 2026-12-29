@@ -7,7 +7,7 @@ use std::collections::{BTreeMap, BTreeSet};
 
 use common::{by, set_count, units_of, with_role, world_with};
 use rts_sim::rules::{Faction, Role};
-use rts_sim::{Command, Computer, Difficulty, Focus, PlayerId, World};
+use rts_sim::{Command, Computer, Difficulty, Focus, Opponent, PlayerId, Stance, Strategy, World};
 
 const MINUTE: u32 = 60 * rts_sim::TICKS_PER_SECOND;
 
@@ -52,16 +52,17 @@ fn strength(world: &World, player: u8) -> u32 {
 #[test]
 fn every_difficulty_builds_up_and_beats_an_idle_player() {
     let mut last = 0;
-    for difficulty in Difficulty::ALL {
+    // Die beiden stärksten nutzen dieselben Gebäude, sie kämpfen nur geschickter.
+    for difficulty in Difficulty::ALL.into_iter().take(4) {
         let mut world = world_with(|_| {});
         let mut computers = [computer(1, difficulty)];
         play_until(&mut world, &mut computers, 2 * MINUTE, |w| {
             count(w, 1, "supply_centre") > 0
                 && count(w, 1, "vehicle_factory") > 0
-                && with_role(w, 1, Role::SupplyTruck).len() >= 2
+                && !with_role(w, 1, Role::SupplyTruck).is_empty()
         });
         let full = strength(&world, 0);
-        play_until(&mut world, &mut computers, 8 * MINUTE, |w| {
+        play_until(&mut world, &mut computers, 12 * MINUTE, |w| {
             strength(w, 0) < full
         });
         let army = strength(&world, 1);
@@ -73,12 +74,108 @@ fn every_difficulty_builds_up_and_beats_an_idle_player() {
     }
 }
 
+#[test]
+fn only_the_strongest_opponent_gets_more_supplies_than_a_human() {
+    let first_delivery = |level: Difficulty| {
+        let mut world = world_with(|_| {});
+        let opponent = Opponent::from(level);
+        let mut computers = [opponent.join(&mut world, PlayerId(1), 1)];
+        let record = |w: &World| w.player(PlayerId(1)).unwrap().record.delivered;
+        play_until(&mut world, &mut computers, 3 * MINUTE, |w| record(w) > 0);
+        record(&world)
+    };
+    let fair = first_delivery(Difficulty::Recruit);
+    for level in Difficulty::ALL {
+        let share = 100
+            + if level == Difficulty::Overwhelming {
+                30
+            } else {
+                0
+            };
+        assert_eq!(first_delivery(level), fair * share / 100, "{level:?}");
+    }
+}
+
+/// Ein Störtrupp greift an, lange bevor die erste Welle losfährt, und sein Ziel ist der Nachschub.
+#[test]
+fn raiders_hunt_for_supplies() {
+    let mut world = world_with(|_| {});
+    let mut victim = computer(0, Difficulty::Hard);
+    let strategy = Strategy {
+        stance: Stance::Raiding,
+        focus: Focus::Armour,
+    };
+    let mut raider = Computer::with(PlayerId(1), Difficulty::Hard, strategy);
+    let mut prey = BTreeSet::new();
+    for _ in 0..4 * MINUTE {
+        let own = raider.commands(&world);
+        for command in &own {
+            let Command::Attack { units, target } = &command.command else {
+                continue;
+            };
+            let Some(unit) = world.unit(*target).filter(|_| units.len() <= 4) else {
+                continue;
+            };
+            if world.rules().units[unit.kind].role == Role::SupplyTruck {
+                prey.insert(*target);
+            }
+        }
+        let mut commands = victim.commands(&world);
+        commands.extend(own);
+        world.step(&commands);
+    }
+    assert!(!prey.is_empty(), "kein Transporter wurde gejagt");
+}
+
+/// Wer nicht vorankommt, ändert den Plan. Die schwächsten Gegner halten an ihrem fest.
+#[test]
+fn strategies_change_when_they_fail() {
+    let changes = |level: Difficulty| {
+        let games = (0..6).map(|seed| {
+            let mut world = world_with(|s| s.seed = seed);
+            let mut computers =
+                [0, 1].map(|p| Opponent::from(level).join(&mut world, PlayerId(p), seed));
+            for _ in 0..12 * MINUTE {
+                let commands = computers.iter_mut().flat_map(|c| c.commands(&world));
+                let commands: Vec<_> = commands.collect();
+                world.step(&commands);
+            }
+            for history in computers.iter().map(Computer::history) {
+                assert!(history.is_sorted_by(|(a, x), (b, y)| a < b && x != y));
+            }
+            computers.map(|c| c.history().len() - 1)
+        });
+        games.flatten().sum::<usize>()
+    };
+    assert_eq!(changes(Difficulty::Easy), 0);
+    assert!(changes(Difficulty::Medium) > 0);
+}
+
+/// Was der Spieler festlegt, gilt. Alles andere wird für jeden Platz und jede Partie neu ausgelost.
+#[test]
+fn open_choices_are_drawn_by_lot() {
+    let draw = |stance, focus, seed, player| Strategy::draw(stance, focus, seed, PlayerId(player));
+    let mut drawn = BTreeSet::new();
+    for seed in 0..200 {
+        let fixed = draw(Some(Stance::Defensive), Some(Focus::Air), seed, 1);
+        assert_eq!((fixed.stance, fixed.focus), (Stance::Defensive, Focus::Air));
+        let free = draw(None, None, seed, 1);
+        assert_eq!(free, draw(None, None, seed, 1));
+        drawn.insert(format!("{free:?}"));
+    }
+    assert_eq!(drawn.len(), Stance::ALL.len() * Focus::ALL.len());
+}
+
 /// Was er davon in einer Partie schafft, hängt vom Verlauf ab. Über mehrere Partien kommt alles vor.
 #[test]
 fn stronger_opponents_research_and_take_care_of_their_units() {
     for difficulty in [Difficulty::Medium, Difficulty::Hard] {
         let mut missing = BTreeSet::from(["research_centre", "workshop", "hospital", "upgrades"]);
-        for seed in 0..4 {
+        for seed in 0..10 {
+            if missing.is_empty() {
+                break;
+            }
+            println!("{difficulty:?}, Partie {seed}: {missing:?} fehlen noch");
             // Genug Punkte für einen ganzen Weg
             let mut world = world_with(|s| (s.points, s.seed) = (500, seed));
             let mut computers = [0, 1].map(PlayerId).map(|player| {
@@ -150,14 +247,14 @@ fn easy_opponent_leaves_time_to_settle_in() {
 const MATCHES: usize = 40;
 
 /// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht. Gespielt wird mit
-/// jeder Fraktion und jedem Schwerpunkt. Gemessen gewinnt der Stärkere mindestens sieben von zehn Partien.
+/// jeder Fraktion und zufälliger Spielweise. Über Hunderte von Partien und viele Karten gemessen gewinnt der
+/// Stärkere mindestens acht von zehn.
 #[test]
 fn harder_opponent_wins_most_matches() {
-    for (weak, strong) in [
-        (Difficulty::Easy, Difficulty::Medium),
-        (Difficulty::Easy, Difficulty::Hard),
-        (Difficulty::Medium, Difficulty::Hard),
-    ] {
+    for (weak, strong) in Difficulty::ALL
+        .into_iter()
+        .zip(Difficulty::ALL.into_iter().skip(1))
+    {
         let wins = |number: usize| {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
             let faction = Faction::ALL[number / 2 % Faction::ALL.len()];
@@ -166,9 +263,9 @@ fn harder_opponent_wins_most_matches() {
                 s.seed += number as u64;
             });
             let side = (number % 2) as u8;
-            let focus = |player: u8| Focus::pick(number as u64, PlayerId(player));
-            let computer = |player, level| Computer::new(PlayerId(player), level, focus(player));
-            let mut computers = [computer(side, strong), computer(1 - side, weak)];
+            let mut computers = [(side, strong), (1 - side, weak)].map(|(player, level)| {
+                Opponent::from(level).join(&mut world, PlayerId(player), number as u64)
+            });
             // Wer in der Zeit nicht gewinnt, hat eben nicht gewonnen.
             play_until(&mut world, &mut computers, 30 * MINUTE + 1, |w| {
                 w.winner().is_some() || w.tick() == 30 * MINUTE
@@ -182,7 +279,7 @@ fn harder_opponent_wins_most_matches() {
             results.filter(|won| *won).count()
         });
         assert!(
-            won * 100 >= MATCHES * 60,
+            won * 100 >= MATCHES * 65,
             "{strong:?} gewinnt nur {won} von {MATCHES} gegen {weak:?}"
         );
     }

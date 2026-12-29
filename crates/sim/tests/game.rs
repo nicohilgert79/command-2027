@@ -15,7 +15,7 @@ fn game() -> Game {
     let setup = Setup {
         scenario: scenario(),
         map: MAP.into(),
-        computers: vec![None, Some(Difficulty::Hard)],
+        computers: vec![None, Some(Difficulty::Hard.into())],
     };
     Game::new(Arc::new(rules()), setup).unwrap()
 }

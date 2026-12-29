@@ -110,7 +110,7 @@ impl Turn<'_> {
             let near = prey
                 .iter()
                 .filter(|p| p.at.is_within(target.at, weapon.splash));
-            let harvest: i64 = near.map(|p| self.worth(weapon, p, shots)).sum();
+            let harvest: i64 = near.map(|p| self.yield_of(weapon, p, shots)).sum();
             let guns = flak
                 .iter()
                 .filter(|at| at.is_within(target.at, FLAK_RADIUS));
@@ -122,7 +122,7 @@ impl Turn<'_> {
     }
 
     /// Nachschub, den so viele Treffer auf diesem Ziel vernichten
-    fn worth(&self, weapon: &WeaponType, prey: &Prey, shots: i64) -> i64 {
+    fn yield_of(&self, weapon: &WeaponType, prey: &Prey, shots: i64) -> i64 {
         let effect = i64::from(self.rules.effect(weapon, prey.armor));
         let damage = i64::from(weapon.damage) * effect / 100 * shots;
         let share = prey.cost * damage.min(prey.hit_points) / prey.hit_points.max(1);

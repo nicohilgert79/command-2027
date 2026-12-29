@@ -108,7 +108,7 @@ func _ready() -> void:
 	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
 	start(1, 3, 1)
 	_set_running(false)
-	_hud.menu.lobby.fill(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
+	_hud.menu.lobby.fill(_simulation, _faction_pictures())
 	_hud.menu.editor.fill(_simulation, _scenario, _world.structure_types, _world.landmark_types)
 	_hud.show_menu(GREETING)
 	if SelfCheck.is_wanted():
@@ -228,7 +228,7 @@ func _try_map(wanted: String, watches: bool) -> void:
 	map = wanted
 	var seats: Array[Dictionary] = []
 	for place in Landscapes.starts(Landscapes.read(map)).size():
-		seats.append({faction = (place + 1) % _simulation.faction_names().size(), team = 0, start = place, computer = -1 if watches or place == 0 else 1, color = place})
+		seats.append({faction = (place + 1) % _simulation.faction_names().size(), team = 0, start = place, computer = -1 if watches or place == 0 else Lobby.MEDIUM, color = place})
 	begin(seats, 0, watches)
 	map = before
 	if not _running:
@@ -476,17 +476,19 @@ func _show_results(winner: int, can_watch: bool) -> void:
 	var names := PackedStringArray()
 	var records: Array[Dictionary] = []
 	var histories: Array[PackedFloat32Array] = []
+	var plans: Array[Array] = []
 	for player in _factions.size():
 		names.append(_simulation.faction_names()[_factions[player]])
 		records.append(_simulation.record(player))
 		histories.append(_simulation.history(player))
+		plans.append(_plans(player))
 	var best := ""
 	var clock := Briefing.clock(_seconds())
 	if Sides.own < 0:
 		var team := range(_factions.size()).filter(func(player: int) -> bool: return Sides.are_allied(player, winner))
 		var heroes := PackedStringArray(team.map(func(player: int) -> String: return "%s (%s)" % [Sides.title(player), names[player]]))
 		_sounds.signal_with("victory")
-		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], names, records, histories, best, can_watch)
+		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], names, records, histories, plans, best, can_watch)
 		return
 	var own := records[PLAYER]
 	if own.best_kind >= 0:
@@ -497,7 +499,15 @@ func _show_results(winner: int, can_watch: bool) -> void:
 	_sounds.signal_with("victory" if won else "defeat")
 	_speech.tell("victory" if won else "defeat")
 	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
-		"%s nach %s Minuten %s." % [foes if won else losers, clock, "nichts mehr" if won else "alles verloren"], names, records, histories, best, can_watch)
+		"%s nach %s Minuten %s." % [foes if won else losers, clock, "nichts mehr" if won else "alles verloren"], names, records, histories, plans, best, can_watch)
+
+
+## Spielweisen eines Computers, der Reihe nach als [Beginn in Sekunden, Name]
+func _plans(player: int) -> Array:
+	var stances := _simulation.stance_names()
+	var focuses := _simulation.focus_names()
+	return _simulation.strategies(player).map(func(plan: Dictionary) -> Array:
+		return [plan.seconds, "%s, %s" % [stances[plan.stance], focuses[plan.focus]]])
 
 
 ## Antwort auf Auswahl und Befehle: möglichst gesprochen, sonst als Ton. Ablehnen und Bauen hört man immer auch.
