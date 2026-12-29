@@ -323,6 +323,12 @@ impl<'a> View<'a> {
         self.world.map.centre()
     }
 
+    /// Zufall für den Computergegner, der die Partie nicht verändert. Bis zum ersten Zufallsereignis hängt er
+    /// nur von der Partie ab.
+    pub fn luck(self) -> u64 {
+        self.world.rng.clone().next_u64()
+    }
+
     /// Weg wie in [`Map::find_path`], das Ziel steht vorne.
     pub fn find_path(self, from: Vec2, to: Vec2) -> Vec<Vec2> {
         self.world.map.find_path(from, to, &Costs::PLAIN)

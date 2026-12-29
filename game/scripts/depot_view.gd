@@ -9,7 +9,10 @@ var _size: Vector2
 
 func setup(state: Dictionary) -> void:
 	_size = state.size
-	add_child(_part(StructureFactory.depot_yard(_size)))
+	var yard := Node3D.new()
+	yard.rotation.y = PI / 2.0 if _size.y > _size.x else 0.0
+	add_child(yard)
+	yard.add_child(_part(StructureFactory.depot_yard(Vector2(maxf(_size.x, _size.y), minf(_size.x, _size.y)))))
 
 	var places := _stacks()
 	_crates.transform_format = MultiMesh.TRANSFORM_3D
@@ -19,7 +22,7 @@ func setup(state: Dictionary) -> void:
 		_crates.set_instance_transform(i, places[i])
 	var instance := MultiMeshInstance3D.new()
 	instance.multimesh = _crates
-	add_child(instance)
+	yard.add_child(instance)
 
 
 func apply(state: Dictionary) -> void:

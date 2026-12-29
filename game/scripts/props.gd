@@ -12,6 +12,10 @@ enum Force { NUDGE, SHOT, WHEELS, TRACKS, BLAST }
 const POLE_GAP := 26.0
 const MOST_POLES_DOWN := 3
 const ALARM_SECONDS := Vector2(14.0, 24.0)
+## Leichtes, das nur wegfliegt oder platt wird, und wie es dabei klingt
+const LIGHT: Dictionary[String, String] = {
+	"bench": "crunch", "signpost": "crunch", "bin": "bonk", "playground": "clank", "trampoline": "bonk", "barbecue": "clank", "beach_chair": "crunch",
+}
 
 var effects: Effects
 
@@ -60,6 +64,8 @@ func _init(field: Battlefield, rows: PackedStringArray, kept: Dictionary[Vector2
 			var cell := _pick(meadow, taken, 6)
 			if cell.x >= 0:
 				_add_group(kind, _at(cell), rows)
+	_add_beach(rows, taken)
+	_add_lawns(rows, taken)
 	for plot in plots:
 		_add("scarecrow", _at(plot.get_center()) + Vector3(1.0, 0.0, 0.5), _random.randf_range(0.0, 1.6), PropFactory.PAINTS[_random.randi() % 9])
 	_furnish(rows)
@@ -79,9 +85,12 @@ func _pick(cells: Array[Vector2i], taken: Array[Vector2i], gap: int) -> Vector2i
 
 func _add_beside_road(kind: String, cell: Vector2i, rows: PackedStringArray) -> void:
 	var road := Landscapes.beside(rows, cell, "=")
+	var is_parked := kind in ["car", "lorry", "container"]
 	var at := _at(cell) + Vector3(road.x, 0.0, road.y) * Battlefield.CELL * (0.3 if kind == "car" else -0.05)
-	if kind != "car":
-		_add(kind, at, -atan2(road.y, road.x), PropFactory.PAINTS[_random.randi() % 9])
+	if not is_parked:
+		# Eine Bank steht längs und schaut auf die Straße.
+		var turn := -atan2(road.y, road.x) + (PI / 2.0 if kind == "bench" else 0.0)
+		_add(kind, at, turn, PropFactory.PAINTS[_random.randi() % 9])
 		return
 	# Parkt entlang der Straße, deren Richtung die Zellen ringsum verraten.
 	var sum := Vector3.ZERO
@@ -91,7 +100,65 @@ func _add_beside_road(kind: String, cell: Vector2i, rows: PackedStringArray) -> 
 			if other.y >= 0 and other.y < rows.size() and other.x >= 0 and other.x < rows[0].length() and rows[other.y][other.x] == "=":
 				sum += Vector3(x * x, y * y, x * y)
 	var turn := -0.5 * atan2(2.0 * sum.z, sum.x - sum.y) + _random.randf_range(-0.12, 0.12) + (PI if _random.randf() < 0.5 else 0.0)
-	_add(PropFactory.CARS[_random.randi() % 4], at, turn, PropFactory.PAINTS[_random.randi() % 9])
+	var paints := PropFactory.CRATES if kind == "container" else PropFactory.PAINTS
+	_add(PropFactory.CARS[_random.randi() % 4] if kind == "car" else kind, at, turn, paints[_random.randi() % paints.size()])
+
+
+## Am Wasser: jede Stelle bekommt ein paar Stücke nebeneinander, alle mit Blick auf die See.
+func _add_beach(rows: PackedStringArray, taken: Array[Vector2i]) -> void:
+	var wanted: Dictionary = _field.look.get("shore", {})
+	if wanted.is_empty():
+		return
+	var beach: Array[Vector2i] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			if rows[y][x] in [".", ":"] and Landscapes.beside(rows, Vector2i(x, y), "~"):
+				beach.append(Vector2i(x, y))
+	for kind: String in wanted:
+		for i: int in wanted[kind] / 3:
+			var cell := _pick(beach, taken, 6)
+			if cell.x < 0:
+				continue
+			var sea := Landscapes.beside(rows, cell, "~")
+			var paint := PropFactory.PAINTS[_random.randi() % 9]
+			for k in _random.randi_range(2, 4):
+				var at := _at(cell) + Vector3(sea.y, 0.0, sea.x) * (k - 1.5) * 3.1 - Vector3(sea.x, 0.0, sea.y) * _random.randf_range(0.4, 1.6)
+				var under := _cell(at)
+				if Rect2i(0, 0, rows[0].length(), rows.size()).has_point(under) and rows[under.y][under.x] in [".", ":"]:
+					_add(kind, at, -atan2(sea.y, sea.x) + _random.randf_range(-0.3, 0.3), paint)
+
+
+## In den Gärten: freie Zellen gleich hinter den Häusern
+func _add_lawns(rows: PackedStringArray, taken: Array[Vector2i]) -> void:
+	var wanted: Dictionary = _field.look.get("lawn", {})
+	if wanted.is_empty():
+		return
+	var lawns: Array[Vector2i] = []
+	for y in rows.size():
+		for x in rows[y].length():
+			var cell := Vector2i(x, y)
+			if rows[y][x] == "." and (Landscapes.beside(rows, cell, "h") or Landscapes.beside(rows, cell, "H")) and not Landscapes.beside(rows, cell, "="):
+				lawns.append(cell)
+	for kind: String in wanted:
+		for i: int in wanted[kind]:
+			var cell := _pick(lawns, taken, 2)
+			if cell.x >= 0:
+				_add(kind, _at(cell), _random.randf() * TAU, PropFactory.PAINTS[_random.randi() % 9])
+
+
+## Containerstapel und Lastwagen auf einem Lagerplatz. Der obere Container steht für sich, damit er
+## herunterfallen kann.
+func _add_yard() -> void:
+	for stack in _field.town.stacks:
+		if _random.randf() < 0.36:
+			continue
+		var turn := stack.basis.get_euler().y + (PI if _random.randf() < 0.5 else 0.0)
+		if _random.randf() < 0.1:
+			_add("lorry", stack.origin, turn, PropFactory.PAINTS[_random.randi() % 9])
+			continue
+		for tier in 2 if _random.randf() < 0.38 else 1:
+			var box := _add("container", stack.origin, turn + _random.randf_range(-0.02, 0.02), PropFactory.CRATES[_random.randi() % PropFactory.CRATES.size()])
+			box.position.y += tier * 2.6
 
 
 ## Was in Ortschaften herumsteht: Autos, Laternen, Ampeln, Einkaufswagen, Gartenzwerge und Waggons.
@@ -117,6 +184,7 @@ func _furnish(rows: PackedStringArray) -> void:
 			var out := _is_corner(rows, cell)
 			var light := _add("signal", _at(cell) + Vector3(out.x, 0.0, out.y) * 1.7, -atan2(out.y, out.x))
 			_signals.append(light)
+	_add_yard()
 	for bay in _field.town.bays:
 		if _random.randf() < 0.42:
 			var turn := bay.basis.get_euler().y + (PI if _random.randf() < 0.4 else 0.0) + _random.randf_range(-0.05, 0.05)
@@ -180,8 +248,9 @@ func _add_at_kerb(kind: String, cell: Vector2i, side: Vector2i) -> void:
 
 
 func _add_group(kind: String, at: Vector3, rows: PackedStringArray) -> void:
-	var count := {"bale": _random.randi_range(3, 6), "barrel": _random.randi_range(3, 5)}.get(kind, 1) as int
-	var reach := 9.0 if kind == "bale" else 0.9
+	var count := {"bale": _random.randi_range(3, 6), "barrel": _random.randi_range(3, 5), "cable_drum": _random.randi_range(1, 3), "container": _random.randi_range(1, 2)}.get(kind, 1) as int
+	var reach := {"bale": 9.0, "cable_drum": 2.2, "container": 3.6}.get(kind, 0.9) as float
+	var paints := PropFactory.CRATES if kind == "container" else PropFactory.PAINTS
 	var line := _random.randf() * PI
 	for i in count:
 		var off := Vector3.ZERO
@@ -190,7 +259,7 @@ func _add_group(kind: String, at: Vector3, rows: PackedStringArray) -> void:
 		var cell := _cell(at + off)
 		if not Rect2i(0, 0, rows[0].length(), rows.size()).has_point(cell) or rows[cell.y][cell.x] != ".":
 			continue
-		_add(kind, at + off, line + _random.randf_range(-0.2, 0.2) if kind == "bale" else _random.randf() * TAU, PropFactory.PAINTS[_random.randi() % 9])
+		_add(kind, at + off, line + _random.randf_range(-0.2, 0.2) if kind == "bale" else _random.randf() * TAU, paints[_random.randi() % paints.size()])
 
 
 ## Eine oder zwei Leitungen quer durchs Land. Von vielen zufälligen Geraden gewinnt die, auf der am
@@ -394,6 +463,11 @@ func _strike(prop: Prop, force: Force, way: Vector3) -> void:
 		"gnome": _hit_gnome(prop, force, way)
 		"trolley": _hit_trolley(prop, force, way)
 		"wagon", "tanker": _hit_wagon(prop, force, way)
+		"container": _hit_container(prop, force, way)
+		"cable_drum", "trunk": _hit_roller(prop, force, way)
+		"log_pile": _hit_logs(prop, force, way)
+		"pool": _hit_pool(prop, force, way)
+		_ when LIGHT.has(prop.kind): _hit_light(prop, force, way)
 		_: _hit_car(prop, force, way)
 	if force > Force.NUDGE:
 		prop.quiet_until = _now + 0.35
@@ -459,9 +533,14 @@ func _land(speed: float, prop: Prop) -> void:
 			if not prop.is_empty:
 				prop.is_empty = true
 				_spill(prop.centre(), 26)
-		"bale":
+		"bale", "cable_drum", "trunk":
 			effects.sounds.play("crunch", prop.position, loud)
 			prop.roll(prop.velocity)
+		"container":
+			effects.sounds.play("clank", prop.position, loud * 1.4)
+			effects.dust(prop.position, 5)
+		_ when LIGHT.has(prop.kind):
+			effects.sounds.play(LIGHT[prop.kind], prop.position, loud * 0.6)
 		"barrel":
 			effects.sounds.play("clank", prop.position, loud)
 			if prop.velocity.length() > 2.0:
@@ -524,6 +603,83 @@ func _hit_car(car: Prop, force: Force, way: Vector3) -> void:
 				car.set_instance_shader_parameter("burnt", 1.0)
 				effects.pop(car.centre(), 0.9)
 				effects.burn(car, Vector3.UP * 0.7, 1.7, randf_range(12.0, 20.0), 16.0)
+
+
+## Ein voller Container ist zu schwer, um ihn plattzufahren. Wer dagegen fährt, schiebt ihn vor sich her.
+func _hit_container(box: Prop, force: Force, way: Vector3) -> void:
+	match force:
+		Force.SHOT:
+			effects.sounds.play("clank", box.position, 0.5)
+		Force.WHEELS, Force.TRACKS:
+			var push := 5.5 if force == Force.TRACKS else 2.6
+			box.launch(way * push + Vector3.UP * 0.9, Vector3.UP * randf_range(-0.8, 0.8))
+			effects.sounds.play("clank", box.position)
+			for other in _near(box.position, 0.6):
+				# Was darauf stand, rutscht nach.
+				if other != box and other.kind == "container" and other.position.y > box.position.y + 1.5 and other.motion == Prop.Motion.REST:
+					other.launch(way * push * 0.4, Vector3.UP * randf_range(-0.3, 0.3))
+					_start(other)
+		Force.BLAST:
+			box.launch(way * randf_range(2.0, 4.5) + Vector3.UP * randf_range(3.0, 6.0), _any_axis() * randf_range(0.8, 1.8))
+			effects.sounds.play("clank", box.position, 1.4)
+
+
+## Rollt davon: Kabeltrommeln und Baumstämme
+func _hit_roller(roller: Prop, force: Force, way: Vector3) -> void:
+	match force:
+		Force.WHEELS, Force.TRACKS:
+			effects.sounds.play("crunch", roller.position, 0.7)
+			roller.roll(way * randf_range(4.0, 7.0))
+		Force.BLAST:
+			roller.launch(way * randf_range(4.0, 8.0) + Vector3.UP * randf_range(4.0, 7.0), _any_axis() * randf_range(1.0, 3.0))
+
+
+## Der Stapel löst sich in einzelne Stämme auf.
+func _hit_logs(pile: Prop, force: Force, way: Vector3) -> void:
+	if force < Force.WHEELS:
+		return
+	effects.sounds.play("crunch", pile.position, 1.3)
+	for spot in PropFactory.TRUNKS:
+		var trunk := _add("trunk", pile.transform * (spot * Vector3(1, 0, 1)), pile.rotation.y)
+		trunk.position.y += spot.y
+		trunk.quiet_until = _now + 0.5
+		var aside := pile.basis.z * (signf(spot.z) if spot.z else 1.0)
+		if force == Force.BLAST:
+			trunk.launch((way + aside * 0.5) * randf_range(3.0, 6.0) + Vector3.UP * randf_range(3.0, 8.0), _any_axis() * randf_range(1.0, 3.0))
+		else:
+			trunk.roll(aside * randf_range(2.0, 4.5) + way * 1.5)
+		_start(trunk)
+	_drop(pile)
+
+
+func _hit_pool(pool: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or pool.is_flat:
+		return
+	effects.sounds.play("splash", pool.position)
+	effects.splatter(pool.position + Vector3.UP, Color(0.5, 0.72, 0.8), 12 if force == Force.SHOT else 40, 6.0, 0.12)
+	if force == Force.SHOT:
+		return
+	if force == Force.BLAST:
+		pool.launch(way * 3.0 + Vector3.UP * randf_range(4.0, 7.0), _any_axis() * 2.0)
+	else:
+		pool.press()
+
+
+func _hit_light(prop: Prop, force: Force, way: Vector3) -> void:
+	if force == Force.NUDGE or prop.is_flat:
+		return
+	effects.sounds.play(LIGHT[prop.kind], prop.position, 0.7)
+	match force:
+		Force.SHOT:
+			if prop.reach() < 1.2:
+				prop.launch(way * 1.6 + Vector3.UP * 1.8, _any_axis() * 2.0)
+		Force.WHEELS:
+			prop.launch(way * randf_range(4.0, 6.5) + Vector3.UP * randf_range(2.0, 3.6), _any_axis() * randf_range(2.0, 5.0))
+		Force.TRACKS:
+			prop.press()
+			effects.splatter(prop.position + Vector3.UP * 0.5, Color(0.5, 0.42, 0.3), 12, 4.0, 0.1)
+		Force.BLAST:
+			prop.launch(way * randf_range(4.0, 8.0) + Vector3.UP * randf_range(7.0, 12.0), _any_axis() * randf_range(3.0, 7.0))
 
 
 func _alarm(car: Prop) -> void:

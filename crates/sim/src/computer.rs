@@ -22,6 +22,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::map::{Area, CELL_SIZE, Facing};
 use crate::num::{Fx, Vec2};
+use crate::rng::Rng;
 use crate::rules::{Flight, Role, Rules, StructureType};
 use crate::world::{
     Command, Depot, EntityId, Event, FIELD_SIZE, Order, PlayerCommand, PlayerId, Refusal,
@@ -334,6 +335,8 @@ pub struct Computer {
     focus: Focus,
     /// Wo die Partie begann. Hier entsteht auch eine verlorene Basis neu.
     home: Option<Vec2>,
+    /// Ausgelost zu Beginn: wohin er sich wendet, wenn zwei Orte gleich gut sind
+    luck: u64,
     lookouts: Vec<Lookout>,
     /// Fahrzeug, das nach Lagern sucht.
     scout: Option<EntityId>,
@@ -357,6 +360,7 @@ impl Computer {
             style: difficulty.style(),
             focus,
             home: None,
+            luck: 0,
             lookouts: Vec::new(),
             scout: None,
             next_scout: 0,
@@ -387,6 +391,7 @@ impl Computer {
                     return Vec::new();
                 };
                 self.lookouts = lookouts(view, home);
+                self.luck = Rng::new(view.luck() ^ u64::from(self.player.0)).next_u64();
                 *self.home.insert(home)
             }
         };
@@ -414,6 +419,8 @@ impl Computer {
         let mut turn = Turn::new(view, self.player, self.style, home, lookouts);
         turn.focus = self.focus;
         turn.threats = self.threats;
+        turn.luck = self.luck;
+        turn.rival = turn.pick_rival(self.last_wave);
         turn.orders = std::mem::take(&mut self.orders);
         turn.research();
         turn.strike();
@@ -512,6 +519,7 @@ impl Computer {
             self.style.muster = u32::MAX;
             self.peak = (0, turn.view.tick());
             self.last_wave = turn.view.tick();
+            turn.rival = turn.pick_rival(self.last_wave);
         } else {
             turn.man_works(&mut reserve);
             turn.man_houses(&mut reserve);
@@ -644,6 +652,9 @@ struct Turn<'a> {
     focus: Focus,
     threats: Threats,
     orders: Orders,
+    luck: u64,
+    /// Wen die laufende Angriffswelle trifft, wenn es mehrere Gegner gibt
+    rival: Option<PlayerId>,
     commands: Vec<Command>,
 }
 
@@ -671,6 +682,8 @@ impl<'a> Turn<'a> {
             focus: Focus::Armour,
             threats: Threats::default(),
             orders: Orders::new(),
+            luck: 0,
+            rival: None,
             commands: Vec::new(),
         }
     }
@@ -972,6 +985,12 @@ impl<'a> Turn<'a> {
             self.produce_army()?;
         }
 
+        // Auf großen Karten bohrt mancher nach Öl, bevor er sich ausbreitet. Täten alle dasselbe, entschiede
+        // auf jedem Startplatz immer dieselbe Kleinigkeit.
+        if self.view.starts().len() > 2 && self.luck & 2 != 0 {
+            self.drill()?;
+        }
+
         // Neue Zentren, bevor die alten Lager leer sind. Eines genügt auf einmal.
         let supplied = self.supplied_depots();
         let near = supplied.iter().filter(|(c, d)| serves(c, d));
@@ -1055,7 +1074,7 @@ impl<'a> Turn<'a> {
                 && !self.is_near_enemy(*at)
         };
         let mut fields: Vec<Vec2> = self.view.oil_fields().filter(is_free).collect();
-        fields.sort_unstable_by_key(|at| ((*at - self.home).length_sq_raw(), at.y, at.x));
+        fields.sort_unstable_by_key(|at| ((*at - self.home).length_sq_raw(), self.tie(*at)));
         fields
     }
 
@@ -1293,7 +1312,8 @@ impl<'a> Turn<'a> {
                 && !centres.iter().any(|c| serves(c, depot))
                 && !self.is_near_enemy(depot.area.centre())
         });
-        depots.sort_unstable_by_key(|d| ((d.area.centre() - self.home).length_sq_raw(), d.id));
+        let way = |d: &Depot| d.area.centre() - self.home;
+        depots.sort_unstable_by_key(|d| (way(d).length_sq_raw(), self.tie(d.area.centre())));
         depots
     }
 
@@ -1395,11 +1415,9 @@ impl<'a> Turn<'a> {
         // Tore auf die Seite des Gegners, und unter gleich guten Plätzen den vorderen: So sind beide
         // Startplätze gleich viel wert.
         let front = self.enemy_start();
-        let facing = if front.y < self.home.y {
-            Facing::North
-        } else {
-            Facing::South
-        };
+        let way = front - self.home;
+        let is_sideways = self.view.starts().len() > 2 && way.x.abs() > way.y.abs();
+        let facing = Facing::towards(way, is_sideways);
         let sites = self.view.sites_around(kind, near, reach, facing);
         let site = sites.into_iter().map(Area::centre).min_by_key(|site| {
             let distance = (*site - near).length();
@@ -1447,9 +1465,24 @@ impl<'a> Turn<'a> {
         nearest.unwrap_or_else(|| self.enemy_start())
     }
 
-    /// Entscheidet zwischen gleich guten Orten, von jeder Hälfte der Karte aus gesehen gleich
+    /// Entscheidet zwischen gleich guten Orten, von jeder Hälfte der Karte aus gesehen gleich. Bei mehr als
+    /// zwei Startplätzen zählt, was weiter vorne liegt, und dann die ausgeloste Seite.
     fn tie(&self, at: Vec2) -> (Fx, Fx) {
-        if self.home.y > self.view.centre().y {
+        let centre = self.view.centre();
+        if self.view.starts().len() > 2 {
+            let (axis, off) = (centre - self.home, at - self.home);
+            let ahead = off.x * axis.x + off.y * axis.y;
+            let aside = off.x * axis.y - off.y * axis.x;
+            return (
+                -ahead,
+                if self.luck.is_multiple_of(2) {
+                    aside
+                } else {
+                    -aside
+                },
+            );
+        }
+        if self.home.y > centre.y {
             (-at.y, -at.x)
         } else {
             (at.y, at.x)
@@ -1518,10 +1551,46 @@ impl<'a> Turn<'a> {
         places.min_by_key(|p| ((*p - from).length_sq_raw(), self.tie(*p)))
     }
 
+    /// Sucht unter mehreren Gegnern einen in der Nähe aus. Nähme er immer den nächsten, bekämen manche
+    /// Startplätze nie Besuch. `chance` ändert sich mit jeder Angriffswelle.
+    fn pick_rival(&self, chance: u32) -> Option<PlayerId> {
+        let foes = self.view.others().filter(|(id, _)| self.view.is_foe(*id));
+        let mut foes: Vec<(u128, PlayerId)> = foes
+            .map(|(id, player)| ((player.start - self.home).length_sq_raw(), id))
+            .collect();
+        if foes.len() < 2 {
+            return None;
+        }
+        foes.sort();
+        let limit = foes[0].0 * 2;
+        foes.retain(|(distance, _)| *distance <= limit);
+        let mut rng = Rng::new(self.luck ^ u64::from(chance));
+        Some(foes[rng.below(foes.len() as u32) as usize].1)
+    }
+
+    /// Was vom ausgesuchten Gegner bekannt ist, sonst sein Startplatz, solange dort niemand nachgesehen hat
+    fn target_of_rival(&self, from: Vec2) -> Option<Vec2> {
+        let rival = self.rival?;
+        let (_, player) = self.view.others().find(|(id, _)| *id == rival)?;
+        let known = self.enemy_structures().filter(|s| s.owner == rival);
+        let nearest = known
+            .map(|s| s.area.centre())
+            .min_by_key(|p| ((*p - from).length_sq_raw(), self.tie(*p)));
+        nearest.or_else(|| {
+            let mut lookouts = self.lookouts.iter();
+            lookouts
+                .any(|l| l.at == player.start && l.seen.is_none())
+                .then_some(player.start)
+        })
+    }
+
     /// Angriffsziel: das nächste bekannte Gebäude des Gegners, sonst das nächste sichtbare
     /// Fahrzeug oder besetzte Haus. Fehlt jede Spur, geht es dorthin, wo er am ehesten steckt und am längsten niemand
     /// nachgesehen hat.
     fn target(&self, from: Vec2) -> Option<Vec2> {
+        if let Some(target) = self.target_of_rival(from) {
+            return Some(target);
+        }
         let distance = |p: Vec2| ((p - from).length_sq_raw(), self.tie(p));
         let units = self.enemy_units().map(|u| u.pos);
         let hideouts = self.enemy_houses().map(|h| h.area.centre());

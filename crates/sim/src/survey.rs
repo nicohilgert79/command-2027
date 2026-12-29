@@ -150,9 +150,9 @@ pub fn survey(rules: &Rules, text: &str, base: &str) -> Survey {
 
 /// Stellt Lager und zivile Gebäude auf, wie [`World::new`] es tut, und prüft dabei ihren Platz.
 fn place_goals(rules: &Rules, map: &mut Map, survey: &mut Survey) -> Vec<Goal> {
-    let depots = map.depots().iter().map(|at| Goal {
+    let depots = map.depots().iter().map(|(at, facing)| Goal {
         name: "Nachschublager".into(),
-        area: Area::around(*at, DEPOT_SIZE),
+        area: Area::around(*at, facing.turn(DEPOT_SIZE)),
         kind: Kind::Depot,
     });
     let mut goals: Vec<Goal> = depots.collect();
@@ -321,14 +321,14 @@ pub fn trial(
 
 /// Weicht die Zahl der Siege stärker ab, als der Zufall erklärt? `wins` zählt je Startplatz.
 pub fn is_lopsided(wins: &[u32]) -> bool {
+    // Schranken des Chi-Quadrat-Tests für zwei bis acht Startplätze: Darüber liegt eine faire Karte nur in
+    // einem von zwanzig Fällen. In Hundertsteln.
+    const LIMITS: [u32; 7] = [384, 599, 781, 949, 1107, 1259, 1407];
     let total: u32 = wins.iter().sum();
-    let places = Fx::from_num(wins.len().max(1));
-    let expected = Fx::from_num(total) / places;
-    // Zwei Standardabweichungen: So weit daneben liegt ein fairer Platz nur in einem von zwanzig Fällen.
-    let variance = expected * (places - Fx::ONE) / places;
-    let far = |won: &u32| {
-        let off = Fx::from_num(*won) - expected;
-        off * off > variance * 4
+    let (Some(limit), 1..) = (LIMITS.get(wins.len().wrapping_sub(2)), total) else {
+        return false;
     };
-    wins.iter().any(far)
+    let expected = Fx::from_num(total) / Fx::from_num(wins.len());
+    let off = wins.iter().map(|won| Fx::from_num(*won) - expected);
+    off.map(|off| off * off).sum::<Fx>() * 100 > expected * Fx::from_num(*limit)
 }

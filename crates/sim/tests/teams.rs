@@ -8,6 +8,7 @@ use std::sync::Arc;
 use common::{
     build, by, knows, metres, near_base, rules, run_until, scenario, set_count, units_of, with_role,
 };
+use rts_sim::map::Facing;
 use rts_sim::rules::{Faction, Role};
 use rts_sim::scenario::Squad;
 use rts_sim::world::{Event, Order};
@@ -251,4 +252,49 @@ fn eight_computers_fight_until_one_team_is_left() {
     }
     assert!(world.winner().is_some(), "nach {} Ticks", world.tick());
     assert!(fallen.len() >= 4);
+}
+
+/// Bei mehreren Startplätzen steht das Tor der Zentrale zur Kartenmitte, auch nach Osten und Westen.
+#[test]
+fn the_first_gate_opens_towards_the_middle() {
+    let world = world_of(&[0; 8], &[], |s| s.starts = (0..8).collect());
+    let facing = |player| {
+        let mut structures = world.structures().iter();
+        let base = structures.find(|s| s.owner == PlayerId(player)).unwrap();
+        base.facing
+    };
+    assert_eq!(
+        [4, 5, 6, 7].map(facing),
+        [Facing::South, Facing::North, Facing::East, Facing::West]
+    );
+}
+
+/// Unter mehreren nahen Gegnern sucht der Computer nicht jedes Mal denselben aus.
+#[test]
+fn the_computer_does_not_always_pick_the_same_rival() {
+    let mut visited = [false; 3];
+    for seed in 1..=8 {
+        let army = [(Role::MainBattleTank, 12)];
+        let mut world = world_of(&[0, 0, 0], &army, |s| {
+            s.starts = vec![0, 2, 3];
+            s.seed = seed;
+        });
+        let mut computer = Computer::new(PlayerId(0), Difficulty::Medium, Focus::Armour);
+        let starts = [1, 2].map(|p| world.player(PlayerId(p)).unwrap().start);
+        for _ in 0..3 * 60 * rts_sim::TICKS_PER_SECOND {
+            let commands = computer.commands(&world);
+            world.step(&commands);
+            let tanks = with_role(&world, 0, Role::MainBattleTank);
+            let units = world.units().iter().filter(|u| tanks.contains(&u.id));
+            let places: Vec<_> = units.map(|u| u.pos).collect();
+            for (index, start) in starts.iter().enumerate() {
+                let near = |at: &&rts_sim::Vec2| at.is_within(*start, Fx::from_num(120));
+                visited[index + 1] |= places.iter().filter(near).count() >= 4;
+            }
+        }
+        if visited[1] && visited[2] {
+            return;
+        }
+    }
+    panic!("besucht: {visited:?}");
 }

@@ -201,8 +201,9 @@ func _roll(delta: float, field: Battlefield) -> void:
 
 func _rolling_axis() -> Vector3:
 	match kind:
-		"bale": return basis.z
+		"bale", "cable_drum": return basis.z
 		"barrel": return basis.y
+		"trunk": return basis.x
 	return Vector3.ZERO
 
 

@@ -8,6 +8,8 @@ const CELL := 4.0
 ## So weit reicht die Landschaft über die Karte hinaus.
 const MARGIN := 210.0
 const WATER_LEVEL := -0.6
+## So weit reicht das Meer.
+const OFFING := 600.0
 ## Bildpunkte je Zelle für niedergefahrenes Gras.
 const WORN := 4
 
@@ -43,6 +45,10 @@ var forest: Forest
 var props: Props
 var wildlife: Wildlife
 var town: Town
+var backdrop: Backdrop
+## Straßen, die über den Kartenrand hinausführen: Stelle am Rand, Richtung und halbe Breite in Metern
+var exits: Array[Dictionary] = []
+var harbour: Harbour
 ## Schneefall oder Sandschleier, je nach Landschaft auch `null`.
 var weather: Weather
 var show_weather := true:
@@ -93,6 +99,7 @@ func build(map: String) -> void:
 					paths.set_pixel(x, y, Color(1, 0, 0, 0))
 				":":
 					paths.set_pixel(x, y, Color(0, 1, 0, 0))
+	_open_roads(rows, paths)
 	var plots := _plots(rows) if look.crop else ([] as Array[Rect2i])
 	for plot in plots:
 		for y in range(plot.position.y, plot.end.y):
@@ -102,7 +109,7 @@ func build(map: String) -> void:
 	_mask = mask
 	# Straßen bekommen glatte Ränder.
 	paths = _natural(_blurred(paths), 0.8)
-	terrain = Terrain.new(mask, paths, size, MARGIN, look)
+	terrain = Terrain.new(mask, paths, size, MARGIN, look, exits)
 	_built = Image.create(cells.x * WORN, cells.y * WORN, false, Image.FORMAT_RG8)
 	_built_texture = ImageTexture.create_from_image(_built)
 	_shared = {
@@ -116,6 +123,10 @@ func build(map: String) -> void:
 	# Die Häuser ebnen ihren Grund ein, bevor darauf etwas wächst.
 	town = Town.new(self, rows, RtsSimulation.lots(map), hash(map))
 	add_child(town)
+	harbour = Harbour.new(self, rows, hash(map) + 1)
+	add_child(harbour)
+	backdrop = Backdrop.new(self, _is_free_beyond, hash(map) + 2)
+	add_child(backdrop)
 	_add_rocks(rocks)
 	_add_trees(mask, cells, wooded)
 	var kept := _kept_free(rows)
@@ -149,6 +160,57 @@ func ground(x: float, z: float) -> Vector3:
 func is_wet(at: Vector3) -> bool:
 	var spot := Vector2i(Vector2(at.x, at.z) / size * Vector2(_mask.get_size()))
 	return at.y < WATER_LEVEL and Rect2i(Vector2i.ZERO, _mask.get_size()).has_point(spot) and _mask.get_pixelv(spot).r > 0.5
+
+
+## Liegt die Stelle jenseits der Karte im Meer oder See?
+func is_offshore(at: Vector2) -> bool:
+	var extent := _mask.get_size()
+	return _mask.get_pixelv(Vector2i(at / size * Vector2(extent)).clamp(Vector2i.ZERO, extent - Vector2i.ONE)).r > 0.05
+
+
+## Führt dort jenseits der Karte eine Straße oder ein Gleis entlang? `spare` ist der Abstand, den es braucht.
+func is_on_way(at: Vector2, spare := 0.0) -> bool:
+	return town.is_on_line(at, spare) or exits.any(func(exit: Dictionary) -> bool: return _beside(exit, at) < 4.0 + spare)
+
+
+## Abstand zum Rand einer Straße, die die Karte verlässt
+static func _beside(exit: Dictionary, at: Vector2) -> float:
+	var off := at - (exit.from as Vector2)
+	return absf(off.cross(exit.way)) - exit.half if off.dot(exit.way) > 0.0 else INF
+
+
+## Findet die Straßen, die den Kartenrand queren, und kennzeichnet sie in `paths`. Was am Rand
+## entlangführt, endet dort.
+func _open_roads(rows: PackedStringArray, paths: Image) -> void:
+	const WIDEST := 4
+	exits.clear()
+	var extent := Vector2i(rows[0].length(), rows.size())
+	for way: Vector2i in [Vector2i.UP, Vector2i.DOWN, Vector2i.LEFT, Vector2i.RIGHT]:
+		var along := Vector2i(absi(way.y), absi(way.x))
+		var corner := (extent - Vector2i.ONE) * way.max(Vector2i.ZERO)
+		var run: Array[Vector2i] = []
+		for i in extent[along.max_axis_index()] + 1:
+			var cell := corner + along * i
+			if cell.x < extent.x and cell.y < extent.y and rows[cell.y][cell.x] == "=" and rows[cell.y - way.y][cell.x - way.x] == "=":
+				run.append(cell)
+				continue
+			if not run.is_empty() and run.size() <= WIDEST:
+				for piece in run:
+					paths.set_pixelv(piece, Color(1, 0, 0, 1))
+					paths.set_pixelv(piece - way, Color(1, 0, 0, 1))
+				var middle := (Vector2(run[0] + run[-1]) + Vector2.ONE + Vector2(way)) * CELL / 2.0
+				exits.append({from = middle, way = Vector2(way), half = run.size() * CELL / 2.0})
+			run.clear()
+
+
+## Darf dort eine Kulisse stehen? Windräder gibt es auch auf See, aber nicht auf halbem Weg.
+func _is_free_beyond(at: Vector2, floats: bool, reach: float) -> bool:
+	if is_on_way(at, reach):
+		return false
+	var wet := 0
+	for side: Vector2 in [Vector2.ZERO, Vector2(24, 0), Vector2(-24, 0), Vector2(0, 24), Vector2(0, -24)]:
+		wet += int(is_offshore(at + side))
+	return wet == 0 or floats and wet == 5
 
 
 ## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht.
@@ -264,6 +326,7 @@ func _add_ground() -> void:
 	material.set_shader_parameter("tints", PackedColorArray(look.tints))
 	material.set_shader_parameter("sizes", PackedFloat32Array(look.sizes))
 	material.set_shader_parameter("wetness", look.wetness)
+	material.set_shader_parameter("snow_line", look.get("snow_line", 1000.0))
 	_add_plane("Boden", size + Vector2.ONE * MARGIN * 2.0, 0.0, Terrain.STEP, material)
 
 
@@ -272,7 +335,9 @@ func _add_water() -> void:
 	material.set_shader_parameter("deep", look.water_deep)
 	material.set_shader_parameter("shallow", look.water_shallow)
 	material.set_shader_parameter("floes", look.floes)
-	var plane := _add_plane("Wasser", size + Vector2(0.0, MARGIN * 2.0), WATER_LEVEL, 60.0, material)
+	var swell: float = look.get("swell", 0.0)
+	material.set_shader_parameter("swell", swell)
+	var plane := _add_plane("Wasser", size + Vector2.ONE * (OFFING if swell > 0.0 else MARGIN) * 2.0, WATER_LEVEL, 60.0, material)
 	plane.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
 
@@ -335,10 +400,11 @@ func _add_trees(mask: Image, cells: Vector2i, wooded: Array[Vector2i]) -> void:
 		var at := Vector2(
 			_random.randf_range(-MARGIN, size.x + MARGIN), _random.randf_range(-MARGIN, size.y + MARGIN)
 		)
-		if area.has_point(at) or town.is_on_line(at) or density.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
+		if area.has_point(at) or is_on_way(at) or backdrop.covers(at) or density.get_noise_2dv(at) < _random.randf_range(-0.2, 0.25):
 			continue
-		var edge := Vector2i(at / size * Vector2(mask.get_size())).clamp(Vector2i.ZERO, mask.get_size() - Vector2i.ONE)
-		if mask.get_pixelv(edge).r > 0.05:
+		if is_offshore(at):
+			continue
+		if terrain.at(at.x, at.y) > look.get("snow_line", 1000.0) - 14.0:
 			continue
 		places.append(_tree_place(at, _random.randf_range(0.72, 1.25)))
 	var meshes := _plant_meshes(look.trees, 3)
@@ -398,7 +464,7 @@ func _kept_free(rows: PackedStringArray) -> Dictionary[Vector2i, bool]:
 	var kept: Dictionary[Vector2i, bool] = {}
 	for y in rows.size():
 		for x in rows[y].length():
-			var radius: int = {"$": 4, "o": 4, "1": 9, "2": 9, "K": 6, "F": 5, "E": 7, "B": 7}.get(rows[y][x], 0)
+			var radius: int = 9 if rows[y][x] in "12345678" else {"$": 4, "%": 4, "o": 4, "K": 6, "F": 5, "E": 7, "B": 7}.get(rows[y][x], 0)
 			for j in range(-radius, radius + 1) if radius else []:
 				for i in range(-radius, radius + 1):
 					if i * i + j * j <= radius * radius:

@@ -26,6 +26,8 @@ var lines: Array[Dictionary] = []
 var served: Dictionary[Vector2i, bool] = {}
 ## Stellplätze auf den Parkplätzen, vorne ist +x.
 var bays: Array[Transform3D] = []
+## Stellplätze für Container, wo `look.yard` sie verlangt, vorne ist +x.
+var stacks: Array[Transform3D] = []
 
 var _field: Battlefield
 var _rows: PackedStringArray
@@ -62,7 +64,11 @@ func _init(field: Battlefield, rows: PackedStringArray, lots: Array[Dictionary],
 				var area := _whole(rows, cell)
 				for i in area.get_area():
 					used[area.position + Vector2i(i % area.size.x, i / area.size.x)] = true
-				_mark_bays(Rect2(Vector2(area.position) * Battlefield.CELL, Vector2(area.size) * Battlefield.CELL))
+				var ground := Rect2(Vector2(area.position) * Battlefield.CELL, Vector2(area.size) * Battlefield.CELL)
+				if field.look.get("yard", "") == "container":
+					_mark_stacks(ground)
+				else:
+					_mark_bays(ground)
 			elif symbol in ["h", "H"]:
 				gardens.append((Vector2(cell) + Vector2(_random.randf(), _random.randf())) * Battlefield.CELL)
 	for y in rows.size():
@@ -153,6 +159,27 @@ func _mark_bays(area: Rect2) -> void:
 	_lay(lines, _line(Vector2(0.12, BAY.y)))
 
 
+## Blöcke aus je drei Reihen Containern. Dazwischen und ringsum bleibt Platz zum Fahren.
+func _mark_stacks(area: Rect2) -> void:
+	const BOX := Vector2(6.9, 2.75)
+	const LANE := 7.0
+	const EDGE := 4.5
+	var is_wide := area.size.x >= area.size.y
+	var extent := (area.size if is_wide else Vector2(area.size.y, area.size.x)) - Vector2.ONE * EDGE * 2.0
+	var columns := int(extent.x / BOX.x)
+	for block in int((extent.y + LANE) / (BOX.y * 3.0 + LANE)) + 1:
+		for row in 3:
+			var y := block * (BOX.y * 3.0 + LANE) + (row + 0.5) * BOX.y
+			if y + BOX.y / 2.0 > extent.y:
+				return
+			for i in columns:
+				if columns > 5 and i % 5 == 4:
+					continue
+				var at := Vector2(EDGE + (i + 0.5) * extent.x / columns, EDGE + y)
+				var spot := area.position + (at if is_wide else Vector2(at.y, at.x))
+				stacks.append(Transform3D(Basis(Vector3.UP, 0.0 if is_wide else PI / 2.0), _field.ground(spot.x, spot.y)))
+
+
 static func _line(size: Vector2) -> Mesh:
 	var line := BoxMesh.new()
 	line.size = Vector3(size.x, 0.05, size.y)
@@ -220,10 +247,10 @@ func line_to(at: Vector2) -> Dictionary:
 
 
 ## Verläuft hier die Strecke eines Zugs?
-func is_on_line(at: Vector2) -> bool:
+func is_on_line(at: Vector2, spare := 0.0) -> bool:
 	return lines.any(func(line: Dictionary) -> bool:
 		var off := at - (line.from as Vector2)
-		return absf(off.cross(line.way)) < 7.0 and off.dot(line.way) < line.open)
+		return absf(off.cross(line.way)) < 7.0 + spare and off.dot(line.way) < line.open)
 
 
 func _add_rails(rows: PackedStringArray) -> void:

@@ -283,6 +283,10 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Relief gibt es nur im Bild: `Terrain` berechnet Höhen, `terrain.gdshaderinc` verteilt daraus und aus
   Rauschen sieben fotografierte Bodenschichten, dazu in der Steppe Äcker und Getreide. Fahrzeuge neigen sich mit dem Hang, unter Gebäuden wird der
   Boden eingeebnet.
+- **Kartenrand:** Straßen, die ihn queren, laufen draußen in einem Tal weiter (`Battlefield.exits`), Wald und Fels verlieren sich.
+  `Backdrop` stellt Windräder, Kühltürme, Schornsteine und Hochhäuser dorthin und blendet aus, was zwischen Kamera und Spielfeld geriete.
+- **Hafen:** Wo ein Parkplatz (`P`) an Wasser grenzt, baut `Harbour` einen Kai, je nach Platz mit Kränen, Frachtern oder Kuttern, an
+  der Küste dazu Tonnen und einen Leuchtturm. Für die Regeln bleibt das Wasser, deshalb steht alles dort, wo niemand hinkommt.
 - **Modelle** entstehen im Code (`MeshKit` und die Klassen mit der Endung `Factory`, dazu `Flora`). Für beide
   Fraktionen einer Partie werden sie vor dem Start gebaut. `MeshKit` schreibt in
   die Eckenfarbe, wo Kanten und wo der Boden sind. Damit zeichnet `paint.gdshader` Abrieb, Schlamm, Tarnmuster
@@ -369,8 +373,11 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Zielen. Fehler verhindern eine Partie, Hinweise nennen Startplätze, die es deutlich weiter haben als der beste. Dieselbe
   Prüfung müssen alle mitgelieferten Karten ohne Hinweis bestehen.
 - **Fairness:** `survey::trial` lässt Computer mit gleicher Nation gegeneinander spielen und wechselt dabei Nation,
-  Schwerpunkt und Reihenfolge. Die Brücke verteilt die Partien auf die Hälfte der Kerne (`trials.rs`). Auffällig ist ein
-  Platz erst ab zwei Standardabweichungen.
+  Schwerpunkt und Reihenfolge. Die Brücke verteilt die Partien auf die Hälfte der Kerne (`trials.rs`). Auffällig ist eine
+  Verteilung erst, wenn der Zufall sie nur in einem von zwanzig Fällen erklärt (Chi-Quadrat-Test).
+- **Mitgelieferte Karten** zeichnet zum Teil `art/maps.py`. Ein Ausschnitt wird mehrfach gedreht oder gespiegelt, danach prüft
+  `rts-headless survey` alle Karten und lässt auf Wunsch Partien laufen. Bei sechs und acht Startplätzen gleichen sich nicht alle
+  Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich gegenüber.
 - **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
 
 ## Computergegner
@@ -406,7 +413,9 @@ mitfahren. Steht sein Sammelplatz in einer Ortschaft, verschanzen sich Trupps in
 
 Alles, was er sucht oder vergleicht, muss von beiden Kartenhälften aus gleich aussehen: Bei Gleichstand entscheidet
 `tie`, das Suchraster liegt mittig, und auch die Wegsuche zählt in der unteren Hälfte rückwärts. Sonst gewinnt auf einer
-symmetrischen Karte ein Startplatz häufiger als der andere.
+symmetrischen Karte ein Startplatz häufiger als der andere. Ab drei Startplätzen gibt es keine zwei Hälften mehr. Dort zählt `tie`
+von der eigenen Basis aus, vorne zuerst, dann eine ausgeloste Seite, und die Tore zeigen in alle vier Richtungen zum Gegner.
+Ausgelost ist dort auch, ob er vor dem zweiten Nachschubzentrum nach Öl bohrt.
 
 Zivile Gebäude besetzt er mit Trupps seiner Reserve (`computer/landmark.rs`), auf „Leicht“ eines, auf „Mittel“ zwei und
 auf „Schwer“ alle, die er halten kann. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“
@@ -444,7 +453,8 @@ Flugabwehr auf.
 Vom Schwerpunkt hängt auch ab, welchen Entwicklungsweg er zuerst geht. Schläge führt er dorthin, wo sie nach
 seiner Kenntnis am meisten zerstören.
 
-**Mehrere Gegner:** Er greift den nächsten an, der noch lebt. Lager bei Verbündeten gelten als besetzt. Wird ein Verbündeter
+**Mehrere Gegner:** Für jede Angriffswelle sucht er sich unter den nahen Gegnern einen aus (`pick_rival`). Griffe er immer den nächsten
+an, bekämen manche Startplätze nie Besuch. Lager bei Verbündeten gelten als besetzt. Wird ein Verbündeter
 in seiner Basis angegriffen, schickt er ihm die Truppe, die gerade zu Hause steht (`plight_of_ally`). Wer reich ist,
 beschenkt alle fünfzehn Sekunden den ärmsten Verbündeten (`share`).
 

@@ -22,7 +22,8 @@ const SMALLEST := 48
 const LARGEST := 256
 const MOST_STARTS := 8
 const MOST_STEPS := 80
-const DEFAULT_SIZES: Dictionary[String, Vector2i] = {"$": Vector2i(5, 3), "o": Vector2i(5, 5), "h": Vector2i(3, 3), "H": Vector2i(3, 3), "R": Vector2i(7, 6), "T": Vector2i(7, 6)}
+## `%` ist ein Lager, das hochkant steht. Im Entwurf heißt es wie jedes andere `$`.
+const DEFAULT_SIZES: Dictionary[String, Vector2i] = {"$": Vector2i(5, 3), "%": Vector2i(3, 5), "o": Vector2i(5, 5), "h": Vector2i(3, 3), "H": Vector2i(3, 3), "R": Vector2i(7, 6), "T": Vector2i(7, 6)}
 
 var size := Vector2i(104, 72)
 var title := "Neue Karte"
@@ -77,7 +78,7 @@ func read(map: String) -> bool:
 			if symbol.is_valid_int():
 				starts[symbol] = {symbol = "1", area = area_at("1", Vector2i(x, y))}
 			elif symbol not in GROUND and symbol not in HOUSES:
-				objects.append({symbol = symbol, area = area_at(symbol, Vector2i(x, y))})
+				objects.append({symbol = "$" if symbol == "%" else symbol, area = area_at(symbol, Vector2i(x, y))})
 	for lot in RtsSimulation.lots(map):
 		objects.append({symbol = lot.symbol, area = lot.cells})
 	var numbers := starts.keys()
@@ -102,6 +103,8 @@ func write() -> String:
 		if symbol == "1":
 			number += 1
 			symbol = str(number)
+		elif symbol == "$" and area.size.y > area.size.x:
+			symbol = "%"
 		var at := centre_of(area)
 		cells[at.y * size.x + at.x] = symbol.unicode_at(0)
 	var lines := PackedStringArray(["!name " + title.strip_edges(), "!landscape " + landscape])
@@ -157,14 +160,15 @@ func allows(wanted: Mirror) -> bool:
 	return size.x == size.y or wanted not in [Mirror.TURN_FOUR, Mirror.EIGHT]
 
 
-## Die Fläche selbst und alle ihre Spiegelbilder. Gebäude drehen sich dabei nicht.
-func images(area: Rect2i) -> Array[Rect2i]:
+## Die Fläche selbst und alle ihre Spiegelbilder. Von den Objekten drehen sich nur Lager mit.
+func images(area: Rect2i, symbol := "") -> Array[Rect2i]:
 	var across := func(r: Rect2i) -> Rect2i: return Rect2i(size.x - r.end.x, r.position.y, r.size.x, r.size.y)
 	var down := func(r: Rect2i) -> Rect2i: return Rect2i(r.position.x, size.y - r.end.y, r.size.x, r.size.y)
 	var quarter := func(r: Rect2i) -> Rect2i:
 		# Doppelt gerechnet, damit auch die Mitte zwischen zwei Zellen genau stimmt
 		var middle := r.position * 2 + r.size
-		return Rect2i((Vector2i(size.y * 2 - middle.y, middle.x) - r.size) / 2, r.size)
+		var extent := Vector2i(r.size.y, r.size.x) if symbol == "$" else r.size
+		return Rect2i((Vector2i(size.y * 2 - middle.y, middle.x) - extent) / 2, extent)
 	var found: Array[Rect2i] = [area]
 	match mirror if allows(mirror) else Mirror.TURN:
 		Mirror.LEFT_RIGHT:
@@ -232,7 +236,7 @@ func patch_around(start: Vector2i) -> Array[Vector2i]:
 ## Stellt ein Objekt und seine Spiegelbilder auf und räumt ihnen Platz frei. `at` ist die Zelle seines Zeichens.
 ## Liefert, was dagegen spricht, sonst einen leeren Text.
 func place(symbol: String, at: Vector2i) -> String:
-	var areas := images(_inside(area_at(symbol, at), symbol))
+	var areas := images(_inside(area_at(symbol, at), symbol), symbol)
 	if symbol == "1" and count("1") + areas.size() > MOST_STARTS:
 		return "Mehr als acht Startplätze gehen nicht."
 	for i in areas.size():
@@ -258,7 +262,7 @@ func place(symbol: String, at: Vector2i) -> String:
 ## Räumt das Objekt und seine Spiegelbilder weg.
 func remove(index: int) -> void:
 	var symbol: String = objects[index].symbol
-	var areas := images(objects[index].area)
+	var areas := images(objects[index].area, symbol)
 	objects = objects.filter(func(object: Dictionary) -> bool: return object.symbol != symbol or object.area not in areas)
 	_guard_objects()
 	repainted.emit([] as Array[Vector2i])

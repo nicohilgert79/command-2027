@@ -19,7 +19,7 @@ use crate::world::{PlayerCommand, PlayerId, TICKS_PER_SECOND, World};
 
 /// Erhöhen, sobald sich der Aufbau des Zustands oder das Verhalten der Simulation ändert. Ältere
 /// Spielstände lassen sich danach nicht mehr laden.
-const FORMAT: u32 = 2;
+const FORMAT: u32 = 3;
 /// Damit beginnt jede Datei.
 const MAGIC: [u8; 4] = *b"C2KG";
 /// Ticks zwischen zwei Messungen der Truppenstärke

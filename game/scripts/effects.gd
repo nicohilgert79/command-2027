@@ -86,6 +86,8 @@ func reset() -> void:
 	_sources.clear()
 	battlefield.props.effects = self
 	battlefield.town.effects = self
+	for mouth in battlefield.backdrop.smoke:
+		_steam(battlefield.backdrop, mouth.at, mouth.size)
 	battlefield.wildlife.effects = self
 	for swarm: Swarm in [_marks, _craters]:
 		swarm.material_override = battlefield.shaded(preload("res://scripts/mark.gdshader"))
@@ -658,6 +660,12 @@ func chimney(node: Node3D, at: Vector3) -> void:
 	_add_source(node, at, INF, 0.4, func(spot: Vector3) -> void:
 		if node.get_meta("working", true):
 			_puff(_smoke, spot, Vector3(0, 2.6, 0) + _any(0.25), Vector2(1.1, 5.0), randf_range(4.0, 6.0), 0.35, 0.8, Color(0.82, 0.82, 0.82, 0.3)))
+
+
+## Dampf aus einem Kühlturm oder Schlot in der Ferne
+func _steam(node: Node3D, at: Vector3, size: float) -> void:
+	_add_source(node, at, INF, 0.55, func(spot: Vector3) -> void:
+		_puff(_smoke, spot + _any(size * 0.5), Vector3(1.6, 3.4, 0.9) + _any(0.4), Vector2(1.6, 4.6) * size, randf_range(7.0, 10.0), 0.12, 0.7, Color(0.86, 0.86, 0.85, 0.36)))
 
 
 ## Fackel einer Raffinerie, solange es `node` gibt

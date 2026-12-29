@@ -521,8 +521,8 @@ impl World {
             rules,
             map,
         };
-        for pos in world.map.depots().to_vec() {
-            world.add_depot(pos, scenario.depot_boxes)?;
+        for (pos, facing) in world.map.depots().to_vec() {
+            world.add_depot(pos, facing, scenario.depot_boxes)?;
         }
         world.add_landmarks()?;
         world.add_houses()?;
@@ -585,13 +585,10 @@ impl World {
     }
 
     /// Das Tor der ersten Zentrale zeigt zur Mitte der Karte, sonst hätte es ein Startplatz weiter als
-    /// der andere.
+    /// der andere. Liegen sich nur zwei gegenüber, genügen Norden und Süden.
     pub(crate) fn gate_of(map: &Map, start: Vec2) -> Facing {
-        if map.centre().y < start.y {
-            Facing::North
-        } else {
-            Facing::South
-        }
+        let way = map.centre() - start;
+        Facing::towards(way, map.starts().len() > 2 && way.x.abs() > way.y.abs())
     }
 
     fn new_id(&mut self) -> EntityId {

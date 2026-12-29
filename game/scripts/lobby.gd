@@ -167,12 +167,12 @@ func _add_seats() -> void:
 	line.add_theme_constant_override("separation", 6)
 	column.add_child(line)
 	line.add_child(Menu.note("Teams:"))
-	for preset: Array in [["Jeder für sich", func(_i: int) -> int: return 0], ["Zwei Teams", func(i: int) -> int: return i % 2 + 1], ["Alle gegen mich", func(i: int) -> int: return 1 if i == 0 else 2]]:
+	for preset: Array in [["Jeder für sich", _set_teams.bind(func(_i: int) -> int: return 0)], ["Zwei Teams", _split], ["Alle gegen mich", _set_teams.bind(func(i: int) -> int: return 1 if i == 0 else 2)]]:
 		var button := Button.new()
 		button.text = preset[0]
 		button.focus_mode = Control.FOCUS_NONE
 		button.add_theme_font_size_override("font_size", 15)
-		button.pressed.connect(_set_teams.bind(preset[1]))
+		button.pressed.connect(preset[1])
 		line.add_child(button)
 	var money := HBoxContainer.new()
 	money.add_theme_constant_override("separation", 6)
@@ -366,6 +366,30 @@ func _set_teams(rule: Callable) -> void:
 	_refresh()
 
 
+## Zwei Teams, deren Spieler nebeneinander beginnen. Der eigene Startplatz bleibt.
+func _split() -> void:
+	var cells := Landscapes.starts(Landscapes.read(_card.map))
+	var rows := Landscapes.rows(Landscapes.read(_card.map))
+	var middle := Vector2(rows[0].length(), rows.size()) / 2.0
+	var ring := range(_card.places)
+	ring.sort_custom(func(a: int, b: int) -> bool: return (Vector2(cells[a]) - middle).angle() < (Vector2(cells[b]) - middle).angle())
+	var first := maxi(ring.find(seats[0].start), 0)
+	var playing := seats.filter(_plays)
+	var taken: Array[int] = []
+	for i in playing.size():
+		# Das zweite Team sitzt dem ersten genau gegenüber.
+		@warning_ignore("integer_division")
+		var step := i / 2 + (ceili(ring.size() / 2.0) if i % 2 else 0)
+		playing[i].team = i % 2 + 1
+		playing[i].start = ring[(first + step) % ring.size()]
+		taken.append(playing[i].start)
+	var left := ring.filter(func(place: int) -> bool: return place not in taken)
+	for seat in seats:
+		if seat not in playing:
+			seat.start = left.pop_back()
+	_refresh()
+
+
 func _draw_preview() -> void:
 	var colors: Array[Color] = []
 	for place in _card.places:
@@ -389,12 +413,19 @@ func _on_preview_input(event: InputEvent) -> void:
 
 
 func _request_start() -> void:
+	# Große Karten brauchen einige Sekunden. Das soll dastehen, bevor das Bild so lange stillsteht.
+	_start.text = "Karte wird aufgebaut …"
+	_start.disabled = true
+	if DisplayServer.get_name() != "headless":
+		await RenderingServer.frame_post_draw
 	var memory := ConfigFile.new()
 	memory.set_value("gefecht", "karte", _card.map)
 	memory.set_value("gefecht", "plaetze", seats)
 	memory.set_value("gefecht", "nachschub", supplies)
 	memory.save(file)
 	start_requested.emit(_card.map, resolve(), SUPPLIES[supplies])
+	_start.text = "Gefecht beginnen"
+	_start.disabled = _problem.visible
 
 
 ## Holt die letzte Aufstellung zurück und nennt ihre Karte. Passt etwas nicht, bleibt es bei der Vorgabe.

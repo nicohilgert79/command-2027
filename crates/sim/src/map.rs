@@ -172,6 +172,16 @@ impl Facing {
     /// Der Reihe nach, wie sie sich beim Drehen im Uhrzeigersinn ergeben.
     pub const ALL: [Self; 4] = [Self::South, Self::West, Self::North, Self::East];
 
+    /// Richtung, in die `way` ungefähr zeigt, entweder nach Osten und Westen oder nach Norden und Süden
+    pub fn towards(way: Vec2, is_sideways: bool) -> Self {
+        match (is_sideways, way.x < 0, way.y < 0) {
+            (true, true, _) => Self::West,
+            (true, false, _) => Self::East,
+            (false, _, true) => Self::North,
+            (false, _, false) => Self::South,
+        }
+    }
+
     pub fn angle(self) -> Angle {
         Angle::from_degrees(match self {
             Self::South => 90,
@@ -347,7 +357,7 @@ pub struct Map {
     /// Kette im Felsen steht.
     blocked: [Vec<bool>; 3],
     starts: Vec<Vec2>,
-    depots: Vec<Vec2>,
+    depots: Vec<(Vec2, Facing)>,
     oil_fields: Vec<Vec2>,
     /// Zivile Gebäude mit ihrem Buchstaben
     landmarks: Vec<(char, Vec2)>,
@@ -399,8 +409,13 @@ impl Map {
             }
             for (x, symbol) in row.chars().enumerate() {
                 terrain.push(match symbol {
-                    '$' => {
-                        depots.push(cell_centre((x as i32, y as i32)));
+                    '$' | '%' => {
+                        let facing = if symbol == '$' {
+                            Facing::South
+                        } else {
+                            Facing::East
+                        };
+                        depots.push((cell_centre((x as i32, y as i32)), facing));
                         Terrain::Ground
                     }
                     'o' => {
@@ -647,7 +662,7 @@ impl Map {
     }
 
     /// Mittelpunkte der Nachschublager.
-    pub fn depots(&self) -> &[Vec2] {
+    pub fn depots(&self) -> &[(Vec2, Facing)] {
         &self.depots
     }
 

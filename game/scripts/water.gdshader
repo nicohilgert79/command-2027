@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Fluss: Tiefe aus der Karte, treibende Wellen aus mehreren Lagen Rauschen, Schaum am Ufer.
+// Fluss, See und Meer: Tiefe aus der Karte, treibende Wellen aus mehreren Lagen Rauschen, Schaum am Ufer.
 shader_type spatial;
 render_mode depth_draw_opaque;
 
@@ -10,6 +10,8 @@ uniform vec3 deep : source_color = vec3(0.03, 0.08, 0.08);
 uniform vec3 shallow : source_color = vec3(0.13, 0.2, 0.16);
 // Anteil der Fläche unter Eisschollen
 uniform float floes = 0.0;
+// Seegang: lange Wellen, die am Strand auslaufen
+uniform float swell = 0.0;
 
 varying vec2 world;
 
@@ -19,7 +21,8 @@ void vertex() {
 
 float waves(vec2 at) {
 	vec2 flow = vec2(0.15, 1.0) * TIME;
-	return texture(noise_map, at / 17.0 + flow * 0.021).r * 0.55
+	float sea = swell > 0.0 ? texture(noise_map, at / 71.0 + vec2(0.7, 1.0) * TIME * 0.009).r * swell * 2.6 : 0.0;
+	return sea + texture(noise_map, at / 17.0 + flow * 0.021).r * 0.55
 		+ texture(noise_map, at / 7.3 - flow.yx * vec2(0.03, -0.05)).g * 0.3
 		+ texture(noise_map, at / 2.9 + flow * 0.09).b * 0.15;
 }
@@ -60,7 +63,9 @@ void fragment() {
 	vec3 normal = normalize(vec3(-slope.x * 0.55, 1.0, -slope.y * 0.55));
 	NORMAL = normalize((VIEW_MATRIX * vec4(normal, 0.0)).xyz);
 
-	float edge = 1.0 - smoothstep(0.3, 0.5, water);
+	// Bei Seegang läuft die Brandung in Zügen auf den Strand.
+	float surge = swell * 0.13 * sin(TIME * 0.7 + texture(noise_map, world / 90.0).g * 14.0);
+	float edge = 1.0 - smoothstep(0.3, 0.5 + swell * 0.12, water + surge);
 	float bubbles = texture(noise_map, world / 3.1 + vec2(0.0, TIME * 0.05)).b;
 	float foam = smoothstep(0.5, 0.75, bubbles + edge * 0.3 - 0.12) * edge * 0.45;
 	vec3 color = mix(shallow, deep, depth);

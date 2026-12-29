@@ -296,8 +296,9 @@ fn computer_scouts_for_more_depots() {
     for _ in 0..limit {
         let commands = computer.commands(&world);
         world.step(&commands);
+        let places = world.map().depots().iter().map(|(at, _)| at);
         let is_far = |at: &&Vec2| !at.is_within(world.map().starts()[0], Fx::from_num(120));
-        let depots = world.map().depots().iter().filter(is_far);
+        let depots = places.filter(is_far);
         discovered = depots.filter(|at| view(&world).has_explored(**at)).count();
     }
     assert!(discovered >= 1);

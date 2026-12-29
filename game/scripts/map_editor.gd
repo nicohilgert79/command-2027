@@ -11,12 +11,15 @@ signal saved
 
 const SIZE_NAMES: Array[String] = ["Klein, für zwei", "Mittel, für drei oder vier", "Groß, für vier bis sechs", "Riesig, für acht"]
 const SIZES: Array[Vector2i] = [Vector2i(104, 72), Vector2i(136, 104), Vector2i(168, 136), Vector2i(192, 192)]
-const LANDSCAPES: Dictionary[String, String] = {"temperate": "Mitteleuropa", "steppe": "Steppe", "desert": "Wüste", "arctic": "Nordland"}
+const LANDSCAPES: Dictionary[String, String] = {
+	"temperate": "Mitteleuropa", "steppe": "Steppe", "desert": "Wüste", "arctic": "Nordland", "coast": "Küste", "alpine": "Hochgebirge",
+	"industrial": "Industriegebiet", "suburb": "Vorstadt",
+}
 const GROUND_NAMES: Dictionary[String, String] = {
 	".": "Boden", "f": "Wald", "^": "Hügel", "~": "Wasser", "#": "Fels", ":": "Schlamm", "=": "Straße", "P": "Parkplatz", "g": "Gleise",
 }
 ## So heißt der weiche Boden anderswo.
-const SOFT_NAMES: Dictionary[String, String] = {"desert": "Loser Sand", "arctic": "Tiefschnee"}
+const SOFT_NAMES: Dictionary[String, String] = {"desert": "Loser Sand", "arctic": "Tiefschnee", "coast": "Strand", "alpine": "Geröll", "industrial": "Schlacke"}
 const OBJECT_NAMES: Dictionary[String, String] = {"1": "Startplatz", "$": "Lager", "o": "Ölfeld", "h": "Wohnhaus", "H": "Wohnblock", "R": "Rathaus", "T": "Tankstelle"}
 const GROUND_HINTS: Dictionary[String, String] = {
 	".": "Freies Feld, hier lässt sich bauen.", "f": "Tarnt und schützt, bremst Fahrzeuge. Bauen geht hier nicht.", "^": "Bringt Sicht und Reichweite.",

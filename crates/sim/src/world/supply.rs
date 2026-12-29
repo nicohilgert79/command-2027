@@ -13,6 +13,7 @@ use crate::rules::{DataError, Role, Rules};
 /// Wert einer Kiste.
 pub const BOX_VALUE: u32 = 75;
 /// Breite und Tiefe eines Lagers in Zellen.
+/// Breite und Tiefe in Zellen. Auf der Karte kann ein Lager auch hochkant stehen.
 pub const DEPOT_SIZE: (i32, i32) = (5, 3);
 const LOAD_TICKS_PER_BOX: u32 = TICKS_PER_SECOND;
 const UNLOAD_TICKS: u32 = 2 * TICKS_PER_SECOND;
@@ -30,8 +31,13 @@ pub struct Depot {
 }
 
 impl World {
-    pub(super) fn add_depot(&mut self, at: Vec2, boxes: u32) -> Result<(), DataError> {
-        let area = Area::around(at, DEPOT_SIZE);
+    pub(super) fn add_depot(
+        &mut self,
+        at: Vec2,
+        facing: Facing,
+        boxes: u32,
+    ) -> Result<(), DataError> {
+        let area = Area::around(at, facing.turn(DEPOT_SIZE));
         if boxes == 0 || !self.map.is_buildable(area) {
             return Err(DataError(format!(
                 "Nachschublager bei {} m, {} m ist leer oder hat zu wenig Platz",

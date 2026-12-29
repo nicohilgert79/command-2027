@@ -24,7 +24,7 @@ func _init(map: String) -> void:
 	for y in rows.size():
 		for x in rows[y].length():
 			var at := (Vector2(x, y) + Vector2.ONE / 2.0) / extent
-			if rows[y][x] == "$":
+			if rows[y][x] in "$%":
 				_depots.append(at)
 			elif rows[y][x] == "o":
 				_oil_fields.append(at)

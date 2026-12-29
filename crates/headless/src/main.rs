@@ -4,6 +4,8 @@
 //! `determinism` gibt regelmäßig die Prüfsumme des Spielzustands aus. Die Ausgabe muss auf
 //! Windows, macOS und Linux Zeichen für Zeichen gleich sein; die CI vergleicht sie.
 
+mod survey;
+
 use std::error::Error;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
@@ -20,17 +22,21 @@ use rts_sim::{
 };
 
 const USAGE: &str = "\
-Aufruf: rts-headless <determinism|bench|duel> [Optionen]
+Aufruf: rts-headless <determinism|bench|duel|survey> [Optionen]
 
   determinism     Prüfsummen für alle Fraktionspaarungen ausgeben
   bench           Rechenzeit pro Tick messen
-  duel            Siegquoten der Fraktionen, wenn der Computer gegen sich selbst spielt
+  duel            Siegquoten der Fraktionen, wenn der Computer gegen sich selbst spielt,
+                  auf allen Karten für zwei
+  survey          Karten prüfen: Fehler, Wege jedes Startplatzes und mit `--matches` auch
+                  Siege je Startplatz
 
   --data PFAD     Verzeichnis mit den Spieldaten (Vorgabe: game/data)
-  --map NAME      Nur diese Karte benutzen (Vorgabe: reihum alle)
+  --map NAME      Nur diese Karte benutzen, auch als Pfad einer Datei (Vorgabe: reihum alle)
   --ticks ZAHL    Länge jeder Partie (Vorgabe: 6000)
   --units ZAHL    Einheiten je Rolle und Spieler (Vorgabe: 3)
-  --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50)
+  --matches ZAHL  Partien je Paarung, Startplatz und Schwierigkeitsgrad bei duel (Vorgabe: 50),
+                  Partien je Karte bei survey (Vorgabe: 0)
   --level NAME    Bei duel nur diesen Schwierigkeitsgrad spielen (Vorgabe: alle)
   --seed ZAHL     Erste Zufallszahl bei duel, für eine unabhängige Stichprobe (Vorgabe: 0)";
 
@@ -40,7 +46,7 @@ struct Options {
     map: Option<String>,
     ticks: u32,
     units: u32,
-    matches: u64,
+    matches: Option<u64>,
     level: Option<Difficulty>,
     seed: u64,
 }
@@ -50,6 +56,7 @@ fn main() -> ExitCode {
         "determinism" => determinism(&options),
         "bench" => bench(&options),
         "duel" => duel(&options),
+        "survey" => check_maps(&options),
         other => Err(format!("unbekannter Modus „{other}“\n\n{USAGE}").into()),
     });
     match result {
@@ -69,7 +76,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
         map: None,
         ticks: 6000,
         units: 3,
-        matches: 50,
+        matches: None,
         level: None,
         seed: 0,
     };
@@ -80,7 +87,7 @@ fn parse_options() -> Result<Options, Box<dyn Error>> {
             "--map" => options.map = Some(value),
             "--ticks" => options.ticks = value.parse()?,
             "--units" => options.units = value.parse()?,
-            "--matches" => options.matches = value.parse::<u64>()?.max(1),
+            "--matches" => options.matches = Some(value.parse::<u64>()?.max(1)),
             "--level" => {
                 let level = Difficulty::ALL.into_iter().find(|d| d.name() == value);
                 options.level = Some(level.ok_or(format!("Schwierigkeitsgrad {value} fehlt"))?);
@@ -97,8 +104,11 @@ fn read(data: &Path, file: &str) -> Result<String, Box<dyn Error>> {
     std::fs::read_to_string(&path).map_err(|e| format!("{}: {e}", path.display()).into())
 }
 
-/// Alle Karten, nach Namen geordnet.
-fn read_maps(options: &Options) -> Result<Vec<Map>, Box<dyn Error>> {
+/// Name und Text aller Karten, nach Namen geordnet.
+fn read_maps(options: &Options) -> Result<Vec<(String, String)>, Box<dyn Error>> {
+    if let Some(path) = options.map.as_ref().filter(|m| m.contains('/')) {
+        return Ok(vec![(path.clone(), read(Path::new(""), path)?)]);
+    }
     let folder = options.data.join("maps");
     let mut names = Vec::new();
     for entry in std::fs::read_dir(&folder).map_err(|e| format!("{}: {e}", folder.display()))? {
@@ -112,11 +122,11 @@ fn read_maps(options: &Options) -> Result<Vec<Map>, Box<dyn Error>> {
         return Err("Karte nicht gefunden".into());
     }
     names.sort_unstable();
-    let load = |name: &String| {
+    let load = |name: String| {
         let text = read(&options.data, &format!("maps/{name}.txt"))?;
-        Ok(Map::from_text(&text)?)
+        Ok((name, text))
     };
-    names.iter().map(load).collect()
+    names.into_iter().map(load).collect()
 }
 
 struct Setup {
@@ -145,17 +155,37 @@ impl Setup {
                 houses: &read(data, "houses.ron")?,
                 projects: &read(data, "projects.ron")?,
             })?),
-            maps: read_maps(options)?,
+            maps: read_maps(options)?
+                .iter()
+                .map(|(_, text)| Map::from_text(text))
+                .collect::<Result<_, _>>()?,
             scenario,
         })
     }
 
     fn world(&self, players: [Faction; 2], seed: u64) -> Result<World, Box<dyn Error>> {
+        let map = &self.maps[seed as usize % self.maps.len()];
+        self.start(map, &players, seed)
+    }
+
+    /// Partie auf dieser Karte, jeder für sich
+    fn start(&self, map: &Map, players: &[Faction], seed: u64) -> Result<World, Box<dyn Error>> {
         let mut scenario = self.scenario.clone();
         scenario.players = players.to_vec();
         scenario.seed = seed;
-        let map = self.maps[seed as usize % self.maps.len()].clone();
-        Ok(World::new(self.rules.clone(), map, &scenario)?)
+        Ok(World::new(self.rules.clone(), map.clone(), &scenario)?)
+    }
+
+    /// Auf der größten Karte spielen so viele Computer, wie dort Platz haben.
+    fn crowd(&self) -> Result<(World, Vec<Computer>), Box<dyn Error>> {
+        let maps = self.maps.iter();
+        let map = maps.max_by_key(|m| m.starts().len());
+        let map = map.ok_or("Karte nicht gefunden")?;
+        let count = map.starts().len();
+        let players: Vec<Faction> = Faction::ALL.into_iter().cycle().take(count).collect();
+        let computers = (0..count as u8).map(PlayerId);
+        let computers = computers.map(|p| Computer::new(p, Difficulty::Hard, Focus::pick(1, p)));
+        Ok((self.start(map, &players, 1)?, computers.collect()))
     }
 }
 
@@ -366,14 +396,26 @@ fn determinism(options: &Options) -> Result<(), Box<dyn Error>> {
                 .map(|player| Computer::new(player, Difficulty::Hard, Focus::pick(seed, player)));
             println!("# {} gegen {}, Computer", a.name(), b.name());
             print_hashes(setup.world([a, b], seed)?, options.ticks, |world| {
-                computers
-                    .iter_mut()
-                    .flat_map(|c| c.commands(world))
-                    .collect()
+                decide(&mut computers, world)
             });
         }
     }
+    let (world, mut computers) = setup.crowd()?;
+    println!("# {} Spieler, Computer", computers.len());
+    print_hashes(world, options.ticks, |world| decide(&mut computers, world));
     Ok(())
+}
+
+fn decide(computers: &mut [Computer], world: &World) -> Vec<PlayerCommand> {
+    let commands = computers.iter_mut().flat_map(|c| c.commands(world));
+    commands.collect()
+}
+
+fn check_maps(options: &Options) -> Result<(), Box<dyn Error>> {
+    let setup = Setup::load(options)?;
+    let scenario = Scenario::from_ron(&read(&options.data, "skirmish.ron")?)?;
+    let matches = options.matches.unwrap_or(0) as u32;
+    survey::run(&setup.rules, &scenario, &read_maps(options)?, matches)
 }
 
 /// Siegquoten, wenn der Computer gegen sich selbst spielt. Jede Paarung spielt gleich oft auf
@@ -382,6 +424,11 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
     let mut setup = Setup::load(options)?;
     // Hier zählt die Startaufstellung des Szenarios, nicht `--units`.
     setup.scenario = Scenario::from_ron(&read(&options.data, "skirmish.ron")?)?;
+    if options.map.is_none() {
+        // Auf großen Karten lägen zwei Startplätze nebeneinander.
+        setup.maps.retain(|map| map.starts().len() == 2);
+    }
+    let matches = options.matches.unwrap_or(50);
     let factions = 0..Faction::ALL.len();
     let pairs: Vec<[usize; 2]> = factions
         .clone()
@@ -398,7 +445,7 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
             loop {
                 let job = next.fetch_add(1, Ordering::Relaxed);
                 let round = (job / pairs.len()) as u64;
-                if round >= options.matches {
+                if round >= matches {
                     return;
                 }
                 let seed = options.seed + round;
@@ -435,12 +482,12 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
                 if a == b {
                     print!("{:>10}", "–");
                 } else {
-                    print!("{:>8} %", 100 * count / (2 * options.matches));
+                    print!("{:>8} %", 100 * count / (2 * matches));
                 }
             }
             let opponents = Faction::ALL.len() as u64 - 1;
             let total: u64 = wins[a].iter().sum();
-            println!("{:>8} %", 100 * total / (2 * options.matches * opponents));
+            println!("{:>8} %", 100 * total / (2 * matches * opponents));
         }
         let mut minutes = minutes.into_inner().unwrap();
         minutes.sort_unstable();
@@ -486,26 +533,41 @@ fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> (Option<Play
 
 fn bench(options: &Options) -> Result<(), Box<dyn Error>> {
     let setup = Setup::load(options)?;
-    let mut world = setup.world([Faction::Usa, Faction::China], 1)?;
+    let world = setup.world([Faction::Usa, Faction::China], 1)?;
     let mut players = RandomPlayer::pair(1);
+    measure(world, options.ticks, |world| commands(&mut players, world));
+    let (world, mut computers) = setup.crowd()?;
+    print!("{} Computer: ", computers.len());
+    measure(world, options.ticks, |world| decide(&mut computers, world));
+    Ok(())
+}
+
+/// Misst die Rechenzeit der Simulation und die der Spieler, getrennt voneinander.
+fn measure(mut world: World, ticks: u32, mut commands: impl FnMut(&World) -> Vec<PlayerCommand>) {
     let count = world.units().len();
-    let mut times = Vec::new();
-    while world.tick() < options.ticks {
-        let commands = commands(&mut players, &world);
+    let mut steps = Vec::new();
+    let mut thoughts = Vec::new();
+    while world.tick() < ticks {
+        let start = Instant::now();
+        let commands = commands(&world);
+        thoughts.push((start.elapsed(), world.tick()));
         let start = Instant::now();
         world.step(&commands);
-        times.push(start.elapsed());
+        steps.push((start.elapsed(), world.tick()));
     }
-    times.sort_unstable();
-    let total: std::time::Duration = times.iter().sum();
     println!(
-        "{count} Einheiten zu Beginn, {} am Ende, {} Ticks: \
-         Mittel {:?}, 99 % unter {:?}, Maximum {:?}",
+        "{count} Einheiten zu Beginn, {} am Ende, {} Ticks",
         world.units().len(),
-        times.len(),
-        total / times.len() as u32,
-        times[times.len() * 99 / 100],
-        times[times.len() - 1]
+        steps.len()
     );
-    Ok(())
+    for (title, mut times) in [("Simulation", steps), ("Spieler", thoughts)] {
+        times.sort_unstable();
+        let total: std::time::Duration = times.iter().map(|(time, _)| time).sum();
+        let (longest, tick) = times[times.len() - 1];
+        println!(
+            "  {title}: Mittel {:?}, 99 % unter {:?}, Maximum {longest:?} in Tick {tick}",
+            total / times.len() as u32,
+            times[times.len() * 99 / 100].0,
+        );
+    }
 }

@@ -12,12 +12,16 @@ uniform vec3 tints[7] : source_color;
 uniform float sizes[7];
 // So nass ist weicher Boden.
 uniform float wetness = 0.0;
+// Ab dieser Höhe in Metern liegt Schnee, nur nicht auf steilem Fels.
+uniform float snow_line = 1000.0;
 
 varying vec2 world;
+varying float level;
 
 void vertex() {
 	world = (MODEL_MATRIX * vec4(VERTEX, 1.0)).xz;
-	VERTEX.y += height(world);
+	level = height(world);
+	VERTEX.y += level;
 }
 
 const mat2 TURN = mat2(vec2(-0.5048, 0.8632), vec2(-0.8632, -0.5048));
@@ -79,6 +83,9 @@ void fragment() {
 	color.rgb *= 1.0 + way.x * (0.16 * smoothstep(0.1, 0.0, abs(middle - 0.76)) - 0.12 * smoothstep(0.45, 0.7, grit));
 
 	color.rgb *= variation(world);
+	float snow = smoothstep(-7.0, 7.0, level - snow_line + (texture(noise_map, world / 61.0).r - 0.5) * 34.0)
+		* smoothstep(0.42, 0.24, 1.0 - slope.y + (grit - 0.5) * 0.12);
+	color.rgb = mix(color.rgb, vec3(0.78, 0.83, 0.9), snow);
 	float puddle = way.y * wetness * smoothstep(0.35, 0.62, texture(noise_map, world / 11.0).b);
 	float wet = max(smoothstep(0.12, 0.42, texture(mask, world / map_size).r), puddle);
 	color.rgb *= 1.0 - 0.45 * wet;

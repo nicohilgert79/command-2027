@@ -7,7 +7,12 @@ extends RefCounted
 ## Buchstaben ziviler Gebäude auf der Karte, wie `symbol` in `landmarks.ron`
 const LANDMARKS := "KFEB"
 const SURFACE := preload("res://scripts/surface.gdshader")
-const MAPS: Array[String] = ["flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt"]
+## Die mitgelieferten Karten, nach der Zahl ihrer Startplätze geordnet. Die für mehr als zwei zeichnet
+## `art/maps.py`.
+const MAPS: Array[String] = [
+	"flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt", "fischerdorf", "alpenpass", "dreilaendereck", "containerhafen", "huettenwerk",
+	"gartenstadt", "oase", "gipfelring", "seenplatte", "kohlenrevier", "vorstadtring", "kornkammer",
+]
 
 ## Hier liegen die Karten des Spielers.
 static var own_folder := "user://karten"
@@ -23,6 +28,11 @@ static var own_folder := "user://karten"
 ##
 ## Kleinkram aus `PropFactory` mit seiner Zahl: `roadside` steht an Straßen, `meadow` auf freiem Feld,
 ## `poles` sind Stromleitungen. `animals` nennt Herden und Schwärme aus `Wildlife`.
+##
+## Nicht jede Landschaft hat: `peaks`, die Höhe der Berge rund um die Karte, und `snow_line`, ab wann darauf
+## Schnee liegt. `swell` ist der Seegang, das Wasser reicht dort bis zum Horizont. `shore` ist Kleinkram am
+## Strand, `lawn` der in den Gärten. `yard` steht statt Autos auf Parkplätzen, und `backdrop` nennt Bauten aus
+## `Backdrop` jenseits des Kartenrands.
 const LOOKS: Dictionary[String, Dictionary] = {
 	"temperate": {
 		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
@@ -111,6 +121,97 @@ const LOOKS: Dictionary[String, Dictionary] = {
 		sky_top = Color(0.3, 0.42, 0.58), sky_horizon = Color(0.78, 0.82, 0.86), sky_ground = Color(0.5, 0.54, 0.6),
 		sun = Color(1, 0.9, 0.78), sun_energy = 2.0, sun_angle = Vector3(-31, -46, 0), ambient = 0.95,
 		haze = Color(0.76, 0.81, 0.87), haze_density = 0.0017,
+	},
+	"coast": {
+		layers = ["grass", "meadow", "sand", "sand", "forest_floor", "road", "sand"],
+		tints = [Color(0.96, 1.02, 0.86), Color(0.8, 0.82, 0.66), Color(1.02, 1.0, 0.94), Color(1.1, 1.08, 1.02), Color(0.76, 0.78, 0.7), Color(0.9, 0.89, 0.87), Color(1.12, 1.1, 1.04)],
+		sizes = [4.5, 6.5, 5.5, 5.5, 4.5, 5.0, 5.5],
+		rock = "rock", rock_tint = Color(1.3, 1.28, 1.24), rock_cover = Color(0.36, 0.4, 0.26, 0.3),
+		relief = 1.2, horizon = 9.0, seed = 57, snow = 0.0, dunes = 0.25, fields = 0.0, wetness = 0.25,
+		water_deep = Color(0.03, 0.12, 0.17), water_shallow = Color(0.17, 0.33, 0.33), floes = 0.0, swell = 1.0,
+		trees = ["pine", "pine", "birch", "oak"], tree_count = 800,
+		undergrowth = ["fern", "hazel", "bunchgrass", "log"], bank = [],
+		open = ["bunchgrass", "bunchgrass", "hazel", "bunchgrass", "shrub", "pine"], open_share = 0.03, avenue = "birch", crop = "",
+		houses = "brick", garden = ["hedge", "hazel", "fruit", "hedge"], overview_town = Color(0.5, 0.24, 0.18),
+		roadside = {"car": 10, "hydrant": 3, "bench": 5, "toilet": 2}, meadow = {"bale": 4, "barrel": 3}, poles = true,
+		shore = {"beach_chair": 26}, yard = "container", backdrop = {"wind_turbine": 9},
+		animals = {"gull": 5, "sheep": 3},
+		grass_count = 1000, grass_fresh = Color(0.27, 0.34, 0.15), grass_withered = Color(0.5, 0.48, 0.28), grass_height = 1.1,
+		mud = Color(0.5, 0.43, 0.31), dust = 0.8,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.36, 0.42, 0.24), overview_forest = Color(0.17, 0.26, 0.15), overview_hill = Color(0.5, 0.53, 0.34),
+		overview_road = Color(0.57, 0.57, 0.55), overview_soft = Color(0.78, 0.71, 0.53), overview_rock = Color(0.46, 0.46, 0.45),
+		sky_top = Color(0.18, 0.4, 0.7), sky_horizon = Color(0.74, 0.82, 0.88), sky_ground = Color(0.1, 0.17, 0.2),
+		sun = Color(1, 0.96, 0.89), sun_energy = 2.25, sun_angle = Vector3(-46, -34, 0), ambient = 1.25,
+		haze = Color(0.72, 0.8, 0.86), haze_density = 0.0009,
+	},
+	"alpine": {
+		layers = ["meadow", "grass", "gravel", "gravel", "forest_floor", "road", "gravel"],
+		tints = [Color(0.68, 0.82, 0.52), Color(0.98, 1.06, 0.92), Color(1.25, 1.3, 1.42), Color(1.4, 1.46, 1.58), Color(0.7, 0.7, 0.68), Color(0.84, 0.84, 0.84), Color(1.5, 1.55, 1.68)],
+		sizes = [6.5, 4.5, 5.5, 4.5, 4.5, 5.0, 6.5],
+		rock = "rock", rock_tint = Color(1.34, 1.35, 1.38), rock_cover = Color(0.86, 0.9, 0.95, 0.4),
+		relief = 2.0, horizon = 26.0, peaks = 74.0, snow_line = 40.0, seed = 71, snow = 0.0, dunes = 0.0, fields = 0.0, wetness = 0.1,
+		water_deep = Color(0.03, 0.15, 0.17), water_shallow = Color(0.2, 0.4, 0.4), floes = 0.0,
+		trees = ["spruce", "spruce", "spruce", "pine"], tree_count = 1700,
+		undergrowth = ["fern", "fern", "stump", "log"], bank = ["dwarf_birch", "willow", "reed", "reed"],
+		open = ["spruce", "dwarf_birch", "hazel", "spruce", "stump", "log"], open_share = 0.022, avenue = "", crop = "",
+		houses = "chalet", garden = ["fruit", "spruce", "hazel"], overview_town = Color(0.4, 0.27, 0.17),
+		roadside = {"car": 9, "signpost": 7, "bench": 6, "hydrant": 2}, meadow = {"bale": 6, "log_pile": 7, "bench": 3, "toilet": 1}, poles = true,
+		animals = {"chamois": 4, "crow": 2},
+		grass_count = 1000, grass_fresh = Color(0.24, 0.35, 0.12), grass_withered = Color(0.44, 0.46, 0.2), grass_height = 0.8,
+		mud = Color(0.4, 0.36, 0.3), dust = 0.7,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.33, 0.43, 0.2), overview_forest = Color(0.12, 0.22, 0.14), overview_hill = Color(0.52, 0.57, 0.4),
+		overview_road = Color(0.56, 0.56, 0.56), overview_soft = Color(0.6, 0.6, 0.6), overview_rock = Color(0.74, 0.76, 0.8),
+		sky_top = Color(0.1, 0.27, 0.6), sky_horizon = Color(0.64, 0.76, 0.88), sky_ground = Color(0.2, 0.22, 0.22),
+		sun = Color(1, 0.96, 0.9), sun_energy = 2.35, sun_angle = Vector3(-50, -46, 0), ambient = 1.15,
+		haze = Color(0.66, 0.76, 0.87), haze_density = 0.0009,
+	},
+	"industrial": {
+		layers = ["meadow", "gravel", "soil", "gravel", "forest_floor", "road", "soil"],
+		tints = [Color(0.68, 0.76, 0.6), Color(1.12, 1.16, 1.22), Color(0.72, 0.72, 0.74), Color(1.0, 1.02, 1.06), Color(0.66, 0.68, 0.64), Color(0.82, 0.82, 0.82), Color(0.3, 0.29, 0.29)],
+		sizes = [6.5, 4.0, 5.5, 4.5, 4.5, 5.0, 5.0],
+		rock = "rock", rock_tint = Color(0.95, 0.88, 0.82), rock_cover = Color(0.3, 0.3, 0.22, 0.25),
+		relief = 0.8, horizon = 8.0, seed = 83, snow = 0.0, dunes = 0.0, fields = 0.0, wetness = 1.0,
+		water_deep = Color(0.045, 0.07, 0.065), water_shallow = Color(0.15, 0.17, 0.12), floes = 0.0,
+		trees = ["birch", "birch", "poplar", "bare", "oak"], tree_count = 650,
+		undergrowth = ["hazel", "shrub", "stump"], bank = ["reed", "reed", "reed", "reed", "willow"],
+		open = ["birch", "shrub", "hazel", "shrub", "bare"], open_share = 0.016, avenue = "poplar", crop = "",
+		houses = "works", garden = ["shrub", "birch", "hazel"], overview_town = Color(0.45, 0.4, 0.37),
+		roadside = {"car": 12, "lorry": 8, "hydrant": 5, "container": 6}, meadow = {"barrel": 8, "container": 9, "cable_drum": 8, "toilet": 2}, poles = true,
+		yard = "container", backdrop = {"cooling_tower": 3, "smokestack": 5, "wind_turbine": 2},
+		animals = {"crow": 5},
+		grass_count = 650, grass_fresh = Color(0.29, 0.31, 0.17), grass_withered = Color(0.45, 0.41, 0.26), grass_height = 1.1,
+		mud = Color(0.2, 0.18, 0.165), dust = 1.0,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.37, 0.37, 0.3), overview_forest = Color(0.2, 0.25, 0.15), overview_hill = Color(0.46, 0.45, 0.39),
+		overview_road = Color(0.6, 0.6, 0.59), overview_soft = Color(0.17, 0.16, 0.15), overview_rock = Color(0.42, 0.38, 0.35),
+		sky_top = Color(0.35, 0.42, 0.5), sky_horizon = Color(0.74, 0.72, 0.66), sky_ground = Color(0.17, 0.16, 0.15),
+		sun = Color(1, 0.93, 0.82), sun_energy = 2.3, sun_angle = Vector3(-43, -50, 0), ambient = 1.5,
+		haze = Color(0.76, 0.76, 0.74), haze_density = 0.0008,
+	},
+	"suburb": {
+		layers = ["grass", "meadow", "soil", "gravel", "forest_floor", "road", "soil"],
+		tints = [Color(0.88, 1.12, 0.9), Color(0.64, 0.74, 0.52), Color(0.9, 0.88, 0.82), Color(1.15, 1.14, 1.1), Color(0.74, 0.76, 0.7), Color(0.92, 0.91, 0.9), Color(0.66, 0.6, 0.52)],
+		sizes = [4.0, 6.5, 5.5, 4.5, 4.5, 5.0, 5.0],
+		rock = "rock", rock_tint = Color(1.25, 1.22, 1.16), rock_cover = Color(0.34, 0.4, 0.2, 0.4),
+		relief = 1.0, horizon = 11.0, seed = 97, snow = 0.0, dunes = 0.0, fields = 0.0, wetness = 0.5,
+		water_deep = Color(0.05, 0.12, 0.13), water_shallow = Color(0.2, 0.3, 0.26), floes = 0.0,
+		trees = ["oak", "birch", "oak", "spruce"], tree_count = 900,
+		undergrowth = ["hazel", "fern", "hazel", "stump"], bank = ["reed", "reed", "reed", "reed", "reed", "willow"],
+		open = ["oak", "birch", "hazel", "fruit", "hedge"], open_share = 0.016, avenue = "oak", crop = "",
+		houses = "suburb", garden = ["hedge", "hedge", "fruit", "hazel", "hedge"], overview_town = Color(0.58, 0.46, 0.4),
+		roadside = {"car": 24, "hydrant": 6, "bench": 8, "bin": 12}, meadow = {"bench": 5, "playground": 5, "toilet": 1, "trolley": 2}, poles = true,
+		lawn = {"trampoline": 14, "pool": 12, "barbecue": 14, "bin": 12}, backdrop = {"tower_block": 14, "water_tower": 1},
+		animals = {"crow": 3, "deer": 1},
+		grass_count = 850, grass_fresh = Color(0.2, 0.33, 0.1), grass_withered = Color(0.36, 0.42, 0.17), grass_height = 0.6,
+		mud = Color(0.36, 0.3, 0.21), dust = 0.7,
+		camo = Color(0, 0, 0, 0), cover = Color(0, 0, 0, 0), weather = "",
+		overview = Color(0.31, 0.42, 0.19), overview_forest = Color(0.15, 0.25, 0.12), overview_hill = Color(0.42, 0.51, 0.29),
+		overview_road = Color(0.6, 0.6, 0.58), overview_soft = Color(0.38, 0.31, 0.21), overview_rock = Color(0.5, 0.49, 0.46),
+		sky_top = Color(0.16, 0.36, 0.66), sky_horizon = Color(0.7, 0.79, 0.86), sky_ground = Color(0.16, 0.17, 0.13),
+		sun = Color(1, 0.96, 0.87), sun_energy = 2.2, sun_angle = Vector3(-52, -40, 0), ambient = 1.25,
+		haze = Color(0.68, 0.76, 0.82), haze_density = 0.0007,
 	},
 }
 

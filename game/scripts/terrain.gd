@@ -29,13 +29,16 @@ var _has_trenches := false
 
 
 ## `mask` zeigt die Karte von oben: Rot Wasser, Grün Fels, Blau Hügel. `size` ist die Karte in
-## Metern, `margin` der Rand darum herum. `paths` zeigt in Grün weichen Boden.
-func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictionary) -> void:
+## Metern, `margin` der Rand darum herum. `paths` zeigt in Grün weichen Boden, `exits` nennt Straßen, die
+## über den Rand hinausführen. Für sie bleibt zwischen den Bergen ein Tal frei.
+func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictionary, exits: Array[Dictionary] = []) -> void:
 	_margin = margin
 	points = Vector2i((size + Vector2.ONE * margin * 2.0) / STEP) + Vector2i.ONE
 	var wide := _noise(look.seed, 1.0 / 95.0)
 	var fine := _noise(look.seed + 1, 1.0 / 17.0)
 	var far := _noise(look.seed + 2, 1.0 / 70.0)
+	var ridges := _noise(look.seed + 3, 1.0 / 105.0)
+	var peaks: float = look.get("peaks", 0.0)
 	# Stark verkleinert: So wirkt ein Ufer schon einige Meter vorher auf das Gelände.
 	var wide_mask := mask.duplicate() as Image
 	wide_mask.resize(ceili(size.x / 10.0), ceili(size.y / 10.0), Image.INTERPOLATE_LANCZOS)
@@ -60,7 +63,16 @@ func _init(mask: Image, paths: Image, size: Vector2, margin: float, look: Dictio
 			var outside := maxf(maxf(-at.x, at.x - size.x), maxf(-at.y, at.y - size.y))
 			if outside > 20.0:
 				# Rund um die Karte steigt das Land an, im Fluss bleibt es unten.
-				var rise := smoothstep(20.0, 160.0, outside) * (0.55 + far.get_noise_2dv(at))
+				var valley := 1.0
+				for exit in exits:
+					var off := at - (exit.from as Vector2)
+					if off.dot(exit.way) > 0.0:
+						valley = minf(valley, smoothstep(5.0, 60.0, absf(off.cross(exit.way)) - exit.half))
+				var rise := smoothstep(20.0, 160.0, outside) * (0.55 + far.get_noise_2dv(at)) * valley
+				if peaks > 0.0:
+					# Grate, wo das Rauschen das Vorzeichen wechselt
+					var ridge := 1.0 - absf(ridges.get_noise_2dv(at)) * 1.7
+					height += smoothstep(28.0, 190.0, outside) * maxf(ridge, 0.0) * peaks * valley * (0.75 + fine.get_noise_2dv(at) * 0.22)
 				height += maxf(rise, 0.0) * look.horizon * (1.0 - smoothstep(0.0, 0.3, soft.r))
 			heights[y * points.x + x] = height
 	_natural = heights.duplicate()
@@ -91,18 +103,18 @@ func _height(from: PackedFloat32Array, x: float, z: float) -> float:
 
 
 ## Ebnet den Boden unter einem Gebäude ein und liefert dessen Höhe. Gräben daneben muss man danach neu
-## ausheben.
-func flatten(centre: Vector2, size: Vector2) -> float:
-	var level := natural(centre.x, centre.y)
+## ausheben. Tiefer als `least` liegt der Grund danach nicht, und auf `slope` Metern läuft er aus.
+func flatten(centre: Vector2, size: Vector2, least := -INF, slope := SLOPE) -> float:
+	var level := maxf(natural(centre.x, centre.y), least)
 	var half := size / 2.0 + Vector2.ONE * 1.5
-	var from := _index(centre - half - Vector2.ONE * SLOPE)
-	var to := _index(centre + half + Vector2.ONE * SLOPE)
+	var from := _index(centre - half - Vector2.ONE * slope)
+	var to := _index(centre + half + Vector2.ONE * slope)
 	for y in range(from.y, to.y + 1):
 		for x in range(from.x, to.x + 1):
 			var place := Vector2(x, y) * STEP - Vector2.ONE * _margin
 			var beside := ((place - centre).abs() - half).max(Vector2.ZERO).length()
 			var index := y * points.x + x
-			_natural[index] = lerpf(level, _natural[index], smoothstep(0.0, SLOPE, beside))
+			_natural[index] = lerpf(level, _natural[index], smoothstep(0.0, slope, beside))
 			heights[index] = _natural[index]
 	texture.update(_image())
 	return level

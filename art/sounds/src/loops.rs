@@ -320,18 +320,91 @@ fn chirp(rng: &mut Rng, base: f32) -> Vec<f32> {
     song
 }
 
-/// Hintergrund einer Landschaft: Wind, dazu Vögel oder Grillen.
+/// Eine Möwe ruft ein paarmal, jeder Ruf fällt ab.
+fn gull(rng: &mut Rng) -> Vec<f32> {
+    let mut song = vec![0.0; samples(2.4)];
+    let base = rng.range(1050.0, 1450.0);
+    for i in 0..rng.range(2.0, 5.9) as usize {
+        let length = rng.range(0.2, 0.34);
+        let mut phase = 0.0;
+        let cry: Vec<f32> = times(length)
+            .map(|t| {
+                let share = t / length;
+                phase += base * (1.28 - 0.5 * share + 0.03 * sine(t, 31.0)) / RATE;
+                let voice =
+                    sine(phase, 1.0) * 0.6 + sine(phase, 2.0) * 0.3 + sine(phase, 3.0) * 0.16;
+                voice * (std::f32::consts::PI * share.sqrt()).sin().max(0.0)
+            })
+            .collect();
+        add(&mut song, &cry, i as f32 * 0.38, rng.range(0.6, 1.0));
+    }
+    song
+}
+
+/// Brandung: Vier Wellen je Durchlauf laufen auf, brechen und ziehen sich zurück.
+fn surf(sound: &mut [f32], seconds: f32) {
+    let mut rng = Rng::new(77);
+    let mut low = Filter::default();
+    for (i, value) in sound.iter_mut().enumerate() {
+        let beat = (i as f32 / RATE / seconds * 4.0).fract();
+        let rise = (beat / 0.35).min(1.0).powi(3) * (1.0 - ((beat - 0.35) / 0.65).max(0.0)).powi(2);
+        let hiss = low.step(rng.white(), 700.0 + 2600.0 * rise, 0.7).low;
+        *value = *value * 0.5 + hiss * (0.12 + rise * 0.75);
+    }
+}
+
+/// Werksgelände: Brummen von Transformatoren, Lüfter und ab und zu ein Schlag auf Stahl
+fn works(sound: &mut [f32], seconds: f32) {
+    let mut rng = Rng::new(78);
+    for (i, value) in sound.iter_mut().enumerate() {
+        let t = i as f32 / RATE;
+        let hum =
+            sine(t, 50.0) * 0.5 + sine(t, 100.0) + sine(t, 150.0) * 0.3 + sine(t, 300.0) * 0.12;
+        *value = *value * 0.8 + hum * 0.055 * (0.8 + 0.2 * sine(t, 1.0 / 6.0));
+    }
+    for _ in 0..5 {
+        let pitch = rng.range(280.0, 620.0);
+        let blow: Vec<f32> = times(1.6)
+            .map(|t| {
+                let ring =
+                    sine(t, pitch) + sine(t, pitch * 2.76) * 0.6 + sine(t, pitch * 5.4) * 0.3;
+                ring * (-t * 4.5).exp() * (t * 400.0).min(1.0)
+            })
+            .collect();
+        let (at, loud) = (rng.range(0.0, seconds), rng.range(0.02, 0.06));
+        add_wrapped(sound, &blow, at, loud);
+    }
+}
+
+/// Hintergrund einer Landschaft: Wind, dazu Vögel, Grillen, Brandung oder Maschinen.
 fn ambience(name: &str) -> Vec<f32> {
     let seconds = 12.0;
     let (seed, tone, howl, birds, crickets) = match name {
         "temperate" => (21, 420.0, 0.0, 13, 0.0),
         "steppe" => (22, 480.0, 0.25, 5, 0.035),
         "desert" => (23, 560.0, 0.6, 0, 0.0),
+        "coast" => (25, 500.0, 0.2, 0, 0.0),
+        "alpine" => (26, 400.0, 0.9, 4, 0.0),
+        "industrial" => (27, 260.0, 0.1, 2, 0.0),
+        "suburb" => (28, 400.0, 0.0, 19, 0.0),
         _ => (24, 380.0, 2.2, 0, 0.0),
     };
     let mut sound = wind(seed, seconds, tone, howl);
     scale_to(&mut sound, 0.7);
     let mut rng = Rng::new(seed + 40);
+    match name {
+        "coast" => {
+            surf(&mut sound, seconds);
+            scale_to(&mut sound, 0.7);
+            for _ in 0..4 {
+                let song = gull(&mut rng);
+                let (at, loud) = (rng.range(0.0, seconds), rng.range(0.03, 0.1));
+                add_wrapped(&mut sound, &song, at, loud);
+            }
+        }
+        "industrial" => works(&mut sound, seconds),
+        _ => {}
+    }
     for _ in 0..birds {
         let base = rng.range(2600.0, 5200.0);
         let song = chirp(&mut rng, base);
@@ -370,7 +443,16 @@ pub fn all() -> Vec<(String, Vec<f32>)> {
         ("pump".into(), pump()),
         ("train".into(), train()),
     ];
-    for name in ["temperate", "steppe", "desert", "arctic"] {
+    for name in [
+        "temperate",
+        "steppe",
+        "desert",
+        "arctic",
+        "coast",
+        "alpine",
+        "industrial",
+        "suburb",
+    ] {
         sounds.push((format!("ambience_{name}"), ambience(name)));
     }
     sounds

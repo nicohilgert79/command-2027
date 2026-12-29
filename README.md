@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
-Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf fünf Karten, dazu einem Karten-Editor.
+Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf siebzehn Karten für zwei bis acht Spieler, dazu einem Karten-Editor.
 Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
 Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
@@ -30,7 +30,8 @@ Jede Seite beginnt mit einer Kommandozentrale, einem Pionierfahrzeug, vier Panze
 Nachschub. Es gewinnt das Team, das allen Gegnern alle Fahrzeuge und Gebäude zerstört.
 
 **Aufstellung:** Unter „Gefecht“ wählst du die Karte und für jeden Platz, wer ihn besetzt (du, ein Computer oder
-niemand), dazu Nation, Farbe, Team und Startplatz. Ein Klick auf eine Nummer in der Vorschau setzt dich dorthin. Besetzt du
+niemand), dazu Nation, Farbe, Team und Startplatz. Ein Klick auf eine Nummer in der Vorschau setzt dich dorthin. „Zwei Teams“
+lässt Verbündete nebeneinander beginnen, den Gegnern genau gegenüber. Besetzt du
 keinen Platz, spielen die Computer unter sich und du schaust zu. Die Auswahl merkt sich das Spiel.
 
 **Verbündete** teilen, was sie sehen, schießen nicht aufeinander und siegen gemeinsam. Du kannst ihre Einheiten begleiten,
@@ -181,7 +182,7 @@ und ist von weitem zu erkennen.
 | Fahrzeugwerk | Fließband: zwei Fahrzeuge zugleich | Panzerungswerkstatt: neue Fahrzeuge nehmen 12 % weniger Schaden |
 | Kaserne | Lazarett | Übungsplatz: neue Trupps sind schon „Erfahren“ |
 
-**Zivile Gebäude:** Auf jeder Karte stehen vier Gebäude, die niemandem gehören. Ein Trupp, der zehn Sekunden lang
+**Zivile Gebäude:** Auf jeder Karte stehen Gebäude, die niemandem gehören. Ein Trupp, der zehn Sekunden lang
 ungestört danebensteht, besetzt sie: anwählen und mit rechts auf das Gebäude klicken. Fahrzeuge können das nicht, sie
 verhindern es aber, solange sie in der Nähe sind. Das Gebäude bleibt deins, bis ein anderer Trupp es übernimmt.
 Zerstören kann es niemand. Die Karte zeigt sie als Rauten, und die Fahne am Mast verrät den Besitzer.
@@ -282,7 +283,7 @@ Editors oder wählt „Datei importieren“.
 |---|---|
 | `crates/sim` | Simulationskern in Rust, ohne Godot und ohne Fließkommazahlen |
 | `crates/bridge` | Verbindung zu Godot |
-| `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer |
+| `crates/headless` | Partien ohne Grafik: Vergleich zwischen Systemen, Rechenzeit, Computer gegen Computer, Prüfung der Karten |
 | `game/data` | Einheiten, Gebäude, Waffen, Schadenstabelle, Szenario und Karten als Text |
 | `game/scenes`, `game/scripts` | Darstellung und Bedienung in Godot |
 | `game/assets`, `art` | Texturen, Symbole, Klänge und die Werkzeuge, die sie erzeugen |
@@ -306,13 +307,17 @@ die sechs großen Gebäude je Fraktion in `american_buildings.gd` und den andere
 Was Gelände bewirkt, steht in `game/data/terrain.ron`, was Ränge bringen, in `ranks.ron`.
 
 Karten entstehen am einfachsten im Karten-Editor. Es sind Textdateien in `game/data/maps`, ein Zeichen steht für vier Meter: `.` Boden, `~` Wasser,
-`#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager, `o` Ölfeld,
+`#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager (`%`, wenn es hochkant steht), `o` Ölfeld,
 `1` bis `8` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
 und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
 Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
 was Häuser aushalten, in `houses.ron`.
-Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`) und Beschreibung, siehe `flusstal.txt`.
+Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`, `coast`, `alpine`, `industrial`, `suburb`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
+
+Zwölf der Karten zeichnet `python3 art/maps.py`: Dort steht je Karte nur ein Ausschnitt, der sich dreht oder spiegelt, damit
+es kein Startplatz besser hat. Ob eine Karte in Ordnung und wie fair sie ist, zeigt
+`cargo run --release -p rts-headless -- survey --map oase --matches 48`.
 
 ## Lizenz und Herkunft
 

@@ -5,6 +5,7 @@ mod common;
 
 use common::*;
 use rts_sim::survey::{Survey, is_lopsided, survey, trial};
+use rts_sim::{Map, Vec2, World};
 
 /// Freies Feld mit je einem Objekt an diesen Zellen
 fn field(width: usize, height: usize, objects: &[(char, usize, usize)]) -> Vec<Vec<char>> {
@@ -140,5 +141,23 @@ fn rubbish_is_refused_without_a_crash() {
             .map(|r| r.iter().collect())
             .collect();
         survey(&rules, &rows.join("\n"), "headquarters");
+    }
+}
+
+/// `%` ist ein Lager, das hochkant steht: Vermessung und Partie nehmen dieselbe Fläche.
+#[test]
+fn depots_can_stand_upright() {
+    let turned: Vec<_> = FAIR
+        .iter()
+        .map(|&(symbol, x, y)| (if symbol == '$' { '%' } else { symbol }, x, y))
+        .collect();
+    let rows = field(80, 60, &turned);
+    assert_eq!(check(&rows).remarks, []);
+    let lines: Vec<String> = rows.iter().map(|r| r.iter().collect()).collect();
+    let map = Map::from_text(&lines.join("\n")).unwrap();
+    let world = World::new(std::sync::Arc::new(rules()), map, &scenario()).unwrap();
+    assert_eq!(world.depots().len(), 2);
+    for depot in world.depots() {
+        assert_eq!(depot.area.size(), Vec2::from_metres(12, 20));
     }
 }

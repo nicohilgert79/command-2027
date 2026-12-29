@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name HouseFactory
 extends RefCounted
-## Baut Wohnhäuser in der Art der Landschaft und die Wahrzeichen einer Stadt. Die Straßenseite liegt
+## Baut Wohnhäuser in der Art der Landschaft und die Wahrzeichen einer Stadt, weitere Formen stehen in `HouseForms`. Die Straßenseite liegt
 ## bei +z. Wie Gebäude der Spieler bekommen sie Löcher und stürzen ein, siehe `Breakage`.
 
 ## Grundstück eines Hauses in Metern
@@ -34,6 +34,30 @@ const STYLES: Dictionary[String, Dictionary] = {
 		roof = ["tiles", 2.6], roofs = [Color(0.17, 0.17, 0.18), Color(0.28, 0.2, 0.17)],
 		trim = Color(0.9, 0.9, 0.88), shutter = Color(0.9, 0.9, 0.88),
 	},
+	"brick": {
+		forms = ["cottage", "gabled", "gabled", "boathouse"], block = "granary",
+		wall = ["bricks", 2.2], walls = [Color(0.72, 0.44, 0.36), Color(0.6, 0.35, 0.29), Color(1.12, 1.26, 1.46), Color(0.86, 0.6, 0.46), Color(1.12, 1.26, 1.46)],
+		roof = ["tiles", 2.6], roofs = [Color(0.2, 0.2, 0.22), Color(0.56, 0.24, 0.16), Color(0.26, 0.25, 0.25)],
+		trim = Color(0.9, 0.9, 0.87), shutter = Color(0.1, 0.22, 0.34),
+	},
+	"chalet": {
+		forms = ["chalet", "chalet", "barn"], block = "lodge",
+		wall = ["siding", 1.5], walls = [Color(0.4, 0.25, 0.15), Color(0.32, 0.19, 0.12), Color(0.5, 0.34, 0.21), Color(0.44, 0.33, 0.25)],
+		roof = ["cladding", 1.3], roofs = [Color(0.3, 0.29, 0.29), Color(0.36, 0.27, 0.21), Color(0.27, 0.28, 0.31)],
+		trim = Color(0.86, 0.84, 0.78), shutter = Color(0.13, 0.28, 0.16),
+	},
+	"works": {
+		forms = ["works_hall", "sawtooth", "works_hall", "office", "silos"], block = "factory",
+		wall = ["cladding", 2.2], walls = [Color(0.56, 0.62, 0.66), Color(0.7, 0.66, 0.55), Color(0.34, 0.46, 0.44), Color(0.72, 0.73, 0.72), Color(0.5, 0.36, 0.28)],
+		roof = ["cladding", 1.8], roofs = [Color(0.33, 0.34, 0.35), Color(0.42, 0.4, 0.37), Color(0.27, 0.24, 0.23)],
+		trim = Color(0.62, 0.63, 0.62), shutter = Color(0.16, 0.3, 0.38),
+	},
+	"suburb": {
+		forms = ["bungalow", "duplex", "modern", "duplex", "cottage"], block = "apartments",
+		wall = ["plaster", 4.0], walls = [Color(0.93, 0.92, 0.89), Color(0.88, 0.82, 0.68), Color(0.93, 0.92, 0.89), Color(0.72, 0.74, 0.74), Color(0.8, 0.6, 0.46), Color(0.68, 0.76, 0.66)],
+		roof = ["tiles", 2.6], roofs = [Color(0.22, 0.22, 0.24), Color(0.6, 0.26, 0.17), Color(0.34, 0.24, 0.2), Color(0.22, 0.22, 0.24)],
+		trim = Color(0.9, 0.9, 0.88), shutter = Color(0.24, 0.27, 0.29),
+	},
 }
 
 static var _models: Dictionary[String, Dictionary] = {}
@@ -62,6 +86,7 @@ static func build(form: String, style: String, size := Vector2.ZERO) -> Dictiona
 		"shed": _shed(kit, model)
 		"town_hall": _town_hall(kit, model, size)
 		"petrol_station": _petrol_station(kit, model, size)
+		_: HouseForms.build(form, kit, model)
 	if size:
 		var pad := MeshKit.new()
 		pad.box(&"tar" if form == "petrol_station" else &"slab", Vector3(size.x - 0.6, 1.4, size.y - 0.6), Vector3.UP * -0.56, Vector3.ZERO, 0.05)
@@ -95,6 +120,7 @@ static func _materials(style: String) -> Dictionary[StringName, Material]:
 	materials[&"copper"] = StructureFactory.surface("cladding", Color(0.3, 0.5, 0.42), 1.4, 0.95, 0.5)
 	materials[&"panel"] = StructureFactory.fitting(Color(0.7, 0.7, 0.68), 0.5)
 	materials[&"porcelain"] = StructureFactory.fitting(Color(0.92, 0.92, 0.9), 0.12)
+	materials[&"blue"] = StructureFactory.fitting(Color(0.06, 0.22, 0.42), 0.35)
 	return materials
 
 

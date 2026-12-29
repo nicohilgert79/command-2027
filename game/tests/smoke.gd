@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "scenery", "results", "sounds", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -67,6 +67,8 @@ func _run() -> void:
 				await _test_care()
 			"landscapes":
 				await _test_landscapes()
+			"scenery":
+				await _test_scenery()
 			"results":
 				await _test_results()
 			"sounds":
@@ -217,8 +219,11 @@ func _test_props() -> void:
 		for prop in _props():
 			kinds[prop.kind] = kinds.get(prop.kind, 0) + 1
 			var cell := Vector2i(floori(prop.position.x / CELL), floori(prop.position.z / CELL))
-			blocked += int(rows[cell.y][cell.x] in ["#", "~", "$", "o"])
+			blocked += int(rows[cell.y][cell.x] in ["#", "~", "$", "%", "o"])
 		_check(kinds.size() >= 7 and kinds.pole >= 4 and blocked == 0, "%s: %d Arten Kleinkram, nichts im Wasser oder im Fels" % [map, kinds.size()])
+	# Hier führt der Weg des Panzers an nichts vorbei, dem er ausweichen müsste.
+	_main.map = "kleinstadt"
+	_main.start(0, 1, -1)
 	var field: Battlefield = _main.get_node("Battlefield")
 	var props := field.props
 	var sounds: Sounds = _main.get_node("Sounds")
@@ -265,10 +270,12 @@ func _test_props() -> void:
 	_check(snowman.mesh == PropFactory.mesh("snow_body") and _props().any(func(p: Prop) -> bool: return p.kind == "snow_head"), "der Schneemann verliert den Kopf")
 	struck.call("melon_stand", Props.Force.BLAST)
 	_check(_props().filter(func(p: Prop) -> bool: return p.kind == "melon").size() == 16, "Melonen fliegen durch die Luft")
-	var pole: Prop = _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and p.line.size() == 2)[0]
+	# Eine Leitung hat vielleicht schon der Panzer auf dem Gewissen.
+	var standing := _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and not p.spent)
+	var pole: Prop = standing.filter(func(p: Prop) -> bool: return p.line.size() == 2)[0]
 	props.cross(pole.position, 1.0, Vector3.RIGHT, true)
 	pass_time.call(5.0)
-	var fallen := _props().filter(func(p: Prop) -> bool: return p.kind == "pole" and p.spent)
+	var fallen := standing.filter(func(p: Prop) -> bool: return p.spent)
 	_check(fallen.size() >= 3 and fallen.size() <= 7 and fallen.all(func(p: Prop) -> bool: return p.basis.y.y < 0.2), "%d Strommasten fallen nacheinander" % fallen.size())
 	var spans := props._spans.size()
 	field.level(Vector2(pole.position.x, pole.position.z), Vector2(12, 12))
@@ -545,7 +552,7 @@ func _test_plants(field: Battlefield, cells: PackedStringArray) -> void:
 			open += int(cells[y][x] in [".", "^"])
 			if not forest.grows(at):
 				continue
-			if cells[y][x] in ["#", "$", "o"]:
+			if cells[y][x] in ["#", "$", "%", "o"]:
 				misplaced += 1
 			elif cells[y][x] == ".":
 				alone.append(at)
@@ -556,6 +563,66 @@ func _test_plants(field: Battlefield, cells: PackedStringArray) -> void:
 	field.level(Vector2(spot.x, spot.z), Vector2(12, 12))
 	_check(not forest.grows(spot), "auf einem Bauplatz wird gerodet")
 	_check(forest.knock(alone[-1], 3.0) > 0, "auch einzelne Gewächse lassen sich umfahren")
+
+
+## Hafen, Kulisse und Straßen am Rand der Karte, dazu Lager, die hochkant stehen.
+func _test_scenery() -> void:
+	var begin := func(map: String) -> Battlefield:
+		_main.map = map
+		_main.start(0, 1, -1)
+		return _main.get_node("Battlefield")
+	for map: String in ["containerhafen", "fischerdorf"]:
+		var field: Battlefield = begin.call(map)
+		var rows := Landscapes.rows(Landscapes.read(map))
+		var symbol := func(at: Vector2) -> String:
+			var cell := Vector2i((at / CELL).floor())
+			return rows[cell.y][cell.x] if Rect2i(0, 0, rows[0].length(), rows.size()).has_point(cell) else "~"
+		var harbour := field.harbour
+		var on_edge := harbour.quays.all(func(quay: Dictionary) -> bool:
+			return symbol.call(quay.at - quay.out * 2.0) == "P" and symbol.call(quay.at + quay.out * 2.0) == "~")
+		_check(harbour.quays.size() >= 1 and on_edge, "%s: %d Kais, jeder genau am Wasser" % [map, harbour.quays.size()])
+		var afloat := harbour._afloat.filter(func(ship: MeshInstance3D) -> bool: return symbol.call(Vector2(ship.position.x, ship.position.z)) == "~")
+		_check(afloat.size() >= 3 and afloat.size() == harbour._afloat.size(), "%d Schiffe und Tonnen schwimmen, keine liegt an Land" % afloat.size())
+	_check((_main.get_node("Battlefield") as Battlefield).harbour._lamps.size() == 1, "vor dem Fischerdorf leuchtet ein Leuchtturm")
+	_check(not begin.call("containerhafen").harbour._jibs.is_empty(), "im Containerhafen stehen Kräne")
+
+	for map: String in ["huettenwerk", "gartenstadt", "kohlenrevier"]:
+		var field: Battlefield = begin.call(map)
+		var inside := Rect2(Vector2.ZERO, field.size)
+		_check(field.exits.size() >= 2 and field.exits.all(func(exit: Dictionary) -> bool:
+			return field.is_on_way(exit.from + exit.way * 60.0) and not inside.has_point(exit.from + exit.way * CELL)), "%s: %d Straßen führen über den Rand hinaus" % [map, field.exits.size()])
+		var places := field.backdrop._places
+		_check(places.size() >= 2 and places.all(func(place: Dictionary) -> bool:
+			return not inside.has_point(place.at) and not field.is_on_way(place.at)), "%d Bauten stehen jenseits davon, keiner auf der Straße" % places.size())
+		var rig: RtsCamera = _main.get_node("CameraRig")
+		var hides := func(place: Dictionary) -> bool:
+			for i in 40:
+				field.backdrop._process(0.05)
+			return place.view.transparency == 1.0 and not place.view.visible
+		var south := places.filter(func(place: Dictionary) -> bool: return place.at.y > field.size.y)
+		var north := places.filter(func(place: Dictionary) -> bool: return place.at.y < 0.0)
+		for place: Dictionary in south.slice(0, 1):
+			rig.look_at_point(Vector3(place.at.x, 0.0, field.size.y - 40.0), 0.0)
+			await process_frame
+			_check(hides.call(place), "was vor der Kamera stünde, blendet sich aus")
+		for place: Dictionary in north.slice(0, 1):
+			rig.look_at_point(Vector3(place.at.x, 0.0, 40.0), 0.0)
+			await process_frame
+			_check(not hides.call(place) and place.view.transparency == 0.0, "was dahinter steht, bleibt zu sehen")
+
+	begin.call("huettenwerk")
+	_simulation.viewer = -1
+	_advance(1)
+	var upright := 0
+	var lying := 0
+	for depot: DepotView in _world.depots.values():
+		var yard: Node3D = depot.get_child(0)
+		var is_turned := absf(yard.rotation.y) > 1.0
+		_check(is_turned == (depot._size.y > depot._size.x), "der Hof liegt wie seine Fläche")
+		upright += int(is_turned)
+		lying += int(not is_turned)
+	_check(upright >= 4 and lying >= 4, "%d Lager stehen hochkant, %d quer" % [upright, lying])
+	_main.map = Landscapes.MAPS[0]
 
 
 func _test_menu_and_selection(camera: RtsCamera) -> void:
@@ -1757,6 +1824,16 @@ func _test_editor() -> void:
 	var copy := MapDraft.new()
 	copy.sizes = draft.sizes
 	_check(copy.read(text) and copy.write() == text, "gelesen und geschrieben ist sie dieselbe")
+	var turning := MapDraft.new()
+	turning.sizes = draft.sizes
+	turning.clear(Vector2i(80, 80))
+	turning.mirror = MapDraft.Mirror.TURN_FOUR
+	turning.place("1", Vector2i(40, 12))
+	_check(turning.place("$", Vector2i(20, 30)) == "" and turning.count("$") == 4, "vierfach gedreht entstehen vier Lager")
+	var written := turning.write()
+	_check(written.count("%") == 2 and written.count("$") == 2, "zwei davon stehen hochkant")
+	_check(copy.read(written) and copy.write() == written and copy.objects.map(func(o: Dictionary) -> Rect2i: return o.area).all(func(area: Rect2i) -> bool:
+		return turning.objects.any(func(o: Dictionary) -> bool: return o.area == area)), "und so liest er sie wieder")
 	editor.import_map("res://project.godot")
 	_check(draft.title == "Prüf Straße", "eine fremde Datei nimmt er nicht an")
 
@@ -2089,6 +2166,9 @@ func _test_skirmish() -> void:
 	_check(lobby._start.disabled, "ein einziges Team hat keinen Gegner")
 	lobby._set_teams(func(i: int) -> int: return i % 2 + 1)
 	_check(not lobby._start.disabled, "mit zwei Teams geht es los")
+	lobby._split()
+	var starts := lobby.seats.map(func(seat: Dictionary) -> int: return seat.start)
+	_check(starts == [0, 1, 2, 3], "beide Teams beginnen nebeneinander und einander gegenüber: %s" % [starts])
 	lobby.seats[3].who = Lobby.FREE
 	lobby._take_start(0, 3)
 	_check(lobby.seats[0].start == 3 and lobby.seats[3].start == 0, "wer den Platz eines anderen nimmt, tauscht mit ihm")

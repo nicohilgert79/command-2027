@@ -10,6 +10,8 @@ extends Node3D
 const KINDS: Dictionary[String, Dictionary] = {
 	"deer": {models = ["doe", "doe", "stag"], herd = Vector2i(4, 6), alarm = 42.0, run = 17.0, walk = 1.2, gait = 3.4, spread = 7.0, size = 1.12},
 	"reindeer": {models = ["reindeer"], herd = Vector2i(5, 8), alarm = 40.0, run = 16.0, walk = 1.2, gait = 3.4, spread = 8.0, size = 1.12},
+	"sheep": {models = ["sheep"], herd = Vector2i(7, 12), alarm = 34.0, run = 12.0, walk = 0.8, gait = 2.0, spread = 8.0, size = 1.15},
+	"chamois": {models = ["chamois"], herd = Vector2i(4, 7), alarm = 44.0, run = 17.0, walk = 1.1, gait = 3.0, spread = 7.0, size = 1.0},
 	"camel": {models = ["camel"], herd = Vector2i(4, 6), alarm = 32.0, run = 14.0, walk = 1.0, gait = 5.0, spread = 10.0, size = 1.0},
 	"crow": {models = ["crow"], herd = Vector2i(9, 15), alarm = 26.0, run = 13.0, walk = 0.0, gait = 1.0, spread = 7.0, size = 1.25},
 	"gull": {models = ["gull"], herd = Vector2i(8, 13), alarm = 26.0, run = 13.0, walk = 0.0, gait = 1.0, spread = 7.0, size = 1.3},
@@ -20,12 +22,12 @@ const LOOK := 0.2
 ## Näher kommt einem Tier nichts, sonst liefe ein Panzer hindurch.
 const ROOM := 5.0
 ## Zeichen auf der Karte, über die kein Tier läuft
-const CLOSED := "~#hRTKFEB"
+const CLOSED := "~#hHRTKFEB"
 const PLACES := 26
 ## Nach so vielen Sekunden wird für Nachzügler ein neuer Weg gesucht.
 const PATIENCE := 16.0
 ## Davon halten sie Abstand: Lager, Ölfelder und zivile Gebäude
-const BUSY := "$oKFEB"
+const BUSY := "$%oKFEB"
 const HEIGHT := Vector2(11.0, 19.0)
 const CLIMB := 6.0
 
@@ -105,7 +107,7 @@ func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
 			# Ufer sind ausgefranst, dort stünden sie sonst im Wasser.
 			if rows[y][x] in CLOSED or rows[y][x] != "=" and Landscapes.beside(rows, Vector2i(x, y), "~"):
 				_grid.set_point_solid(Vector2i(x, y))
-			if rows[y][x] in "12":
+			if rows[y][x].is_valid_int():
 				starts.append(Vector2i(x, y))
 			elif rows[y][x] in BUSY:
 				busy.append(Vector2i(x, y))
@@ -249,6 +251,9 @@ func _look_around(herd: Herd, threats: PackedVector2Array, alarm: float) -> void
 			for at in herd.at:
 				closest = minf(closest, at.distance_to(threat))
 	herd.near = near
+	if closest < 25.0:
+		# So nah zählt jeder Schritt.
+		herd.look = 0.0
 	if herd.fleeing:
 		# Wartet am Ziel oder auf dem Weg dorthin jemand, geht es anderswohin.
 		var is_cut_off := false
@@ -441,8 +446,8 @@ func _around(at: Vector2, way: Vector2, reach: float) -> Vector2:
 		var next := at + way.rotated(turn) * reach
 		if _is_open(next):
 			return next
-	# Steht es schon, wo es nicht hingehört, kommt es auf jedem Weg heraus.
-	return at if _is_open(at) else at + way * reach
+	# Steht es schon, wo es nicht hingehört, geht es auf dem kürzesten Weg heraus.
+	return at if _is_open(at) else at.move_toward(_grid.get_point_position(_open_cell(at)), reach)
 
 
 func _move_legs(herd: Herd, i: int, delta: float) -> void:

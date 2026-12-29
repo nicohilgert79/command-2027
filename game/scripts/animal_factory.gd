@@ -30,6 +30,10 @@ static func mesh(kind: String) -> ArrayMesh:
 				joints = _deer(arrays, _DOE, 1)
 			"reindeer":
 				joints = _deer(arrays, _REINDEER, 2)
+			"chamois":
+				joints = _deer(arrays, _CHAMOIS, 3)
+			"sheep":
+				joints = _sheep(arrays)
 			"camel":
 				joints = _camel(arrays)
 			"crow":
@@ -53,8 +57,13 @@ const _REINDEER: Dictionary[StringName, Color] = {
 	&"dark": Color(0.16, 0.13, 0.12), &"horn": Color(0.44, 0.36, 0.27), &"hoof": _HOOF,
 }
 
+const _CHAMOIS: Dictionary[StringName, Color] = {
+	&"coat": Color(0.3, 0.2, 0.13), &"belly": Color(0.42, 0.31, 0.21), &"white": Color(0.84, 0.76, 0.62),
+	&"dark": Color(0.08, 0.06, 0.05), &"horn": Color(0.07, 0.06, 0.05), &"hoof": _HOOF,
+}
 
-## `antlers`: 0 ohne Geweih, 1 kleines Gehörn, 2 große Stangen
+
+## `antlers`: 0 ohne Geweih, 1 kleines Gehörn, 2 große Stangen, 3 Krucken einer Gämse
 static func _deer(arrays: Array, colors: Dictionary[StringName, Color], antlers: int) -> Dictionary[String, Variant]:
 	var stout := 1.25 if antlers == 2 else 1.0
 	var body := MeshKit.new()
@@ -89,12 +98,52 @@ static func _deer(arrays: Array, colors: Dictionary[StringName, Color], antlers:
 		if antlers == 1:
 			head.pipe(&"horn", 0.014, [Vector3(0.78, 1.66, 0.045 * side), Vector3(0.74, 1.84, 0.08 * side), Vector3(0.78, 1.96, 0.09 * side)], 5)
 			head.pipe(&"horn", 0.011, [Vector3(0.74, 1.83, 0.08 * side), Vector3(0.85, 1.91, 0.09 * side)], 5)
+		elif antlers == 3:
+			head.pipe(&"horn", 0.017, [Vector3(0.8, 1.66, 0.04 * side), Vector3(0.8, 1.86, 0.06 * side), Vector3(0.74, 1.93, 0.07 * side), Vector3(0.66, 1.88, 0.07 * side)], 5)
+			head.box(&"white", Vector3(0.24, 0.05, 0.02), Vector3(0.96, 1.52, 0.065 * side), Vector3(0.0, -0.15 * side, -0.25), 0.01)
 		elif antlers == 2:
 			head.pipe(&"horn", 0.021, [Vector3(0.78, 1.66, 0.05 * side), Vector3(0.6, 1.88, 0.2 * side), Vector3(0.5, 2.15, 0.33 * side), Vector3(0.64, 2.4, 0.36 * side), Vector3(0.84, 2.5, 0.3 * side)], 5)
 			for tine: Array in [[Vector3(0.5, 2.15, 0.33 * side), Vector3(0.36, 2.3, 0.36 * side)], [Vector3(0.64, 2.4, 0.36 * side), Vector3(0.56, 2.56, 0.36 * side)], [Vector3(0.74, 1.7, 0.08 * side), Vector3(0.98, 1.82, 0.1 * side)]]:
 				head.pipe(&"horn", 0.016, tine, 5)
 	head.append_to(arrays, colors, Vector2(6, 0))
 	return {"fore": Vector2(0.36, 0.86), "hind": Vector2(-0.42, 0.88), "knee": 0.44, "neck": Vector2(0.42, 1.04), "nape": Vector2(0.78, 1.56), "bend": Vector2(2.35, 1.25), "bounce": 0.16}
+
+
+## Deichschaf: viel Wolle auf dünnen Beinen
+static func _sheep(arrays: Array) -> Dictionary[String, Variant]:
+	var colors: Dictionary[StringName, Color] = {
+		&"wool": Color(0.8, 0.77, 0.69), &"shade": Color(0.68, 0.64, 0.56), &"dark": Color(0.11, 0.1, 0.095), &"hoof": _HOOF,
+	}
+	var body := MeshKit.new()
+	body.spine(&"wool", [
+		[-0.56, 0.68, 0.08, 0.1], [-0.48, 0.7, 0.24, 0.24], [-0.24, 0.7, 0.3, 0.29], [0.1, 0.69, 0.3, 0.29], [0.34, 0.71, 0.24, 0.25], [0.46, 0.74, 0.1, 0.13],
+	], 0.0, 12)
+	for i in 14:
+		var turn := i * 2.4
+		body.ball(&"wool" if i % 3 else &"shade", Vector3(0.14, 0.11, 0.13), Vector3(-0.44 + i * 0.062, 0.8 + 0.13 * cos(turn), 0.22 * sin(turn)), 7)
+	body.append_to(arrays, colors, Vector2.ZERO)
+	for i in 4:
+		var front := i < 2
+		var side := -1.0 if i % 2 == 0 else 1.0
+		var x := 0.28 if front else -0.34
+		var z := 0.13 * side
+		var thigh := MeshKit.new()
+		thigh.tube(&"wool", 0.05, 0.26, Vector3(x, 0.48, z), Vector3.UP, 0.09, 7)
+		thigh.append_to(arrays, colors, Vector2(i + 1, 0.0))
+		var shin := MeshKit.new()
+		shin.tube(&"dark", 0.026, 0.34, Vector3(x, 0.2, z), Vector3.UP, 0.034, 6)
+		shin.box(&"hoof", Vector3(0.08, 0.06, 0.06), Vector3(x + 0.01, 0.03, z), Vector3.ZERO, 0.02)
+		shin.append_to(arrays, colors, Vector2(i + 1, 1.0))
+	var throat := MeshKit.new()
+	throat.tube(&"wool", 0.16, 0.34, Vector3(0.5, 0.86, 0.0), Vector3(0.6, 0.6, 0.0), 0.11, 9)
+	throat.append_to(arrays, colors, Vector2(5, 0))
+	var head := MeshKit.new()
+	head.spine(&"dark", [[0.54, 1.02, 0.05, 0.06], [0.62, 1.03, 0.085, 0.1], [0.74, 0.98, 0.07, 0.08], [0.86, 0.92, 0.045, 0.05], [0.9, 0.91, 0.02, 0.03]], 0.0, 8)
+	head.ball(&"wool", Vector3(0.1, 0.07, 0.1), Vector3(0.57, 1.1, 0.0), 8)
+	for side: float in [-1.0, 1.0]:
+		head.box(&"dark", Vector3(0.05, 0.04, 0.14), Vector3(0.6, 1.05, 0.13 * side), Vector3(0.35 * side, 0.0, 0.0), 0.015)
+	head.append_to(arrays, colors, Vector2(6, 0))
+	return {"fore": Vector2(0.28, 0.6), "hind": Vector2(-0.34, 0.6), "knee": 0.34, "neck": Vector2(0.38, 0.74), "nape": Vector2(0.58, 1.0), "bend": Vector2(1.9, 1.0), "bounce": 0.1}
 
 
 static func _camel(arrays: Array) -> Dictionary[String, Variant]:

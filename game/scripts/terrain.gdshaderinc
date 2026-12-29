@@ -7,7 +7,7 @@ uniform float height_step;
 uniform sampler2D heights : filter_linear, repeat_disable;
 // Rot Wasser, Grün Fels, Blau Hügel, Alpha Wald
 uniform sampler2D mask : filter_linear, repeat_disable;
-// Rot Straße, Grün weicher Boden, Blau ein gehacktes Feld
+// Rot Straße, Grün weicher Boden, Blau ein gehacktes Feld, Alpha eine Straße, die jenseits der Karte weiterführt
 uniform sampler2D paths : filter_linear, repeat_disable;
 // Rot: hier steht ein Gebäude, Grün: niedergefahren
 uniform sampler2D built : filter_linear, repeat_disable;
@@ -48,6 +48,9 @@ vec4 layers(vec2 at, float steep) {
 	vec4 wide = textureLod(noise_map, at / 310.0, 0.0);
 	vec4 middle = textureLod(noise_map, at / 83.0 + 0.4, 0.0);
 	vec4 fine = textureLod(noise_map, at / 17.0 + 0.7, 0.0);
+	// Wald und Fels am Kartenrand enden kurz dahinter, statt als Streifen weiterzulaufen.
+	vec2 beyond = max(-at, at - map_size);
+	area.ga *= 1.0 - smoothstep(2.0, 22.0, max(beyond.x, beyond.y) + (middle.r - 0.5) * 30.0);
 	float dry = smoothstep(0.34, 0.68, wide.r * 0.5 + middle.r * 0.3 + fine.r * 0.2);
 	float bare = smoothstep(0.55, 0.73, middle.b * 0.5 + fine.g * 0.3 + wide.g * 0.2) * 0.9
 		+ smoothstep(0.05, 0.2, steep + (fine.r - 0.5) * 0.08) * 0.7;
@@ -59,9 +62,10 @@ vec4 layers(vec2 at, float steep) {
 
 // Anteile von Straße und weichem Boden
 vec2 paving(vec2 at) {
-	// Straßen laufen am Kartenrand aus.
+	// Jenseits des Kartenrands führen nur Straßen weiter, die ihn queren.
 	vec2 beyond = max(max(-at, at - map_size), vec2(0.0));
-	vec2 area = textureLod(paths, at / map_size, 0.0).rg * step(max(beyond.x, beyond.y), 0.0);
+	vec4 found = textureLod(paths, at / map_size, 0.0);
+	vec2 area = max(beyond.x, beyond.y) > 0.0 ? vec2(found.r * step(0.4, found.a), 0.0) : found.rg;
 	float rough = textureLod(noise_map, at / 13.0 + 0.2, 0.0).g - 0.5;
 	return vec2(smoothstep(0.5, 0.6, area.r + rough * 0.1), smoothstep(0.15, 0.75, area.g + rough * 0.7));
 }

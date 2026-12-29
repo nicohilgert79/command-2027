@@ -348,11 +348,11 @@ func _draw_brush() -> void:
 	if not _carried.is_empty() or symbol not in MapDraft.GROUND and _button == MOUSE_BUTTON_NONE and draft.object_at(_cell) < 0:
 		var what: String = _carried.symbol if _carried else symbol
 		var at: Vector2i = _cell + (_carried.offset if _carried else Vector2i.ZERO)
-		for image in draft.images(draft._inside(draft.area_at(what, at), what)):
+		for image in draft.images(draft._inside(draft.area_at(what, at), what), what):
 			_draw_object(what, image, 0 if what != "1" else draft.count("1") + (0 if _carried else 1), veil)
 		return
 	if draft.object_at(_cell) >= 0 and _button == MOUSE_BUTTON_NONE:
-		for image in draft.images(draft.objects[draft.object_at(_cell)].area):
+		for image in draft.images(draft.objects[draft.object_at(_cell)].area, draft.objects[draft.object_at(_cell)].symbol):
 			draw_rect(Rect2(_origin + Vector2(image.position) * _zoom, Vector2(image.size) * _zoom).grow(2.0), veil, false, 2.0)
 		return
 	var cells: Array[Vector2i] = []
