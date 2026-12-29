@@ -4,7 +4,8 @@ extends RefCounted
 ## Werkstatt und Forschungszentrum. Gemeinsame Bauteile stammen aus `BuildingParts`.
 
 
-## Offene Reparaturhalle mit zwei Ständen, davor Portalkran, Grube und Reifenstapel.
+## Offene Reparaturhalle mit zwei Ständen, davor Portalkran, Grube und Reifenstapel. Wird ein Fahrzeug instand
+## gesetzt, brennt in den Ständen Licht, die Laufkatze fährt, und es wird geschweißt.
 static func workshop(site: BuildingSite) -> void:
 	var kit := site.kit
 	var size := site.size
@@ -44,6 +45,9 @@ static func workshop(site: BuildingSite) -> void:
 	# In den Ständen: Werkbänke, Schränke, Licht, eine Hebebühne
 	for side: float in [-1.0, 1.0]:
 		var x := side * hall.x * 0.235
+		site.lamps.append(Vector3(x, WALL - 1.1, middle + 1.0))
+		site.sparks.append(Vector3(x + side * 1.6, 1.5, back + 1.5))
+		site.sparks.append(Vector3(x - side * 1.1, 1.0, front - 2.2))
 		kit.box(&"wood", Vector3(5.2, 0.14, 0.9), Vector3(x, 1.15, back + 0.8), Vector3.ZERO, 0.02)
 		for i in 4:
 			kit.box(&"red" if i % 2 == 0 else &"steel", Vector3(1.0, 0.95, 0.7), Vector3(x + (i - 1.5) * 1.25, 0.65, back + 0.8), Vector3.ZERO, 0.03)
@@ -65,9 +69,11 @@ static func workshop(site: BuildingSite) -> void:
 			kit.tube(&"rubber", 0.3, 0.2, crane + Vector3(side * 3.6, 0.42, z), Vector3.BACK, -1.0, 14)
 		kit.box(&"stripe", Vector3(0.18, 0.18, 2.1), crane + Vector3(side * 3.6, 1.8, 0.0))
 	kit.box(&"stripe", Vector3(7.8, 0.5, 0.34), crane + Vector3.UP * 5.8, Vector3.ZERO, 0.03)
-	kit.box(&"metal", Vector3(0.9, 0.5, 0.7), crane + Vector3(0.7, 5.35, 0.0), Vector3.ZERO, 0.04)
-	kit.pipe(&"metal", 0.035, [crane + Vector3(0.7, 5.1, 0.0), crane + Vector3(0.7, 3.2, 0.0)], 5)
-	_engine(kit, crane + Vector3(0.7, 2.6, 0.0))
+	var trolley := BuildingSite.part()
+	trolley.box(&"metal", Vector3(0.9, 0.5, 0.7), Vector3.ZERO, Vector3.ZERO, 0.04)
+	trolley.pipe(&"metal", 0.035, [Vector3(0.0, -0.25, 0.0), Vector3(0.0, -2.15, 0.0)], 5)
+	_engine(trolley, Vector3(0.0, -2.75, 0.0))
+	site.shift(trolley, crane + Vector3(0.0, 5.35, 0.0), Vector3(2.1, 0.0, 0.0), 13.0, &"busy")
 	# Montagegrube mit Gitter
 	var pit := Vector3(size.x * 0.25, 0.0, size.y * 0.28)
 	kit.box(&"dark", Vector3(2.2, 0.03, 6.4), pit + Vector3.UP * 0.225, Vector3.ZERO, 0.004)

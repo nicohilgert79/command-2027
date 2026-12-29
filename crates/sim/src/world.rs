@@ -155,6 +155,10 @@ pub enum Command {
     Unload {
         carrier: EntityId,
     },
+    /// Nur dieser Trupp steigt aus.
+    Alight {
+        squad: EntityId,
+    },
     /// Graben oder Panzersperre von einem Punkt zum anderen ziehen.
     Fortify {
         units: Vec<EntityId>,
@@ -939,6 +943,7 @@ impl World {
             Command::Retreat { units } => self.retreat(player, units),
             Command::Board { units, carrier } => self.board(player, units, *carrier),
             Command::Unload { carrier } => self.unload(player, *carrier),
+            Command::Alight { squad } => self.alight(player, *squad),
             Command::Fortify {
                 units,
                 kind,

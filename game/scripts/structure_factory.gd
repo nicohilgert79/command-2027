@@ -71,6 +71,7 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 		size = size,
 		smoke = site.smoke,
 		sparks = site.sparks,
+		lamps = site.lamps,
 		movers = site.movers,
 	}
 	if carrier:

@@ -1335,7 +1335,7 @@ func _test_works() -> void:
 	_check(not squads[1].selected and _commander.unit_count(0) == 4, "er ist nicht mehr auszuwählen, zählt aber noch")
 	_commander._select([carrier], false)
 	await process_frame
-	_check("Fährt mit" in _panel._details.text, "die Leiste nennt ihn")
+	_check("An Bord: 1 von 1" in _panel._details.text, "die Leiste nennt ihn")
 	await _press(KEY_P)
 	_advance(10)
 	_check(not squads[1].aboard and squads[1].visible, "P lässt ihn aussteigen")
@@ -1410,6 +1410,12 @@ func _test_houses() -> void:
 	await _click_at(block.position + Vector3.UP * 3.0, MOUSE_BUTTON_LEFT)
 	await process_frame
 	_check(_commander.selected_house() == block and "Besetzt" in _panel._details.text, "ein Klick wählt das Haus aus, die Leiste nennt die Trupps")
+	_check("Besetzt: 2 von 3" in _panel._details.text and _panel._crew.size() == 2 and _panel._seats.get_child_count() == 3, "sie zeigt je Platz ein Feld, auch den freien")
+	_panel._crew[squads[0].id].pressed.emit()
+	_advance(30)
+	_check(not squads[0].aboard and squads[1].aboard and block.player == 0, "ein Klick auf einen Trupp schickt nur diesen hinaus")
+	await process_frame
+	_check("Besetzt: 1 von 3" in _panel._details.text and _panel._crew.size() == 1, "die Leiste zieht nach")
 	await _press(KEY_P)
 	_advance(30)
 	_check(block.player < 0 and squads.all(func(s: VehicleView) -> bool: return not s.aboard), "P schickt sie wieder hinaus")
@@ -2927,6 +2933,9 @@ func _test_care() -> void:
 			group = group.filter(is_alive)
 			if group.any(func(v: VehicleView) -> bool: return v is not SquadView and v.mending > 0.0):
 				seen["welded"] = true
+			if not on_foot:
+				seen["busy"] = seen.get("busy", false) or workshop.is_busy()
+				seen["mechanics"] = seen.get("mechanics", false) or not _world.mechanics.is_empty()
 			if group.any(func(v: VehicleView) -> bool: return v is SquadView and (v as SquadView)._soldiers.any(func(soldier: SquadView.Soldier) -> bool: return soldier.returning)):
 				seen["returning"] = true
 			if group.all(func(v: VehicleView) -> bool: return v.health >= 1.0):
@@ -2935,7 +2944,37 @@ func _test_care() -> void:
 			"%s erholen sich ganz vom Gefecht" % ("Trupps" if on_foot else "Panzer"))
 	_check(seen.has("returning"), "genesene Soldaten laufen vom Lazarett zu ihrem Trupp")
 	_check(seen.has("welded"), "die Werkstatt setzt Fahrzeuge instand")
+	_check(seen.get("busy", false) and seen.get("mechanics", false), "dabei wird in ihrer Halle gearbeitet, und Monteure laufen los")
+	for i in 120:
+		_advance(1)
+	_check(_world.mechanics.is_empty() and not workshop.is_busy(), "danach gehen sie wieder hinein")
+	_test_mechanics(workshop, _own("heavy")[0])
 	_check(sounds._started.has("weld"), "dabei hört man es schweißen")
+
+
+## Monteure finden um die Gebäude herum zu einem Fahrzeug hinter ihrer Halle, arbeiten dort und gehen zurück.
+func _test_mechanics(workshop: StructureView, tank: VehicleView) -> void:
+	var before := tank.transform
+	tank.position = _main._battlefield.level(Vector2(workshop.position.x + 3.0, workshop.position.z - workshop.type.size.y / 2.0 - 7.0), Vector2.ONE)
+	tank.mending = 60.0
+	var team := Mechanics.new(workshop, tank, _main._battlefield.terrain, _world.skyline)
+	_world.add_child(team)
+	var is_inside := false
+	var arrived := -1
+	for i in 900:
+		team.advance(1.0 / 30.0)
+		for man in team._men:
+			if man.task in [Mechanics.Task.WORK, Mechanics.Task.RETURN] and _world.skyline.at(man.place):
+				is_inside = true
+		if arrived < 0 and team._men.all(func(man: Mechanics.Mechanic) -> bool: return man.posture >= 1.0):
+			arrived = i
+			tank.mending = 0.0
+		if team.is_done():
+			break
+	_check(arrived > 0 and not is_inside, "Monteure laufen um die Halle herum und knien nach %.0f Sekunden am Panzer" % (arrived / 30.0))
+	_check(team.is_done(), "ist er heil, gehen sie zurück in die Halle")
+	team.free()
+	tank.transform = before
 
 
 func _test_fog() -> void:

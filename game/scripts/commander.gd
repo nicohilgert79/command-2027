@@ -49,6 +49,13 @@ const MARK_DISTANCE := Vector2(135.0, 190.0)
 ## So nah in Pixeln muss man an ein Fahrzeug klicken, damit Trupps einsteigen, statt daneben zu gehen.
 const BOARD_RADIUS := 24.0
 const CREW := preload("res://assets/icons/crew.svg")
+## Zeichen je Art von Trupp, nach `category`
+const SQUADS: Dictionary[String, Texture2D] = {
+	"infantry": preload("res://assets/icons/squad_infantry.svg"),
+	"anti_tank_team": preload("res://assets/icons/squad_anti_tank_team.svg"),
+	"drone_team": preload("res://assets/icons/squad_drone_team.svg"),
+	"attack_drone_team": preload("res://assets/icons/squad_attack_drone_team.svg"),
+}
 const HIDDEN := preload("res://assets/icons/hidden.svg")
 const HOLD := preload("res://assets/icons/hold.svg")
 const JAMMED := preload("res://assets/icons/jammed.svg")
@@ -278,6 +285,13 @@ func unload() -> void:
 		if world.crews.has(carrier.id):
 			simulation.order_unload(player, carrier.id)
 			_respond("order", "unload", world.crews[carrier.id])
+
+
+## Nur dieser Trupp steigt aus.
+func alight(squad: int) -> void:
+	simulation.order_alight(player, squad)
+	if world.vehicles.has(squad):
+		_respond("order", "unload", [world.vehicles[squad]])
 
 
 ## Gibt den wartenden Befehl mit dem Ziel `to`, beim Begleiten zählt die Einheit `ward`. Mit `more`
@@ -1112,9 +1126,8 @@ func _polygon(at: Vector2, radius: float, corners: int) -> PackedVector2Array:
 func _draw_signs(vehicle: VehicleView) -> void:
 	const STEP := 29.0
 	var states: Array[Texture2D] = []
+	var crew: Array = world.crews.get(vehicle.id, [])
 	if vehicle.player == player:
-		if world.crews.has(vehicle.id):
-			states.append(CREW)
 		if vehicle.concealed:
 			states.append(HIDDEN)
 		if vehicle.holds_fire:
@@ -1128,9 +1141,12 @@ func _draw_signs(vehicle: VehicleView) -> void:
 	if vehicle.is_decoy:
 		states.append(DECOY)
 	var is_treated := vehicle.mending > 0.0
-	if states.is_empty() and not is_treated:
+	if states.is_empty() and not is_treated and crew.is_empty():
 		return
 	var at := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(0.0, -16.0)
+	if crew:
+		_draw_crew(at, crew, vehicle.type.seats)
+		at.y -= STEP
 	at.x -= STEP / 2.0 * (states.size() + int(is_treated) - 1)
 	for state in states:
 		draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
@@ -1138,6 +1154,24 @@ func _draw_signs(vehicle: VehicleView) -> void:
 		at.x += STEP
 	if is_treated:
 		_draw_sign(at, vehicle.type.infantry)
+
+
+## Ein Feld je Platz: Waffe des Trupps und darunter sein Zustand, freie Plätze bleiben leer. `at` ist die Mitte.
+func _draw_crew(at: Vector2, crew: Array, seats: int) -> void:
+	const SEAT := Vector2(27, 27)
+	const STEP := 30.0
+	at.x -= STEP / 2.0 * (maxi(seats, crew.size()) - 1)
+	for i in maxi(seats, crew.size()):
+		var box := Rect2(at - SEAT / 2.0, SEAT)
+		draw_rect(box, Color(0.03, 0.05, 0.04, 0.72 if i < crew.size() else 0.38))
+		draw_rect(box, Color(LINE_COLOR, 0.55 if i < crew.size() else 0.4), false, 1.0)
+		if i < crew.size():
+			var squad: VehicleView = crew[i]
+			draw_texture_rect(SQUADS[squad.type.category], Rect2(at - Vector2(10.5, 12.0), Vector2(21, 21)), false, LINE_COLOR)
+			var bar := Rect2(box.position + Vector2(2.0, SEAT.y - 6.0), Vector2(SEAT.x - 4.0, 4.0))
+			draw_rect(bar, Color(0, 0, 0, 0.7))
+			draw_rect(Rect2(bar.position, Vector2(bar.size.x * squad.health, bar.size.y)), health_color(squad.health))
+		at.x += STEP
 
 
 ## Schraubenschlüssel oder Äskulapstab, der leicht pulsiert
@@ -1221,12 +1255,11 @@ func _draw_structure(structure: StructureView) -> void:
 		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
-	if world.crews.has(structure.id):
-		var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
-		draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
-		draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR)
+	var crew: Array = world.crews.get(structure.id, [])
+	if crew or structure.selected and structure.is_complete() and structure.type.garrison:
+		_draw_crew(camera.camera.unproject_position(top) + Vector2(0.0, -18.0), crew, structure.type.garrison)
 	if structure.mending > 0.0:
-		_draw_sign(camera.camera.unproject_position(top) + Vector2(0.0, -24.0), false, 27.0)
+		_draw_sign(camera.camera.unproject_position(top) + Vector2(0.0, -24.0 if crew.is_empty() else -54.0), false, 27.0)
 	if structure.selected and structure.state.has_rally:
 		var rally := world.battlefield.ground(structure.state.rally.x, structure.state.rally.y)
 		var gate: Vector3 = structure.global_position + structure.global_basis.z * structure.type.size.y / 2.0
@@ -1236,14 +1269,18 @@ func _draw_structure(structure: StructureView) -> void:
 			draw_circle(end, 6.0, LINE_COLOR)
 
 
-## Besetztes Haus: wessen Trupps darin sitzen und wie lange es noch steht
+## Besetztes Haus: welche Trupps darin sitzen und wie lange es noch steht. Beim Gegner ist nur zu sehen, dass es
+## besetzt ist.
 func _draw_house(house: House) -> void:
 	var top := house.top() + Vector3.UP * 3.0
 	if _needs_bar(house):
 		_draw_bar(top, 60.0, house.health, health_color(house.health))
 	var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
+	if world.crews.has(house.id):
+		_draw_crew(at, world.crews[house.id], house.type.garrison)
+		return
 	draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
-	draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, LINE_COLOR if house.player == player else Sides.color(house.player).lightened(0.25))
+	draw_texture_rect(CREW, Rect2(at - Vector2(10, 10), Vector2(20, 20)), false, Sides.color(house.player).lightened(0.25))
 
 
 ## Schild über einem zivilen Gebäude in der Farbe dessen, der es hält. Der Ring zeigt, wie weit ein

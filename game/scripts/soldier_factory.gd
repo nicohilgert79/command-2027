@@ -29,6 +29,8 @@ const ROLES: Dictionary[String, Dictionary] = {
 	launcher = {gun = "launcher", pack = "", kit = ["glasses", "pads", "map"]},
 	pilot = {gun = "pad", pack = "radio", kit = ["headset", "glasses", "slung"]},
 	fpv = {gun = "pad", pack = "aerials", kit = ["viewer", "slung", "pads"]},
+	mechanic = {gun = "wrench", pack = "", kit = ["glasses", "pads", "sleeves"]},
+	welder = {gun = "torch", pack = "", kit = ["mask", "goggles", "pads"]},
 }
 
 ## Was die Nationen unterscheidet: Farbe von Waffe, Schaft und Magazin, Bauart des Gewehrs, Krümmung
@@ -81,7 +83,7 @@ static func holds(roles: Array[String]) -> int:
 static func hold_of(role: String) -> Hold:
 	match ROLES[role].gun:
 		"launcher": return Hold.TUBE
-		"pad": return Hold.PAD
+		"pad", "wrench", "torch": return Hold.PAD
 	return Hold.RIFLE
 
 
@@ -130,6 +132,8 @@ func _assemble(roles: Array[String], launcher: String) -> ArrayMesh:
 			_rifle(gun)
 	if _bits.has("gun:pad"):
 		_controller()
+	if _bits.has("gun:torch"):
+		_tools()
 	if _bits.has("gun:launcher"):
 		_part(Bone.WEAPON, "gun:launcher", func(kit: MeshKit) -> void: _launcher(kit, launcher))
 	return _finish()
@@ -458,6 +462,16 @@ func _controller() -> void:
 		for side: float in [-1.0, 1.0]:
 			kit.tube(&"black", 0.012, 0.03, Vector3(-0.03, 0.02, 0.112 * side), Vector3(-0.4, 1.0, 0.0), -1.0, 6)
 			kit.tube(&"black", 0.007, 0.15, Vector3(0.1, 0.11, 0.1 * side), Vector3(0.3, 1.0, 0.0), -1.0, 5))
+
+
+## Schraubenschlüssel und Schweißbrenner der Monteure
+func _tools() -> void:
+	_part(Bone.WEAPON, "gun:wrench", func(kit: MeshKit) -> void:
+		kit.box(&"stock", Vector3(0.42, 0.03, 0.045), Vector3(0.12, 0.0, 0.08), Vector3(0.0, 0.3, 0.2), 0.01)
+		kit.box(&"stock", Vector3(0.09, 0.04, 0.11), Vector3(0.33, 0.04, 0.02), Vector3(0.0, 0.3, 0.2), 0.01))
+	_part(Bone.WEAPON, "gun:torch", func(kit: MeshKit) -> void:
+		kit.tube(&"brass", 0.02, 0.36, Vector3(0.1, 0.0, 0.07), Vector3(1.0, -0.25, 0.0), -1.0, 8)
+		kit.box(&"black", Vector3(0.14, 0.05, 0.045), Vector3(-0.04, 0.03, 0.07), Vector3(0.0, 0.0, -0.25), 0.01))
 
 
 ## Startrohr auf der rechten Schulter, Form und Farbe je nach Typ

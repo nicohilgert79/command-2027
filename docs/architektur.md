@@ -174,6 +174,8 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Instandsetzung:** `care` macht ein Gebäude zur Werkstatt oder zum Lazarett (`world/care.rs`). Es zählt die beste
   Quelle in Reichweite, mehrere Werkstätten nebeneinander helfen also nicht. Einmal in der Sekunde heilt sie einen festen Anteil
   der Trefferpunkte. Trupps verlieren und gewinnen damit Soldaten, `SquadView` lässt sie vom Lazarett herbeilaufen.
+  Was eine Werkstatt gerade tut, erschließt `WorldView._mend` aus dem steigenden Zustand der Fahrzeuge und schickt ihnen
+  `Mechanics` entgegen. Die Monteure sind Zierde.
 - **Ausbauten:** `annexes` nennt, was sich an einem fertigen Gebäude dazukaufen lässt (`world/annex.rs`,
   `Command::Extend`). Jedes hat Platz für einen, der ohne Pionier wächst. Was er bringt, steht in den Daten: `power`,
   `care` oder eines der Felder von `Perks`. Ein Fließband lässt die ersten beiden Aufträge der Warteschlange zugleich
@@ -198,7 +200,9 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Panzersperren** sperren Zellen nur für Fahrzeuge (`Gait`). Dieselbe Prüfung wie bei Gebäuden verhindert, dass
   sie Teile der Karte voneinander trennen.
 - **Besatzungen** (`world/berth.rs`): Ein Trupp an Bord bleibt eine Einheit mit einem `Berth`, nimmt aber an nichts
-  teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht.
+  teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht. `Unload` setzt alle ab,
+  `Alight` nur einen. Die Brücke nennt in `crews` nur Besatzungen, die der Betrachter kennt, daraus zeichnet `Commander` die
+  Felder über dem Haus.
 - **Graben und Bunker:** Ein Graben, der an einem Bunker beginnt, gehört zu dessen Eingang: Trupps gehen durch ihn hinein
   und kommen darin wieder heraus. Im Bild reicht er unter die Anschüttung (`WorkView.links_to`, `FieldWorks.passage`).
 - **Häuser** (`world/house.rs`): `Map::build_houses` teilt Ortschaften in Grundstücke und sperrt deren Zellen je nach

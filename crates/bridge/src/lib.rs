@@ -1640,6 +1640,13 @@ impl RtsSimulation {
         self.order(player, Command::Unload { carrier });
     }
 
+    /// Nur dieser Trupp steigt aus, die anderen an Bord bleiben.
+    #[func]
+    fn order_alight(&mut self, player: u8, squad: u32) {
+        let squad = EntityId(squad);
+        self.order(player, Command::Alight { squad });
+    }
+
     #[func]
     fn order_work(&mut self, player: u8, units: PackedInt32Array, structure: u32) {
         let units = id_list(&units);

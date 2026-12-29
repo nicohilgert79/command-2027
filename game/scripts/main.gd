@@ -328,6 +328,7 @@ func _connect_panel() -> void:
 	panel.retreat_requested.connect(_commander.retreat)
 	panel.stop_requested.connect(_commander.stop)
 	panel.unload_requested.connect(_commander.unload)
+	panel.alight_requested.connect(_commander.alight)
 	panel.habit_requested.connect(_commander.set_habit)
 	panel.narrow_requested.connect(_commander.narrow)
 	panel.build_requested.connect(_commander.place)

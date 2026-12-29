@@ -15,6 +15,8 @@ var faction: int
 var smoke: Array[Vector3] = []
 ## Hier wird geschweißt, solange das Gebäude fertigt.
 var sparks: Array[Vector3] = []
+## Arbeitslicht, das nur brennt, solange das Gebäude arbeitet
+var lamps: Array[Vector3] = []
 ## Bewegliche Teile: `mesh`, Drehpunkt `at`, Achse `axis` und Dauer `period` in Sekunden. Mit `reach`
 ## pendelt das Teil um diesen Winkel, sonst dreht es sich. `way` verschiebt es hin und her. `when`
 ## ist `built` (sobald fertig), `powered` (nur mit Strom) oder `busy` (nur während der Fertigung).

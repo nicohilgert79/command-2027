@@ -10,6 +10,8 @@ const SOUND_HEALTH := 0.9
 const SMOKING_HEALTH := 0.62
 const CLICK_HEIGHT := 9.0
 const BURNING_HEALTH := 0.36
+## Helligkeit des Arbeitslichts
+const LAMP_ENERGY := 5.0
 
 ## Letzter Stand aus `RtsSimulation.structures`.
 var state := {}
@@ -41,6 +43,9 @@ var fume := 0.0
 var spark := 0.0
 ## Restzeit des Schraubenschlüssels über dem Gebäude, solange es jemand ausbessert.
 var mending := 0.0
+## Restzeit, solange eine Werkstatt in ihrer Nähe ein Fahrzeug instand setzt
+var serving := 0.0
+var _lamps: Array[OmniLight3D] = []
 ## Ohne Strom gehen die Lichter aus, und die Radare bleiben stehen.
 var blackout := false:
 	set(value):
@@ -67,6 +72,15 @@ func setup(model: Dictionary) -> void:
 	if _gun:
 		_breakage.smudge(_gun)
 	_set_moving(model.movers, _body)
+	for spot: Vector3 in model.lamps:
+		var lamp := OmniLight3D.new()
+		lamp.position = spot
+		lamp.light_color = Color(1.0, 0.86, 0.62)
+		lamp.light_energy = 0.0
+		lamp.omni_range = 8.5
+		lamp.visible = false
+		_body.add_child(lamp)
+		_lamps.append(lamp)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
 	_add_marker(StructureFactory.frame(model.size))
@@ -133,6 +147,9 @@ func apply(value: Dictionary) -> void:
 func _process(delta: float) -> void:
 	if not state.has("built") or not is_visible_in_tree():
 		return
+	for lamp in _lamps:
+		lamp.light_energy = move_toward(lamp.light_energy, LAMP_ENERGY if is_busy() and not blackout else 0.0, delta * LAMP_ENERGY * 2.0)
+		lamp.visible = lamp.light_energy > 0.0
 	for i in _movers.size():
 		var mover := _moves[i]
 		if not _runs(mover.when):
@@ -163,9 +180,9 @@ func is_powered() -> bool:
 	return is_complete() and not blackout
 
 
-## Fertigt es gerade etwas?
+## Fertigt es gerade etwas oder setzt etwas instand?
 func is_busy() -> bool:
-	return is_complete() and not (state.queue as PackedInt32Array).is_empty()
+	return is_complete() and (serving > 0.0 or not (state.queue as PackedInt32Array).is_empty())
 
 
 ## Ist es ein fertiger Förderturm?
@@ -282,6 +299,8 @@ func collapse() -> void:
 	_scaffold.visible = false
 	if _annex:
 		_annex.hide()
+	for lamp in _lamps:
+		lamp.hide()
 	set_process(false)
 	blackout = true
 	_body.set_meta("working", false)

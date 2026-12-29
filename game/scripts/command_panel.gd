@@ -23,6 +23,8 @@ signal stop_requested
 signal retreat_requested
 ## Trupps sollen aus dem ausgewählten Fahrzeug oder Bunker aussteigen.
 signal unload_requested
+## Nur dieser Trupp soll aussteigen.
+signal alight_requested(squad: int)
 ## Dauerbefehl an die Auswahl: `RtsSimulation.TENDS`, `HOLDS` oder `HOLDS_FIRE`
 signal habit_requested(habit: int, on: bool)
 ## Nur noch Einheiten dieses Typs auswählen.
@@ -90,6 +92,10 @@ var _annex: ActionButton
 ## Knöpfe der Forschungen
 var _projects: Dictionary[int, ActionButton] = {}
 var _smoke: ActionButton
+## Knopf je Trupp an Bord, dahinter die freien Plätze
+var _seats: HBoxContainer
+var _crew: Dictionary[int, ActionButton] = {}
+var _shown_crew := []
 ## Knöpfe der Dauerbefehle: `RtsSimulation.TENDS`, `HOLDS` und `HOLDS_FIRE`
 var _habits: Dictionary[int, ActionButton] = {}
 ## Knöpfe der Befehle, die auf ein Ziel warten
@@ -113,6 +119,10 @@ var _members: Dictionary[int, ActionButton] = {}
 
 func _ready() -> void:
 	_sell.confirmed.connect(sell_requested.emit)
+	_seats = HBoxContainer.new()
+	_seats.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_seats.add_theme_constant_override("separation", 4)
+	_single.add_sibling(_seats)
 	minimum_size_changed.connect(_settle, CONNECT_DEFERRED)
 
 
@@ -167,6 +177,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 	var fighters := units.filter(func(v: VehicleView) -> bool: return v.type.armed)
 	var rank := units[0].rank if units.size() == 1 else 0
 	var carriers := units.filter(func(v: VehicleView) -> bool: return crews.has(v.id))
+	var seats: int = units[0].type.seats if units.size() == 1 else 0
 	if _begin("%s %d %s %s" % [counts, rank, _tab, carriers]):
 		_single.visible = counts.size() == 1
 		_group.visible = counts.size() > 1
@@ -174,8 +185,8 @@ func _show_units(units: Array[VehicleView]) -> void:
 			var type := units[0].type
 			var weapon := "%s, %d m" % [type.weapon, type.range] if type.armed else "unbewaffnet"
 			var details := "%s\n%s" % [type.role, weapon]
-			if type.seats and units.size() == 1:
-				details += "\n" + _describe_crew(units[0].id, "Fährt mit: %s", "Platz für einen Trupp")
+			if seats:
+				details += "\nAn Bord: %d von %d" % [_crew_of(units[0].id).size(), seats]
 			for ability in Briefing.of_gear(type):
 				details += "\n" + ability
 			if rank > 0:
@@ -199,6 +210,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 			for kind: int in offered:
 				var type := structure_types[kind]
 				_add_action(type, portraits.structure(kind), Briefing.of_structure(type), type.requires, build_requested.emit.bind(kind))
+	_show_crew(units[0].id, seats)
 	for habit in _habits:
 		var addressed := engineers if habit == RtsSimulation.TENDS else fighters
 		_habits[habit].lit = addressed.all(func(v: VehicleView) -> bool: return v.has_habit(habit))
@@ -306,6 +318,7 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 		for i in products.size():
 			_actions[i].problem = "" if structure.state.free_stands else "Alle Stellplätze sind belegt"
 	_show_queue(structure)
+	_show_crew(structure.id, structure.type.garrison if complete else 0)
 	_sell.update(structure.state.refund, structure.state.alarm, complete)
 	_details.text = _status(structure)
 	_health.value = structure.health
@@ -327,11 +340,7 @@ func _show_queue(structure: StructureView) -> void:
 			if i < queue.size():
 				_add_queued(unit_types[queue[i]], queue[i], i)
 			else:
-				var slot := Panel.new()
-				slot.custom_minimum_size = QUEUE_SIZE
-				slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
-				slot.modulate.a = 0.35
-				_queue.add_child(slot)
+				_queue.add_child(_empty_slot(QUEUE_SIZE))
 		for i in (structure.state.products as PackedInt32Array).size():
 			_actions[i].button.count = Array(queue).count(structure.state.products[i])
 	# Mit Fließband entstehen die ersten beiden zugleich.
@@ -348,8 +357,8 @@ func _show_house(house: House) -> void:
 		_group.hide()
 		_introduce(portraits.house(house.kind, house.form, house.style), house.type.name, "", 1)
 		_add_unload()
-	_details.text = "%s\nPlatz für %s. Die Mauern schützen, bis sie einstürzen." % [
-		_describe_crew(house.id, "Besetzt: %s", "Leer"), "einen Trupp" if house.type.garrison == 1 else "%d Trupps" % house.type.garrison]
+	_show_crew(house.id, house.type.garrison)
+	_details.text = "Besetzt: %d von %d\nDie Mauern schützen, bis sie einstürzen." % [_crew_of(house.id).size(), house.type.garrison]
 	_health.value = house.health
 
 
@@ -372,7 +381,8 @@ func _status(structure: StructureView) -> String:
 		lines.append("%d von %d Stellplätzen belegt" % [type.stands - structure.state.free_stands, type.stands])
 		lines.append("Belädt, betankt und repariert Flugzeuge" if not power_short else "Strommangel: Niemand wird beladen")
 	if type.garrison:
-		lines.append(_describe_crew(structure.id, "Besetzt: %s", "Unbesetzt. Rechtsklick mit einem Trupp besetzt ihn."))
+		var manned := _crew_of(structure.id).size()
+		lines.append("Besetzt: %d von %d" % [manned, type.garrison] if manned else "Unbesetzt. Rechtsklick mit einem Trupp besetzt ihn.")
 	var care := structure.care()
 	if care:
 		lines.append(Briefing.of_care(care))
@@ -461,15 +471,47 @@ func _add_pipeline(plan: Dictionary) -> void:
 
 
 ## Wer in diesem Fahrzeug oder Bunker sitzt
-func _describe_crew(carrier: int, manned: String, empty: String) -> String:
-	if not crews.has(carrier):
-		return empty
-	return manned % ", ".join(crews[carrier].map(func(squad: VehicleView) -> String:
-		return "%s (%d %%)" % [squad.type.name, roundi(squad.health * 100.0)]))
+func _crew_of(carrier: int) -> Array:
+	return crews.get(carrier, [])
+
+
+## Ein Knopf je Trupp an Bord mit seinem Zustand, dahinter die freien Plätze. Ohne Plätze bleibt die Reihe weg.
+func _show_crew(carrier: int, seats: int) -> void:
+	var crew := _crew_of(carrier)
+	var wanted := [carrier, seats] + crew.map(func(squad: VehicleView) -> int: return squad.id)
+	if wanted != _shown_crew:
+		_shown_crew = wanted
+		_clear(_seats)
+		_crew.clear()
+		_seats.visible = seats > 0
+		for squad: VehicleView in crew:
+			var button := ActionButton.new(MEMBER_SIZE)
+			button.picture = portraits.unit(squad.kind)
+			button.pressed.connect(alight_requested.emit.bind(squad.id))
+			_seats.add_child(button)
+			_crew[squad.id] = button
+		for i in seats - crew.size():
+			_seats.add_child(_empty_slot(MEMBER_SIZE))
+		_settle.call_deferred()
+	for squad: VehicleView in crew:
+		_crew[squad.id].health = squad.health
+		_crew[squad.id].tooltip_text = "[b]%s[/b]\nZustand %d %%\nKlick: Nur dieser Trupp steigt aus" % [squad.type.name, ceili(squad.health * 100.0)]
+
+
+func _empty_slot(area: Vector2) -> Panel:
+	var slot := Panel.new()
+	slot.custom_minimum_size = area
+	slot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var frame := StyleBoxFlat.new()
+	frame.bg_color = Color(1.0, 1.0, 1.0, 0.03)
+	frame.border_color = Color(0.75, 0.88, 0.72, 0.28)
+	frame.set_border_width_all(1)
+	slot.add_theme_stylebox_override("panel", frame)
+	return slot
 
 
 func _add_unload() -> void:
-	_add_order(preload("res://assets/icons/unload.svg"), &"unload", "[b]Aussteigen[/b]\nDer Trupp steigt aus und bleibt in der Nähe.", unload_requested.emit)
+	_add_order(preload("res://assets/icons/unload.svg"), &"unload", "[b]Aussteigen[/b]\nAlle steigen aus und bleiben in der Nähe. Ein Klick auf einen Trupp schickt nur diesen hinaus.", unload_requested.emit)
 
 
 func _produce(kind: int) -> void:

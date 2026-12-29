@@ -29,6 +29,10 @@ var works: Dictionary[int, WorkView] = {}
 var trenches := TrenchNet.new()
 ## Wo Soldaten im Gefecht Deckung finden
 var cover: Cover
+## So viele Fahrzeuge betreuen die Monteure einer Werkstatt gleichzeitig.
+const MOST_TEAMS := 4
+## Monteure nach der Kennung ihres Fahrzeugs
+var mechanics: Dictionary[int, Mechanics] = {}
 ## Dächer von allem, was der Spieler kennt
 var skyline := Skyline.new()
 ## Eigene Trupps in Fahrzeugen und Bunkern, je Träger
@@ -70,6 +74,7 @@ func reset(factions: Array[int]) -> void:
 	trenches.legs = []
 	cover = Cover.new(battlefield)
 	skyline.clear()
+	mechanics.clear()
 	effects.skyline = skyline
 	crews.clear()
 	ruins.clear()
@@ -122,9 +127,15 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 				effects.smoulder(structure, delta)
 				effects.fabricate(structure, delta)
 				structure.mending = maxf(structure.mending - delta, 0.0)
+				structure.serving = maxf(structure.serving - delta, 0.0)
 				if structure.mending > 0.0:
 					effects.patch(structure, delta)
 		_cross_ruins()
+		for id: int in mechanics.keys():
+			mechanics[id].advance(delta)
+			if mechanics[id].is_done():
+				mechanics[id].queue_free()
+				mechanics.erase(id)
 
 
 func show_event(event: Dictionary) -> void:
@@ -379,6 +390,25 @@ func _mend(vehicle: VehicleView) -> void:
 		(vehicle as SquadView).refuge = _hospital_near(vehicle)
 	elif not vehicle.type.flies:
 		effects.weld(vehicle)
+		var workshop := _workshop_near(vehicle)
+		if workshop:
+			workshop.serving = 1.5
+			if not mechanics.has(vehicle.id) and mechanics.values().filter(func(m: Mechanics) -> bool: return m.station == workshop).size() < MOST_TEAMS:
+				mechanics[vehicle.id] = Mechanics.new(workshop, vehicle, battlefield.terrain, skyline)
+				add_child(mechanics[vehicle.id])
+
+
+## Nächste Werkstatt, die dieses Fahrzeug gerade instand setzt, sonst `null`: Bergepanzer kommen ohne aus.
+func _workshop_near(vehicle: VehicleView) -> StructureView:
+	var best: StructureView = null
+	var nearest := INF
+	for structure: StructureView in structures.values():
+		if not structure.blackout and Sides.are_allied(structure.player, vehicle.player) and structure.care().get("care_patients", "") == "vehicles":
+			var distance := structure.position.distance_to(vehicle.position)
+			if distance < minf(structure.care().care_radius + structure.type.size.length() / 2.0, nearest):
+				nearest = distance
+				best = structure
+	return best
 
 
 ## Vor dem Tor des nächsten eigenen Lazaretts, `Vector2.INF` ohne eines.
@@ -440,7 +470,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 			view.dress(battlefield.look)
 			add_child(view)
 			structures[state.id] = view
-			skyline.raise(state.id, view.transform, state.size, view.height())
+			skyline.raise(state.id, Transform3D(Basis.IDENTITY, view.position), state.size, view.height())
 			_clear_ruins(view.position, state.size)
 			_dig_again(state.position, state.size)
 			for pipe: Vector3 in structure_model(state.kind, state.player).smoke:
@@ -533,7 +563,7 @@ func _sync_landmarks(states: Array[Dictionary]) -> void:
 			view.setup(battlefield.look.houses, battlefield.town.front_of(state.position, state.size))
 			add_child(view)
 			landmarks[state.id] = view
-			skyline.raise(state.id, view.transform, state.size, view.top().y - view.position.y - 2.0)
+			skyline.raise(state.id, Transform3D(Basis.IDENTITY, view.position), state.size, view.top().y - view.position.y - 2.0)
 			for pipe in view.smoke():
 				effects.chimney(view, pipe)
 			if view.flare() != Vector3.INF:

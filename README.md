@@ -124,6 +124,10 @@ jemand zusammenschießt. Trupps verschanzen sich darin und schießen heraus, in 
 Rathaus vier: Trupps wählen, Rechtsklick auf das Haus. Ihre Fahne auf dem Dach verrät sie. Stürzt das Haus ein, kommen sie
 angeschlagen heraus. In ein besetztes Haus fährt niemand hinein.
 
+Über jedem Haus, Bunker und Schützenpanzer steht je Platz ein Feld mit der Waffe des Trupps und seinem Zustand, freie Plätze
+bleiben leer. Ist es ausgewählt, schickt ein Klick auf einen Trupp in der Leiste nur diesen hinaus, P alle. Beim Gegner siehst
+du nur, dass ein Haus besetzt ist.
+
 **Schusslinien:** Durch Häuser, Gebäude und hohe Felsen schießt niemand hindurch, die Mauer fängt den Schuss ab und nimmt
 Schaden. Wer angreifen soll, fährt so weit, bis sein Ziel frei liegt. Haubitzen, Bomben und alles, was fliegt, treffen auch
 dahinter. Flache Gebäude wie Fliegerhorst und Stellungen halten nichts auf, und über ein halb leeres Nachschublager
@@ -168,7 +172,8 @@ Die erste Stufe jedes Wegs steht sofort offen, für die zweite und dritte brauch
 
 **Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. In der Nähe eines
 **Lazaretts** kehren gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei Strommangel und zehn Sekunden lang nach
-jedem Treffer. Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie wirken überall.
+jedem Treffer. Solange eine Werkstatt arbeitet, brennt in ihrer Halle Licht, der Kran fährt, und Monteure laufen zum Fahrzeug.
+Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie wirken überall.
 
 **Forschung:** Einige Gebäude entwickeln neben ihrer Arbeit Ausrüstung. Das kostet Nachschub statt Punkte, gilt auch für
 schon gebaute Einheiten, und keine Forschung schließt eine andere aus.

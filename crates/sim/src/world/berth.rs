@@ -111,6 +111,14 @@ impl World {
         }
     }
 
+    /// Ein Trupp steigt aus, die anderen bleiben.
+    pub(super) fn alight(&mut self, player: PlayerId, squad: EntityId) {
+        let unit = self.unit(squad).filter(|u| u.owner == player);
+        if let Some(berth) = unit.and_then(|u| u.aboard) {
+            self.set_down(squad, berth.carrier, 100);
+        }
+    }
+
     /// Wer sein Fahrzeug oder seinen Bunker erreicht hat, steigt ein. Alle an Bord fahren mit.
     pub(super) fn embark(&mut self) {
         for index in 0..self.units.len() {
@@ -153,44 +161,48 @@ impl World {
     /// Setzt die Trupps eines Trägers ab. Ihnen bleibt `percent` ihrer Kraft.
     pub(super) fn disembark(&mut self, carrier: EntityId, percent: i32) {
         let crew: Vec<EntityId> = self.crew_of(carrier).map(|u| u.id).collect();
+        for squad in crew {
+            self.set_down(squad, carrier, percent);
+        }
+    }
+
+    fn set_down(&mut self, squad: EntityId, carrier: EntityId, percent: i32) {
         let behind = self.unit(carrier).map(|u| {
             let radius = self.rules.units[u.kind].radius;
             u.pos - u.heading.unit() * (radius + Fx::from_num(3))
         });
         let house = self.house(carrier).map(|h| h.area);
         let bunker = self.structure(carrier).map(|s| s.area);
-        for id in crew {
-            let index = self.unit_index(id).expect("gerade gefunden");
-            let kind = &self.rules.units[self.units[index].kind];
-            let from = self.units[index].pos;
-            // Aus einem Fahrzeug steigt man hinten aus, wenn dort Platz ist.
-            let door = behind.filter(|at| self.map.is_open_for(*at, kind.gait()));
-            // Mündet ein Graben in den Bunker, geht es dort hinaus und bleibt der Trupp in Deckung.
-            let trench = bunker.and_then(|area| self.map.trench_beside(area, from));
-            let door = door.or(trench);
-            let spot = match trench.map(|at| self.map.trench_formation(at, self.units.len())) {
-                Some(slots) => {
-                    let others = self.units.iter().filter(|u| u.is_outside());
-                    let taken: Vec<Vec2> = others.map(Unit::destination).collect();
-                    let is_free = |s: &Vec2| !taken.iter().any(|t| t.is_within(*s, TRENCH_ROOM));
-                    slots.into_iter().find(is_free)
-                }
-                None => None,
-            };
-            let spot = spot.unwrap_or_else(|| self.free_spot(door.unwrap_or(from)));
-            // Aus einem Haus geht es auf der Seite hinaus, auf der dieser Platz liegt.
-            let door = door.or(house.map(|area| area.nearest_point(spot)));
-            let unit = &mut self.units[index];
-            unit.aboard = None;
-            unit.pos = door.unwrap_or(from);
-            unit.heading = if door.is_some() {
-                (unit.pos - from).angle()
-            } else {
-                Angle::default()
-            };
-            unit.hit_points = (unit.hit_points * percent / 100).max(1);
-            unit.drive_to(kind, &self.map, spot, false);
-        }
+        let index = self.unit_index(squad).expect("gerade gefunden");
+        let kind = &self.rules.units[self.units[index].kind];
+        let from = self.units[index].pos;
+        // Aus einem Fahrzeug steigt man hinten aus, wenn dort Platz ist.
+        let door = behind.filter(|at| self.map.is_open_for(*at, kind.gait()));
+        // Mündet ein Graben in den Bunker, geht es dort hinaus und bleibt der Trupp in Deckung.
+        let trench = bunker.and_then(|area| self.map.trench_beside(area, from));
+        let door = door.or(trench);
+        let spot = match trench.map(|at| self.map.trench_formation(at, self.units.len())) {
+            Some(slots) => {
+                let others = self.units.iter().filter(|u| u.is_outside());
+                let taken: Vec<Vec2> = others.map(Unit::destination).collect();
+                let is_free = |s: &Vec2| !taken.iter().any(|t| t.is_within(*s, TRENCH_ROOM));
+                slots.into_iter().find(is_free)
+            }
+            None => None,
+        };
+        let spot = spot.unwrap_or_else(|| self.free_spot(door.unwrap_or(from)));
+        // Aus einem Haus geht es auf der Seite hinaus, auf der dieser Platz liegt.
+        let door = door.or(house.map(|area| area.nearest_point(spot)));
+        let unit = &mut self.units[index];
+        unit.aboard = None;
+        unit.pos = door.unwrap_or(from);
+        unit.heading = if door.is_some() {
+            (unit.pos - from).angle()
+        } else {
+            Angle::default()
+        };
+        unit.hit_points = (unit.hit_points * percent / 100).max(1);
+        unit.drive_to(kind, &self.map, spot, false);
     }
 
     /// Wessen Fahrzeug, Bunker oder Haus es nicht mehr gibt, der kommt angeschlagen heraus.

@@ -141,6 +141,27 @@ fn a_squad_fires_from_a_house_and_leaves_on_the_near_side() {
 }
 
 #[test]
+fn one_squad_leaves_while_the_others_stay() {
+    let army = [(Role::Infantry, 140, 100), (Role::Infantry, 140, 112)];
+    let (mut world, ids) = village("H", &army);
+    garrison(&mut world, 0, &ids);
+    run_until(&mut world, 1500, |w| w.crew_of(house(w).id).count() == 2);
+    // Der Gegner hat hier nichts zu befehlen.
+    world.step(&[by(1, Command::Alight { squad: ids[0] })]);
+    assert_eq!(world.crew_of(house(&world).id).count(), 2);
+    world.step(&[by(0, Command::Alight { squad: ids[0] })]);
+    assert!(world.unit(ids[0]).unwrap().is_outside());
+    assert!(!world.unit(ids[1]).unwrap().is_outside());
+    world.step(&[]);
+    assert_eq!(house(&world).holder, Some(PlayerId(0)));
+    // Wer draußen ist, kann nicht noch einmal aussteigen.
+    let before = world.unit(ids[0]).unwrap().pos;
+    world.step(&[by(0, Command::Alight { squad: ids[0] })]);
+    let gap = world.unit(ids[0]).unwrap().pos - before;
+    assert!(gap.length() < Fx::from_num(1));
+}
+
+#[test]
 fn nobody_enters_a_house_held_by_the_enemy() {
     let (mut world, _) = manned("H", &[(Role::Infantry, 150, 106)]);
     let foes = with_role(&world, 1, Role::Infantry);
