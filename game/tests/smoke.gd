@@ -2015,6 +2015,9 @@ func _test_guest() -> void:
 	_check(_main._running and _simulation.players()[0].computer >= 0 and _simulation.players()[1].computer < 0, "der Computer übernimmt für ihn, und es geht allein weiter")
 	_check(await _play_on(30) and _simulation.tick() > before, "die Partie läuft")
 	_check(not online.can_return(), "zurück gibt es kein Ziel mehr")
+	online._target = {address = "127.0.0.1:9", key = PackedInt64Array([1, 2])}
+	online.come_back()
+	_check(await _until(func() -> bool: return "antwortet" in hud.menu.online_page._note.text) and online.can_return(), "scheitert die Rückkehr, bleibt sie möglich: %s" % hud.menu.online_page._note.text)
 	online.join("K7Q X4M")
 	_check(online._target == {code = "K7Q X4M"}, "sechs passende Zeichen sind ein Raumcode")
 	online.join("192.168.1.20")

@@ -125,6 +125,7 @@ func come_back() -> void:
 	var target := _target
 	leave()
 	_target = target
+	remember()
 	_knock()
 
 
@@ -217,7 +218,9 @@ func _take(notice: Dictionary) -> void:
 					_retry = 1.0
 			else:
 				_give_up(notice.text)
-				_forget()
+				# Kam nur keine Verbindung zustande, darf man es später noch einmal versuchen.
+				if not notice.is_lost:
+					_forget()
 
 
 func _take_shared(topic: int, text: String) -> void:
