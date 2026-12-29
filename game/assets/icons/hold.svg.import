@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b610acupidib3"
 path.bptc="res://.godot/imported/hold.svg-4a2dd7c522e99cd06629424109975b1d.bptc.ctex"
+path.astc="res://.godot/imported/hold.svg-4a2dd7c522e99cd06629424109975b1d.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/hold.svg"
-dest_files=["res://.godot/imported/hold.svg-4a2dd7c522e99cd06629424109975b1d.bptc.ctex"]
+dest_files=["res://.godot/imported/hold.svg-4a2dd7c522e99cd06629424109975b1d.bptc.ctex", "res://.godot/imported/hold.svg-4a2dd7c522e99cd06629424109975b1d.astc.ctex"]
 
 [params]
 

@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b5q4sin27uf7k"
 path.bptc="res://.godot/imported/flame.webp-cb5064905e21c552ee5b81a47fd5b03a.bptc.ctex"
+path.astc="res://.godot/imported/flame.webp-cb5064905e21c552ee5b81a47fd5b03a.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/flame.webp"
-dest_files=["res://.godot/imported/flame.webp-cb5064905e21c552ee5b81a47fd5b03a.bptc.ctex"]
+dest_files=["res://.godot/imported/flame.webp-cb5064905e21c552ee5b81a47fd5b03a.bptc.ctex", "res://.godot/imported/flame.webp-cb5064905e21c552ee5b81a47fd5b03a.astc.ctex"]
 
 [params]
 

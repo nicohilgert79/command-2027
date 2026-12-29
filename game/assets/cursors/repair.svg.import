@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cwuxix3mydp6m"
 path.bptc="res://.godot/imported/repair.svg-a2a9a6ef3db414d657b39005b280212b.bptc.ctex"
+path.astc="res://.godot/imported/repair.svg-a2a9a6ef3db414d657b39005b280212b.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cursors/repair.svg"
-dest_files=["res://.godot/imported/repair.svg-a2a9a6ef3db414d657b39005b280212b.bptc.ctex"]
+dest_files=["res://.godot/imported/repair.svg-a2a9a6ef3db414d657b39005b280212b.bptc.ctex", "res://.godot/imported/repair.svg-a2a9a6ef3db414d657b39005b280212b.astc.ctex"]
 
 [params]
 

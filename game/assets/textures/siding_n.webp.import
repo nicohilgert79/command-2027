@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://mep7fpft4y3l"
 path.bptc="res://.godot/imported/siding_n.webp-064f74981b1bb8b6ee3ca2e8f72ee93d.bptc.ctex"
+path.astc="res://.godot/imported/siding_n.webp-064f74981b1bb8b6ee3ca2e8f72ee93d.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/siding_n.webp"
-dest_files=["res://.godot/imported/siding_n.webp-064f74981b1bb8b6ee3ca2e8f72ee93d.bptc.ctex"]
+dest_files=["res://.godot/imported/siding_n.webp-064f74981b1bb8b6ee3ca2e8f72ee93d.bptc.ctex", "res://.godot/imported/siding_n.webp-064f74981b1bb8b6ee3ca2e8f72ee93d.astc.ctex"]
 
 [params]
 

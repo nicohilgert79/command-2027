@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cg3h1lqaqce7v"
 path.bptc="res://.godot/imported/attack.svg-2be235c6987cd06e16603a47164f5e54.bptc.ctex"
+path.astc="res://.godot/imported/attack.svg-2be235c6987cd06e16603a47164f5e54.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cursors/attack.svg"
-dest_files=["res://.godot/imported/attack.svg-2be235c6987cd06e16603a47164f5e54.bptc.ctex"]
+dest_files=["res://.godot/imported/attack.svg-2be235c6987cd06e16603a47164f5e54.bptc.ctex", "res://.godot/imported/attack.svg-2be235c6987cd06e16603a47164f5e54.astc.ctex"]
 
 [params]
 

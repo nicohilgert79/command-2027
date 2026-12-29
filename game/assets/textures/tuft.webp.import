@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b12ekjd6hdvgg"
 path.bptc="res://.godot/imported/tuft.webp-d4477497fc7df9950ab805e64e37c893.bptc.ctex"
+path.astc="res://.godot/imported/tuft.webp-d4477497fc7df9950ab805e64e37c893.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/tuft.webp"
-dest_files=["res://.godot/imported/tuft.webp-d4477497fc7df9950ab805e64e37c893.bptc.ctex"]
+dest_files=["res://.godot/imported/tuft.webp-d4477497fc7df9950ab805e64e37c893.bptc.ctex", "res://.godot/imported/tuft.webp-d4477497fc7df9950ab805e64e37c893.astc.ctex"]
 
 [params]
 

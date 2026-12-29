@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bddaox82a1qsj"
 path.bptc="res://.godot/imported/escort.svg-b7ab8a64086918070c7ec9d68ea54933.bptc.ctex"
+path.astc="res://.godot/imported/escort.svg-b7ab8a64086918070c7ec9d68ea54933.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cursors/escort.svg"
-dest_files=["res://.godot/imported/escort.svg-b7ab8a64086918070c7ec9d68ea54933.bptc.ctex"]
+dest_files=["res://.godot/imported/escort.svg-b7ab8a64086918070c7ec9d68ea54933.bptc.ctex", "res://.godot/imported/escort.svg-b7ab8a64086918070c7ec9d68ea54933.astc.ctex"]
 
 [params]
 

@@ -1,0 +1,38 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="512" height="512" viewBox="0 0 512 512">
+  <!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1d2b33"/>
+      <stop offset="0.62" stop-color="#8a5a2c"/>
+      <stop offset="0.72" stop-color="#e0a24a"/>
+    </linearGradient>
+    <clipPath id="frame"><rect x="16" y="16" width="480" height="480" rx="84"/></clipPath>
+  </defs>
+  <g clip-path="url(#frame)">
+    <rect width="512" height="512" fill="url(#sky)"/>
+    <circle cx="330" cy="300" r="82" fill="#f6cf7c"/>
+    <path d="M0 372 L120 340 L210 356 L330 336 L430 352 L512 334 V512 H0 Z" fill="#3a2f20"/>
+    <g fill="#11181a">
+      <!-- Turm, Rohr und Antennen -->
+      <path d="M150 292 L176 236 L304 236 L338 262 L338 292 Z"/>
+      <path d="M200 236 L206 218 L252 218 L256 236 Z"/>
+      <path d="M330 256 L470 236 L472 247 L334 276 Z"/>
+      <path d="M396 242 L422 238 L424 258 L398 262 Z"/>
+      <path d="M176 240 L160 132 L164 132 L184 240 Z"/>
+      <!-- Wanne und Kette -->
+      <path d="M78 316 L108 290 L380 290 L434 324 L420 344 L88 344 Z"/>
+      <path d="M70 344 Q70 330 88 330 L416 330 Q442 330 436 350 L404 396 Q396 408 380 408 L124 408 Q108 408 100 396 L74 362 Q70 354 70 344 Z"/>
+    </g>
+    <g fill="#5d5340">
+      <circle cx="140" cy="378" r="21"/>
+      <circle cx="191" cy="378" r="21"/>
+      <circle cx="242" cy="378" r="21"/>
+      <circle cx="293" cy="378" r="21"/>
+      <circle cx="344" cy="378" r="21"/>
+      <circle cx="97" cy="352" r="12"/>
+      <circle cx="409" cy="352" r="12"/>
+    </g>
+    <path d="M0 418 H512 V512 H0 Z" fill="#2a2217"/>
+  </g>
+  <rect x="21" y="21" width="470" height="470" rx="80" fill="none" stroke="#e8d9b5" stroke-opacity="0.55" stroke-width="10"/>
+</svg>

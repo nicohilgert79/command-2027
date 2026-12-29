@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dbv5sksh8oae7"
 path.bptc="res://.godot/imported/vests.svg-c532c4900de55cf36803b7aea55e02bd.bptc.ctex"
+path.astc="res://.godot/imported/vests.svg-c532c4900de55cf36803b7aea55e02bd.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/vests.svg"
-dest_files=["res://.godot/imported/vests.svg-c532c4900de55cf36803b7aea55e02bd.bptc.ctex"]
+dest_files=["res://.godot/imported/vests.svg-c532c4900de55cf36803b7aea55e02bd.bptc.ctex", "res://.godot/imported/vests.svg-c532c4900de55cf36803b7aea55e02bd.astc.ctex"]
 
 [params]
 

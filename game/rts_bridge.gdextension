@@ -7,8 +7,8 @@ reloadable = true
 [libraries]
 
 linux.debug.x86_64 = "res://../target/debug/librts_bridge.so"
-linux.release.x86_64 = "res://../target/release/librts_bridge.so"
+linux.release.x86_64 = "res://../target/export/librts_bridge.so"
 windows.debug.x86_64 = "res://../target/debug/rts_bridge.dll"
-windows.release.x86_64 = "res://../target/release/rts_bridge.dll"
+windows.release.x86_64 = "res://../target/export/rts_bridge.dll"
 macos.debug = "res://../target/debug/librts_bridge.dylib"
-macos.release = "res://../target/release/librts_bridge.dylib"
+macos.release = "res://../target/export/librts_bridge.dylib"

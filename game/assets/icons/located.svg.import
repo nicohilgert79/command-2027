@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dvi0c2mb8em23"
 path.bptc="res://.godot/imported/located.svg-bcbd5b2a453a84db3a292714dfe7dce0.bptc.ctex"
+path.astc="res://.godot/imported/located.svg-bcbd5b2a453a84db3a292714dfe7dce0.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/located.svg"
-dest_files=["res://.godot/imported/located.svg-bcbd5b2a453a84db3a292714dfe7dce0.bptc.ctex"]
+dest_files=["res://.godot/imported/located.svg-bcbd5b2a453a84db3a292714dfe7dce0.bptc.ctex", "res://.godot/imported/located.svg-bcbd5b2a453a84db3a292714dfe7dce0.astc.ctex"]
 
 [params]
 

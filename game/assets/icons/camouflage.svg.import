@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdx2akkr8v4sp"
 path.bptc="res://.godot/imported/camouflage.svg-bdfb9bf336c6ca9ca26e7ae60a720301.bptc.ctex"
+path.astc="res://.godot/imported/camouflage.svg-bdfb9bf336c6ca9ca26e7ae60a720301.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/camouflage.svg"
-dest_files=["res://.godot/imported/camouflage.svg-bdfb9bf336c6ca9ca26e7ae60a720301.bptc.ctex"]
+dest_files=["res://.godot/imported/camouflage.svg-bdfb9bf336c6ca9ca26e7ae60a720301.bptc.ctex", "res://.godot/imported/camouflage.svg-bdfb9bf336c6ca9ca26e7ae60a720301.astc.ctex"]
 
 [params]
 

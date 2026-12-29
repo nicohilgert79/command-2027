@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bd1solnbh0ach"
 path.bptc="res://.godot/imported/forest_floor_n.webp-2ef717b1472834dafeae405f1014b328.bptc.ctex"
+path.astc="res://.godot/imported/forest_floor_n.webp-2ef717b1472834dafeae405f1014b328.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/forest_floor_n.webp"
-dest_files=["res://.godot/imported/forest_floor_n.webp-2ef717b1472834dafeae405f1014b328.bptc.ctex"]
+dest_files=["res://.godot/imported/forest_floor_n.webp-2ef717b1472834dafeae405f1014b328.bptc.ctex", "res://.godot/imported/forest_floor_n.webp-2ef717b1472834dafeae405f1014b328.astc.ctex"]
 
 [params]
 

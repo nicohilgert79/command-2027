@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ccekgeefdy01f"
 path.bptc="res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.bptc.ctex"
+path.astc="res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/tiles_n.webp"
-dest_files=["res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.bptc.ctex"]
+dest_files=["res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.bptc.ctex", "res://.godot/imported/tiles_n.webp-b39fbfe51dc0e4bb3b2f04d8e7729265.astc.ctex"]
 
 [params]
 

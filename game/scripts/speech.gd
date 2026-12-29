@@ -219,6 +219,11 @@ func _pick(book: String, crew: String, occasion: String, unit: String) -> Dictio
 	return {file = file, text = line[1] if line is Array else line, is_foreign = line is Array}
 
 
+## Wie viele Arten von Sätzen liegen für ein Land vor?
+func count(title: String) -> int:
+	return _book(title).size()
+
+
 func _book(title: String) -> Dictionary:
 	if not _books.has(title):
 		var path := FOLDER + title + ".json"

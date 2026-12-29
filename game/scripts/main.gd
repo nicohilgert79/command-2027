@@ -110,6 +110,8 @@ func _ready() -> void:
 	_hud.menu.lobby.fill(_simulation.faction_names(), _faction_pictures(), _simulation.difficulty_names())
 	_hud.menu.editor.fill(_simulation, _scenario, _world.structure_types, _world.landmark_types)
 	_hud.show_menu(GREETING)
+	if SelfCheck.is_wanted():
+		SelfCheck.run(self)
 
 
 func _connect_menu() -> void:

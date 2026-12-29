@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://uyl2nvhpc7c1"
 path.bptc="res://.godot/imported/desert_rock_n.webp-c5f6f34b2d7d5bbf1e4b4a9618e0ba7e.bptc.ctex"
+path.astc="res://.godot/imported/desert_rock_n.webp-c5f6f34b2d7d5bbf1e4b4a9618e0ba7e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/desert_rock_n.webp"
-dest_files=["res://.godot/imported/desert_rock_n.webp-c5f6f34b2d7d5bbf1e4b4a9618e0ba7e.bptc.ctex"]
+dest_files=["res://.godot/imported/desert_rock_n.webp-c5f6f34b2d7d5bbf1e4b4a9618e0ba7e.bptc.ctex", "res://.godot/imported/desert_rock_n.webp-c5f6f34b2d7d5bbf1e4b4a9618e0ba7e.astc.ctex"]
 
 [params]
 

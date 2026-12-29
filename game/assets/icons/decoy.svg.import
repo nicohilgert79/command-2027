@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://2ijayl5sv7jm"
 path.bptc="res://.godot/imported/decoy.svg-3b4900bb779220c2d156245d5d67108d.bptc.ctex"
+path.astc="res://.godot/imported/decoy.svg-3b4900bb779220c2d156245d5d67108d.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/decoy.svg"
-dest_files=["res://.godot/imported/decoy.svg-3b4900bb779220c2d156245d5d67108d.bptc.ctex"]
+dest_files=["res://.godot/imported/decoy.svg-3b4900bb779220c2d156245d5d67108d.bptc.ctex", "res://.godot/imported/decoy.svg-3b4900bb779220c2d156245d5d67108d.astc.ctex"]
 
 [params]
 

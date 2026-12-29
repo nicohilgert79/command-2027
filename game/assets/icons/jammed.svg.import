@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cajx7l3lpkmd5"
 path.bptc="res://.godot/imported/jammed.svg-118731ee8b6936f18d07ce082725f110.bptc.ctex"
+path.astc="res://.godot/imported/jammed.svg-118731ee8b6936f18d07ce082725f110.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/jammed.svg"
-dest_files=["res://.godot/imported/jammed.svg-118731ee8b6936f18d07ce082725f110.bptc.ctex"]
+dest_files=["res://.godot/imported/jammed.svg-118731ee8b6936f18d07ce082725f110.bptc.ctex", "res://.godot/imported/jammed.svg-118731ee8b6936f18d07ce082725f110.astc.ctex"]
 
 [params]
 

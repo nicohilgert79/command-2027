@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dmnmsegmv5xki"
 path.bptc="res://.godot/imported/hidden.svg-d6b4f037ff8a3e10251a3a94d2b481cf.bptc.ctex"
+path.astc="res://.godot/imported/hidden.svg-d6b4f037ff8a3e10251a3a94d2b481cf.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/hidden.svg"
-dest_files=["res://.godot/imported/hidden.svg-d6b4f037ff8a3e10251a3a94d2b481cf.bptc.ctex"]
+dest_files=["res://.godot/imported/hidden.svg-d6b4f037ff8a3e10251a3a94d2b481cf.bptc.ctex", "res://.godot/imported/hidden.svg-d6b4f037ff8a3e10251a3a94d2b481cf.astc.ctex"]
 
 [params]
 

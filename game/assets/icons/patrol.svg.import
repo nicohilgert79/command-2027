@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://cgn2wcala04wq"
 path.bptc="res://.godot/imported/patrol.svg-c9978c2102f323bae77555c6ec838b3f.bptc.ctex"
+path.astc="res://.godot/imported/patrol.svg-c9978c2102f323bae77555c6ec838b3f.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/patrol.svg"
-dest_files=["res://.godot/imported/patrol.svg-c9978c2102f323bae77555c6ec838b3f.bptc.ctex"]
+dest_files=["res://.godot/imported/patrol.svg-c9978c2102f323bae77555c6ec838b3f.bptc.ctex", "res://.godot/imported/patrol.svg-c9978c2102f323bae77555c6ec838b3f.astc.ctex"]
 
 [params]
 

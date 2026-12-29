@@ -958,7 +958,7 @@ def salzwueste():
     b.ops = [(1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1)]
     for symbol, x, y in [("$", 162, 71), ("$", 140, 69), ("o", 178, 97), ("o", 151, 64)]:
         b.put(symbol, x, y)
-    for symbol, x, y in [("$", 139, 137), ("$", 112, 139), ("$", 129, 119), ("$", 122, 158), ("o", 139, 154), ("o", 145, 122)]:
+    for symbol, x, y in [("$", 140, 137), ("$", 112, 139), ("$", 129, 119), ("$", 122, 158), ("o", 139, 154), ("o", 145, 122)]:
         b.put(symbol, x, y)
     b.put("F", 92, 83)
     return b
@@ -985,7 +985,7 @@ def packeis():
     b.blob("#", 5, 5, 8, 6)
     b.blob("f", 8, 60, 7, 6)
     b.blob(":", 86, 40, 7, 5)
-    b.start(60, 28)
+    b.start(62, 28)
     b.start(20, 92)
     b.level()
     # Zwei Brücken über den Sund, ein Damm zur Insel
@@ -997,16 +997,16 @@ def packeis():
     b.houses(84, 64, ["hh"])
     b.houses(77, 75, ["h"])
     b.houses(44, 48, ["hhh"])
-    b.put("$", 74, 22)
-    b.put("$", 46, 20)
+    b.put("$", 76, 22)
+    b.put("$", 48, 20)
     b.put("$", 74, 48)
-    b.put("$", 21, 70)
+    b.put("$", 31, 76)
     b.put("$", 32, 66)
-    b.put("o", 48, 36)
-    b.put("o", 74, 35)
-    b.put("o", 32, 82)
+    b.put("o", 50, 36)
+    b.put("o", 76, 35)
+    b.put("o", 20, 76)
     b.put("F", 100, 92)
-    b.put("F", 56, 67)
+    b.put("F", 55, 68)
     return b
 
 

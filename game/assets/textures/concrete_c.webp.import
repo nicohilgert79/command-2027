@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bdmew21t111u4"
 path.bptc="res://.godot/imported/concrete_c.webp-5ba918684be7120a8797d58e8f449aca.bptc.ctex"
+path.astc="res://.godot/imported/concrete_c.webp-5ba918684be7120a8797d58e8f449aca.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/concrete_c.webp"
-dest_files=["res://.godot/imported/concrete_c.webp-5ba918684be7120a8797d58e8f449aca.bptc.ctex"]
+dest_files=["res://.godot/imported/concrete_c.webp-5ba918684be7120a8797d58e8f449aca.bptc.ctex", "res://.godot/imported/concrete_c.webp-5ba918684be7120a8797d58e8f449aca.astc.ctex"]
 
 [params]
 

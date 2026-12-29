@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bru4w5dxgpxh6"
 path.bptc="res://.godot/imported/unload.svg-ebd8b26e4eda5f48923e93d264ba0bfe.bptc.ctex"
+path.astc="res://.godot/imported/unload.svg-ebd8b26e4eda5f48923e93d264ba0bfe.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/unload.svg"
-dest_files=["res://.godot/imported/unload.svg-ebd8b26e4eda5f48923e93d264ba0bfe.bptc.ctex"]
+dest_files=["res://.godot/imported/unload.svg-ebd8b26e4eda5f48923e93d264ba0bfe.bptc.ctex", "res://.godot/imported/unload.svg-ebd8b26e4eda5f48923e93d264ba0bfe.astc.ctex"]
 
 [params]
 

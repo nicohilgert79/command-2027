@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d1iqvhgffrqxk"
 path.bptc="res://.godot/imported/ice_rock_n.webp-c1a4f7500477115efdaa30cfdd455caa.bptc.ctex"
+path.astc="res://.godot/imported/ice_rock_n.webp-c1a4f7500477115efdaa30cfdd455caa.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/ice_rock_n.webp"
-dest_files=["res://.godot/imported/ice_rock_n.webp-c1a4f7500477115efdaa30cfdd455caa.bptc.ctex"]
+dest_files=["res://.godot/imported/ice_rock_n.webp-c1a4f7500477115efdaa30cfdd455caa.bptc.ctex", "res://.godot/imported/ice_rock_n.webp-c1a4f7500477115efdaa30cfdd455caa.astc.ctex"]
 
 [params]
 

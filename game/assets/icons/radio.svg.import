@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://faugarqtpqsq"
 path.bptc="res://.godot/imported/radio.svg-74d836e8b2a524b1693179c5e40162f4.bptc.ctex"
+path.astc="res://.godot/imported/radio.svg-74d836e8b2a524b1693179c5e40162f4.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/radio.svg"
-dest_files=["res://.godot/imported/radio.svg-74d836e8b2a524b1693179c5e40162f4.bptc.ctex"]
+dest_files=["res://.godot/imported/radio.svg-74d836e8b2a524b1693179c5e40162f4.bptc.ctex", "res://.godot/imported/radio.svg-74d836e8b2a524b1693179c5e40162f4.astc.ctex"]
 
 [params]
 

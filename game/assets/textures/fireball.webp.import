@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://d3fd5w14fd40n"
 path.bptc="res://.godot/imported/fireball.webp-03d522aaf93b0e8b19fb694fc1e03061.bptc.ctex"
+path.astc="res://.godot/imported/fireball.webp-03d522aaf93b0e8b19fb694fc1e03061.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/fireball.webp"
-dest_files=["res://.godot/imported/fireball.webp-03d522aaf93b0e8b19fb694fc1e03061.bptc.ctex"]
+dest_files=["res://.godot/imported/fireball.webp-03d522aaf93b0e8b19fb694fc1e03061.bptc.ctex", "res://.godot/imported/fireball.webp-03d522aaf93b0e8b19fb694fc1e03061.astc.ctex"]
 
 [params]
 

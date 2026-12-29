@@ -5,7 +5,7 @@ China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe 
 Windows, macOS und Linux.
 
 **Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
-Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf siebzehn Karten für zwei bis acht Spieler, dazu einem Karten-Editor.
+Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf dreißig Karten für zwei bis acht Spieler, dazu einem Karten-Editor.
 Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion sechzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
 Drohnentrupp, Kampfhubschrauber, Aufklärungsdrohne, Jagdflugzeug und Jagdbomber. Es herrscht Nebel des Krieges, auch für den Computer. Die Ukraine beginnt mit
@@ -282,6 +282,20 @@ Einstellungen lassen sich Gefecht, Sprache und Umgebung einzeln regeln und Unter
 | Esc | Bauplatzsuche abbrechen, sonst Pause |
 | Alt+Enter | zwischen Vollbild und Fenster wechseln |
 
+## Weitergeben
+
+```sh
+./package.sh                      # Pakete für Linux, Windows und macOS nach build/pakete
+./package.sh linux                # nur eines
+```
+
+Das Skript läuft unter Linux und baut von dort aus für alle drei Systeme, einen Mac oder Windows-Rechner braucht es
+nicht. Beim ersten Mal lädt es die Exportvorlagen von Godot (1,2 GB) und den Compiler Zig nach `.tools/`. Jedes Paket
+ist eine Zip-Datei zum Auspacken und Starten, mit Anleitung und allen Lizenzen. Eine gekaufte Signatur haben die Pakete nicht, darum
+fragen Windows und macOS beim ersten Start nach. Was dann zu tun ist, steht in der `LIESMICH.txt`.
+
+Ob ein fertiges Paket vollständig ist, prüft es selbst: `"./Command 2027.x86_64" --headless -- --probe`.
+
 ## Aufbau
 
 | Ordner | Inhalt |
@@ -320,7 +334,7 @@ was Häuser aushalten, in `houses.ron`.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`, `coast`, `alpine`, `industrial`, `suburb`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.
 
-Zwölf der Karten zeichnet `python3 art/maps.py`: Dort steht je Karte nur ein Ausschnitt, der sich dreht oder spiegelt, damit
+Fünfundzwanzig der Karten zeichnet `python3 art/maps.py`: Dort steht je Karte nur ein Ausschnitt, der sich dreht oder spiegelt, damit
 es kein Startplatz besser hat. Ob eine Karte in Ordnung und wie fair sie ist, zeigt
 `cargo run --release -p rts-headless -- survey --map oase --matches 48`.
 

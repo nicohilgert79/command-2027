@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://ri0bltm1e0ix"
 path.bptc="res://.godot/imported/worn_metal_n.webp-5698ad33b1ca67ed57a978decbbbd5cc.bptc.ctex"
+path.astc="res://.godot/imported/worn_metal_n.webp-5698ad33b1ca67ed57a978decbbbd5cc.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/worn_metal_n.webp"
-dest_files=["res://.godot/imported/worn_metal_n.webp-5698ad33b1ca67ed57a978decbbbd5cc.bptc.ctex"]
+dest_files=["res://.godot/imported/worn_metal_n.webp-5698ad33b1ca67ed57a978decbbbd5cc.bptc.ctex", "res://.godot/imported/worn_metal_n.webp-5698ad33b1ca67ed57a978decbbbd5cc.astc.ctex"]
 
 [params]
 

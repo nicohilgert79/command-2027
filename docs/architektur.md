@@ -395,7 +395,25 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Mitgelieferte Karten** zeichnet zum Teil `art/maps.py`. Ein Ausschnitt wird mehrfach gedreht oder gespiegelt, danach prüft
   `rts-headless survey` alle Karten und lässt auf Wunsch Partien laufen. Bei sechs und acht Startplätzen gleichen sich nicht alle
   Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich gegenüber.
+  Ungleich wird eine Karte erfahrungsgemäß aus vier Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20 Zellen
+  hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, der nächste Gegner liegt genau diagonal, oder
+  jeder greift nur einen einzigen Nachbarn an. Dann zählt, dass Einheiten einander nach rechts ausweichen.
 - **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
+
+## Pakete
+
+`package.sh` baut unter Linux für alle drei Systeme.
+
+- **Bibliothek:** `cargo zigbuild` übersetzt mit Zig als Linker. Für Linux gilt damit glibc 2.28 als Untergrenze, egal wie neu
+  der Rechner ist, für macOS entsteht eine Datei für Intel und Apple zugleich. Alle landen in `target/export`, dort sucht
+  `rts_bridge.gdextension` die Fassung für Exporte.
+- **Godot** läuft dafür aus `.tools/export` mit eigenem Einstellungsordner (`_sc_`), damit die Vorlagen nicht bei denen des
+  Benutzers liegen.
+- **`export_presets.cfg`** nennt in `include_filter`, was Godot sonst auslässt: `.ron`, Karten und die Sätze der Funksprüche.
+- **macOS** verlangt beim Export das Texturformat ASTC, darum steht `import_etc2_astc` in den Projekteinstellungen. Die
+  Signatur ist die einfache von Godot (ad hoc), ohne Anmeldung bei Apple.
+- **Selbstprüfung** (`SelfCheck`): Fertige Spiele starten keine Skripte von außen, also auch nicht `smoke.gd`. Mit `-- --probe`
+  beginnt das Paket selbst auf jeder Karte eine Partie und meldet, was fehlt.
 
 ## Computergegner
 
@@ -537,6 +555,7 @@ zwei Minuten schadeten „Schwer“ eher, weil sie an der Verteidigung verpuffte
 - Für die Simulation hat das Gelände Vor- und Nachteile, aber keine Höhe. Hindernisse blockieren keine Schüsse.
 - Musik fehlt, und nur Europas Einheiten sprechen bisher. Die Lautstärken sind gemessen, aber noch nicht nach Gehör abgestimmt.
 - Wracks sind nur Dekoration, man fährt hindurch.
-- Fertige Pakete zum Weitergeben gibt es noch nicht. Beim Einrichten des Exports müssen die
-  Dateien aus `game/data` ausdrücklich eingeschlossen werden, weil Godot `.ron` und `.txt` sonst
-  auslässt.
+- Liegen zwei Lager so nah beieinander, dass ein Nachschubzentrum beide erreicht, nutzt der Computer nur das nähere. Die
+  mitgelieferten Karten sind darauf abgestimmt, darum lässt sich das nicht ohne neue Messung aller Karten ändern.
+- Die Pakete tragen keine gekaufte Signatur. Das für macOS ist noch auf keinem Mac gelaufen, das für Windows auf keinem
+  Windows-Rechner. Geprüft ist dort nur die Simulation unter Wine.

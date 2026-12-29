@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dbedbae6l6da4"
 path.bptc="res://.godot/imported/refinery.svg-1ebf1bbdaa034ad9ff944dbe0f41260c.bptc.ctex"
+path.astc="res://.godot/imported/refinery.svg-1ebf1bbdaa034ad9ff944dbe0f41260c.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/refinery.svg"
-dest_files=["res://.godot/imported/refinery.svg-1ebf1bbdaa034ad9ff944dbe0f41260c.bptc.ctex"]
+dest_files=["res://.godot/imported/refinery.svg-1ebf1bbdaa034ad9ff944dbe0f41260c.bptc.ctex", "res://.godot/imported/refinery.svg-1ebf1bbdaa034ad9ff944dbe0f41260c.astc.ctex"]
 
 [params]
 

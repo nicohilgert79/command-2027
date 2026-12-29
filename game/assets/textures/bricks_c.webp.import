@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://chfckcdupr7fq"
 path.bptc="res://.godot/imported/bricks_c.webp-9a21003458718c8d96dae029182b137e.bptc.ctex"
+path.astc="res://.godot/imported/bricks_c.webp-9a21003458718c8d96dae029182b137e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/bricks_c.webp"
-dest_files=["res://.godot/imported/bricks_c.webp-9a21003458718c8d96dae029182b137e.bptc.ctex"]
+dest_files=["res://.godot/imported/bricks_c.webp-9a21003458718c8d96dae029182b137e.bptc.ctex", "res://.godot/imported/bricks_c.webp-9a21003458718c8d96dae029182b137e.astc.ctex"]
 
 [params]
 

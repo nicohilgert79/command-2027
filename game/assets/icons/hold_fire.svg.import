@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://bf122cgg6bokd"
 path.bptc="res://.godot/imported/hold_fire.svg-70c62668d008f2f7000317b54d686385.bptc.ctex"
+path.astc="res://.godot/imported/hold_fire.svg-70c62668d008f2f7000317b54d686385.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/hold_fire.svg"
-dest_files=["res://.godot/imported/hold_fire.svg-70c62668d008f2f7000317b54d686385.bptc.ctex"]
+dest_files=["res://.godot/imported/hold_fire.svg-70c62668d008f2f7000317b54d686385.bptc.ctex", "res://.godot/imported/hold_fire.svg-70c62668d008f2f7000317b54d686385.astc.ctex"]
 
 [params]
 

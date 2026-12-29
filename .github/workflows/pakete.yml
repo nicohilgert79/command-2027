@@ -1,0 +1,43 @@
+name: Pakete
+
+# Von Hand oder mit einem Versions-Tag: baut die Pakete für alle drei Systeme und prüft jedes auf seinem.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: Swatinem/rust-cache@v2
+      - run: ./package.sh
+      - uses: actions/upload-artifact@v7
+        with:
+          name: pakete
+          path: build/pakete/*.zip
+
+  probe:
+    needs: build
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { os: ubuntu-latest, system: linux, start: "./Command 2027.x86_64" }
+          - { os: windows-latest, system: windows, start: "./Command 2027.exe" }
+          - { os: macos-latest, system: macos, start: "./Command 2027.app/Contents/MacOS/Command 2027" }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: pakete
+      - run: unzip -q Command-2027-*-${{ matrix.system }}.zip -d spiel
+      - run: cd spiel && "${{ matrix.start }}" --headless -- --probe
+        timeout-minutes: 5

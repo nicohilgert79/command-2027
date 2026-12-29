@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://q2nehv8vdphc"
 path.bptc="res://.godot/imported/enter.svg-68ec0215d6f544c68939a660eeca7e1e.bptc.ctex"
+path.astc="res://.godot/imported/enter.svg-68ec0215d6f544c68939a660eeca7e1e.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cursors/enter.svg"
-dest_files=["res://.godot/imported/enter.svg-68ec0215d6f544c68939a660eeca7e1e.bptc.ctex"]
+dest_files=["res://.godot/imported/enter.svg-68ec0215d6f544c68939a660eeca7e1e.bptc.ctex", "res://.godot/imported/enter.svg-68ec0215d6f544c68939a660eeca7e1e.astc.ctex"]
 
 [params]
 

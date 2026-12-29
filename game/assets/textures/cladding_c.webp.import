@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c8b61a3k62usn"
 path.bptc="res://.godot/imported/cladding_c.webp-482cd0f062e91e5fb23bbc0f3b0b2901.bptc.ctex"
+path.astc="res://.godot/imported/cladding_c.webp-482cd0f062e91e5fb23bbc0f3b0b2901.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/textures/cladding_c.webp"
-dest_files=["res://.godot/imported/cladding_c.webp-482cd0f062e91e5fb23bbc0f3b0b2901.bptc.ctex"]
+dest_files=["res://.godot/imported/cladding_c.webp-482cd0f062e91e5fb23bbc0f3b0b2901.bptc.ctex", "res://.godot/imported/cladding_c.webp-482cd0f062e91e5fb23bbc0f3b0b2901.astc.ctex"]
 
 [params]
 

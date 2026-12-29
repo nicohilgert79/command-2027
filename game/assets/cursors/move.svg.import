@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://dw7r827jc1y18"
 path.bptc="res://.godot/imported/move.svg-62f7db5ab12894246fd3581d3eae18f0.bptc.ctex"
+path.astc="res://.godot/imported/move.svg-62f7db5ab12894246fd3581d3eae18f0.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/cursors/move.svg"
-dest_files=["res://.godot/imported/move.svg-62f7db5ab12894246fd3581d3eae18f0.bptc.ctex"]
+dest_files=["res://.godot/imported/move.svg-62f7db5ab12894246fd3581d3eae18f0.bptc.ctex", "res://.godot/imported/move.svg-62f7db5ab12894246fd3581d3eae18f0.astc.ctex"]
 
 [params]
 

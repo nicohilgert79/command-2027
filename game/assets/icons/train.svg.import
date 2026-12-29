@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://mkkqriqnde72"
 path.bptc="res://.godot/imported/train.svg-54891556128f1534f7500b747fc54bcc.bptc.ctex"
+path.astc="res://.godot/imported/train.svg-54891556128f1534f7500b747fc54bcc.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/train.svg"
-dest_files=["res://.godot/imported/train.svg-54891556128f1534f7500b747fc54bcc.bptc.ctex"]
+dest_files=["res://.godot/imported/train.svg-54891556128f1534f7500b747fc54bcc.bptc.ctex", "res://.godot/imported/train.svg-54891556128f1534f7500b747fc54bcc.astc.ctex"]
 
 [params]
 

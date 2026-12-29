@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://c7ekuk3rff5go"
 path.bptc="res://.godot/imported/care.svg-70d2ccffc541d802a0b2cfe2c9b6ccca.bptc.ctex"
+path.astc="res://.godot/imported/care.svg-70d2ccffc541d802a0b2cfe2c9b6ccca.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/care.svg"
-dest_files=["res://.godot/imported/care.svg-70d2ccffc541d802a0b2cfe2c9b6ccca.bptc.ctex"]
+dest_files=["res://.godot/imported/care.svg-70d2ccffc541d802a0b2cfe2c9b6ccca.bptc.ctex", "res://.godot/imported/care.svg-70d2ccffc541d802a0b2cfe2c9b6ccca.astc.ctex"]
 
 [params]
 

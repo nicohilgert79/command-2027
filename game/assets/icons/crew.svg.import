@@ -4,15 +4,16 @@ importer="texture"
 type="CompressedTexture2D"
 uid="uid://b8h6axckl28b0"
 path.bptc="res://.godot/imported/crew.svg-146f63d63dde1acfb060fb4c1846c0dc.bptc.ctex"
+path.astc="res://.godot/imported/crew.svg-146f63d63dde1acfb060fb4c1846c0dc.astc.ctex"
 metadata={
-"imported_formats": ["s3tc_bptc"],
+"imported_formats": ["s3tc_bptc", "etc2_astc"],
 "vram_texture": true
 }
 
 [deps]
 
 source_file="res://assets/icons/crew.svg"
-dest_files=["res://.godot/imported/crew.svg-146f63d63dde1acfb060fb4c1846c0dc.bptc.ctex"]
+dest_files=["res://.godot/imported/crew.svg-146f63d63dde1acfb060fb4c1846c0dc.bptc.ctex", "res://.godot/imported/crew.svg-146f63d63dde1acfb060fb4c1846c0dc.astc.ctex"]
 
 [params]
 
