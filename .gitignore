@@ -9,3 +9,5 @@ game/.godot/
 
 # Hörproben zum Vergleichen, nicht Teil des Spiels
 /hoerproben/
+
+__pycache__/

@@ -11,7 +11,7 @@ const FOLDER := "res://assets/sounds/%s.wav"
 ## für die Ferne eigene, dumpfe Fassungen und ist weiter zu hören.
 const BATTLE: Dictionary[String, Dictionary] = {
 	"cannon": {files = 3, volume = 0.0, reach = 31.0, voices = 6, carries = true},
-	"howitzer": {files = 2, volume = 1.0, reach = 40.0, voices = 4, carries = true},
+	"howitzer": {files = 2, volume = 0.0, reach = 40.0, voices = 4, carries = true},
 	"autocannon": {files = 3, volume = -7.0, reach = 23.0, voices = 7},
 	"rifle": {files = 4, volume = -9.0, reach = 17.0, voices = 6},
 	"launch": {files = 2, volume = -5.0, reach = 26.0, voices = 5},

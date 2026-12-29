@@ -90,6 +90,28 @@ fn from_afar(seed: u32, near: &[f32], cutoff: f32) -> Vec<f32> {
     sound
 }
 
+/// Die Haubitze ist eine fertige Aufnahme von ElevenLabs, siehe `game/assets/QUELLEN.md`: 32 kHz, eine Spur,
+/// 16 Bit. `pitch` unter 1 macht sie tiefer und länger.
+fn howitzer(pitch: f32) -> Vec<f32> {
+    const HEADER: usize = 44;
+    let recording: Vec<f32> = include_bytes!("../recordings/howitzer.wav")[HEADER..]
+        .chunks_exact(2)
+        .map(|pair| i16::from_le_bytes([pair[0], pair[1]]) as f32 / 32768.0)
+        .collect();
+    let first = recording.iter().position(|v| v.abs() > 0.02).unwrap_or(0);
+    let recording = &recording[first..];
+    let count = ((recording.len() - 1) as f32 / pitch) as usize;
+    let mut sound: Vec<f32> = (0..count)
+        .map(|i| {
+            let at = i as f32 * pitch;
+            let (from, share) = (at as usize, at.fract());
+            recording[from] * (1.0 - share) + recording[from + 1] * share
+        })
+        .collect();
+    fade_out(&mut sound, 0.8);
+    sound
+}
+
 /// Trümmer, die nach und nach aufschlagen: `count` kurze Geräusche, die meisten am Anfang.
 pub fn debris(
     seed: u32,
@@ -287,16 +309,6 @@ pub fn all() -> Vec<Sound> {
         drive: 1.9,
         outdoors: (0.8, 1.6),
     };
-    let howitzer = Bang {
-        seconds: 3.4,
-        front: (0.7, 0.014, 2800.0),
-        body: (1900.0, 130.0, 0.27, 1.6),
-        thump: (115.0, 36.0, 0.42, 1.2),
-        rumble: (170.0, 1.2, 0.5),
-        bursts: 2,
-        drive: 1.9,
-        outdoors: (0.9, 2.2),
-    };
     let autocannon = Bang {
         seconds: 0.9,
         front: (1.3, 0.006, 6000.0),
@@ -358,19 +370,19 @@ pub fn all() -> Vec<Sound> {
         outdoors: (0.8, 0.8),
     };
     let mut sounds = Vec::new();
+    // Startwert des Zufalls, Name, Zahl der Fassungen
     let kinds = [
-        ("cannon", 3, &cannon),
-        ("howitzer", 2, &howitzer),
-        ("autocannon", 3, &autocannon),
-        ("rifle", 4, &rifle),
-        ("explosion_small", 3, &small),
-        ("explosion_medium", 3, &medium),
-        ("explosion_large", 2, &large),
-        ("flak", 2, &flak),
+        (0, "cannon", 3, &cannon),
+        (2, "autocannon", 3, &autocannon),
+        (3, "rifle", 4, &rifle),
+        (4, "explosion_small", 3, &small),
+        (5, "explosion_medium", 3, &medium),
+        (6, "explosion_large", 2, &large),
+        (7, "flak", 2, &flak),
     ];
-    for (index, (name, count, form)) in kinds.into_iter().enumerate() {
+    for (group, name, count, form) in kinds {
         for i in 1..=count {
-            let seed = index as u32 * 100 + i;
+            let seed = group * 100 + i;
             let mut sound = bang(seed, form);
             if name.starts_with("explosion") {
                 let (count, spread, gain) = match name {
@@ -392,7 +404,7 @@ pub fn all() -> Vec<Sound> {
             // Was weit trägt, hat eine eigene Fassung für die Ferne.
             let dull = match name {
                 "cannon" | "explosion_medium" => 420.0,
-                "howitzer" | "explosion_large" => 330.0,
+                "explosion_large" => 330.0,
                 _ => 0.0,
             };
             if dull > 0.0 {
@@ -401,6 +413,14 @@ pub fn all() -> Vec<Sound> {
             }
             sounds.push((format!("{name}_{i}"), sound));
         }
+    }
+    for (i, pitch) in [(1, 1.0), (2, 0.93)] {
+        let sound = howitzer(pitch);
+        sounds.push((
+            format!("howitzer_far_{i}"),
+            from_afar(130 + i, &sound, 330.0),
+        ));
+        sounds.push((format!("howitzer_{i}"), sound));
     }
     sounds.extend((1..=2).map(|i| (format!("launch_{i}"), launch(800 + i))));
     sounds.extend((1..=3).map(|i| (format!("ricochet_{i}"), ricochet(900 + i))));

@@ -10,8 +10,9 @@ Gassimulation (`art/fluid`, `art/blasts.py`). Modelle, Bäume und Felsen entsteh
 
 Symbole und Flaggen in `icons/` und die Mauszeiger in `cursors/` zeichnet `art/icons.py`.
 
-Alle Klänge in `sounds/` berechnet `art/sounds` aus Rauschen und Schwingungen, es gibt keine Aufnahmen als Vorlage:
-`cargo run --release -- ../../game/assets/sounds`.
+Die Klänge in `sounds/` berechnet `art/sounds` aus Rauschen und Schwingungen: `cargo run --release -- ../../game/assets/sounds`.
+Einzige Ausnahme ist die Haubitze (`howitzer_*.wav`). Ihre Vorlage `art/sounds/recordings/howitzer.wav` hat
+[ElevenLabs](https://elevenlabs.io) nach einer Beschreibung erzeugt. Für sie gilt `voices/LIZENZ.md`, nicht die GPL.
 
 Die Schrift in `fonts/` ist [Barlow Semi Condensed](https://github.com/jpt/barlow) von The Barlow Project Authors unter der
 SIL Open Font License 1.1, deren Text in `fonts/OFL.txt` steht.

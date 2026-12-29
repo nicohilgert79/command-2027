@@ -25,6 +25,6 @@ Einstellungen, Spielstände und eigene Karten liegen
 LIZENZ
 
 Das Spiel ist freie Software unter der GPL, Version 3 oder neuer (LIZENZ.txt). Den Quelltext bekommst du dort, wo du
-dieses Paket bekommen hast. Für die gesprochenen Funksprüche gelten eigene Bedingungen (LIZENZ-STIMMEN.txt). Woher
-Texturen, Schriften und Klänge stammen, steht in QUELLEN.txt, die Lizenzen der verwendeten Programme stehen in
-LIZENZEN-DRITTER.txt.
+dieses Paket bekommen hast. Für die gesprochenen Funksprüche und den Schuss der Haubitze
+gelten eigene Bedingungen (LIZENZ-STIMMEN.txt). Woher Texturen, Schriften und Klänge stammen, steht in QUELLEN.txt, die
+Lizenzen der verwendeten Programme stehen in LIZENZEN-DRITTER.txt.
