@@ -16,6 +16,7 @@ use std::time::Instant;
 use rts_sim::map::Facing;
 use rts_sim::rng::Rng;
 use rts_sim::rules::{Faction, Role, RuleFiles};
+use rts_sim::survey::Distractions;
 use rts_sim::{
     Command, Computer, Difficulty, EntityId, Map, Opponent, PlayerCommand, PlayerId, Rules,
     Scenario, TICKS_PER_SECOND, Vec2, World,
@@ -502,27 +503,20 @@ fn duel(options: &Options) -> Result<(), Box<dyn Error>> {
     Ok(())
 }
 
-/// Spielt eine Partie zwischen zwei Computern zu Ende. Beide setzen zufällig, aber wiederholbar
-/// bis zu sechs Sekunden aus. Sonst liefe jede Partie fast gleich ab, und ein paar Ticks beim
-/// Aufbau entschieden darüber, wer immer gewinnt. Liefert den Sieger und die Dauer in Ticks.
+/// Spielt eine Partie zwischen zwei Computern zu Ende. Beide lassen sich ab und zu ablenken. Liefert den
+/// Sieger und die Dauer in Ticks.
 fn play_out(mut world: World, difficulty: Difficulty, seed: u64) -> (Option<PlayerId>, u32) {
     const LIMIT: u32 = 40 * 60 * TICKS_PER_SECOND;
     let mut rng = Rng::new(seed);
     let mut computers = [0, 1]
         .map(PlayerId)
         .map(|player| Opponent::from(difficulty).join(&mut world, player, rng.next_u64()));
-    let mut paused_until = [0; 2];
+    let mut distractions = Distractions::new(rng, 2);
     while world.winner().is_none() && world.tick() < LIMIT {
-        if world.tick().is_multiple_of(3 * TICKS_PER_SECOND) {
-            for until in &mut paused_until {
-                if rng.below(3) == 0 {
-                    *until = world.tick() + rng.below(6 * TICKS_PER_SECOND);
-                }
-            }
-        }
         let mut commands = Vec::new();
-        for (computer, until) in computers.iter_mut().zip(paused_until) {
-            if world.tick() >= until {
+        let attentive = distractions.attentive(world.tick());
+        for (computer, is_attentive) in computers.iter_mut().zip(attentive) {
+            if is_attentive {
                 commands.extend(computer.commands(&world));
             }
         }

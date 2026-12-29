@@ -7,6 +7,7 @@ use std::sync::Arc;
 use crate::computer::{Computer, Difficulty, Focus};
 use crate::map::{Area, CELL_SIZE, Facing, Gait, Map};
 use crate::num::{Fx, Vec2};
+use crate::rng::Rng;
 use crate::rules::{DataError, Faction, Rules};
 use crate::scenario::Scenario;
 use crate::world::{DEPOT_SIZE, FIELD_SIZE, MOST_PLAYERS, PlayerId, TICKS_PER_SECOND, World};
@@ -284,6 +285,33 @@ impl Ways {
     }
 }
 
+/// Wer sich in Messungen gerade ablenken lässt: Jeder setzt zufällig, aber wiederholbar bis zu sechs Sekunden
+/// aus. Sonst liefe jede Partie fast gleich ab, und ein paar Ticks beim Aufbau entschieden darüber, wer immer
+/// gewinnt.
+pub struct Distractions {
+    rng: Rng,
+    until: Vec<u32>,
+}
+
+impl Distractions {
+    pub fn new(rng: Rng, players: usize) -> Self {
+        let until = vec![0; players];
+        Self { rng, until }
+    }
+
+    /// Wer in diesem Tick entscheidet, je Spieler
+    pub fn attentive(&mut self, tick: u32) -> impl Iterator<Item = bool> {
+        if tick.is_multiple_of(3 * TICKS_PER_SECOND) {
+            for until in &mut self.until {
+                if self.rng.below(3) == 0 {
+                    *until = tick + self.rng.below(6 * TICKS_PER_SECOND);
+                }
+            }
+        }
+        self.until.iter().map(move |until| tick >= *until)
+    }
+}
+
 /// Lässt den Computer auf allen Startplätzen gegen sich selbst spielen, jeder für sich und alle mit derselben
 /// Nation. Liefert den Startplatz des Siegers. Aufeinanderfolgende `number` wechseln Nation, Schwerpunkt
 /// und Reihenfolge der Spieler. Läuft, bis `goes_on` nein sagt.
@@ -310,9 +338,13 @@ pub fn trial(
     let mut computers: Vec<Computer> = players
         .map(|p| Computer::new(p, Difficulty::Medium, focus))
         .collect();
+    let mut distractions = Distractions::new(Rng::new(number.into()), count);
     while world.winner().is_none() && world.tick() < LONGEST_TRIAL && goes_on() {
-        let commands = computers.iter_mut().flat_map(|c| c.commands(&world));
-        let commands: Vec<_> = commands.collect();
+        let players = computers
+            .iter_mut()
+            .zip(distractions.attentive(world.tick()));
+        let attentive = players.filter(|(_, is_attentive)| *is_attentive);
+        let commands: Vec<_> = attentive.flat_map(|(c, _)| c.commands(&world)).collect();
         world.step(&commands);
     }
     let winner = world.winner();
