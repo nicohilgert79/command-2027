@@ -69,6 +69,11 @@ var world: WorldView
 var simulation: RtsSimulation
 var ghost: BuildGhost
 
+## Befehle gibt die linke Maustaste, die rechte hebt die Auswahl auf.
+var left_orders := false
+## Wann über nicht ausgewählten Einheiten und Gebäuden ein Balken steht
+var bars := Settings.Bars.DAMAGED
+
 var enabled := false:
 	set(value):
 		enabled = value
@@ -311,6 +316,8 @@ func _gui_input(event: InputEvent) -> void:
 		elif button.button_index == MOUSE_BUTTON_RIGHT and button.pressed:
 			if mission != Mission.NONE or placing >= 0 or aiming >= 0:
 				cancel()
+			elif left_orders:
+				_select([], false)
 			elif button.ctrl_pressed and not selected_structure():
 				_bombard(button.position)
 			else:
@@ -330,8 +337,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 		_select(_armed(_filter(_mine(), func(v: VehicleView) -> bool: return not v is JetView)), false)
 	elif event.is_action("select_wings"):
 		_select(_filter(_mine(), func(v: VehicleView) -> bool: return v is JetView), false)
-	elif event.is_action("development") and placing >= 0:
-		# Im Uhrzeigersinn. Die Entwicklung öffnet dieselbe Taste erst wieder nach dem Bauen.
+	elif event.is_action("rotate") and placing >= 0:
+		# Im Uhrzeigersinn. Mit derselben Taste öffnet sich die Entwicklung erst wieder nach dem Bauen.
 		_facing = (_facing + 1) % 4
 		get_viewport().set_input_as_handled()
 	elif event.is_action("menu") and (placing >= 0 or aiming >= 0 or mission != Mission.NONE):
@@ -374,8 +381,22 @@ func _left_button(button: InputEventMouseButton) -> void:
 		if area.size.length() > DRAG_THRESHOLD:
 			_select(_armed(_filter(_mine(), func(v: VehicleView) -> bool:
 				return _is_on_screen(v) and area.has_point(_screen_position(v)))), button.shift_pressed)
+		elif left_orders and _commands_at(button.position):
+			_order_at(button.position, button.shift_pressed)
 		else:
 			_click(button.position, button.shift_pressed)
+
+
+## Gibt ein Klick hier der Auswahl einen Befehl, statt etwas anderes auszuwählen? Nur für Befehle mit links.
+func _commands_at(at: Vector2) -> bool:
+	match _act_at(at, false):
+		Act.NONE, Act.SELECT:
+			return false
+		Act.MOVE, Act.DENY, Act.RALLY:
+			var vehicle := _vehicle_at(at)
+			var structure := _structure_at(at)
+			return not (vehicle and _is_ours(vehicle) or structure and structure.player == player)
+	return true
 
 
 func _click(at: Vector2, add: bool) -> void:
@@ -409,6 +430,9 @@ func _bombard(at: Vector2) -> void:
 ## Gegner an dieser Stelle, auf den man schießen kann, sonst `null`. Auf Gräben und Minen schießt
 ## niemand.
 func _target_at(at: Vector2) -> EntityView:
+	# Im Frieden ist niemand ein Ziel.
+	if simulation.truce_left() > 0.0:
+		return null
 	var target: EntityView = _vehicle_at(at)
 	if not target:
 		target = _structure_at(at)
@@ -425,6 +449,8 @@ func _target_at(at: Vector2) -> EntityView:
 
 ## Reicht die Bewaffnung mindestens einer Einheit für dieses Ziel? `null` ist der Boden.
 func _can_hit(units: Array[VehicleView], target: EntityView) -> bool:
+	if simulation.truce_left() > 0.0:
+		return false
 	var flies: bool = target is VehicleView and target.type.flies and not (target is JetView and (target as JetView).parked)
 	return units.any(func(v: VehicleView) -> bool:
 		return v.type.armed and world.weapon_types[v.type.weapon_index]["hits_air" if flies else "hits_ground"])
@@ -835,7 +861,7 @@ func _draw() -> void:
 	_draw_marks()
 	_draw_plans()
 	for vehicle: VehicleView in world.vehicles.values():
-		if (vehicle.selected or vehicle.health < 1.0) and _is_on_screen(vehicle):
+		if _needs_bar(vehicle) and _is_on_screen(vehicle):
 			_draw_bar(vehicle.global_position + Vector3.UP * 5.0, 44.0, vehicle.health, health_color(vehicle.health))
 		if (vehicle is JetView or vehicle.type.drones) and vehicle.player == player and (vehicle.selected or vehicle.cargo < 1.0) and _is_on_screen(vehicle):
 			_draw_shots(vehicle)
@@ -855,10 +881,10 @@ func _draw() -> void:
 		if house.player >= 0 and _is_on_screen(house):
 			_draw_house(house)
 	for pipe: PipeView in world.pipes.values():
-		if pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
+		if _needs_bar(pipe) and pipe.health < 1.0 and pipe.is_complete() and pipe.state.visible and _is_on_screen(pipe):
 			_draw_bar(pipe.global_position + Vector3.UP * 2.0, 34.0, pipe.health, health_color(pipe.health))
 	for work: WorkView in world.works.values():
-		if work.health < 1.0 and work.is_complete() and work.state.visible and _is_on_screen(work):
+		if _needs_bar(work) and work.health < 1.0 and work.is_complete() and work.state.visible and _is_on_screen(work):
 			_draw_bar(work.global_position + Vector3.UP * 2.0, 34.0, work.health, health_color(work.health))
 	_draw_care_radius()
 	_draw_recon()
@@ -868,7 +894,7 @@ func _draw() -> void:
 			_draw_circle_on_ground(field, 12.0, Color(1.0, 0.86, 0.4, 0.8))
 	if placing >= 0:
 		var beside := get_local_mouse_position() + Vector2(18, -10)
-		var hint := "Ziehen oder %s: drehen" % ActionButton.key_name(KEY_R)
+		var hint := "Ziehen oder %s: drehen" % Keys.label(&"rotate")
 		if _draws_line():
 			hint = "Ziehen: Länge und Richtung"
 			_draw_line_plan()
@@ -997,9 +1023,9 @@ func _draw_line_plan() -> void:
 	for i in range(0, _line.pieces.size(), 5):
 		var from := Vector2(_line.pieces[i], _line.pieces[i + 1])
 		var to := Vector2(_line.pieces[i + 2], _line.pieces[i + 3])
-		_draw_band(from, to, 2.2 if is_trench else 3.4, Color(0.45, 1.0, 0.5) if _line.pieces[i + 4] > 0.0 else Color(1.0, 0.35, 0.28))
+		_draw_band(from, to, 2.2 if is_trench else 3.4, Sides.verdict(_line.pieces[i + 4] > 0.0))
 	if is_trench and _anchor == Vector2.INF:
-		_draw_circle_on_ground(_spot.position, 1.6, Color(1.0, 0.35, 0.28) if _spot.problem else Color(0.45, 1.0, 0.5), false)
+		_draw_circle_on_ground(_spot.position, 1.6, Sides.verdict(_spot.problem.is_empty()), false)
 
 
 ## Gefüllter Streifen auf dem Boden
@@ -1156,7 +1182,7 @@ func _draw_structure(structure: StructureView) -> void:
 	if not structure.state.visible:
 		return
 	var top := structure.global_position + Vector3.UP * 10.0
-	if structure.selected or structure.health < 1.0 and structure.is_complete():
+	if _needs_bar(structure) and (structure.selected or structure.is_complete()):
 		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
 		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
@@ -1178,7 +1204,7 @@ func _draw_structure(structure: StructureView) -> void:
 ## Besetztes Haus: wessen Trupps darin sitzen und wie lange es noch steht
 func _draw_house(house: House) -> void:
 	var top := house.top() + Vector3.UP * 3.0
-	if house.selected or house.health < 1.0:
+	if _needs_bar(house):
 		_draw_bar(top, 60.0, house.health, health_color(house.health))
 	var at := camera.camera.unproject_position(top) + Vector2(0.0, -18.0)
 	draw_circle(at, 13.0, Color(0, 0, 0, 0.55), true, -1.0, true)
@@ -1275,7 +1301,14 @@ func _draw_group(at: Vector2, number: int) -> void:
 	draw_string(BOLD, at + Vector2(-SIZE.x / 2.0, 4.5), str(number), HORIZONTAL_ALIGNMENT_CENTER, SIZE.x, 13, LINE_COLOR)
 
 
+## Steht über dieser Einheit oder diesem Gebäude ein Balken?
+func _needs_bar(view: EntityView) -> bool:
+	return view.selected or bars == Settings.Bars.ALWAYS or bars == Settings.Bars.DAMAGED and view.health < 1.0
+
+
 static func health_color(health: float) -> Color:
+	if Sides.wants_safe:
+		return Color(0.9, 0.42, 0.0).lerp(Color(0.4, 0.75, 1.0), health)
 	return Color(0.85, 0.2, 0.15).lerp(Color(0.45, 0.85, 0.35), health)
 
 

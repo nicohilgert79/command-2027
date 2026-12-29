@@ -20,8 +20,8 @@ use rts_sim::rules::{
 };
 use rts_sim::survey::{is_lopsided, survey};
 use rts_sim::world::{
-    Barrier, CLAIM_TICKS, Depot, FALL_TICKS, Habit, Hold, Order, PipelineProblem, Refusal,
-    SMOKE_RELOAD, Stage, Structure, Task, Unit, View,
+    Barrier, CLAIM_TICKS, Depot, Disclosure, FALL_TICKS, Goal, Habit, Hold, Order, PipelineProblem,
+    Refusal, SMOKE_RELOAD, Stage, Structure, Task, Terms, Unit, View,
 };
 use rts_sim::{
     Angle, Area, Bonus, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map, Opponent,
@@ -36,6 +36,9 @@ struct RtsExtension;
 
 #[gdextension]
 unsafe impl ExtensionLibrary for RtsExtension {}
+
+/// So viele Sekunden dürfen Frieden und Zeitlimit höchstens dauern.
+const LONGEST_TERM: u32 = 24 * 60 * 60;
 
 /// So viele Ticks werden pro Bild höchstens nachgeholt. Danach läuft das Spiel langsamer,
 /// statt sich an einem Rückstand festzufressen.
@@ -145,6 +148,8 @@ impl RtsSimulation {
             "produced" => record.produced,
             "units_lost" => record.units_lost,
             "units_destroyed" => record.units_destroyed,
+            // Was alles Zerstörte gekostet hat
+            "worth" => record.worth,
             "structures_lost" => record.structures_lost,
             "structures_destroyed" => record.structures_destroyed,
             "delivered" => record.delivered,
@@ -212,9 +217,10 @@ impl RtsSimulation {
         scenario: String,
         map: String,
         seats: Array<VarDictionary>,
+        terms: VarDictionary,
         seed: u32,
     ) -> GString {
-        let game = self.set_up(&scenario, map, &seats, seed);
+        let game = self.set_up(&scenario, map, &seats, &terms, seed);
         self.open(game)
     }
 
@@ -341,6 +347,46 @@ impl RtsSimulation {
     fn map_text(&self) -> GString {
         let map = self.game.as_ref().map(|g| g.game.setup().map.as_str());
         GString::from(map.unwrap_or_default())
+    }
+
+    /// Abmachungen der Partie, wie [`Self::start`] sie annimmt
+    #[func]
+    fn terms(&self) -> VarDictionary {
+        let Some(game) = &self.game else {
+            return VarDictionary::new();
+        };
+        let terms = game.world().terms();
+        vdict! {
+            "goal" => index(Goal::ALL.iter().position(|g| *g == terms.goal)),
+            "disclosure" => index(Disclosure::ALL.iter().position(|d| *d == terms.disclosure)),
+            "strikes" => !terms.no_strikes,
+            "truce" => terms.truce,
+            "limit" => terms.limit,
+        }
+    }
+
+    /// Sekunden, bis geschossen werden darf
+    #[func]
+    fn truce_left(&self) -> f32 {
+        let left = self.game.as_ref().map(|g| g.world().truce_left());
+        left.unwrap_or(0) as f32 / TICKS_PER_SECOND as f32
+    }
+
+    /// Sekunden bis zum Zeitlimit, -1 ohne
+    #[func]
+    fn time_left(&self) -> f32 {
+        let left = self.game.as_ref().and_then(|g| g.world().time_left());
+        left.map_or(-1.0, |left| left as f32 / TICKS_PER_SECOND as f32)
+    }
+
+    /// Was das Team dieses Spielers zerstört hat, in Nachschub
+    #[func]
+    fn score(&self, player: u8) -> i64 {
+        let score = self
+            .game
+            .as_ref()
+            .map(|g| g.world().score(PlayerId(player)));
+        score.map_or(0, |(destroyed, _)| destroyed.into())
     }
 
     /// Alle Spieler. `team` zählt ab 0, Verbündete haben dasselbe, und `computer` ist die Stufe oder -1.
@@ -1086,7 +1132,8 @@ impl RtsSimulation {
 
     /// Stand jeder Stufe aus [`Self::upgrade_types`] für einen Spieler: `available`, `owned`,
     /// `points` (es fehlen Punkte), `step` (erst die Stufe davor), `closed` (ein anderer Weg
-    /// verschließt sie), `centre` (es fehlt ein Forschungszentrum) oder `foreign`.
+    /// verschließt sie), `centre` (es fehlt ein Forschungszentrum), `banned` (Schläge sind nicht erlaubt)
+    /// oder `foreign`.
     #[func]
     fn upgrade_states(&self, player: u8) -> PackedStringArray {
         let game = self.game.as_ref();
@@ -1100,6 +1147,7 @@ impl RtsSimulation {
             .map(|upgrade| match world.barrier(player, upgrade) {
                 Ok(()) => "available",
                 Err(Barrier::Owned) => "owned",
+                Err(Barrier::Banned) => "banned",
                 Err(Barrier::Points) => "points",
                 Err(Barrier::Requires(_)) => "step",
                 Err(Barrier::Closed(_)) => "closed",
@@ -1166,6 +1214,7 @@ impl RtsSimulation {
             Err(Hold::Unavailable) => "Nicht verfügbar".into(),
             Err(Hold::Reloading) => "Noch nicht bereit".into(),
             Err(Hold::Unexplored) => "Noch nicht erkundet".into(),
+            Err(Hold::Truce) => "Noch herrscht Frieden".into(),
         }
     }
 
@@ -1760,11 +1809,13 @@ impl RtsSimulation {
         scenario: &str,
         map: String,
         seats: &Array<VarDictionary>,
+        terms: &VarDictionary,
         seed: u32,
     ) -> Result<Game, DataError> {
         let rules = self.known_rules()?;
         let mut scenario = Scenario::from_ron(scenario)?;
         scenario.seed = seed.into();
+        scenario.terms = to_terms(terms);
         let mut computers = vec![None; scenario.players.len()];
         if !seats.is_empty() {
             scenario.players.clear();
@@ -2122,6 +2173,23 @@ fn annex_to_dict(annex: &Annex) -> VarDictionary {
         "sight" => perks.sight_m,
         "air_watch" => perks.air_watch_m,
         "strike_haste" => perks.strike_haste,
+    }
+}
+
+/// Abmachungen aus `goal`, `disclosure`, `strikes`, `truce` und `limit`. Was fehlt, ist wie üblich.
+fn to_terms(wanted: &VarDictionary) -> Terms {
+    let number = |key: &str| wanted.get(key).and_then(|v| v.try_to::<i64>().ok());
+    let choice = |key: &str| number(key).and_then(|i| usize::try_from(i).ok());
+    let seconds = |key: &str| number(key).and_then(|s| u32::try_from(s).ok());
+    let strikes = wanted.get("strikes").and_then(|v| v.try_to::<bool>().ok());
+    let goal = choice("goal").and_then(|i| Goal::ALL.get(i));
+    let disclosure = choice("disclosure").and_then(|i| Disclosure::ALL.get(i));
+    Terms {
+        goal: goal.copied().unwrap_or_default(),
+        disclosure: disclosure.copied().unwrap_or_default(),
+        no_strikes: strikes == Some(false),
+        truce: seconds("truce").unwrap_or(0).min(LONGEST_TERM),
+        limit: seconds("limit").unwrap_or(0).min(LONGEST_TERM),
     }
 }
 

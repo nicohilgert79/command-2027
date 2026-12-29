@@ -976,7 +976,7 @@ mod tests {
     use super::*;
     use crate::rules::{Faction, Role, RuleFiles, Rules};
     use crate::scenario::Scenario;
-    use crate::world::Event;
+    use crate::world::{Event, Terms};
 
     const FILES: RuleFiles = RuleFiles {
         units: include_str!("../../../../game/data/units.ron"),
@@ -1010,6 +1010,7 @@ mod tests {
             army: Vec::new(),
             teams: Vec::new(),
             starts: Vec::new(),
+            terms: Terms::default(),
         };
         let rules = Arc::new(Rules::from_ron(&FILES).unwrap());
         let map = Map::from_text(&rows.join("\n")).unwrap();

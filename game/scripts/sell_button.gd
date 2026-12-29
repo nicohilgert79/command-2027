@@ -19,11 +19,8 @@ func _init() -> void:
 	custom_minimum_size = SIZE
 	focus_mode = Control.FOCUS_NONE
 	add_theme_font_size_override("font_size", 15)
-	var event := InputEventKey.new()
-	event.physical_keycode = KEY_DELETE
-	shortcut = Shortcut.new()
-	shortcut.events = [event]
 	shortcut_in_tooltip = false
+	refresh_key()
 	pressed.connect(_answer)
 
 
@@ -41,6 +38,10 @@ func _color(is_asking: bool) -> void:
 			remove_theme_stylebox_override(state)
 
 
+func refresh_key() -> void:
+	shortcut = Keys.shortcut(&"sell")
+
+
 ## Vergisst eine offene Nachfrage.
 func reset() -> void:
 	_asking = 0.0
@@ -55,7 +56,7 @@ func update(refund: int, alarm: float, is_complete: bool) -> void:
 	elif _asking > 0.0:
 		text = "Wirklich? +%s" % Hud.format_number(refund)
 	else:
-		text = ("Verkaufen  [Entf]" if is_complete else "Abbrechen  [Entf]")
+		text = "%s  [%s]" % ["Verkaufen" if is_complete else "Abbrechen", Keys.label(&"sell")]
 	var hint := ("Bringt %s Nachschub, höchstens die Hälfte des Preises. Schäden mindern den Erlös." if is_complete
 		else "Bricht den Bau ab und bringt %s Nachschub zurück. Schäden mindern den Betrag.") % Hud.format_number(refund)
 	hint += "\nGeht erst, wenn das Gebäude zehn Sekunden nicht getroffen wurde."

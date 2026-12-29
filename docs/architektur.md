@@ -48,6 +48,28 @@ Freund und Feind unterscheidet, fragt `are_allied` oder `are_foes`, niemand verg
 Gedächtnis (`Sight`) gehören dem Team, Vorräte und Entwicklung dem Spieler. `World::winner` nennt einen Lebenden des letzten
 Teams. In Godot sagt `Sides`, wer verbündet ist und welche Farbe er hat.
 
+## Partie-Regeln
+
+`Terms` (`world/terms.rs`) steht im Szenario und gehört damit zu Spielstand und Wiederholung: Friedenszeit, Zeitlimit,
+Siegbedingung, Kenntnis der Karte und Verbot von Schlägen. Die Vorgabe ergibt das übliche Gefecht.
+
+- **Frieden:** `World::contacts` liefert keine Feinde, `apply` weist jeden Befehl mit einem Gegner als Ziel ab, Minen ruhen.
+  Auch der Computer plant so lange keinen Angriff.
+- **Zeitlimit:** Danach nennt `winner` das Team, das Gegner im höheren Wert zerstört hat, bei Gleichstand das mit dem
+  größeren Besitz, sonst den Spieler mit der niedrigsten Nummer.
+- **Kommandozentrale als Ziel:** Mit der letzten fertigen verschwindet alles andere, ohne dass jemand dafür Punkte bekommt.
+- **Schläge verboten:** Stufen, die nichts als einen Schlag bringen, sind gesperrt und werden übersprungen.
+
+Das Spieltempo steht nicht in der Simulation, `main.gd` rechnet nur mehr oder weniger Ticks je Sekunde.
+`MatchRules` ist die Bedienung dazu, die Brücke übersetzt sie in `to_terms`.
+
+## Tasten und Einstellungen
+
+`Keys` (`keys.gd`) kennt jede Aktion mit ihrer Vorgabe und den Lagen, in denen sie gilt (Einheiten, Pionier, Gebäude,
+Bauplatzsuche). Zwei Aktionen dürfen dieselbe Taste haben, wenn sie nie zugleich gelten, sonst tauscht `assign` sie. Kein
+anderes Skript nennt Tasten, alle fragen `Keys.shortcut` oder die `InputMap`. `Settings` speichert alles in einer Datei.
+Ohne Fenster wird sie weder gelesen noch geschrieben, damit Tests die Einstellungen des Spielers nicht verändern.
+
 ## Ablauf eines Ticks
 
 1. Befehle ausführen

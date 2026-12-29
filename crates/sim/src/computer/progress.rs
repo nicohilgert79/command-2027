@@ -66,9 +66,12 @@ impl Turn<'_> {
         let mut order = own.clone();
         order.sort_by_key(|path| (path != first, closes.contains(path)));
         let next = |path: usize| {
-            let mut steps = self.rules.paths[path].steps.iter();
-            let next = *steps.find(|s| !player.has(**s))?;
-            Some((next, self.view.barrier(next)))
+            let steps = self.rules.paths[path].steps.iter().copied();
+            let mut steps = steps.filter(|s| !player.has(*s));
+            steps.find_map(|step| {
+                let barrier = self.view.barrier(step);
+                (barrier != Err(Barrier::Banned)).then_some((step, barrier))
+            })
         };
         order.into_iter().filter_map(next).collect()
     }

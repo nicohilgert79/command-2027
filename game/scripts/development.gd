@@ -72,18 +72,19 @@ func reset(faction: int) -> void:
 func update(points: int, states: PackedStringArray) -> void:
 	_points.text = Hud.format_number(points)
 	for index in _cards:
-		_cards[index].show_state(states[index], _hint(index, states[index]))
+		_cards[index].show_state(states[index], _hint(index, states))
 	for index in _notes:
 		var path := paths[index]
 		var steps: PackedInt32Array = path.steps
-		var is_closed := states[steps[1]] == "closed"
+		var later := Array(steps.slice(1)).map(func(step: int) -> String: return states[step])
+		var is_closed := "closed" in later
 		var note := _notes[index]
 		var others := ", ".join(_names(path.closes))
 		if is_closed:
 			note.text = "Verschlossen durch: %s" % others
 		elif not others:
 			note.text = "Lässt sich mit jedem Weg verbinden."
-		elif states[steps[1]] == "owned":
+		elif "owned" in later:
 			note.text = "Festgelegt. Verschlossen: %s" % others
 		else:
 			note.text = "Ab Stufe 2 verschlossen: %s" % others
@@ -115,7 +116,8 @@ func _row(index: int) -> Control:
 	return row
 
 
-func _hint(index: int, state: String) -> String:
+func _hint(index: int, states: PackedStringArray) -> String:
+	var state := states[index]
 	var upgrade := upgrades[index]
 	var path := paths[upgrade.path]
 	var text := "[b]%s[/b]\n%s" % [upgrade.name, upgrade.text]
@@ -128,7 +130,11 @@ func _hint(index: int, state: String) -> String:
 		"points":
 			text += "\n\n[color=#ff8a70]Dir fehlen noch Punkte.[/color]"
 		"step":
-			text += "\n\n[color=#ff8a70]Zuerst nötig: %s[/color]" % upgrades[path.steps[upgrade.step - 1]].name
+			# Was in dieser Partie nicht erlaubt ist, wird übersprungen.
+			var before := Array(path.steps.slice(0, upgrade.step)).filter(func(step: int) -> bool: return states[step] not in ["owned", "banned"])
+			text += "\n\n[color=#ff8a70]Zuerst nötig: %s[/color]" % upgrades[before[0]].name
+		"banned":
+			text += "\n\n[color=#ff8a70]Schläge sind in dieser Partie nicht erlaubt.[/color]"
 		"centre":
 			text += "\n\n[color=#ff8a70]Zuerst nötig: Forschungszentrum[/color]"
 		"closed":

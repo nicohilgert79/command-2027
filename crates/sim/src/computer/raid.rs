@@ -52,7 +52,8 @@ impl<'a> Turn<'a> {
             }
             return goes_on.then_some(raid);
         }
-        if self.style.raiders == 0 || now < *next || now < self.style.peace / 2 {
+        let is_early = now < self.style.peace / 2 || self.view.is_truce();
+        if self.style.raiders == 0 || now < *next || is_early {
             return None;
         }
         let mut team: Vec<&Unit> = reserve

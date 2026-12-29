@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::pilots::CAMERA_SIGHT;
 use super::recon::Trace;
 use super::{
-    Barrier, Contact, Depot, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
+    Barrier, Contact, Depot, Disclosure, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
     PipelineProblem, Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find,
     progress, recon,
 };
@@ -48,6 +48,12 @@ pub(super) struct Sight {
 }
 
 impl Sight {
+    /// Von Anfang an ist die ganze Landschaft bekannt, mit allen Lagern.
+    pub(super) fn learn_terrain(&mut self, depots: &[Depot]) {
+        self.explored.fill();
+        self.depots = depots.to_vec();
+    }
+
     pub(super) fn new(map: &Map) -> Self {
         Self {
             visible: CellSet::new(map),
@@ -151,6 +157,7 @@ impl World {
             tick,
             clouds,
             projectiles,
+            terms,
             ..
         } = self;
         for unit in units.iter_mut() {
@@ -230,6 +237,9 @@ impl World {
                 if kind.air_watch > 0 {
                     watches.push((landmark.area.centre(), kind.air_watch));
                 }
+            }
+            if terms.disclosure == Disclosure::Everything {
+                sight.visible.fill();
             }
             for unit in units.iter_mut().filter(|u| !is_ours(u.owner)) {
                 if let Some(decoy) = &mut unit.decoy
@@ -486,6 +496,10 @@ impl<'a> View<'a> {
     pub fn sites_around(self, kind: usize, near: Vec2, cells: i32, facing: Facing) -> Vec<Area> {
         self.world
             .sites_around(self.player, kind, near, cells, facing)
+    }
+
+    pub fn is_truce(self) -> bool {
+        self.world.is_truce()
     }
 
     pub fn barrier(self, upgrade: usize) -> Result<(), Barrier> {

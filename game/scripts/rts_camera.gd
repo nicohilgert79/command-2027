@@ -12,6 +12,8 @@ const EDGE_START := 0.25
 const SPEED_UP := 10.0
 const SLOW_DOWN := 13.0
 const TURN_SPEED := 1.8
+## Mit jeder Raste des Mausrads ist die Kamera um diesen Faktor näher.
+const ZOOM_STEP := 0.88
 ## Bis hierhin stellt sich die Kamera beim Herauszoomen steil, danach nur noch wenig.
 const MIDDLE_DISTANCE := 130.0
 ## So weit bleibt der Blickpunkt ganz herausgezoomt vom Kartenrand weg. Sonst sähe man das Ende der
@@ -30,6 +32,8 @@ const CLEAR := 12.0
 
 ## Tempo beim Verschieben, 1 ist normal.
 var scroll_speed := 1.0
+## Wie viel eine Raste des Mausrads bewirkt, 1 ist normal.
+var zoom_speed := 1.0
 ## Bereich, in dem der Blickpunkt bleiben muss.
 var bounds := Rect2(0, 0, 100, 100)
 var enabled := false:
@@ -112,9 +116,9 @@ func _unhandled_input(event: InputEvent) -> void:
 	if button:
 		match button.button_index:
 			MOUSE_BUTTON_WHEEL_UP when button.pressed:
-				_wanted_distance = maxf(_wanted_distance * 0.88, min_distance)
+				_wanted_distance = maxf(_wanted_distance * pow(ZOOM_STEP, zoom_speed), min_distance)
 			MOUSE_BUTTON_WHEEL_DOWN when button.pressed:
-				_wanted_distance = minf(_wanted_distance / 0.88, max_distance)
+				_wanted_distance = minf(_wanted_distance / pow(ZOOM_STEP, zoom_speed), max_distance)
 			MOUSE_BUTTON_MIDDLE:
 				_dragging = button.pressed
 	var motion := event as InputEventMouseMotion

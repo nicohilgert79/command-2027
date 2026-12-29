@@ -10,7 +10,7 @@ signal jump_requested(at: Vector2)
 signal strike_requested(weapon: int)
 
 ## Tasten für Schläge, eine Reihe über den Tasten zum Bauen
-const STRIKE_KEYS: Array[Key] = [KEY_Y, KEY_U, KEY_I, KEY_O]
+const STRIKE_KEYS: Array[StringName] = [&"strike_1", &"strike_2", &"strike_3", &"strike_4"]
 const FEED_SECONDS := 7.0
 const FEED_LINES := 6
 const GOOD := Color(0.65, 0.88, 0.56)
@@ -69,7 +69,22 @@ func _ready() -> void:
 	_players.pressed.connect(toggle_players)
 	_idle.pressed.connect(idle_requested.emit)
 	_points.pressed.connect(toggle_development)
-	_points.tooltip_text = "Punkte für zerstörte Gegner. Öffnet die Entwicklung  [%s]" % ActionButton.key_name(KEY_R)
+	refresh_keys()
+
+
+func set_subtitle_size(points: int) -> void:
+	_subtitle.add_theme_font_size_override("font_size", points)
+
+
+## Schreibt überall die Tasten hin, die gerade gelten.
+func refresh_keys() -> void:
+	_points.tooltip_text = "Punkte für zerstörte Gegner. Öffnet die Entwicklung  [%s]" % Keys.label(&"development")
+	_idle.tooltip_text = "Untätige Pioniere und Transporter  [%s]" % Keys.label(&"next_idle")
+	_players.tooltip_text = "Wer mitspielt, und Nachschub für Verbündete  [%s]" % Keys.label(&"players")
+	for i in _strike_buttons.size():
+		if i < STRIKE_KEYS.size():
+			_strike_buttons.values()[i].set_key(STRIKE_KEYS[i])
+	panel.refresh_keys()
 
 
 func _add_subtitle() -> void:
@@ -80,7 +95,6 @@ func _add_subtitle() -> void:
 	_subtitle.offset_top = -28.0
 	_subtitle.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_subtitle.modulate.a = 0.0
-	_subtitle.add_theme_font_size_override("font_size", 19)
 	_subtitle.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.85))
 	_subtitle.add_theme_constant_override("outline_size", 7)
 	add_child(_subtitle)
@@ -133,9 +147,21 @@ func add_income(amount: int, seconds: int) -> void:
 	_deliveries.append(Vector2i(seconds, amount))
 
 
-func show_time(seconds: int) -> void:
-	@warning_ignore("integer_division")
-	_clock.text = "%d:%02d" % [seconds / 60, seconds % 60]
+## Spielzeit, im Frieden stattdessen, wie lange er noch dauert, und mit Zeitlimit, wie viel Zeit noch bleibt.
+## `truce` ist ohne Frieden 0 und `left` ohne Limit -1.
+func show_time(seconds: int, truce: int, left: int) -> void:
+	_clock.text = Briefing.clock(seconds)
+	_clock.tooltip_text = "Spielzeit"
+	var color := Color.WHITE
+	if truce > 0:
+		_clock.text = "Frieden %s" % Briefing.clock(truce)
+		_clock.tooltip_text = "So lange schießt noch niemand. Gespielt sind %s Minuten." % Briefing.clock(seconds)
+		color = GOOD
+	elif left >= 0:
+		_clock.text = "noch %s" % Briefing.clock(left)
+		_clock.tooltip_text = "Danach siegt, wessen Team Gegner im höheren Wert zerstört hat. Gespielt sind %s Minuten." % Briefing.clock(seconds)
+		color = BAD if left < 60 else CAUTION
+	_clock.add_theme_color_override("font_color", color)
 	while _deliveries and _deliveries[0].x < seconds - 60:
 		_deliveries.pop_front()
 	var income := 0
@@ -184,7 +210,7 @@ func show_development(points: int, states: PackedStringArray) -> void:
 		_can_develop = can_develop
 		_points.modulate = Color(1.25, 1.2, 1.0) if can_develop else Color(0.82, 0.82, 0.82)
 		if can_develop:
-			notify("Neue Entwicklung möglich  [%s]" % ActionButton.key_name(KEY_R))
+			notify("Neue Entwicklung möglich  [%s]" % Keys.label(&"development"))
 	if development.visible:
 		development.update(points, states)
 

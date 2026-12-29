@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -93,6 +93,10 @@ func _run() -> void:
 				await _test_recon()
 			"soldiers":
 				_test_soldiers()
+			"settings":
+				await _test_settings()
+			"terms":
+				await _test_terms()
 			"pilots":
 				await _test_pilots()
 			"landmarks":
@@ -1536,7 +1540,8 @@ func _test_soldiers() -> void:
 	_check(seen.has("march"), "auf dem Marsch bleibt die Waffe unten")
 	_check(seen.has("raised") and seen.has("cover"), "im Gefecht legen sie an und suchen Deckung")
 	_check(seen.has("reload"), "nach einigen Schüssen lädt einer nach")
-	var others := _world.vehicles.values().filter(func(view: VehicleView) -> bool: return view is SquadView and view.player == 0 and view.type.category == "infantry" and view != squad)
+	var others := _world.vehicles.values().filter(func(view: VehicleView) -> bool:
+		return view is SquadView and view.player == 0 and view.type.category == "infantry" and view != squad)
 	var spared := others[0] as SquadView
 	spared.hit_from(Vector2.ZERO, Vector2(spared.position.x + 9.0, spared.position.z))
 	_advance(12)
@@ -1557,6 +1562,161 @@ func _test_soldiers() -> void:
 		if found == 20:
 			break
 	_check(found == 20, "hinter Bäumen ist Deckung")
+
+
+## Tasten, Befehle mit der linken Maustaste und alles andere auf der Seite „Einstellungen“
+func _test_settings() -> void:
+	var actions := Keys.actions()
+	var doubles := actions.filter(func(action: StringName) -> bool: return not Keys._rivals(action, Keys.of(action)).is_empty())
+	_check(doubles.is_empty(), "keine Taste ist ab Werk doppelt vergeben %s" % [doubles])
+	for group: String in CommandPanel.TABS:
+		var offered := _world.structure_types.filter(func(type: Dictionary) -> bool: return type.group == group and type.form != "pipeline")
+		_check(offered.size() <= 8, "im Reiter %s kommen alle Gebäude mit vier Spalten aus" % CommandPanel.TABS[group])
+
+	var hud: Hud = _main._hud
+	var page := hud.menu.settings_page
+	hud.show_menu("")
+	hud.menu.open_page(page)
+	for tab in SettingsPage.TABS.size():
+		page.turn_to(tab)
+		await process_frame
+		_check(root.get_visible_rect().encloses(page.get_global_rect()), "Seite %s passt auf den Bildschirm" % SettingsPage.TABS[tab])
+	page.turn_to(SettingsPage.Tab.KEYS)
+	await process_frame
+	page._key_buttons[&"order_attack_move"].pressed.emit()
+	_check(page._key_buttons[&"order_attack_move"].text == SettingsPage.WAITING, "ein Klick fragt nach der neuen Taste")
+	await _press(KEY_1)
+	_check(page._asking == &"order_attack_move" and Keys.of(&"order_attack_move") == KEY_F, "Ziffern bleiben den Gruppen")
+	await _press(KEY_X)
+	_check(Keys.of(&"order_attack_move") == KEY_X and Keys.of(&"order_stop") == KEY_F and Keys.of(&"project_2") == KEY_X,
+		"wer dort lag, tauscht. Was nur bei Gebäuden gilt, bleibt: %s" % page._key_note.text)
+	page._key_buttons[&"rotate"].pressed.emit()
+	await _press(KEY_G)
+	_check(Keys.of(&"rotate") == KEY_G and Keys.of(&"build_6") == KEY_NONE and "keine Taste" in page._key_note.text,
+		"ist kein Tausch möglich, sagt die Seite Bescheid: %s" % page._key_note.text)
+	var file: ConfigFile = _main._settings.write()
+	Keys.reset()
+	_check(Keys.is_default() and Keys.of(&"order_stop") == KEY_X, "alle Tasten lassen sich zurücksetzen")
+	_main._settings.read(file)
+	_check(Keys.of(&"order_attack_move") == KEY_X and Keys.of(&"rotate") == KEY_G and Keys.of(&"build_6") == KEY_NONE, "die Belegung wird gespeichert")
+
+	# Im Gefecht gelten die neuen Tasten sofort.
+	_main.start(1, 3, -1)
+	_main._apply_settings()
+	_advance(2)
+	var tank := _with_role("main_battle_tank", 0)
+	_commander.pick(tank)
+	_advance(1)
+	await _press(KEY_X)
+	_check(_commander.mission == Commander.Mission.ATTACK, "der Angriffsmarsch liegt jetzt auf X")
+	_commander.cancel()
+	Keys.reset()
+	_main._apply_settings()
+	_advance(1)
+	await _press(KEY_F)
+	_check(_commander.mission == Commander.Mission.ATTACK, "und danach wieder auf F")
+	_commander.cancel()
+
+	# Befehle mit links: Boden und Gegner sind Ziele, Eigenes wird ausgewählt.
+	var settings: Settings = _main._settings
+	settings.left_orders = true
+	_main._apply_settings()
+	var middle := root.get_visible_rect().size / 2.0
+	var camera: RtsCamera = _main.get_node("CameraRig")
+	camera.jump_to(Vector2(tank.position.x, tank.position.z))
+	await process_frame
+	var free := _commander._screen_position(tank) + Vector2(0.0, 150.0)
+	_mouse(free, MOUSE_BUTTON_LEFT, true)
+	_mouse(free, MOUSE_BUTTON_LEFT, false)
+	_advance(1)
+	_check(tank.selected and _simulation.plans(0, PackedInt32Array([tank.id])).size() > 0, "ein Linksklick schickt den Panzer los")
+	_mouse(middle, MOUSE_BUTTON_RIGHT, true)
+	_mouse(middle, MOUSE_BUTTON_RIGHT, false)
+	_check(not tank.selected, "rechts hebt die Auswahl auf")
+	var on_tank := _commander._screen_position(tank)
+	_mouse(on_tank, MOUSE_BUTTON_LEFT, true)
+	_mouse(on_tank, MOUSE_BUTTON_LEFT, false)
+	_check(not _commander.selection().is_empty(), "und ein Klick auf eigene Einheiten wählt sie aus")
+	settings.left_orders = false
+
+	settings.quality = 0
+	_check(settings.shadows == 1 and settings.growth == 0 and settings.quality == 0, "die Voreinstellung setzt die Einzelwerte")
+	settings.shadows = 0
+	_check(settings.quality == -1, "eigene Werte gehören zu keiner Voreinstellung")
+	_main._apply_settings()
+	_check(not (_main.get_node("Sun") as DirectionalLight3D).shadow_enabled, "Schatten lassen sich abschalten")
+	settings.quality = 2
+	settings.brightness = 1.2
+	settings.zoom_speed = 2.0
+	settings.bars = Settings.Bars.ALWAYS
+	settings.safe_colors = true
+	_main._apply_settings()
+	_check(is_equal_approx((_main.get_node("Environment") as WorldEnvironment).environment.adjustment_brightness, 1.2), "die Helligkeit wirkt")
+	_check(_commander._needs_bar(tank), "der Lebensbalken steht auf Wunsch immer da")
+	_check(Sides.swatch(0) == Sides.COLORS[8] and Sides.color(0) == Sides.COLORS[0], "eine laufende Partie behält ihre Farben")
+	_main.start(1, 3, -1)
+	_check(Sides.color(0) == Sides.COLORS[8] and Commander.health_color(1.0).b > 0.9, "die nächste bekommt die anderen")
+	settings.safe_colors = false
+	settings.brightness = 1.0
+	settings.zoom_speed = 1.0
+	settings.bars = Settings.Bars.DAMAGED
+	_main._apply_settings()
+
+
+## Partie-Regeln: Frieden, Zeitlimit, aufgedeckte Karte, Verbot von Schlägen und Spieltempo
+func _test_terms() -> void:
+	var hud: Hud = _main._hud
+	var lobby: Lobby = hud.menu.lobby
+	hud.show_menu("")
+	lobby.list_maps("kleinstadt")
+	hud.menu.open_page(lobby)
+	await process_frame
+	_check(root.get_visible_rect().encloses(lobby.get_global_rect()), "die Regeln passen mit auf die Seite")
+	_check(lobby.rules.resolve() == {supplies = 8000, tempo = 100, truce = 0, limit = 0, goal = 0, disclosure = 0, strikes = true}, "ab Werk gilt das übliche Gefecht")
+	_check(MatchRules.describe(lobby.rules.resolve()).is_empty(), "dann gibt es nichts zu erklären")
+	lobby.rules.take({supplies = 2, tempo = 4, truce = 1, limit = 1, goal = 1, disclosure = 2, strikes = 1, unsinn = 5})
+	_check(MatchRules.describe(lobby.rules.resolve()).size() == 7, "sonst steht jede Abweichung da")
+	lobby.seats[1].who = 0
+	lobby._start.pressed.emit()
+	await process_frame
+	_check(_simulation.terms() == {goal = 1, disclosure = 2, strikes = false, truce = 120, limit = 900}, "die Partie hält sich daran")
+	_check(_simulation.supplies(0) == 16000 and is_equal_approx(_main._tempo, 1.5), "auch Nachschub und Tempo stimmen")
+	var before := _simulation.tick()
+	for i in 20:
+		_main._process(0.05)
+	_check(_simulation.tick() - before in range(44, 48), "bei 150 %% vergehen in einer Sekunde %d Ticks" % (_simulation.tick() - before))
+	await _press(KEY_SLASH)
+	_check(is_equal_approx(_main._tempo, 1.25), "das Tempo lässt sich auch unterwegs ändern")
+	_check("Frieden" in hud._clock.text, "die Uhr zeigt den Frieden: %s" % hud._clock.text)
+	_check(_enemy_base() != null, "die Basis des Gegners ist von Anfang an zu sehen")
+	var states := _simulation.upgrade_states(0)
+	hud.toggle_development()
+	_advance(1)
+	_check(states.has("banned") and hud.development._cards.values().any(func(card: UpgradeCard) -> bool: return card._state == "banned"), "Schläge lassen sich nicht erforschen")
+	hud.toggle_development()
+	var tank := _with_role("main_battle_tank", 0)
+	_commander.pick(tank)
+	_check(not _commander._can_hit([tank] as Array[VehicleView], null), "im Frieden ist niemand ein Ziel")
+	while _simulation.truce_left() > 0.0:
+		_main._process(1.0)
+	_main._process(0.1)
+	_check("vorbei" in hud._notice.text and "noch" in hud._clock.text, "danach zählt die Uhr bis zum Ende: %s" % hud._clock.text)
+	_check(_commander._can_hit([tank] as Array[VehicleView], null), "und es wird geschossen")
+	_check(_main._save(Saves.QUICK), "gespeichert")
+	_main._tempo = 1.0
+	_check(_main._load(Saves.QUICK) and is_equal_approx(_main._tempo, 1.25) and _simulation.terms().limit == 900, "ein Spielstand kennt Regeln und Tempo")
+
+	# Zwei, die nichts tun, trennen sich nach der Zeit.
+	_main.map = "kleinstadt"
+	_main.begin([{faction = 1, team = 0, start = 0, computer = -1, color = 0}, {faction = 3, team = 0, start = 1, computer = -1, color = 1}] as Array[Dictionary], {limit = 120})
+	_advance(100)
+	_check(_simulation.winner() < 0, "vor der Zeit ist nichts entschieden")
+	for i in 700:
+		if not _main._running:
+			break
+		_advance(1)
+	_check(_simulation.winner() >= 0 and hud.results.visible and "Zeit ist um" in hud.results._message.text, "das Zeitlimit beendet die Partie: %s" % hud.results._message.text)
+	hud.results.hide()
 
 
 ## Angriffsdrohnen: Vorrat am Boden, Start, Bild aus der Kamera und Störung.

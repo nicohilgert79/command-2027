@@ -68,21 +68,12 @@ func _ready() -> void:
 		picture.changed.connect(queue_redraw)
 
 
-## Taste, die denselben Befehl auslöst.
-func set_key(key: Key) -> void:
-	var event := InputEventKey.new()
-	event.physical_keycode = key
-	shortcut = Shortcut.new()
-	shortcut.events = [event]
+## Aktion aus `Keys`, deren Taste denselben Befehl auslöst
+func set_key(action: StringName) -> void:
+	shortcut = Keys.shortcut(action)
 	shortcut_in_tooltip = false
-	_key_text = "Entf" if key == KEY_DELETE else key_name(key)
-
-
-## Beschriftung einer Taste auf der Tastatur des Spielers. Befehle hängen an der Lage der Taste.
-static func key_name(key: Key) -> String:
-	# Ohne Fenster, etwa bei den Tests, gibt es keine Tastatur.
-	var label := KEY_NONE if DisplayServer.get_name() == "headless" else DisplayServer.keyboard_get_keycode_from_physical(key)
-	return OS.get_keycode_string(label if label else key)
+	_key_text = Keys.label(action) if Keys.of(action) != KEY_NONE else ""
+	queue_redraw()
 
 
 ## Sperrt den Knopf, wenn ein Gebäude fehlt oder der Nachschub nicht reicht.

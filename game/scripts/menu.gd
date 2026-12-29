@@ -4,7 +4,7 @@ extends PanelContainer
 ## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände, Karten-Editor und Einstellungen.
 ## Während einer Partie dient dieselbe Startseite als Pausenmenü.
 
-signal start_requested(map: String, seats: Array[Dictionary], supplies: int)
+signal start_requested(map: String, seats: Array[Dictionary], terms: Dictionary)
 signal test_requested(map: String, watches: bool)
 signal resume_requested
 signal save_requested(title: String)
@@ -178,7 +178,7 @@ func _fill_home() -> void:
 		_add_choice("Gefecht", open_page.bind(lobby), _latest.is_empty())
 		_add_choice("Spielstände und Wiederholungen", _open_saves)
 		_add_choice("Karten-Editor", open_page.bind(editor))
-	_add_choice("Feldhandbuch  [F1]", handbook_requested.emit)
+	_add_choice("Feldhandbuch  [%s]" % Keys.label(&"handbook"), handbook_requested.emit)
 	_add_choice("Einstellungen", open_page.bind(settings_page))
 	_add_choice("Beenden", func() -> void: get_tree().quit())
 

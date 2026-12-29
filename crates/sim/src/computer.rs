@@ -291,7 +291,9 @@ impl Computer {
         turn.orders = std::mem::take(&mut self.orders);
         turn.surveys = std::mem::take(&mut self.surveys);
         turn.research();
-        turn.strike();
+        if !view.is_truce() {
+            turn.strike();
+        }
         turn.employ_engineers();
         turn.employ_trucks();
         turn.raise_supplies();
@@ -301,7 +303,9 @@ impl Computer {
         let hunters = self.raid.as_ref().map_or(&[][..], |raid| &raid.units);
         turn.concentrate_fire(hunters);
         turn.lay_smoke();
-        turn.fly_sorties();
+        if !view.is_truce() {
+            turn.fly_sorties();
+        }
         self.orders = std::mem::take(&mut turn.orders);
         self.surveys = std::mem::take(&mut turn.surveys);
         let player = self.player;
@@ -381,6 +385,7 @@ impl Computer {
         self.raid = turn.raid(self.raid.take(), &mut self.next_raid, &mut reserve);
         // Wer selbst in Ruhe gelassen wird, hilft dem nächsten Verbündeten.
         let intruder = turn.intruder().or_else(|| turn.plight_of_ally());
+        let intruder = intruder.filter(|_| !turn.view.is_truce());
         if intruder.is_none() {
             let patients: Vec<_> = reserve
                 .iter()
@@ -521,7 +526,7 @@ impl Computer {
         let units = turn.units.iter().copied();
         let away = turn.strength(units.filter(|u| self.is_away(u.id)));
         let wave = wave.min(self.style.army.saturating_sub(away + 1));
-        let peace_is_over = turn.view.tick() >= self.style.peace;
+        let peace_is_over = turn.view.tick() >= self.style.peace && !turn.view.is_truce();
         let strength = turn.strength(reserve.iter().copied());
         let now = turn.view.tick();
         if strength > self.peak.0 {

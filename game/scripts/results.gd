@@ -10,7 +10,7 @@ signal replay_requested
 const MUTED := Color(0.7, 0.75, 0.69)
 const ROWS: Array[Array] = [
 	["Einheiten\ngebaut", "produced"], ["Einheiten\nverloren", "units_lost"], ["Gegner\nzerstört", "units_destroyed"],
-	["Gebäude\nverloren", "structures_lost"], ["Gebäude\nzerstört", "structures_destroyed"], ["Nachschub\ngeliefert", "delivered"],
+	["Gebäude\nverloren", "structures_lost"], ["Gebäude\nzerstört", "structures_destroyed"], ["Wert des\nZerstörten", "worth"], ["Nachschub\ngeliefert", "delivered"],
 ]
 
 var _title := Label.new()

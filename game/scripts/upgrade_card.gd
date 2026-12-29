@@ -59,7 +59,7 @@ func _make_custom_tooltip(for_text: String) -> Object:
 
 func _draw() -> void:
 	var tone := Color.WHITE
-	if _state == "closed":
+	if _state in ["closed", "banned"]:
 		tone = Color(0.28, 0.29, 0.29)
 	elif disabled and _state != "owned":
 		tone = Color(0.55, 0.57, 0.57)
@@ -71,6 +71,8 @@ func _draw() -> void:
 			_write_chip(chip, DONE, "erworben", Hud.GOOD)
 		"closed":
 			_write_chip(chip, LOCK, "verschlossen", Hud.BAD)
+		"banned":
+			_write_chip(chip, LOCK, "nicht erlaubt", Hud.BAD)
 		"centre":
 			_write_chip(chip, LOCK, "Zentrum fehlt", Color(0.75, 0.68, 0.5))
 		_:

@@ -14,6 +14,9 @@ const ROLL_CALL := 10
 const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
 const PLAN_INTERVAL := 15
+const TEMPOS: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
+## So viele Sekunden vor dem Zeitlimit kommt eine Ansage.
+const LAST_CALLS: Array[int] = [600, 300, 60]
 
 const GREETING := "Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört."
 const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses", "projects"]
@@ -42,6 +45,12 @@ var _keeps := false
 var _next_save := 0
 ## Die Auswertung war schon zu sehen.
 var _is_over := false
+
+## Spieltempo der eigenen Partie. Beim Zuschauen gilt das der Leiste.
+var _tempo := 1.0
+## Es herrscht noch Frieden, und so viele Sekunden blieben bei der letzten Ansage bis zum Zeitlimit.
+var _was_truce := false
+var _announced_left := -1
 
 ## Zuletzt mit Tab gewählter Arbeiter.
 var _last_idle := -1
@@ -119,9 +128,9 @@ func _connect_menu() -> void:
 	var menu := _hud.menu
 	menu.settings_page.fill(_settings)
 	menu.settings_page.changed.connect(_apply_settings)
-	menu.start_requested.connect(func(wanted: String, seats: Array[Dictionary], supplies: int) -> void:
+	menu.start_requested.connect(func(wanted: String, seats: Array[Dictionary], terms: Dictionary) -> void:
 		map = wanted
-		begin(seats, supplies)
+		begin(seats, terms)
 		_keeps = _running)
 	menu.test_requested.connect(_try_map)
 	menu.resume_requested.connect(_toggle_pause)
@@ -201,6 +210,12 @@ func _faction_pictures() -> Array[Texture2D]:
 
 func _apply_settings() -> void:
 	_hud.drone_picture.enabled = _settings.drone_picture
+	_hud.set_subtitle_size(_settings.subtitle_size)
+	_hud.handbook.left_orders = _settings.left_orders
+	_hud.refresh_keys()
+	_commander.left_orders = _settings.left_orders
+	_commander.bars = _settings.bars
+	Sides.wants_safe = _settings.safe_colors
 	_speech.enabled = _settings.volume * _settings.voice_volume > 0.0
 	_settings.apply(get_window(), ($Environment as WorldEnvironment).environment, $Sun, _battlefield, _camera)
 	_hold_mouse()
@@ -229,20 +244,21 @@ func _try_map(wanted: String, watches: bool) -> void:
 	var seats: Array[Dictionary] = []
 	for place in Landscapes.starts(Landscapes.read(map)).size():
 		seats.append({faction = (place + 1) % _simulation.faction_names().size(), team = 0, start = place, computer = -1 if watches or place == 0 else Lobby.MEDIUM, color = place})
-	begin(seats, 0, watches)
+	begin(seats, {}, watches)
 	map = before
 	if not _running:
 		_hud.menu.editor.tell("Auf dieser Karte lässt sich keine Partie beginnen.", Hud.BAD)
 
 
-## Beginnt eine Partie auf der Karte `map`. `seats` ist wie in `Lobby.resolve` aufgebaut, bei `supplies` 0
-## gilt der Nachschub aus dem Szenario. Sitzt auf dem ersten Platz ein Computer oder gilt `watches`, schaut der
-## Spieler zu.
-func begin(seats: Array[Dictionary], supplies := 0, watches := false) -> void:
+## Beginnt eine Partie auf der Karte `map`. `seats` ist wie in `Lobby.resolve` aufgebaut, `terms` wie in
+## `MatchRules.resolve`. Was dort fehlt, ist wie üblich. Sitzt auf dem ersten Platz ein Computer oder gilt
+## `watches`, schaut der Spieler zu.
+func begin(seats: Array[Dictionary], terms := {}, watches := false) -> void:
 	var scenario := _scenario
-	if supplies > 0:
-		scenario = RegEx.create_from_string("\\bsupplies: *\\d+").sub(scenario, "supplies: %d" % supplies)
-	var error := _simulation.start(scenario, Landscapes.read(map), seats, match_seed if match_seed >= 0 else randi())
+	if terms.has("supplies"):
+		scenario = RegEx.create_from_string("\\bsupplies: *\\d+").sub(scenario, "supplies: %d" % terms.supplies)
+	_tempo = terms.get("tempo", 100) / 100.0
+	var error := _simulation.start(scenario, Landscapes.read(map), seats, terms, match_seed if match_seed >= 0 else randi())
 	if error:
 		_hud.show_menu(error)
 		return
@@ -253,8 +269,7 @@ func begin(seats: Array[Dictionary], supplies := 0, watches := false) -> void:
 ## Baut alles für die Partie auf, die gerade in der Simulation liegt. `own` ist der Platz des Spielers oder
 ## -1, wenn er zuschaut.
 func _open(seats: Array[Dictionary], own: int) -> void:
-	Sides.own = own
-	Sides.seats = seats
+	Sides.begin(seats, own)
 	var players := _simulation.players()
 	_factions.clear()
 	for player in players.size():
@@ -271,6 +286,8 @@ func _open(seats: Array[Dictionary], own: int) -> void:
 	_commander.player = NOBODY if _watching else _me
 	_hud.reset(_factions[maxi(own, 0)])
 	_next_alarm = 0
+	_was_truce = _simulation.truce_left() > 0.0
+	_announced_left = -1
 	_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
 	_battlefield.build(cells)
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
@@ -321,7 +338,7 @@ func _save(file: String, title := "") -> bool:
 	var landscape := Landscapes.about(_simulation.map_text())
 	var is_saved := Saves.write(file, _simulation, {
 		title = title if title else "%s, %s" % [landscape.name, Briefing.clock(_seconds())],
-		map = landscape.name, seconds = _seconds(), seats = Sides.seats, own = Sides.own, is_over = _is_over or _simulation.is_replay(),
+		map = landscape.name, seconds = _seconds(), seats = Sides.seats, own = Sides.own, tempo = _tempo, is_over = _is_over or _simulation.is_replay(),
 	})
 	if not is_saved:
 		_hud.notify("Speichern hat nicht geklappt.")
@@ -341,8 +358,8 @@ func _load(file: String, opens := true) -> bool:
 		return false
 	var seats: Array[Dictionary] = []
 	seats.assign(notes.seats)
-	Sides.seats = seats
-	Sides.own = clampi(notes.own, -1, seats.size() - 1)
+	Sides.begin(seats, clampi(notes.own, -1, seats.size() - 1))
+	_tempo = clampf(notes.get("tempo", 1.0), TEMPOS[0], TEMPOS[-1])
 	if opens:
 		_open(seats, Sides.own)
 		_keeps = true
@@ -381,8 +398,7 @@ func _process(delta: float) -> void:
 		if _simulation.winner() >= 0:
 			_world.effects.advance(delta)
 		return
-	if _watching:
-		delta *= _hud.watch.speed
+	delta *= _hud.watch.speed if _watching else _tempo
 	_simulation.advance(delta)
 	# Zuerst die Ereignisse: Was zerstört wurde, fehlt danach im Zustand.
 	var produced: Array[int] = []
@@ -494,12 +510,25 @@ func _show_results(winner: int, can_watch: bool) -> void:
 	if own.best_kind >= 0:
 		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
 	var won := winner >= 0 and Sides.are_allied(winner, PLAYER)
-	var foes := "Der Gegner hat" if Sides.foes_of(PLAYER).size() == 1 else "Die Gegner haben"
-	var losers := "Ihr habt" if Sides.foes_of(PLAYER).size() < _factions.size() - 1 else "Du hast"
 	_sounds.signal_with("victory" if won else "defeat")
 	_speech.tell("victory" if won else "defeat")
 	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
-		"%s nach %s Minuten %s." % [foes if won else losers, clock, "nichts mehr" if won else "alles verloren"], names, records, histories, plans, best, can_watch)
+		_explain_outcome(won, clock), names, records, histories, plans, best, can_watch)
+
+
+## Warum die Partie für den Spieler so ausging
+func _explain_outcome(won: bool, clock: String) -> String:
+	var foes := Sides.foes_of(PLAYER)
+	var us := "Ihr habt" if foes.size() < _factions.size() - 1 else "Du hast"
+	var them := "Der Gegner hat" if foes.size() == 1 else "Die Gegner haben"
+	var players := _simulation.players()
+	var is_undecided: bool = players[PLAYER].is_alive and foes.any(func(foe: int) -> bool: return players[foe].is_alive)
+	if is_undecided:
+		var best := foes.map(func(foe: int) -> int: return _simulation.score(foe)).max() as int
+		return "Die Zeit ist um. %s Gegner im Wert von %s Nachschub zerstört, %s %s." % [
+			us, Hud.format_number(_simulation.score(PLAYER)), "der Gegner" if foes.size() == 1 else "das beste andere Team", Hud.format_number(best)]
+	var loss := "keine Kommandozentrale mehr" if _simulation.terms().goal == 1 else "nichts mehr" if won else "alles verloren"
+	return "%s nach %s Minuten %s." % [them if won else us, clock, loss]
 
 
 ## Spielweisen eines Computers, der Reihe nach als [Beginn in Sekunden, Name]
@@ -573,13 +602,18 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if event.is_action_pressed("next_idle") and _running:
 		_next_idle()
 		get_viewport().set_input_as_handled()
-	if event.is_action_pressed("development") and _running:
+	# Beim Bauen dreht dieselbe Taste das Gebäude.
+	if event.is_action_pressed("development") and _running and _commander.placing < 0:
 		_hud.toggle_development()
 	if event.is_action_pressed("players") and _running:
 		_hud.toggle_players()
+	if event.is_action_pressed("faster") and _running:
+		_change_tempo(1)
+	if event.is_action_pressed("slower") and _running:
+		_change_tempo(-1)
 	if event.is_action_pressed("quick_save") and _running and not _simulation.is_replay():
 		if _save(Saves.QUICK):
-			_hud.notify("Gespeichert. F9 kehrt hierher zurück.")
+			_hud.notify("Gespeichert. %s kehrt hierher zurück." % Keys.label(&"quick_load"))
 	if event.is_action_pressed("quick_load") and not Saves.read_notes(Saves.QUICK).is_empty():
 		_load(Saves.QUICK)
 	if event.is_action_pressed("menu"):
@@ -590,6 +624,30 @@ func _unhandled_key_input(event: InputEvent) -> void:
 			_hud.players.hide()
 		else:
 			_toggle_pause()
+
+
+func _change_tempo(step: int) -> void:
+	if _watching:
+		return
+	var next := TEMPOS.find(_tempo) + step
+	if next >= 0 and next < TEMPOS.size():
+		_tempo = TEMPOS[next]
+	_hud.notify("Spieltempo %d %%" % roundi(_tempo * 100.0))
+
+
+## Sagt an, wenn der Frieden endet oder die Zeit knapp wird.
+func _watch_clock() -> void:
+	var is_truce := _simulation.truce_left() > 0.0
+	if _was_truce and not is_truce:
+		_hud.notify("Der Frieden ist vorbei. Ab jetzt wird geschossen.")
+		_sounds.signal_with("alarm")
+	_was_truce = is_truce
+	var left := ceili(_simulation.time_left())
+	for mark: int in LAST_CALLS:
+		if left == mark and _announced_left != mark:
+			_announced_left = mark
+			_hud.notify("Noch %s bis zum Ende." % ("eine Minute" if mark == 60 else "%d Minuten" % (mark / 60)))
+			_sounds.signal_with("alarm")
 
 
 func _toggle_pause() -> void:
@@ -671,7 +729,8 @@ func _update_interface() -> void:
 		return
 	var supplies := _simulation.supplies(_me)
 	_hud.show_supplies(supplies)
-	_hud.show_time(_seconds())
+	_hud.show_time(_seconds(), ceili(_simulation.truce_left()), ceili(_simulation.time_left()))
+	_watch_clock()
 	_hud.show_units(_commander.unit_count(_me), 0 if _watching else _simulation.idle_workers(_me).size())
 	var power := _simulation.power(_me)
 	_hud.show_power(power)

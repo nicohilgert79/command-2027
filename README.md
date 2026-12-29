@@ -264,7 +264,20 @@ Editors oder wählt „Datei importieren“.
 Chinesisch, Russisch oder Ukrainisch. Fremde Sprachen haben deutsche Untertitel. Die Lage meldet der Gefechtsstand immer
 auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache und Umgebung einzeln regeln und die Untertitel umstellen.
 
+**Partie-Regeln:** Unter der Aufstellung steht, was für dieses Gefecht gilt: Nachschub zu Beginn, Spieltempo von 50 bis
+200 %, eine Friedenszeit ohne Schüsse, ein Zeitlimit (dann siegt, wer Gegner im höheren Wert zerstört hat), ob der Verlust
+der letzten Kommandozentrale schon das Ende ist, ob die Karte bekannt oder ganz aufgedeckt ist und ob es Schläge gibt.
+Friedenszeit und Restzeit zeigt die Uhr oben rechts.
+
+**Einstellungen:** Jede Taste lässt sich umlegen, und Befehle gehen wahlweise mit der linken statt der rechten Maustaste.
+Schatten, Effekte, Kantenglättung, Bewuchs, Wetter, Bildrate, Helligkeit und Bildschirm sind einzeln wählbar, dazu gibt es
+drei Voreinstellungen. Für bessere Lesbarkeit sorgen Farben für Farbenblinde, größere Untertitel und Lebensbalken, die
+immer, nur bei Schäden oder nur bei Ausgewählten zu sehen sind.
+
 ## Bedienung
+
+Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und den Ziffern lassen sich in den Einstellungen
+ändern, das Feldhandbuch (F1) zeigt immer die geltenden.
 
 | Eingabe | Wirkung |
 |---|---|
@@ -305,6 +318,7 @@ auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache und Umgebung einz
 | F8, F9 | schnell speichern, diesen Stand laden |
 | F10 | wer mitspielt, und Nachschub für Verbündete |
 | Esc | Bauplatzsuche abbrechen, sonst Pause |
+| `-` und `+` (nicht die am Ziffernblock) | langsamer und schneller spielen |
 | Alt+Enter | zwischen Vollbild und Fenster wechseln |
 
 ## Weitergeben

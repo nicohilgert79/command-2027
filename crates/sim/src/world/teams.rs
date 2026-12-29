@@ -65,31 +65,6 @@ impl World {
         self.teams
     }
 
-    /// Hat dieser Spieler noch etwas, womit er weiterkämpfen kann? Eine einzelne Drohne oder ein
-    /// Flugzeug ohne Fliegerhorst genügt dafür nicht.
-    pub fn is_alive(&self, player: PlayerId) -> bool {
-        let mut buildings = self.structures.iter().filter(|s| s.form.is_building());
-        buildings.any(|s| s.owner == player)
-            || self.units.iter().any(|u| {
-                let kind = &self.rules.units[u.kind];
-                u.owner == player && u.is_real() && !kind.role.is_guest() && u.wing.is_none()
-            })
-    }
-
-    /// Sieger, sobald nur noch ein Team Einheiten oder Gebäude hat. Von mehreren Verbündeten ist es der
-    /// erste, der noch lebt.
-    pub fn winner(&self) -> Option<PlayerId> {
-        if self.players.len() < 2 {
-            return None;
-        }
-        let players = (0..self.players.len() as u8).map(PlayerId);
-        let mut alive = players.filter(|p| self.is_alive(*p));
-        let first = alive.next()?;
-        alive
-            .all(|p| self.teams.are_allied(p, first))
-            .then_some(first)
-    }
-
     /// Schenkt einem Verbündeten Nachschub, höchstens so viel, wie da ist.
     pub(super) fn donate(&mut self, from: PlayerId, to: PlayerId, supplies: u32) {
         let exists = usize::from(to.0) < self.players.len();

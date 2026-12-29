@@ -74,6 +74,9 @@ impl UnitType {
 impl World {
     /// Fahrzeuge lösen fremde Minen aus.
     pub(super) fn trigger_mines(&mut self) {
+        if self.is_truce() {
+            return;
+        }
         let mut has_changed = false;
         for index in 0..self.structures.len() {
             let field = &mut self.structures[index];

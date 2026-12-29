@@ -298,6 +298,7 @@ stretch_mode = 5
 
 [node name="Clock" type="Label" parent="Status/Line"]
 unique_name_in_owner = true
+mouse_filter = 1
 custom_minimum_size = Vector2(48, 0)
 layout_mode = 2
 theme_override_font_sizes/font_size = 19
@@ -307,7 +308,6 @@ unique_name_in_owner = true
 visible = false
 custom_minimum_size = Vector2(74, 38)
 layout_mode = 2
-tooltip_text = "Wer mitspielt, und Nachschub für Verbündete  [F10]"
 focus_mode = 0
 theme_override_font_sizes/font_size = 16
 theme_override_styles/normal = SubResource("icon_button")
@@ -336,7 +336,6 @@ offset_top = 82.0
 offset_right = -16.0
 offset_bottom = 120.0
 grow_horizontal = 0
-tooltip_text = "Untätige Pioniere und Transporter  [Tab]"
 focus_mode = 0
 theme_override_colors/font_color = Color(1, 0.82, 0.42, 1)
 theme_override_colors/icon_normal_color = Color(1, 0.82, 0.42, 1)

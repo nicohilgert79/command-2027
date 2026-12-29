@@ -4,11 +4,9 @@ extends HBoxContainer
 ## Aufstellung eines Gefechts: links die Karten, in der Mitte die gewählte mit ihren Startplätzen, rechts je
 ## Platz ein Spieler mit Nation, Team, Startplatz und Farbe.
 
-signal start_requested(map: String, seats: Array[Dictionary], supplies: int)
+signal start_requested(map: String, seats: Array[Dictionary], terms: Dictionary)
 
 const COUNTS: Array[int] = [0, 2, 3, 4, 6, 8]
-const SUPPLIES: Array[int] = [4000, 8000, 16000, 40000]
-const SUPPLY_NAMES: Array[String] = ["Knapp", "Normal", "Reichlich", "Überfluss"]
 ## Wer auf einem Platz sitzt
 enum { HUMAN = -1, FREE = -2 }
 ## Stufe, mit der ein neuer Gegner beginnt
@@ -26,7 +24,7 @@ static var file := "user://gefecht.cfg"
 ## Je Platz `who` (HUMAN, FREE oder die Stufe des Computers), `stance` und `focus` (Spielweise des Computers, -1
 ## zufällig), `faction` (-1 zufällig), `team` (0 allein), `start` (-1 zufällig) und `color`
 var seats: Array[Dictionary] = []
-var supplies := 1
+var rules := MatchRules.new()
 
 var _cards: Array[MapCard] = []
 var _card: MapCard
@@ -38,7 +36,6 @@ var _preview := Control.new()
 var _caption := Menu.heading("", 20)
 var _description := Menu.note("")
 var _table := GridContainer.new()
-var _money := OptionButton.new()
 var _problem := Menu.note("")
 var _start := Menu.big_button("Gefecht beginnen")
 var _portrait := TextureRect.new()
@@ -186,15 +183,8 @@ func _add_seats() -> void:
 		button.add_theme_font_size_override("font_size", 15)
 		button.pressed.connect(preset[1])
 		line.add_child(button)
-	var money := HBoxContainer.new()
-	money.add_theme_constant_override("separation", 6)
-	column.add_child(money)
-	money.add_child(Menu.note("Nachschub zu Beginn:"))
-	for i in SUPPLIES.size():
-		_money.add_item("%s (%s)" % [SUPPLY_NAMES[i], Hud.format_number(SUPPLIES[i])])
-	_money.focus_mode = Control.FOCUS_NONE
-	_money.item_selected.connect(func(index: int) -> void: supplies = index)
-	money.add_child(_money)
+	column.add_child(HSeparator.new())
+	column.add_child(rules)
 	var info := HBoxContainer.new()
 	info.add_theme_constant_override("separation", 10)
 	info.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -253,7 +243,6 @@ func _refresh() -> void:
 		_table.add_child(Menu.note(title, 14))
 	for i in seats.size():
 		_add_row(i)
-	_money.select(supplies)
 	var own := seats[0]
 	_portrait.texture = _pictures[own.faction] if own.faction >= 0 else null
 	_portrait.visible = own.faction >= 0
@@ -278,11 +267,11 @@ func _add_row(index: int) -> void:
 	var seat := seats[index]
 	var swatch := Button.new()
 	swatch.custom_minimum_size = Vector2(30, 30)
-	swatch.tooltip_text = "%s. Ein Klick wechselt die Farbe." % Sides.COLOR_NAMES[seat.color]
+	swatch.tooltip_text = "%s. Ein Klick wechselt die Farbe." % Sides.swatch_name(seat.color)
 	swatch.focus_mode = Control.FOCUS_NONE
 	for state: String in ["normal", "hover", "pressed", "hover_pressed"]:
 		var style := StyleBoxFlat.new()
-		style.bg_color = Sides.COLORS[seat.color].lightened(0.2 if state == "hover" else 0.0)
+		style.bg_color = Sides.swatch(seat.color).lightened(0.2 if state == "hover" else 0.0)
 		style.set_corner_radius_all(3)
 		swatch.add_theme_stylebox_override(state, style)
 	swatch.pressed.connect(_next_color.bind(index))
@@ -304,7 +293,7 @@ func _add_row(index: int) -> void:
 	var is_free: bool = seat.who == FREE
 	_add_strategy(seat)
 
-	var nation := _choice(128, func(id: int) -> void: seat.faction = id)
+	var nation := _choice(138, func(id: int) -> void: seat.faction = id)
 	nation.add_item("Zufällig")
 	nation.set_item_metadata(0, -1)
 	for faction in _factions.size():
@@ -455,7 +444,7 @@ func _draw_preview() -> void:
 		var color := MapSketch.FREE
 		for seat in seats:
 			if seat.start == place and _plays(seat):
-				color = Sides.COLORS[seat.color]
+				color = Sides.swatch(seat.color)
 		colors.append(color)
 	_card.sketch().draw(_preview, Rect2(Vector2.ZERO, _preview.size), Color.WHITE, colors, 12.0)
 
@@ -481,9 +470,9 @@ func _request_start() -> void:
 	memory.set_value("gefecht", "karte", _card.map)
 	memory.set_value("gefecht", "plaetze", seats)
 	memory.set_value("gefecht", "stufen", _levels.size())
-	memory.set_value("gefecht", "nachschub", supplies)
+	memory.set_value("gefecht", "regeln", rules.values)
 	memory.save(file)
-	start_requested.emit(_card.map, resolve(), SUPPLIES[supplies])
+	start_requested.emit(_card.map, resolve(), rules.resolve())
 	_start.text = "Gefecht beginnen"
 	_start.disabled = _problem.visible
 
@@ -493,7 +482,10 @@ func _recall() -> String:
 	var memory := ConfigFile.new()
 	if memory.load(file) != OK:
 		return ""
-	supplies = clampi(memory.get_value("gefecht", "nachschub", supplies), 0, SUPPLIES.size() - 1)
+	# Bis Ende 2026 war nur der Nachschub wählbar.
+	var before_rules: Variant = memory.get_value("gefecht", "regeln", {supplies = memory.get_value("gefecht", "nachschub", 1)})
+	if before_rules is Dictionary:
+		rules.take(before_rules)
 	var map: String = memory.get_value("gefecht", "karte", "")
 	var before: Array = memory.get_value("gefecht", "plaetze", [])
 	# Früher gab es nur Leicht, Mittel und Schwer. Heute kommt Rekrut davor.

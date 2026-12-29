@@ -21,67 +21,70 @@ const CLEAR_WIN := 1.4
 const FIGHTERS: Array[String] = ["main_battle_tank", "infantry_fighting_vehicle", "scout_vehicle", "artillery", "air_defence", "infantry", "anti_tank_team", "attack_drone_team", "attack_helicopter", "combat_drone"]
 const TARGETS: Array[String] = ["engineer", "supply_truck", "drone_team", "recon_drone"]
 
-## Befehle nach Themen: Taste oder Maustaste und was geschieht. Bei einer Zahl steht dort die
-## Beschriftung dieser Taste auf der angeschlossenen Tastatur.
+## Befehle nach Themen: Taste oder Maustaste und was geschieht. Statt einer Aktion aus `Keys` oder mehrerer
+## steht dort die Beschriftung ihrer Taste, statt `{klick}` die Maustaste für Befehle.
 const ORDERS: Array[Dictionary] = [
 	{title = "Auswählen", lines = [
 		["Linksklick, Rahmen", "Einheiten oder ein Gebäude auswählen, mit Umschalt dazu oder weg"],
 		["Doppelklick", "Alle sichtbaren Einheiten dieses Typs"],
-		[KEY_T, "Alle Kampfeinheiten außer Flugzeugen"],
-		["F7", "Alle Flugzeuge"],
-		["Tab", "Nächster untätiger Arbeiter"],
+		[&"select_all", "Alle Kampfeinheiten außer Flugzeugen"],
+		[&"select_wings", "Alle Flugzeuge"],
+		[&"next_idle", "Nächster untätiger Arbeiter"],
 		["Strg + 1 bis 9", "Auswahl als Gruppe merken"],
 		["1 bis 9", "Gruppe wählen, zweimal kurz: hinspringen"],
 	]},
 	{title = "Führen", lines = [
-		["Rechtsklick", "Bewegen, angreifen, Nachschub holen, weiterbauen, reparieren – je nach Ziel. Der Mauszeiger zeigt vorher, was geschieht"],
+		["{klick}", "Bewegen, angreifen, Nachschub holen, weiterbauen, reparieren – je nach Ziel. Der Mauszeiger zeigt vorher, was geschieht"],
 		["Strg + Klick", "Beliebigen Punkt beschießen, etwa ein Waldstück, in dem du jemanden vermutest. Endet mit dem nächsten Befehl"],
 		["Linie am Boden", "Schussfeld der gewählten Stellung, bei einer einzelnen Einheit mit gedrückter Strg-Taste. Häuser und Felsen halten Schüsse auf"],
-		[KEY_F, "Angriffsmarsch: unterwegs alles bekämpfen, was auftaucht"],
-		["Umschalt + Rechtsklick", "Wegpunkt: erst dorthin, wenn alles andere erledigt ist. Geht auch auf Gegner und beim Angriffsmarsch"],
-		[KEY_X, "Halt: laufenden Befehl abbrechen und Wegpunkte vergessen"],
-		["F2", "Position halten: Einheiten bleiben stehen, statt beschossenen Nachbarn zu helfen"],
-		["F3", "Feuer einstellen: nur noch auf Ziele schießen, die du anklickst"],
-		["F4", "Patrouille zwischen hier und dem angeklickten Ort, mit Umschalt über mehrere Punkte"],
-		["F5", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
-		[KEY_N, "Nebelwand: Panzer und Schützenpanzer verschwinden für zwölf Sekunden im Rauch"],
-		["F6", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett, Flugzeuge auf ihren Horst"],
-		["Rechtsklick auf den Fliegerhorst", "Gewählte Flugzeuge kehren zurück und landen"],
-		[KEY_Z, "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
-		["Rechtsklick auf Krankenhaus, Funkturm, Raffinerie, Bahnhof", "Gewählte Trupps besetzen es. Das dauert zehn Sekunden, und kein Gegner darf danebenstehen"],
-		["Rechtsklick auf Haus, Bunker oder Schützenpanzer", "Gewählte Trupps besetzen es oder steigen ein"],
-		[KEY_P, "Aussteigen, wenn das Haus, der Bunker oder das Fahrzeug gewählt ist"],
+		[&"order_attack_move", "Angriffsmarsch: unterwegs alles bekämpfen, was auftaucht"],
+		["Umschalt + {klick}", "Wegpunkt: erst dorthin, wenn alles andere erledigt ist. Geht auch auf Gegner und beim Angriffsmarsch"],
+		[&"order_stop", "Halt: laufenden Befehl abbrechen und Wegpunkte vergessen"],
+		[&"hold", "Position halten: Einheiten bleiben stehen, statt beschossenen Nachbarn zu helfen"],
+		[&"hold_fire", "Feuer einstellen: nur noch auf Ziele schießen, die du anklickst"],
+		[&"patrol", "Patrouille zwischen hier und dem angeklickten Ort, mit Umschalt über mehrere Punkte"],
+		[&"escort", "Begleiten: danach die eigene Einheit anklicken, die Schutz braucht"],
+		[&"smoke", "Nebelwand: Panzer und Schützenpanzer verschwinden für zwölf Sekunden im Rauch"],
+		[&"retreat", "Rückzug zur nächsten Werkstatt, Trupps zum Lazarett, Flugzeuge auf ihren Horst"],
+		["{klick} auf den Fliegerhorst", "Gewählte Flugzeuge kehren zurück und landen"],
+		[&"tend", "Auto-Reparatur der gewählten Pioniere ein- und ausschalten"],
+		["{klick} auf Krankenhaus, Funkturm, Raffinerie, Bahnhof", "Gewählte Trupps besetzen es. Das dauert zehn Sekunden, und kein Gegner darf danebenstehen"],
+		["{klick} auf Haus, Bunker oder Schützenpanzer", "Gewählte Trupps besetzen es oder steigen ein"],
+		[&"unload", "Aussteigen, wenn das Haus, der Bunker oder das Fahrzeug gewählt ist"],
 	]},
 	{title = "Bauen und bestellen", lines = [
 		["Pionier wählen", "Unten ein Gebäude anklicken, dann den Platz. Umschalt: mehrere nacheinander"],
-		[KEY_R, "Gebäude vor dem Absetzen drehen, oder mit gedrückter Maustaste ziehen"],
+		[&"rotate", "Gebäude vor dem Absetzen drehen, oder mit gedrückter Maustaste ziehen"],
 		["Graben, Panzersperre", "Mit gedrückter Maustaste ziehen. Grün entsteht, rot geht nicht"],
-		[[KEY_F, KEY_X], "Forschung im gewählten Gebäude beginnen oder abbrechen"],
+		[[&"project_1", &"project_2"], "Forschung im gewählten Gebäude beginnen oder abbrechen"],
 		["Umschalt + Klick", "Fünf Einheiten auf einmal bestellen"],
 		["Rechtsklick auf das Bild", "Einen Auftrag streichen"],
-		["Rechtsklick ins Gelände", "Sammelpunkt des gewählten Werks"],
-		["Entf", "Gewähltes Gebäude verkaufen. Der erste Druck fragt nach, der zweite verkauft. Geht nicht unter Beschuss."],
+		["{klick} ins Gelände", "Sammelpunkt des gewählten Werks"],
+		[&"sell", "Gewähltes Gebäude verkaufen. Der erste Druck fragt nach, der zweite verkauft. Geht nicht unter Beschuss."],
 	]},
 	{title = "Entwicklung und Schläge", lines = [
-		[KEY_R, "Entwicklung öffnen, bezahlt mit Punkten für zerstörte Gegner"],
-		["Knöpfe rechts", "Schlag auslösen, danach das Ziel anklicken"],
+		[&"development", "Entwicklung öffnen, bezahlt mit Punkten für zerstörte Gegner"],
+		[[&"strike_1", &"strike_2", &"strike_3", &"strike_4"], "Schlag auslösen, danach das Ziel anklicken. Die Knöpfe dafür erscheinen rechts"],
 	]},
 	{title = "Kamera", lines = [
-		["WASD, Pfeile", "Verschieben, ebenso am Bildschirmrand oder mit gedrückter mittlerer Maustaste"],
-		["Q und E", "Drehen"],
+		[[&"camera_up", &"camera_left", &"camera_down", &"camera_right"], "Verschieben, ebenso mit den Pfeiltasten, am Bildschirmrand oder mit gedrückter mittlerer Maustaste"],
+		[[&"camera_turn_left", &"camera_turn_right"], "Drehen"],
 		["Mausrad", "Näher und weiter"],
 		["Übersichtskarte", "Linksklick springt hin, Rechtsklick befiehlt"],
-		["Leertaste", "Zum letzten Angriff springen"],
+		[&"show_alarm", "Zum letzten Angriff springen"],
 	]},
 	{title = "Spiel", lines = [
 		["Esc", "Pause und Menü"],
-		["F8, F9", "Schnell speichern, diesen Stand laden"],
-		["F10", "Wer mitspielt. Hier schenkst du Verbündeten Nachschub"],
-		["F1", "Dieses Handbuch. Ist etwas ausgewählt, schlägt es dessen Seite auf."],
+		[[&"quick_save", &"quick_load"], "Schnell speichern, diesen Stand laden"],
+		[&"players", "Wer mitspielt. Hier schenkst du Verbündeten Nachschub"],
+		[&"handbook", "Dieses Handbuch. Ist etwas ausgewählt, schlägt es dessen Seite auf."],
+		[[&"slower", &"faster"], "Spieltempo senken und erhöhen"],
 		["Alt + Enter", "Vollbild"],
 	]},
 ]
 
+## Befehle gibt die linke Maustaste.
+var left_orders := false
 var simulation: RtsSimulation
 var portraits: Portraits
 var unit_types: Array[Dictionary] = []
@@ -418,7 +421,8 @@ func _show_orders() -> void:
 		lengths[side] += topic.lines.size() + 2
 		var text := "[font_size=20][b]%s[/b][/font_size]\n[table=2]" % topic.title
 		for line: Array in topic.lines:
-			var key: String = line[0] if line[0] is String else ActionButton.key_name(line[0]) if line[0] is int else " / ".join(line[0].map(ActionButton.key_name))
+			var key: String = line[0] if line[0] is String else " ".join(line[0].map(Keys.label)) if line[0] is Array else Keys.label(line[0])
+			key = key.replace("{klick}", "Linksklick" if left_orders else "Rechtsklick")
 			text += "[cell padding=0,3,18,3][color=#ffd76b]%s[/color][/cell][cell padding=0,3,0,3]%s[/cell]" % [key, line[1]]
 		sides[side].add_child(_text(text + "[/table]"))
 

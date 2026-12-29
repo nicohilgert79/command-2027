@@ -24,6 +24,7 @@ mod site;
 mod smoke;
 mod supply;
 mod teams;
+mod terms;
 mod traffic;
 mod wings;
 mod works;
@@ -54,6 +55,7 @@ pub use site::Refusal;
 pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
 pub use supply::{BOX_VALUE, DEPOT_SIZE, Depot};
 pub use teams::{MOST_PLAYERS, Teams};
+pub use terms::{Disclosure, Goal, Terms};
 pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
 
@@ -231,6 +233,15 @@ pub enum Command {
 }
 
 impl Command {
+    /// Verlangt er, auf etwas zu schießen?
+    fn is_hostile(&self) -> bool {
+        match self {
+            Self::Attack { .. } | Self::Bombard { .. } | Self::Strike { .. } => true,
+            Self::Append { task, .. } => matches!(task, Task::Attack { .. }),
+            _ => false,
+        }
+    }
+
     /// Einheiten, die ein neuer Befehl alles andere vergessen lässt
     fn replaces_plans_of(&self) -> Option<&[EntityId]> {
         match self {
@@ -486,6 +497,9 @@ pub struct World {
     next_id: u32,
     players: Vec<Player>,
     teams: Teams,
+    terms: Terms,
+    /// Kommandozentrale, Index in [`Rules::structures`]
+    base: usize,
     /// Einheiten, Gebäude und Lager sind aufsteigend nach Kennung sortiert.
     units: Vec<Unit>,
     structures: Vec<Structure>,
@@ -525,6 +539,8 @@ impl World {
             clouds: Vec::new(),
             sights: vec![Sight::new(&map); count],
             events: Vec::new(),
+            terms: scenario.terms,
+            base,
             rules,
             map,
         };
@@ -586,6 +602,11 @@ impl World {
                 for pos in slots.by_ref().take(squad.count as usize) {
                     world.spawn(owner, kind, pos, heading);
                 }
+            }
+        }
+        if scenario.terms.disclosure != Disclosure::Nothing {
+            for sight in &mut world.sights {
+                sight.learn_terrain(&world.depots);
             }
         }
         world.look_around();
@@ -733,6 +754,9 @@ impl World {
             projectiles,
             clouds,
             sights,
+            // Beide stehen von Anfang an fest.
+            terms: _,
+            base: _,
         } = self;
         let mut hasher = StateHasher::default();
         (tick, rng, next_id, players, teams).hash(&mut hasher);
@@ -781,6 +805,7 @@ impl World {
         self.ready_drones();
         self.lose_parked_wings();
         self.remove_destroyed();
+        self.dissolve_beaten();
         self.abandon_wrecks();
         self.settle_houses();
         self.maintain();
@@ -789,10 +814,18 @@ impl World {
     }
 
     fn contacts(&self) -> Vec<Contact> {
+        let is_peaceful = self.is_truce();
+        let foes_of = |owner| {
+            if is_peaceful {
+                0
+            } else {
+                self.teams.foes_of(owner)
+            }
+        };
         let units = self.units.iter().filter(|u| u.is_outside());
         let units = units.map(|u| Contact {
             id: u.id,
-            foes: self.teams.foes_of(u.owner) & !u.decoy.map_or(0, |d| d.known_to),
+            foes: foes_of(u.owner) & !u.decoy.map_or(0, |d| d.known_to),
             place: Place::Point(u.pos),
             velocity: u.velocity,
             armor: wings::armor_of(&self.rules.units[u.kind], u),
@@ -808,7 +841,7 @@ impl World {
         let targets = structures.filter(|s| s.form.is_target());
         let structures = targets.map(|s| Contact {
             id: s.id,
-            foes: self.teams.foes_of(s.owner),
+            foes: foes_of(s.owner),
             place: Place::Area(s.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
@@ -821,7 +854,7 @@ impl World {
         let held = self.houses.iter().filter_map(|h| Some((h, h.holder?)));
         let held = held.map(|(house, owner)| Contact {
             id: house.id,
-            foes: self.teams.foes_of(owner),
+            foes: foes_of(owner),
             place: Place::Area(house.area),
             velocity: Vec2::ZERO,
             armor: Armor::Building,
@@ -837,6 +870,9 @@ impl World {
 
     fn apply(&mut self, PlayerCommand { player, command }: &PlayerCommand) {
         let player = *player;
+        if self.is_forbidden(command) {
+            return;
+        }
         if let Some(units) = command.replaces_plans_of() {
             self.drop_plans(player, units);
         }

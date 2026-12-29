@@ -5,7 +5,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::{EntityId, Event, Player, PlayerId, Projectile, Structure, TICKS_PER_SECOND, Unit};
-use super::{World, combat, wings};
+use super::{Terms, World, combat, wings};
 use crate::map::Map;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Flight, Rules, WeaponType};
@@ -27,6 +27,8 @@ const INTERCEPT_PAUSE: u32 = 2 * TICKS_PER_SECOND;
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Barrier {
     Owned,
+    /// Bringt nur einen Schlag, und die gibt es in dieser Partie nicht.
+    Banned,
     /// Gehört zu einer anderen Nation.
     Foreign,
     /// Der Spieler hat sich auf diesen Weg festgelegt (Index in [`Rules::paths`]).
@@ -47,6 +49,8 @@ pub enum Hold {
     Reloading,
     /// Das Ziel ist nicht erkundet.
     Unexplored,
+    /// Es herrscht noch Frieden.
+    Truce,
 }
 
 /// Schlag, den ein Spieler anfordern kann, zum Beispiel ein Marschflugkörper.
@@ -84,6 +88,8 @@ pub struct Record {
     pub produced: u32,
     pub units_lost: u32,
     pub units_destroyed: u32,
+    /// Was die zerstörten Einheiten und Gebäude gekostet haben
+    pub worth: u32,
     pub structures_lost: u32,
     pub structures_destroyed: u32,
     /// Abgelieferter Nachschub
@@ -107,7 +113,7 @@ impl Player {
     }
 
     /// Was von der Entwicklung des Spielers her gegen diese Stufe spricht.
-    fn barrier(&self, rules: &Rules, upgrade: usize) -> Result<(), Barrier> {
+    fn barrier(&self, rules: &Rules, terms: &Terms, upgrade: usize) -> Result<(), Barrier> {
         let step = &rules.upgrades[upgrade];
         let path = &rules.paths[step.path];
         if path.faction != self.faction {
@@ -116,12 +122,18 @@ impl Player {
         if self.has(upgrade) {
             return Err(Barrier::Owned);
         }
+        if terms.bans(rules, upgrade) {
+            return Err(Barrier::Banned);
+        }
         if let Some(closed) = self.closed_by(rules, step.path).filter(|_| step.commits()) {
             return Err(Barrier::Closed(closed));
         }
-        let before = path.steps[..step.step].iter().find(|s| !self.has(**s));
+        let before = path.steps[..step.step].iter();
+        let before = before
+            .copied()
+            .find(|s| !self.has(*s) && !terms.bans(rules, *s));
         if let Some(before) = before {
-            return Err(Barrier::Requires(*before));
+            return Err(Barrier::Requires(before));
         }
         Ok(())
     }
@@ -170,7 +182,7 @@ impl World {
     pub fn barrier(&self, player: PlayerId, upgrade: usize) -> Result<(), Barrier> {
         let state = &self.players[usize::from(player.0)];
         let step = &self.rules.upgrades[upgrade];
-        state.barrier(&self.rules, upgrade)?;
+        state.barrier(&self.rules, &self.terms, upgrade)?;
         let centre = self.rules.research_centre();
         if let Some(centre) = centre.filter(|_| step.commits()) {
             let mut own = self.structures.iter().filter(|s| s.owner == player);
@@ -196,7 +208,7 @@ impl World {
             let sum = &mut state.bonuses[*role as usize];
             *sum = *sum + *bonus;
         }
-        if let Some(weapon) = step.strike {
+        if let Some(weapon) = step.strike.filter(|_| !self.terms.no_strikes) {
             state.strikes.push(Strike {
                 weapon,
                 reload: 0,
@@ -213,6 +225,9 @@ impl World {
         let strikes = self.player(player).map(|p| p.strikes.iter());
         let strike = strikes.and_then(|mut s| s.find(|s| s.weapon == weapon));
         let strike = strike.ok_or(Hold::Unavailable)?;
+        if self.is_truce() {
+            return Err(Hold::Truce);
+        }
         if strike.reload > 0 {
             return Err(Hold::Reloading);
         }
@@ -382,6 +397,7 @@ impl World {
             };
             let victor = &mut self.players[usize::from(wound.owner.0)];
             victor.points += loss.cost / WORTH_OF_POINT;
+            victor.record.worth += loss.cost;
             if loss.is_unit {
                 victor.record.units_destroyed += 1;
             } else {

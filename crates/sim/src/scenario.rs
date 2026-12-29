@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use crate::map::Map;
 use crate::num::Vec2;
 use crate::rules::{DataError, Faction, Role, parse};
-use crate::world::MOST_PLAYERS;
+use crate::world::{MOST_PLAYERS, Terms};
 
 #[derive(Clone, Debug, Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
@@ -32,6 +32,9 @@ pub struct Scenario {
     pub base: String,
     /// Truppe, mit der jeder Spieler beginnt.
     pub army: Vec<Squad>,
+    /// Was vom üblichen Gefecht abweicht
+    #[serde(default)]
+    pub terms: Terms,
 }
 
 #[derive(Clone, Debug, Deserialize, Serialize)]

@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name BuildGhost
 extends Node3D
-## Durchsichtige Vorschau eines Gebäudes an der Mausposition, grün oder rot. Ein Pfeil zeigt, wo die
+## Durchsichtige Vorschau eines Gebäudes an der Mausposition, grün oder rot gefärbt. Ein Pfeil zeigt, wo die
 ## Fahrzeuge herausfahren.
 
 var _pad := MeshInstance3D.new()
@@ -38,7 +38,7 @@ func show_model(model: Dictionary, depth: float, has_gate: bool) -> void:
 func place(at: Vector3, turned: float, allowed: bool) -> void:
 	position = at + Vector3.UP * 0.05
 	rotation.y = turned
-	var color := Color(0.4, 1.0, 0.45) if allowed else Color(1.0, 0.25, 0.2)
+	var color := Sides.verdict(allowed)
 	_material.albedo_color = Color(color, 0.4)
 	_arrow_material.albedo_color = Color(color, 0.9)
 

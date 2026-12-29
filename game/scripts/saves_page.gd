@@ -45,7 +45,7 @@ func fill(can_save: bool) -> void:
 		_rows.remove_child(row)
 		row.queue_free()
 	var saves := Saves.list()
-	_hint.text = "F8 speichert schnell, F9 lädt diesen Stand. Alle fünf Minuten wird automatisch gespeichert." if saves else "Hier stehen deine Spielstände und die Aufzeichnung der letzten Partie."
+	_hint.text = "%s speichert schnell, %s lädt diesen Stand. Alle fünf Minuten wird automatisch gespeichert." % [Keys.label(&"quick_save"), Keys.label(&"quick_load")] if saves else "Hier stehen deine Spielstände und die Aufzeichnung der letzten Partie."
 	for notes in saves:
 		_rows.add_child(_row(notes))
 
@@ -70,7 +70,7 @@ func _row(notes: Dictionary) -> Control:
 	texts.add_child(Menu.note("%s · %d:%02d Minuten · %d Spieler · %s" % [notes.map, notes.seconds / 60, notes.seconds % 60, notes.seats.size(), Saves.when(notes)]))
 	for seat: Dictionary in notes.seats:
 		var mark := ColorRect.new()
-		mark.color = Sides.COLORS[seat.color]
+		mark.color = Sides.swatch(seat.color)
 		mark.custom_minimum_size = Vector2(10, 22)
 		mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 		line.add_child(mark)

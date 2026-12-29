@@ -29,7 +29,10 @@ signal habit_requested(habit: int, on: bool)
 signal narrow_requested(kind: int)
 
 ## Zwei Reihen wie auf der Tastatur, je nach Zahl der Knöpfe mit vier oder fünf Spalten
-const ACTION_KEYS: Array = [[KEY_C, KEY_V, KEY_B, KEY_N, KEY_M], [KEY_G, KEY_H, KEY_J, KEY_K, KEY_L]]
+const ACTION_KEYS: Array = [
+	[&"build_1", &"build_2", &"build_3", &"build_4", &"build_5"],
+	[&"build_6", &"build_7", &"build_8", &"build_9", &"build_10"],
+]
 ## Breite für Knöpfe. Das Feld ist immer gleich breit, damit nichts verrutscht, während man klickt.
 const WIDTH := 532.0
 const ACTION_HEIGHT := 74.0
@@ -43,7 +46,7 @@ const QUEUE_SIZE := Vector2(55, 41)
 ## Reiter im Baumenü: `group` in `RtsSimulation.structure_types` und Aufschrift.
 const TABS: Dictionary[String, String] = {"economy": "Wirtschaft", "military": "Militär", "fortification": "Stellungen"}
 const PROJECT_HEIGHT := 50.0
-const PROJECT_KEYS: Array[Key] = [KEY_F, KEY_X]
+const PROJECT_KEYS: Array[StringName] = [&"project_1", &"project_2"]
 ## Bilder der Forschungen nach `id`
 const PROJECT_ICONS: Dictionary[String, Texture2D] = {
 	"camouflage": preload("res://assets/icons/camouflage.svg"),
@@ -52,8 +55,6 @@ const PROJECT_ICONS: Dictionary[String, Texture2D] = {
 	"night_vision": preload("res://assets/icons/night_vision.svg"),
 	"armoured_cab": preload("res://assets/icons/armoured_cab.svg"),
 }
-## Wechselt zum nächsten Reiter.
-const TAB_KEY := KEY_M
 
 var unit_types: Array[Dictionary] = []
 var structure_types: Array[Dictionary] = []
@@ -186,7 +187,7 @@ func _show_units(units: Array[VehicleView]) -> void:
 		_add_orders(not fighters.is_empty(), not engineers.is_empty())
 		if units.any(func(v: VehicleView) -> bool: return v.type.has_smoke):
 			# Bei Pionieren in der Auswahl gehört die Taste einem Gebäude.
-			_smoke = _add_order(preload("res://assets/icons/smoke.svg"), KEY_N if engineers.is_empty() else KEY_NONE, "", smoke_requested.emit)
+			_smoke = _add_order(preload("res://assets/icons/smoke.svg"), &"smoke" if engineers.is_empty() else &"", "", smoke_requested.emit)
 		if carriers:
 			_add_unload()
 		if engineers:
@@ -295,7 +296,7 @@ func _show_structure(structure: StructureView, plan: Dictionary) -> void:
 		for i: int in _offered_projects(structure):
 			_add_project(i)
 		if complete and structure.type.is_research_centre:
-			_add_order(UpgradeCard.STAR, KEY_C, "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
+			_add_order(UpgradeCard.STAR, &"build_1", "[b]Entwicklung[/b]\nÖffnet die Entwicklungswege.", development_requested.emit)
 		if crews.has(structure.id):
 			_add_unload()
 		_queue.visible = not products.is_empty()
@@ -467,7 +468,7 @@ func _describe_crew(carrier: int, manned: String, empty: String) -> String:
 
 
 func _add_unload() -> void:
-	_add_order(preload("res://assets/icons/unload.svg"), KEY_P, "[b]Aussteigen[/b]\nDer Trupp steigt aus und bleibt in der Nähe.", unload_requested.emit)
+	_add_order(preload("res://assets/icons/unload.svg"), &"unload", "[b]Aussteigen[/b]\nDer Trupp steigt aus und bleibt in der Nähe.", unload_requested.emit)
 
 
 func _produce(kind: int) -> void:
@@ -516,13 +517,16 @@ func _add_tabs() -> void:
 		tab.add_theme_font_size_override("font_size", 15)
 		tab.pressed.connect(show_tab.bind(group))
 		if group == TABS.keys()[(TABS.keys().find(_tab) + 1) % TABS.size()]:
-			var event := InputEventKey.new()
-			event.physical_keycode = TAB_KEY
-			tab.shortcut = Shortcut.new()
-			tab.shortcut.events = [event]
+			tab.shortcut = Keys.shortcut(&"next_tab")
 			tab.shortcut_in_tooltip = false
-			tab.text += "  [%s]" % ActionButton.key_name(TAB_KEY)
+			tab.text += "  [%s]" % Keys.label(&"next_tab")
 		_tabs.add_child(tab)
+
+
+## Die Tasten liegen jetzt woanders.
+func refresh_keys() -> void:
+	_sell.refresh_key()
+	_shown = ""
 
 
 func show_tab(group: String) -> void:
@@ -561,12 +565,12 @@ func _add_action(type: Dictionary, picture: Texture2D, hint: String, requires: i
 	return button
 
 
-func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) -> ActionButton:
+func _add_order(symbol: Texture2D, key: StringName, hint: String, pressed: Callable) -> ActionButton:
 	var button := ActionButton.new(ORDER_SIZE)
 	button.symbol = symbol
 	button.tooltip_text = hint
 	button.pressed.connect(pressed)
-	if key != KEY_NONE:
+	if key:
 		button.set_key(key)
 	_orders.add_child(button)
 	return button
@@ -575,30 +579,30 @@ func _add_order(symbol: Texture2D, key: Key, hint: String, pressed: Callable) ->
 ## Alle Befehle an Einheiten. Kampfeinheiten und Pioniere haben eigene.
 func _add_orders(armed: bool, builds: bool) -> void:
 	if armed:
-		_add_mission(Commander.Mission.ATTACK, preload("res://assets/icons/attack.svg"), KEY_F,
+		_add_mission(Commander.Mission.ATTACK, preload("res://assets/icons/attack.svg"), &"order_attack_move",
 			"[b]Angriffsmarsch[/b]\nFährt los und greift unterwegs alles an.")
-	_add_order(preload("res://assets/icons/stop.svg"), KEY_X, "[b]Halt[/b]\nBricht den laufenden Befehl ab und vergisst alle Wegpunkte.", stop_requested.emit)
+	_add_order(preload("res://assets/icons/stop.svg"), &"order_stop", "[b]Halt[/b]\nBricht den laufenden Befehl ab und vergisst alle Wegpunkte.", stop_requested.emit)
 	if armed:
-		_add_habit(RtsSimulation.HOLDS, preload("res://assets/icons/hold.svg"), KEY_F2,
+		_add_habit(RtsSimulation.HOLDS, preload("res://assets/icons/hold.svg"), &"hold",
 			"[b]Position halten[/b]\nBleibt auf ihrem Platz, auch wenn nebenan geschossen wird. Ohne diesen Befehl eilt sie Nachbarn zu Hilfe und kehrt danach zurück. Flugzeuge auf dem Horst starten damit nicht mehr von selbst.")
-		_add_habit(RtsSimulation.HOLDS_FIRE, preload("res://assets/icons/hold_fire.svg"), KEY_F3,
+		_add_habit(RtsSimulation.HOLDS_FIRE, preload("res://assets/icons/hold_fire.svg"), &"hold_fire",
 			"[b]Feuer einstellen[/b]\nSchießt nur noch auf Ziele, die du anklickst. So bleibt sie im Wald unentdeckt.")
-	_add_mission(Commander.Mission.PATROL, preload("res://assets/icons/patrol.svg"), KEY_F4,
+	_add_mission(Commander.Mission.PATROL, preload("res://assets/icons/patrol.svg"), &"patrol",
 		"[b]Patrouille[/b]\nPendelt zwischen hier und dem angeklickten Ort und bekämpft unterwegs alles. Mit Umschalt kommen weitere Punkte dazu. Flugzeuge kreisen dort und fliegen nach jedem Beladen wieder hin.")
-	_add_mission(Commander.Mission.ESCORT, preload("res://assets/icons/escort.svg"), KEY_F5,
+	_add_mission(Commander.Mission.ESCORT, preload("res://assets/icons/escort.svg"), &"escort",
 		"[b]Begleiten[/b]\nBleibt bei der angeklickten eigenen Einheit und verteidigt sie.")
-	_add_order(preload("res://assets/icons/retreat.svg"), KEY_F6,
+	_add_order(preload("res://assets/icons/retreat.svg"), &"retreat",
 		"[b]Rückzug[/b]\nFährt ohne anzuhalten zur nächsten Werkstatt, Trupps zum Lazarett. Gibt es keines, geht es zur Kommandozentrale. Flugzeuge kehren auf ihren Fliegerhorst zurück.", retreat_requested.emit)
 	if builds:
-		_add_habit(RtsSimulation.TENDS, preload("res://assets/icons/work.svg"), KEY_Z,
+		_add_habit(RtsSimulation.TENDS, preload("res://assets/icons/work.svg"), &"tend",
 			"[b]Auto-Reparatur[/b]\nWer nichts zu tun hat, bessert beschädigte Gebäude im Umkreis von 90 m aus und kehrt dann zurück. Beschossene Gebäude warten, bis es zehn Sekunden ruhig ist.")
 
 
-func _add_habit(habit: int, symbol: Texture2D, key: Key, hint: String) -> void:
+func _add_habit(habit: int, symbol: Texture2D, key: StringName, hint: String) -> void:
 	_habits[habit] = _add_order(symbol, key, hint, func() -> void: habit_requested.emit(habit, not _habits[habit].lit))
 
 
-func _add_mission(waiting: Commander.Mission, symbol: Texture2D, key: Key, hint: String) -> void:
+func _add_mission(waiting: Commander.Mission, symbol: Texture2D, key: StringName, hint: String) -> void:
 	_missions[waiting] = _add_order(symbol, key, hint, mission_requested.emit.bind(waiting))
 
 

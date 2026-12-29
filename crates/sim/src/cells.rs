@@ -32,6 +32,11 @@ impl CellSet {
         self.cells.fill(false);
     }
 
+    /// Nimmt die ganze Karte auf.
+    pub fn fill(&mut self) {
+        self.cells.fill(true);
+    }
+
     pub fn add_all(&mut self, other: &Self) {
         for (cell, added) in self.cells.iter_mut().zip(&other.cells) {
             *cell |= added;

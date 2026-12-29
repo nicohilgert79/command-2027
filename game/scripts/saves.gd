@@ -110,6 +110,6 @@ static func _head(input: FileAccess) -> Variant:
 	if notes.bytes < 1 or notes.bytes > MOST_BYTES:
 		return null
 	for seat: Variant in notes.seats:
-		if not seat is Dictionary or not seat.get("color") is int or seat.color < 0 or seat.color >= Sides.COLORS.size():
+		if not seat is Dictionary or not seat.get("color") is int or seat.color < 0 or seat.color >= Sides.MOST:
 			return null
 	return notes
