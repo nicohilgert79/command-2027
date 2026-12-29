@@ -105,7 +105,7 @@ func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
 	for y in rows.size():
 		for x in rows[y].length():
 			# Ufer sind ausgefranst, dort stünden sie sonst im Wasser.
-			if rows[y][x] in CLOSED or rows[y][x] != "=" and Landscapes.beside(rows, Vector2i(x, y), "~"):
+			if rows[y][x] in CLOSED or Landscapes.beside(rows, Vector2i(x, y), "~") and not _is_narrow(rows, Vector2i(x, y)):
 				_grid.set_point_solid(Vector2i(x, y))
 			if rows[y][x].is_valid_int():
 				starts.append(Vector2i(x, y))
@@ -121,6 +121,17 @@ func _init(field: Battlefield, rows: PackedStringArray, chance: int) -> void:
 	for herd in herds:
 		for i in herd.at.size():
 			_show(herd, i)
+
+
+## Ein Damm, der so schmal ist, dass es nur am Rand entlanggeht. Auf breiten bleiben sie in der Mitte.
+func _is_narrow(rows: PackedStringArray, cell: Vector2i) -> bool:
+	if rows[cell.y][cell.x] != "=":
+		return false
+	for way: Vector2i in [Vector2i.LEFT, Vector2i.RIGHT, Vector2i.UP, Vector2i.DOWN]:
+		var next := cell + way
+		if _grid.is_in_boundsv(next) and rows[next.y][next.x] == "=" and not Landscapes.beside(rows, next, "~"):
+			return false
+	return true
 
 
 ## Stellen mit Platz ringsum, abseits der Basen

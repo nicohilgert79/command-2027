@@ -7,11 +7,14 @@ extends RefCounted
 ## Buchstaben ziviler Gebäude auf der Karte, wie `symbol` in `landmarks.ron`
 const LANDMARKS := "KFEB"
 const SURFACE := preload("res://scripts/surface.gdshader")
-## Die mitgelieferten Karten, nach der Zahl ihrer Startplätze geordnet. Die für mehr als zwei zeichnet
-## `art/maps.py`.
+## Die mitgelieferten Karten, nach der Zahl ihrer Startplätze geordnet. Die Raffinerie und
+## alle für mehr als zwei zeichnet `art/maps.py`.
 const MAPS: Array[String] = [
-	"flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt", "fischerdorf", "alpenpass", "dreilaendereck", "containerhafen", "huettenwerk",
-	"gartenstadt", "oase", "gipfelring", "seenplatte", "kohlenrevier", "vorstadtring", "kornkammer",
+	"flusstal", "schwarzerde", "wadi", "eisfjord", "kleinstadt", "fischerdorf", "alpenpass", "raffinerie",
+	"dreilaendereck", "dreibrunnen",
+	"containerhafen", "huettenwerk", "gartenstadt", "oase", "polarstation", "talsperre", "autobahnkreuz", "schaerengarten",
+	"gipfelring", "seenplatte", "bernsteinkueste", "salzwueste", "packeis", "rangierbahnhof",
+	"kohlenrevier", "vorstadtring", "kornkammer", "grossstadt", "karawanenweg", "hochebene",
 ]
 
 ## Hier liegen die Karten des Spielers.

@@ -77,6 +77,11 @@ class Board:
         x, y = x - self.cx, y - self.cy
         return self.cx + a * x + c * y, self.cy + b * x + d * y
 
+    def around(self, reach, turn=0.0):
+        """Punkt so weit von der Mitte und so viele Grad neben Ostnordost, der Mitte des ersten von acht Plätzen"""
+        angle = math.radians(turn - 22.5)
+        return self.cx + reach * math.cos(angle), self.cy + reach * math.sin(angle)
+
     def inside(self, x, y):
         return 0 <= x < self.w and 0 <= y < self.h
 
@@ -343,6 +348,46 @@ def alpenpass():
     return b
 
 
+def raffinerie():
+    b = Board(
+        "raffinerie", "Raffinerie", "industrial",
+        "In der Mitte brennt die Fackel, ringsum liegt das Öl. Wer die Anlage hält, muss sich um Geld nicht sorgen.",
+        (127, 87), turns=2,
+    )
+    # Halden, Klärteiche und Birken auf der Brache
+    b.blob("^", 58, 10, 11, 5, 10)
+    b.blob("#", 71, 7, 5, 3)
+    b.blob("~", 9, 58, 8, 6)
+    b.blob(":", 20, 60, 6, 4)
+    b.blob("^", 27, 73, 12, 5)
+    b.blob("#", 14, 79, 6, 3)
+    b.blob("f", 5, 4, 9, 5)
+    b.blob("f", 33, 31, 5, 4)
+    b.blob("f", 43, 61, 5, 6)
+    b.blob("f", 4, 40, 4, 7)
+    b.blob("f", 60, 25, 6, 3)
+    b.start(20, 21)
+    b.level()
+    # Werksstraße um die Anlage, Zufahrten von zwei Seiten
+    b.road((49, 56), (49, 30), (77, 30), width=3)
+    b.road((49, 38), (42, 38), (42, 0))
+    b.road((42, 38), (0, 47))
+    b.houses(52, 33, ["Hhh"])
+    b.houses(52, 36, ["h"])
+    b.houses(66, 33, ["hh"])
+    b.rect("P", 30, 47, 15, 7)
+    b.houses(31, 55, ["hh"])
+    b.rect("g", 84, 0, 2, 24)
+    b.put("$", 33, 15)
+    b.put("$", 27, 34)
+    b.put("$", 53, 68)
+    b.put("o", 7, 15)
+    b.put("o", 12, 34)
+    b.put("o", 56, 18)
+    b.put("E", 63, 43)
+    return b
+
+
 # Drei Spieler
 
 
@@ -394,6 +439,49 @@ def dreilaendereck():
     return b
 
 
+def dreibrunnen():
+    b = Board(
+        "dreibrunnen", "Drei Brunnen", "desert",
+        "Drei Brunnen, drei Lager und ein Hügel, von dem man alle sieht. Schatten gibt es nur am Wasser.",
+        (157, 134), turns=3,
+    )
+    # Der Mittelpunkt liegt tiefer, weil oben nur einer startet.
+    b.cy = 77
+    b.blob("^", 78, 77, 16, 15, wild=0.2)
+    b.blob("#", 78, 94, 8, 3.5)
+    # Brunnen zwischen je zwei Lagern, dahinter Felsen
+    b.blob("~", 78, 109, 6, 4, wild=0.2)
+    b.blob("f", 68, 108, 4, 5, 20)
+    b.blob("f", 88, 108, 4, 5, -20)
+    b.ridge("#", [(72, 122), (76, 134), (74, 150)], 8, sway=2)
+    b.blob(":", 57, 104, 8, 5, 40)
+    b.blob(":", 98, 107, 8, 5, -40)
+    b.blob("^", 60, 40, 8, 5, -20)
+    b.blob("#", 99, 42, 5, 3, 30)
+    b.blob("#", 57, 14, 4, 6)
+    b.blob(":", 102, 13, 9, 6, 20)
+    b.start(78, 20)
+    b.level()
+    b.road((78, 29), (78, 53), width=3)
+    b.road((78, 53), (57.2, 65), (57.2, 89), (78, 101))
+    b.put("$", 59, 29)
+    b.put("$", 97, 28)
+    b.put("$", 86, 47)
+    b.put("$", 97, 59)
+    b.put("o", 64, 13)
+    b.put("o", 94, 14)
+    b.put("F", 78, 77)
+    b.houses(66, 55, ["hh"])
+    b.houses(86, 57, ["h"])
+    b.ops, kept = b.ops[:1], b.ops
+    for x in (0, 156):
+        b.blob("#", x, 0, 16, 9)
+        b.blob("^", x, 14, 17, 9)
+        b.blob(":", x, 32, 14, 8)
+    b.ops = kept
+    return b
+
+
 # Vier Spieler
 
 
@@ -414,7 +502,7 @@ def containerhafen():
     b.blob("f", 43, 48, 4, 6)
     b.blob("f", 36, 17, 5, 3)
     b.blob("f", 22, 45, 7, 4)
-    b.start(20, 27)
+    b.start(20, 23)
     b.level()
     b.road((0, 67), (160, 67), width=3)
     b.road((50, 0), (50, 67))
@@ -425,7 +513,7 @@ def containerhafen():
     b.houses(38, 60, ["Hhhh"])
     b.houses(54, 59, ["HHhH"])
     b.put("$", 32, 20)
-    b.put("$", 25, 52)
+    b.put("$", 25, 51)
     b.put("$", 44, 55)
     b.put("o", 7, 17)
     b.put("o", 7, 35)
@@ -552,6 +640,154 @@ def oase():
     return b
 
 
+def polarstation():
+    b = Board(
+        "polarstation", "Polarstation", "arctic",
+        "Eine Forschungsstation am Ende der Welt. Gefroren ist hier alles, nur die Lage ist brenzlig.",
+        (145, 145), turns=4,
+    )
+    # Tümpel im Eis, Felsen und Schneefelder zwischen je zwei Lagern
+    b.blob("~", 56, 20, 11, 7, 15)
+    b.blob("^", 58, 41, 8, 6)
+    b.blob("#", 89, 19, 9, 5, -20)
+    b.blob("^", 92, 31, 8, 5)
+    b.blob("f", 86, 44, 7, 4)
+    b.blob("#", 45, 47, 6, 3, -45)
+    b.blob(":", 76, 7, 8, 4)
+    b.blob("f", 8, 8, 9, 6, -45)
+    b.blob("^", 41, 6, 7, 4)
+    b.blob("f", 47, 33, 4, 5)
+    b.start(21, 27)
+    b.level()
+    # Der Zaun der Station ist eine Straße, zu jedem Lager führt eine Piste.
+    b.road((57, 57), (87, 57), width=3)
+    b.road((57, 57), (50, 57), (33, 36))
+    b.road((72, 57), (72, 0))
+    b.houses(61, 61, ["Hh", "h."])
+    b.houses(78, 61, ["hH"])
+    b.rect("P", 75, 46, 9, 8)
+    b.houses(60, 51, ["hhh"])
+    b.put("$", 35, 21)
+    b.put("$", 20, 48)
+    b.put("$", 80, 28)
+    b.put("o", 9, 37)
+    b.put("o", 30, 41)
+    b.put("F", 72, 72)
+    return b
+
+
+def talsperre():
+    b = Board(
+        "talsperre", "Talsperre", "alpine",
+        "Der Stausee teilt das Tal. Hinüber geht es über die Mauer oder auf dem langen Weg um das Ufer.",
+        (165, 137), flips="xy",
+    )
+    b.blob("~", 82, 68, 33, 12, wild=0.15)
+    # Bergrücken zwischen den Nachbarn und an den Enden des Sees
+    b.ridge("#", [(64, -4), (66, 12), (70, 24)], 10, sway=2)
+    b.blob("^", 71, 32, 8, 6)
+    b.ridge("#", [(-4, 68), (18, 68)], 13, sway=2)
+    b.blob("^", 24, 64, 8, 6)
+    b.blob("#", 58, 50, 5, 3, 20)
+    b.blob("f", 48, 8, 8, 5)
+    b.blob("f", 6, 8, 8, 7)
+    b.blob("f", 52, 34, 6, 5)
+    b.blob("f", 38, 58, 6, 4)
+    b.blob("f", 6, 54, 7, 5)
+    b.start(24, 26)
+    b.level()
+    # Die Mauer in der Mitte, die Uferstraßen und die Straße ins Dorf
+    b.road((82, 0), (82, 68), width=4)
+    b.road((0, 43), (82, 43))
+    b.road((44, 43), (44, 68), width=3)
+    b.houses(47, 45, ["hhh"])
+    b.houses(67, 45, ["hhhh"])
+    b.houses(31, 45, ["hh"])
+    b.put("$", 38, 19)
+    b.put("$", 12, 39)
+    b.put("$", 55, 23)
+    b.put("$", 68, 53)
+    b.put("o", 9, 21)
+    b.put("o", 36, 35)
+    b.put("F", 34, 68)
+    return b
+
+
+def autobahnkreuz():
+    b = Board(
+        "autobahnkreuz", "Autobahnkreuz", "suburb",
+        "Zwei Autobahnen, ein Kreuz und kein Stau, nur Panzer. Wer hier steht, kommt überall schnell hin.",
+        (149, 149), turns=4,
+    )
+    b.blob("f", 60, 9, 6, 6)
+    b.blob("f", 6, 6, 8, 6)
+    b.blob("f", 87, 48, 6, 4)
+    b.blob("~", 90, 27, 8, 6)
+    b.blob("f", 99, 30, 4, 6)
+    b.blob("^", 61, 47, 6, 4, -45)
+    b.blob("#", 50, 50, 3, 2.5)
+    b.blob("^", 44, 8, 6, 4)
+    b.start(24, 30)
+    b.level()
+    # Zwei Autobahnen, die Rampen dazwischen und die Landstraße in die Orte
+    b.road((74, 0), (74, 74), width=5)
+    b.road((74, 52), (52, 74), width=3)
+    b.road((36, 36), (60, 60))
+    b.road((44, 44), (44, 20), (74, 20))
+    b.houses(47, 23, ["hhhh.hh", "h..h.hh"])
+    b.houses(47, 31, ["hhhhhhh"])
+    b.houses(50, 13, ["hhhh"])
+    b.houses(80, 9, ["hh.h", "hh.h"])
+    b.houses(56, 64, ["Hh"])
+    b.rect("P", 80, 33, 12, 9)
+    b.houses(94, 40, ["HH"])
+    b.put("$", 38, 24)
+    b.put("$", 20, 49)
+    b.put("$", 62, 41)
+    b.put("o", 11, 20)
+    b.put("o", 34, 41)
+    b.put("K", 100, 9)
+    return b
+
+
+def schaerengarten():
+    b = Board(
+        "schaerengarten", "Schärengarten", "coast",
+        "Vier Inseln und in der Mitte eine fünfte mit dem Funkturm. Ohne Brücken kommt hier niemand weit.",
+        (165, 165), turns=4,
+    )
+    b.shore("~", "N", 7, wild=3)
+    b.ridge("~", [(82, 0), (82, 54)], 17, wild=0.35, sway=2)
+    b.blob("~", 82, 82, 32, 32, wild=0.1)
+    b.blob(".", 82, 82, 17, 17, wild=0.15, over="~")
+    b.shore(":", "N", 11, wild=4)
+    b.blob("#", 53, 14, 5, 3)
+    b.blob("#", 14, 14, 6, 5)
+    b.blob("^", 61, 33, 6, 5)
+    b.blob("f", 60, 46, 5, 6)
+    b.blob("f", 48, 52, 6, 4)
+    b.blob("f", 15, 62, 5, 5)
+    b.blob("^", 47, 17, 7, 4)
+    b.blob("f", 66, 17, 4, 5)
+    b.start(31, 33)
+    b.level()
+    # Zwei Brücken zu jedem Nachbarn, eine zur Mitte
+    b.road((22, 45), (60, 25), (104, 25), width=3)
+    b.road((40, 42), (72, 72), width=3)
+    b.road((58, 60), (58, 42), (106, 42))
+    b.houses(62, 28, ["hhh"])
+    b.houses(100, 45, ["hh"])
+    b.houses(44, 34, ["hhh", "h.h"])
+    b.put("$", 44, 25)
+    b.put("$", 26, 57)
+    b.put("$", 58, 66)
+    b.put("$", 82, 72)
+    b.put("o", 17, 30)
+    b.put("o", 34, 50)
+    b.put("F", 82, 82)
+    return b
+
+
 # Sechs Spieler
 
 
@@ -646,6 +882,181 @@ def seenplatte():
     return b
 
 
+def bernsteinkueste():
+    b = Board(
+        "bernsteinkueste", "Bernsteinküste", "coast",
+        "Drei Heere am Nordstrand, drei am Südstrand, dazwischen Dünen und ein Dorf. Badewetter ist trotzdem.",
+        (217, 185), flips="xy",
+    )
+    b.shore("~", "N", 13, wild=5)
+    b.shore(":", "N", 20, wild=5)
+    # Dünen und Kiefernwald in der Mitte
+    b.blob("^", 72, 78, 13, 6, 15)
+    b.blob("f", 48, 86, 12, 6)
+    b.blob("^", 20, 92, 11, 7)
+    b.blob("f", 90, 92, 7, 6)
+    b.blob("#", 60, 92, 4, 4)
+    b.blob("f", 69, 40, 6, 9)
+    b.blob("^", 68, 26, 7, 4)
+    b.blob("f", 5, 70, 6, 9)
+    b.blob("~", 34, 92, 6, 4)
+    b.start(30, 52)
+    b.start(108, 33)
+    b.level()
+    # Küstenstraße, drei Wege durch die Dünen
+    b.road((0, 63), (216, 63), width=3)
+    b.road((74, 63), (74, 92), width=3)
+    b.road((108, 63), (108, 82), (98, 82), (98, 92))
+    b.road((8, 63), (8, 92))
+    b.houses(77, 66, ["hhhh.hh", "hh"])
+    b.houses(80, 54, ["hhh"])
+    b.houses(55, 66, ["hhh"])
+    b.houses(54, 56, ["hh"])
+    b.put("$", 50, 45)
+    b.put("$", 15, 57)
+    b.put("$", 87, 32)
+    b.put("$", 32, 72)
+    b.put("$", 98, 71)
+    b.put("$", 72, 53)
+    b.put("o", 18, 38)
+    b.put("o", 46, 56)
+    b.put("o", 95, 48)
+    b.put("F", 81, 82)
+    b.put("K", 108, 92)
+    return b
+
+
+def salzwueste():
+    b = Board(
+        "salzwueste", "Salzwüste", "desert",
+        "Wo früher ein See war, steht jetzt die Hitze. Über die Pfanne geht es am kürzesten, aber nie am schnellsten.",
+        (185, 167), turns=6, flips="y",
+    )
+    b.blob(":", 92, 83, 27, 27, wild=0.15)
+    b.blob("^", 92, 83, 9, 9, wild=0.2, over=":")
+    # Felsriegel und Dünen zwischen den Lagern
+    b.ridge("#", [(134, 59), (150, 49.5)], 7, wild=0.5)
+    b.blob("^", 158, 45, 11, 6, -30)
+    b.blob("^", 126, 74, 5, 4)
+    b.blob("#", 121, 83, 3, 5)
+    b.blob("f", 145, 74, 4, 3)
+    b.blob("~", 141, 87, 4, 3)
+    b.blob(":", 174, 68, 7, 5, 30)
+    corners = b.ops
+    b.ops = [(1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1)]
+    b.blob("#", 180, 6, 15, 9, 20)
+    b.blob("^", 166, 20, 14, 9, 40)
+    b.blob(":", 156, 7, 10, 6)
+    # Wie beim Gipfelring liegen die beiden im Westen und Osten weiter außen, weil sie zwei nahe Nachbarn haben.
+    b.start(170, 83)
+    b.start(126, 143)
+    b.ops = corners
+    b.level()
+    b.road((154, 83), (101, 83), width=3)
+    b.road((130, 83), (111, 50.1))
+    b.houses(133, 77, ["hh"])
+    b.ops = [(1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1)]
+    for symbol, x, y in [("$", 162, 71), ("$", 140, 69), ("o", 178, 97), ("o", 151, 64)]:
+        b.put(symbol, x, y)
+    for symbol, x, y in [("$", 139, 137), ("$", 112, 139), ("$", 129, 119), ("$", 122, 158), ("o", 139, 154), ("o", 145, 122)]:
+        b.put(symbol, x, y)
+    b.put("F", 92, 83)
+    return b
+
+
+def packeis():
+    b = Board(
+        "packeis", "Packeis", "arctic",
+        "Der Sund trennt zwei Küsten und friert nie ganz zu. Auf der Insel steht ein Funkturm, der alles hört.",
+        (201, 185), flips="xy",
+    )
+    # Der Sund mit der Insel, dazu Buchten und Felsküste
+    b.ridge("~", [(50, 92), (100, 92)], 32, wild=0.2, sway=2)
+    b.blob(".", 100, 92, 13, 11, wild=0.15, over="~")
+    b.blob("^", 70, 62, 10, 6, 10)
+    b.blob("#", 100, 60, 8, 4)
+    b.blob("^", 100, 52, 10, 5)
+    b.blob("#", 37, 54, 6, 4, -40)
+    b.blob("^", 30, 60, 8, 5, -40)
+    b.blob("~", 100, 12, 12, 9)
+    b.blob("f", 83, 18, 5, 8)
+    b.blob("f", 34, 28, 7, 6)
+    b.blob("^", 10, 12, 13, 9)
+    b.blob("#", 5, 5, 8, 6)
+    b.blob("f", 8, 60, 7, 6)
+    b.blob(":", 86, 40, 7, 5)
+    b.start(60, 28)
+    b.start(20, 92)
+    b.level()
+    # Zwei Brücken über den Sund, ein Damm zur Insel
+    b.road((60, 0), (60, 14))
+    b.road((60, 40), (60, 52), (74, 72), (74, 92), width=3)
+    b.road((74, 92), (93, 92), width=3)
+    b.road((40, 92), (40, 74), (48, 60), (60, 52))
+    b.road((74, 72), (100, 72))
+    b.houses(84, 64, ["hh"])
+    b.houses(77, 75, ["h"])
+    b.houses(44, 48, ["hhh"])
+    b.put("$", 74, 22)
+    b.put("$", 46, 20)
+    b.put("$", 74, 48)
+    b.put("$", 21, 70)
+    b.put("$", 32, 66)
+    b.put("o", 48, 36)
+    b.put("o", 74, 35)
+    b.put("o", 32, 82)
+    b.put("F", 100, 92)
+    b.put("F", 56, 67)
+    return b
+
+
+def rangierbahnhof():
+    b = Board(
+        "rangierbahnhof", "Rangierbahnhof", "industrial",
+        "Sechs Gleise, sechs Heere und kein Fahrplan. Zwischen den Hallen zählt, wer zuerst um die Ecke kommt.",
+        (209, 193), flips="xy",
+    )
+    # Halden, Teiche und Gestrüpp zwischen den Werken
+    b.blob("^", 28, 52, 10, 6, -40)
+    b.blob("#", 22, 45, 4, 3)
+    b.blob("^", 104, 20, 12, 7)
+    b.blob(":", 104, 20, 7, 4, over="^.")
+    b.blob("#", 104, 6, 6, 4)
+    b.blob("~", 84, 44, 8, 5)
+    b.blob("f", 12, 12, 12, 8)
+    b.blob("f", 34, 26, 5, 7)
+    b.blob("f", 86, 12, 5, 7)
+    b.blob("f", 5, 66, 6, 7)
+    b.blob("f", 93, 56, 6, 4)
+    b.start(60, 28)
+    b.start(20, 96)
+    b.level()
+    # Güterbahnhof: sechs Gleise, darüber drei Übergänge
+    b.rect("g", 36, 92, 137, 2)
+    b.rect("g", 62, 87, 85, 2)
+    b.rect("g", 62, 82, 85, 2)
+    b.road((60, 0), (60, 14))
+    b.road((60, 40), (60, 56), (52, 72), width=3)
+    b.road((52, 72), (52, 96), width=3, over=".~#f^:g")
+    b.road((52, 72), (104, 72), width=3)
+    b.road((104, 72), (104, 96), width=4, over=".~#f^:g")
+    b.houses(66, 62, ["hhhh", "hHHh"])
+    b.houses(82, 63, ["HH.hh", "hh"])
+    b.houses(56, 75, ["Hh.hhh.hhh"])
+    b.rect("P", 66, 47, 9, 9)
+    b.put("$", 74, 22)
+    b.put("$", 46, 20)
+    b.put("$", 74, 38)
+    b.put("$", 21, 76)
+    b.put("$", 40, 47)
+    b.put("o", 48, 38)
+    b.put("o", 75, 9)
+    b.put("o", 33, 86)
+    b.put("F", 43, 64)
+    b.put("B", 104, 62)
+    return b
+
+
 # Acht Spieler
 
 
@@ -668,21 +1079,21 @@ def kohlenrevier():
     b.blob("#", 104, 8, 7, 4)
     b.blob(":", 76, 47, 4, 4)
     b.blob("f", 44, 5, 8, 4)
-    b.start(70, 24)
+    b.start(71, 24)
     b.level()
     # Ringstraße um das Revier, Stichstraßen zu den Zechen
     b.road((80, 80), (104, 80))
-    b.road((70, 33), (70, 54), (80, 80))
+    b.road((71, 33), (70, 54), (80, 80))
     b.road((54, 70), (70, 54), (104, 54))
     b.road((62, 62), (37, 37), (37, 0))
     b.houses(84, 83, ["hhhh"])
     b.houses(86, 73, ["hhHh"])
-    b.houses(74, 40, ["hh"])
-    b.put("$", 57, 18)
-    b.put("$", 83, 31)
+    b.houses(77, 41, ["hh"])
+    b.put("$", 58, 18)
+    b.put("$", 84, 31)
     b.put("$", 86, 42)
-    b.put("o", 82, 10)
-    b.put("o", 55, 34)
+    b.put("o", 83, 10)
+    b.put("o", 56, 34)
     b.put("F", 104, 60)
     return b
 
@@ -747,11 +1158,7 @@ def kornkammer():
         (209, 209), turns=4, flips="x",
     )
 
-    def at(reach, turn=0.0):
-        """Punkt so weit von der Mitte und so viele Grad neben der Richtung zum Startplatz"""
-        angle = math.radians(turn - 22.5)
-        return b.cx + reach * math.cos(angle), b.cy + reach * math.sin(angle)
-
+    at = b.around
     # Der Marktflecken in der Mitte, Dörfer, Wälder und Balken ringsum
     b.ridge("~", [at(58, -22.5), at(160, -22.5)], 5, wild=0.5)
     b.blob("^", *at(29, 12), 7, 5, 30)
@@ -777,10 +1184,138 @@ def kornkammer():
     return b
 
 
+def grossstadt():
+    b = Board(
+        "grossstadt", "Großstadt", "suburb",
+        "Acht Heere und eine Stadt. In den Straßen zählt nicht, wer weiter schießt, sondern wer im Haus sitzt.",
+        (209, 209), turns=4, flips="x",
+    )
+    # Stadtpark, Baggersee und Wäldchen am Rand. Beschrieben ist das Stück zwischen Osten und Nordosten.
+    b.blob("f", 124, 98, 5, 4)
+    b.blob("~", 186, 104, 9, 6, wild=0.2)
+    b.blob("f", 201, 101, 7, 6)
+    b.blob("^", 192, 16, 11, 9)
+    b.blob("f", 180, 28, 8, 6, 45)
+    b.blob("f", 203, 40, 6, 9)
+    b.blob("#", 170, 38, 3.5, 2.5, 45)
+    b.start(183, 71)
+    b.level()
+    # Drei Ringe und die Ausfallstraßen
+    b.road((117, 104), (117, 91))
+    b.road((117, 104), (174, 104), width=4)
+    b.road((140, 104), (140, 68), width=3)
+    b.road((166, 104), (166, 42))
+    b.road((140, 68), (166, 42))
+    b.road((166, 60), (208, 60))
+    b.houses(121, 87, ["Hhh.hh"])
+    b.houses(129, 93, ["hH", "H."])
+    b.houses(144, 96, ["Hhh.hhH", "h....h"])
+    b.houses(144, 86, ["hhh.hhh", "hHh.hHh"])
+    b.houses(144, 76, ["hh.hhhh", "h..h.hh"])
+    b.houses(153, 66, ["hh.h"])
+    b.houses(169, 45, ["hhh", "h.h"])
+    b.houses(170, 95, ["hh"])
+    b.put("$", 196, 64)
+    b.put("$", 178, 87)
+    b.put("$", 186, 46)
+    b.put("$", 153, 71)
+    b.put("o", 197, 79)
+    b.put("o", 174, 54)
+    b.put("K", 104, 104)
+    b.put("F", 129, 79)
+    return b
+
+
+def karawanenweg():
+    b = Board(
+        "karawanenweg", "Karawanenweg", "desert",
+        "Seit tausend Jahren ziehen Händler hier entlang. Acht Heere wollen jetzt den Wegzoll.",
+        (225, 165), flips="xy",
+    )
+    # In der Mitte die Oase, ringsum Dünen, Felsen und trockene Täler
+    b.blob("~", 112, 82, 12, 7, wild=0.2)
+    b.blob("f", 97, 78, 5, 5)
+    b.blob("f", 112, 71, 8, 3)
+    b.blob("^", 112, 46, 11, 6)
+    b.blob("#", 112, 34, 7, 4)
+    b.blob(":", 60, 44, 9, 5, -20)
+    b.blob("^", 55, 58, 8, 4, 10)
+    b.ridge("#", [(44, 10), (48, 24), (46, 32)], 6, sway=2)
+    b.blob("^", 34, 14, 9, 7)
+    b.blob(":", 10, 14, 11, 8)
+    b.blob("#", 4, 80, 6, 7)
+    b.blob(":", 60, 78, 8, 4)
+    b.blob("#", 74, 58, 3.5, 2.5)
+    b.blob("^", 112, 6, 10, 5)
+    b.start(18, 50)
+    b.start(78, 22)
+    b.level()
+    # Der Karawanenweg quer durch, ein zweiter am Rand der Dünen
+    b.road((10, 82), (94, 82), width=3)
+    b.road((94, 82), (94, 66), (112, 66), width=3)
+    b.road((36, 82), (36, 62), (30, 50))
+    b.road((78, 32), (78, 44), (86, 60), (94, 66))
+    b.road((36, 62), (62, 66), (86, 60))
+    b.houses(97, 57, ["hhhh.", "h..h."])
+    b.houses(80, 69, ["hhh", "h.h"])
+    b.houses(65, 69, ["hh"])
+    b.houses(40, 71, ["hhh"])
+    b.put("$", 27, 61)
+    b.put("$", 12, 28)
+    b.put("$", 61, 52)
+    b.put("$", 90, 30)
+    b.put("$", 97, 12)
+    b.put("$", 98, 47)
+    b.put("o", 22, 36)
+    b.put("o", 33, 46)
+    b.put("o", 72, 37)
+    b.put("o", 93, 21)
+    b.put("F", 57, 73)
+    b.put("F", 112, 58)
+    return b
+
+
+def hochebene():
+    b = Board(
+        "hochebene", "Hochebene", "alpine",
+        "Oben ist Platz für ein Heer, unten warten acht. Vier Aufgänge führen hinauf, und keiner davon ist ruhig.",
+        (209, 209), turns=4, flips="x",
+    )
+    at = b.around
+    # Die Ebene mit Felskante und je zwei Nachbarn an einem Aufgang
+    b.blob("^", 104, 104, 38, 38, wild=0.08)
+    b.blob(".", 104, 104, 29, 29, wild=0.12, over="^")
+    b.ridge("#", [at(37, -14), at(38, -2), at(37, 22.5)], 6, wild=0.3)
+    # Grate trennen die Täler, vorn bleibt eine Lücke
+    b.ridge("#", [at(66, 22.5), at(96, 22.5)], 8, wild=0.45)
+    b.blob("^", *at(60, 22.5), 6, 6)
+    b.blob("f", *at(104, 22.5), 9, 13)
+    b.blob("f", *at(52, -4), 7, 4, 70)
+    b.blob("~", *at(98, -22.5), 8, 6, 45)
+    b.blob("f", *at(114, -22.5), 12, 7, -45)
+    b.blob("^", *at(136, -22.5), 11, 8, 45)
+    b.blob("f", *at(20, 0), 5, 4)
+    b.start(*map(round, at(80, 3)))
+    b.level()
+    b.road(at(71, 3), at(52, -14), at(50, -22.5), width=2)
+    b.road(at(52, -22.5), at(12, -22.5), width=3)
+    b.road(at(104, 10), at(71, 3))
+    b.houses(150, 88, ["hh", "h."])
+    b.houses(124, 91, ["hh"])
+    b.put("$", *at(96, -7))
+    b.put("$", *at(65, 13))
+    b.put("$", *at(24, 14))
+    b.put("o", *at(93, 13))
+    b.put("o", *at(64, -16.5))
+    b.put("F", 104, 104)
+    return b
+
+
 def ALL():
     return [
-        fischerdorf, alpenpass, dreilaendereck, containerhafen, huettenwerk, gartenstadt, oase, gipfelring,
-        seenplatte, kohlenrevier, vorstadtring, kornkammer,
+        fischerdorf, alpenpass, raffinerie, dreilaendereck, dreibrunnen, containerhafen, huettenwerk, gartenstadt, oase,
+        polarstation, talsperre, autobahnkreuz, schaerengarten, gipfelring, seenplatte, bernsteinkueste, salzwueste, packeis,
+        rangierbahnhof, kohlenrevier, vorstadtring, kornkammer, grossstadt, karawanenweg, hochebene,
     ]
 
 

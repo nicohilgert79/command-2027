@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "scenery", "results", "sounds", "voices", "damage", "props", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "wings", "skirmish", "saves", "ruse", "editor"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -65,8 +65,8 @@ func _run() -> void:
 				await _test_development()
 			"care":
 				await _test_care()
-			"landscapes":
-				await _test_landscapes()
+			"landscapes", "landscapes_2":
+				await _test_landscapes(_maps_of(part))
 			"scenery":
 				await _test_scenery()
 			"results":
@@ -79,6 +79,8 @@ func _run() -> void:
 				await _test_damage()
 			"props":
 				await _test_props()
+			"props_2":
+				_test_clutter()
 			"town":
 				await _test_town()
 			"houses":
@@ -92,8 +94,8 @@ func _run() -> void:
 			"landmarks":
 				await _test_landmarks()
 				await _test_train()
-			"animals":
-				await _test_animals()
+			"animals", "animals_2":
+				await _test_animals(_maps_of(part))
 			"wings":
 				await _test_wings()
 			"skirmish":
@@ -331,8 +333,12 @@ func _test_damage() -> void:
 	_check(own._breakage.holes.is_empty() and own._breakage._soot == 0.0, "die Reparatur schließt alle Löcher")
 
 
-## Ein Panzer rollt über ein Auto, dann bekommt alles andere sein Fett weg.
-func _test_props() -> void:
+## Jede zweite Karte, der Teil mit `_2` nimmt die übrigen
+func _maps_of(part: String) -> Array:
+	return range(int(not part.ends_with("_2")), Landscapes.MAPS.size(), 2).map(func(i: int) -> String: return Landscapes.MAPS[i])
+
+
+func _test_clutter() -> void:
 	for map in Landscapes.MAPS:
 		_main.map = map
 		_main.start(0, 1, -1)
@@ -344,6 +350,10 @@ func _test_props() -> void:
 			var cell := Vector2i(floori(prop.position.x / CELL), floori(prop.position.z / CELL))
 			blocked += int(rows[cell.y][cell.x] in ["#", "~", "$", "%", "o"])
 		_check(kinds.size() >= 7 and kinds.pole >= 4 and blocked == 0, "%s: %d Arten Kleinkram, nichts im Wasser oder im Fels" % [map, kinds.size()])
+
+
+## Ein Panzer rollt über ein Auto, dann bekommt alles andere sein Fett weg.
+func _test_props() -> void:
 	# Hier führt der Weg des Panzers an nichts vorbei, dem er ausweichen müsste.
 	_main.map = "kleinstadt"
 	_main.start(0, 1, -1)
@@ -616,8 +626,8 @@ func _test_results() -> void:
 	_check(hud.menu.visible, "danach geht es zum Menü")
 
 
-func _test_landscapes() -> void:
-	for map in Landscapes.MAPS:
+func _test_landscapes(maps: Array) -> void:
+	for map: String in maps:
 		_main.map = map
 		_main.start(0, 1, -1)
 		await process_frame
@@ -626,6 +636,8 @@ func _test_landscapes() -> void:
 		_check(field.size == Vector2(cells[0].length(), cells.size()) * CELL and field.look == Landscapes.look(Landscapes.read(map)),
 			"die Karte %s wird aufgebaut" % Landscapes.about(Landscapes.read(map)).name)
 		_test_plants(field, cells)
+	if maps[-1] != Landscapes.MAPS[-1]:
+		return
 	# Mit einem Panzer durch den nächsten Wald auf der letzten Karte
 	var forest: Forest = _main.get_node("Battlefield").forest
 	var tank := _own("heavy")[0]
@@ -1573,8 +1585,8 @@ func _free_spot(id: String, home: Vector3) -> Vector3:
 
 
 ## Tiere fliehen rechtzeitig, vor allem, was der Spieler sieht, und nur davor.
-func _test_animals() -> void:
-	for map: String in Landscapes.MAPS:
+func _test_animals(maps: Array) -> void:
+	for map: String in maps:
 		_main.map = map
 		_main.start(1, 3, -1)
 		await process_frame
