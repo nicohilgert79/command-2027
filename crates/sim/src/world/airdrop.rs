@@ -6,6 +6,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Source;
 use super::{EntityId, Event, Order, PlayerId, TICKS_PER_SECOND, World};
 use crate::map::Map;
 use crate::num::{Fx, Vec2};
@@ -51,7 +52,7 @@ impl World {
                 }
             }
             if has_landed {
-                self.deliver(owner, id, airdrop.supplies);
+                self.deliver(owner, id, Source::Airdrop, airdrop.supplies);
             }
             if is_due {
                 self.send_transport(owner, id, at);

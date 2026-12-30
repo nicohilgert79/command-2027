@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 use super::supply::fetch_supplies;
 use std::collections::VecDeque;
 
+use super::ledger::{self, Expense, Source, Thing};
 use super::{
     EntityId, Event, Gun, Leg, Mines, Order, Place, PlayerId, REACH, Study, TICKS_PER_SECOND, Unit,
     Well, World, Wound, Zone,
@@ -215,7 +216,8 @@ impl World {
             }
             return;
         }
-        *self.supplies_of(player) -= self.rules.structures[kind].cost;
+        let structure = &self.rules.structures[kind];
+        self.spend(player, expense_of(structure.form), structure.cost);
         let index = if self.rules.structures[kind].form.lies_flat() {
             self.found(player, kind, area, facing)
         } else {
@@ -329,6 +331,8 @@ impl World {
             } else if is_done && form.is_building() {
                 self.raise_structure(index);
                 let site = &self.structures[index];
+                let record = &mut self.players[usize::from(site.owner.0)].record;
+                ledger::count(&mut record.built, Thing::Structure(site.kind));
                 self.events.push(Event::Completed { structure });
                 let faction = self.players[usize::from(site.owner.0)].faction;
                 let gift = self.rules.structures[site.kind].comes_with;
@@ -359,7 +363,7 @@ impl World {
         };
         let cost = unit.cost;
         if self.can_produce(index, kind) && *self.supplies_of(player) >= cost {
-            *self.supplies_of(player) -= cost;
+            self.spend(player, Expense::Units, cost);
             self.structures[index].queue.push_back(kind);
         }
     }
@@ -390,7 +394,7 @@ impl World {
         };
         let structure = &mut self.structures[index];
         if let Some(kind) = structure.take_from_queue(position) {
-            *self.supplies_of(player) += self.rules.units[kind].cost;
+            self.refund(player, Expense::Units, self.rules.units[kind].cost);
         }
     }
 
@@ -411,7 +415,12 @@ impl World {
             Form::Pipeline | Form::Decoy | Form::Clearing => {}
         }
         self.remove_loose_pipes();
-        *self.supplies_of(player) += structure.refund(&self.rules) + wings;
+        let refund = structure.refund(&self.rules);
+        if structure.is_complete(&self.rules) {
+            self.earn(player, Source::Sale, refund + wings);
+        } else {
+            self.refund(player, expense_of(structure.form), refund);
+        }
     }
 
     pub fn power(&self, player: PlayerId) -> Power {
@@ -473,7 +482,9 @@ impl World {
         let heading = structure.facing.angle();
         let spot = self.free_spot(structure.rally.unwrap_or(structure.in_front()));
 
-        self.players[usize::from(owner.0)].record.produced += 1;
+        let record = &mut self.players[usize::from(owner.0)].record;
+        record.produced += 1;
+        ledger::count(&mut record.built, Thing::Unit(kind));
         let is_jet = self.rules.units[kind].is_jet();
         if is_jet {
             if !self.park_new(index, kind) {
@@ -498,6 +509,14 @@ impl World {
             Some(order) => unit.order = order,
             None => unit.drive_to(&self.rules.units[kind], &self.map, spot, false),
         }
+    }
+}
+
+fn expense_of(form: Form) -> Expense {
+    if form.is_building() {
+        Expense::Structures
+    } else {
+        Expense::Works
     }
 }
 

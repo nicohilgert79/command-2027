@@ -37,6 +37,13 @@ Computerstufen), die Welt und alle Befehle seit dem Anfang. Daraus folgt der Res
   verhindert, dass jemand einen Stand mit anderen Werten weiterspielt, eine zweite prüft den Zustand nach dem Laden. Wer den
   Zustand oder das Verhalten der Simulation ändert, erhöht `FORMAT`.
 - **Wiederholung:** dieselbe Aufstellung noch einmal, die Befehle kommen aus der Aufzeichnung statt von Spielern und Computern.
+- **Sprung:** `Marks` merkt sich nebenher Zwischenstände, höchstens 24. Sind es so viele, fällt jeder zweite weg, und der
+  Abstand verdoppelt sich. Eine Wiederholung beginnt am letzten Stand vor dem Ziel (`RtsSimulation.jump`) und rechnet den
+  Rest ohne Bild nach (`catch_up`), je Bild 30 ms lang. Sie liegen nur im Speicher: Ein geladener Spielstand rechnet beim
+  ersten Sprung von vorn.
+- **Chronik:** `Chronicle` (`chronicle.rs`) schreibt alle fünf Sekunden Stärke und Summen jedes Spielers mit, dazu
+  denkwürdige Augenblicke und Gefechte. Ein Gefecht sind Verluste, die zeitlich und räumlich zusammenliegen und mehr
+  als einen Spieler treffen. Sie liest die Welt nur, eine Wiederholung schreibt deshalb dieselbe Chronik noch einmal.
 - **Mehrspieler:** Auch über das Netz wandert nur diese Liste, je Tick ein `Turn` mit Befehlen und Wechseln zwischen
   Mensch und Computer.
 
@@ -327,8 +334,10 @@ Fluggeräte kennen keine Hindernisse und kollidieren nur untereinander. Ihre Hö
   Ablehnung.
 - **Erfahrung** sammelt die Einheit, die zuletzt getroffen hat, in Höhe des Preises. `ranks.ron` nennt die Schwellen in
   Prozent ihres eigenen Preises, sonst stiegen billige Einheiten kaum auf. Schläge und Gebäude sammeln keine.
-- **Bilanz:** `Record` zählt je Spieler für die Auswertung mit. Den Verlauf der Truppenstärke misst die Brücke,
-  er gehört nicht zum Zustand der Simulation.
+- **Bilanz:** `Record` zählt je Spieler für die Auswertung mit: Gebautes und Verlorenes je Typ (`Thing`) und wer womit was
+  zerstört hat (`Duel`). Dafür trägt jede Wunde (`Wound::by`), womit sie geschlagen wurde. Jeder Nachschub läuft durch das
+  Kassenbuch (`Ledger`, `world/ledger.rs`): `earn` und `spend` buchen nach Herkunft und Zweck, `refund` nimmt eine Ausgabe
+  zurück. Start plus Einnahmen minus Ausgaben ergibt deshalb immer den Bestand.
 - **Stufen** geben Einheiten frei (`unlocks`), verbessern Rollen um Prozentwerte (`boosts`) oder erlauben einen Schlag
   (`strike`). Zuschläge stehen fertig zusammengerechnet in `Player::bonuses`.
 - **Schläge** sind Waffen ohne Schützen. Ihre Geschosse starten 70 m hinter der eigenen Basis. Jede Flugabwehr, an der
@@ -451,14 +460,14 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   fährt den Güterzug nach dem Fahrplan der Simulation, die selbst keinen Zug kennt: Er hupt und bremst vor Einheiten,
   die der Spieler sieht, und wartet, bis die Strecke frei ist. Der Nachschub kommt trotzdem pünktlich. `Town` verlängert die Gleise über den Kartenrand hinaus, damit er nicht aus dem Nichts kommt.
 - **Menü:** `Menu` hat eine Startseite, die während der Partie auch Pausenmenü ist, und eigene Seiten: `Lobby` (Aufstellung mit
-  `MapCard` und `MapSketch`), `SavesPage` und `SettingsPage`. `PlayersPanel` zeigt Mitspieler und Geschenke, `WatchBar`
+  `MapCard` und `MapSketch`), `SavesPage`, `CareerPage` und `SettingsPage`. `PlayersPanel` zeigt Mitspieler und Geschenke, `WatchBar`
   Tempo und Sicht beim Zuschauen. Wer zuschaut, hat als Spielernummer `main.NOBODY`, und kein Befehl kommt durch.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Das Auswahlfenster ist immer gleich breit und wächst nur nach oben, die Warteschlange hat feste Plätze.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das
   Feldhandbuch: Zahlen und die Übersicht, wer wen schlägt, kommen aus den Regeln (`Rules::time_to_destroy`), die
   Texte aus `Briefing`, die Tasten aus `Handbook.ORDERS`. Die Bilder auf den Knöpfen macht `Portraits` beim ersten Bedarf aus den Modellen des Spiels, sie müssen
-  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung, `Commander` sucht Bauplätze und Ziele, wählt danach den Mauszeiger (`Commander._act_at`) und zeichnet, was die Auswahl vorhat (`RtsSimulation.plans`). Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
+  also nie nachgezogen werden. `Development` zeigt die Entwicklungswege, `Results` die Auswertung (`MatchReport` sammelt dafür die Zahlen und vergibt die Auszeichnungen, `CourseChart` zeichnet den Verlauf, `Timeline` die Zeitleiste), `Career` führt die dauerhafte Bilanz in `user://bilanz.cfg`, `CareerPage` zeigt sie. `Commander` sucht Bauplätze und Ziele, wählt danach den Mauszeiger (`Commander._act_at`) und zeichnet, was die Auswahl vorhat (`RtsSimulation.plans`). Kurze Erklärungen zu Einheiten, Gebäuden und Fraktionen stehen in `Briefing`.
 - **Ton:** `Effects` meldet jeden Schuss und jede Explosion an `Sounds`. Jeder Klang hat eigene Stimmen, damit
   Gewehrfeuer keine Kanone verdrängt. Motoren, Ketten, Rotoren und Brände hört man nur von den nächsten Quellen.
   Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser

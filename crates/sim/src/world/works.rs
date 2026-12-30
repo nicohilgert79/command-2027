@@ -6,6 +6,7 @@
 
 use std::collections::BTreeSet;
 
+use super::ledger::Expense;
 use super::site::Layout;
 use super::timber::HALF_SWATHE;
 use super::{EntityId, Leg, PlayerId, Refusal, Structure, World};
@@ -148,7 +149,7 @@ impl World {
             {
                 continue;
             }
-            *self.supplies_of(player) -= self.rules.structures[kind].cost;
+            self.spend(player, Expense::Works, self.rules.structures[kind].cost);
             let index = self.found(player, kind, piece.area, Facing::default());
             self.structures[index].leg = Some(piece.leg);
             self.count_trees(index);

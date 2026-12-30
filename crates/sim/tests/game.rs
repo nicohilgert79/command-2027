@@ -63,8 +63,8 @@ fn a_loaded_game_goes_on_exactly_like_the_original() {
         assert_eq!(loaded.world().state_hash(), original.world().state_hash());
     }
     assert_eq!(
-        loaded.history(rts_sim::PlayerId(1)),
-        original.history(rts_sim::PlayerId(1))
+        loaded.chronicle().history(rts_sim::PlayerId(1)),
+        original.chronicle().history(rts_sim::PlayerId(1))
     );
 }
 

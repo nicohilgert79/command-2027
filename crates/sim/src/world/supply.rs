@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Source;
 use super::{
     EntityId, Order, Place, PlayerId, REACH, Route, Sight, Structure, TICKS_PER_SECOND, World,
 };
@@ -150,7 +151,7 @@ impl World {
                 unit.cargo = 0;
                 (*returning, *waited) = (false, 0);
                 let (owner, id) = (unit.owner, unit.id);
-                self.deliver(owner, id, supplies);
+                self.deliver(owner, id, Source::Depot, supplies);
             }
         } else if let Some(depot) = found.filter(|_| *waited >= LOAD_TICKS_PER_BOX) {
             depot.boxes -= 1;

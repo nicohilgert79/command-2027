@@ -266,12 +266,21 @@ auslosen lassen: eine Haltung (offensiv, ausgewogen, defensiv oder Störangriffe
 Schwerpunkt (Panzer, Infanterie, Luft, Artillerie oder Drohnen). Ab „Mittel“ ändert er beides, wenn sein Angriff
 scheitert oder er sieht, dass dir etwas fehlt, zum Beispiel Flugabwehr. Wie er gespielt hat, verrät die Auswertung am Ende.
 
-Am Ende vergleicht eine Auswertung alle Spieler: Bilanz, Verlauf der Truppenstärke, Spielweise der Computer und deine erfolgreichste Einheit.
+**Auswertung:** Am Ende vergleichen vier Reiter alle Spieler. Die Übersicht zeigt die Bilanz, die Spielweise der Computer
+und Auszeichnungen, etwa für den Panzerknacker oder den Nachschubmeister. Der Verlauf zeichnet Truppen, Einnahmen,
+Ausgaben, Verluste und Zerstörtes über die Zeit. „Einheiten“ nennt je Typ, wie viele gebaut und verloren wurden, was sie
+zerstört haben und wovon sie zerstört wurden. „Wirtschaft“ sagt, woher der Nachschub kam und wohin er ging. Darunter liegt
+eine Zeitleiste mit den größten Gefechten und den Wendepunkten jedes Spielers: Ein Klick springt in der Wiederholung
+genau dorthin.
+
+**Bilanz:** Eine Seite im Hauptmenü führt Buch über alle Partien, die du zu Ende gespielt hast: Siege, Serien, Spielzeit,
+deine Quote je Nation, Gegner und Karte und deine erfolgreichsten Einheiten. Jede Partie zählt einmal, mit ihrem ersten
+Ergebnis. Die Zahlen bleiben auf deinem Rechner und lassen sich dort auch löschen.
 
 **Spielstände und Wiederholungen:** F8 speichert schnell, F9 lädt diesen Stand, weitere legst du im Menü mit eigenem Namen
 an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält die ganze Partie von Anfang an und lässt
-sich deshalb auch als Wiederholung ansehen: mit bis zu achtfachem Tempo und aus der Sicht jedes Spielers. Die letzte
-beendete Partie bleibt immer erhalten. Spielstände passen nur zu der Fassung des Spiels, mit der sie entstanden sind.
+sich deshalb auch als Wiederholung ansehen: mit bis zu achtfachem Tempo und aus der Sicht jedes Spielers. Ein Klick auf
+den Balken springt vor und zurück. Die letzte beendete Partie bleibt immer erhalten. Spielstände passen nur zu der Fassung des Spiels, mit der sie entstanden sind.
 
 **Karten-Editor:** Im Hauptmenü öffnest du eine leere Karte oder nimmst eine mitgelieferte als Vorlage. Links wählst du
 Gelände oder Objekte, die linke Maustaste malt und stellt auf, die rechte räumt weg, die mittlere verschiebt den

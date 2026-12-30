@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Expense;
 use super::{EntityId, Event, PlayerId, World};
 
 /// Laufende Forschung eines Gebäudes. Es arbeitet daneben normal weiter.
@@ -38,11 +39,10 @@ impl World {
             return;
         }
         let cost = self.rules.projects[project].cost;
-        let supplies = self.supplies_of(player);
-        let Some(rest) = supplies.checked_sub(cost) else {
+        if *self.supplies_of(player) < cost {
             return;
-        };
-        *supplies = rest;
+        }
+        self.spend(player, Expense::Projects, cost);
         if let Some(index) = self.structure_index(structure) {
             self.structures[index].study = Some(Study { project, done: 0 });
         }
@@ -54,7 +54,8 @@ impl World {
             return;
         };
         if let Some(study) = self.structures[index].study.take() {
-            *self.supplies_of(player) += self.rules.projects[study.project].cost;
+            let cost = self.rules.projects[study.project].cost;
+            self.refund(player, Expense::Projects, cost);
         }
     }
 

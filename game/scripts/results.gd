@@ -1,23 +1,54 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Results
 extends PanelContainer
-## Auswertung am Ende einer Partie: Bilanz aller Spieler und die Truppenstärke im Verlauf.
+## Auswertung am Ende einer Partie: Übersicht mit Auszeichnungen, Verlauf, Einheiten und Wirtschaft, darunter
+## die Zeitleiste.
 
 signal closed
 signal watch_requested
 signal replay_requested
+## Die Wiederholung soll an dieser Stelle beginnen. `at` ist `Vector2.INF`, wenn der Ort gleich ist.
+signal moment_requested(seconds: float, at: Vector2)
 
 const MUTED := Color(0.7, 0.75, 0.69)
+const PAGE := Vector2(1180, 400)
+## Mit vielen Spielern wird die Zeitleiste höher und die Seite darüber niedriger.
+const LOW_PAGE := 335.0
+const TABS: Array[String] = ["Übersicht", "Verlauf", "Einheiten", "Wirtschaft"]
 const ROWS: Array[Array] = [
 	["Einheiten\ngebaut", "produced"], ["Einheiten\nverloren", "units_lost"], ["Gegner\nzerstört", "units_destroyed"],
-	["Gebäude\nverloren", "structures_lost"], ["Gebäude\nzerstört", "structures_destroyed"], ["Wert des\nZerstörten", "worth"], ["Nachschub\ngeliefert", "delivered"],
+	["Gebäude\nverloren", "structures_lost"], ["Gebäude\nzerstört", "structures_destroyed"], ["Wert des\nVerlorenen", "lost_worth"],
+	["Wert des\nZerstörten", "worth"], ["Nachschub\ngeliefert", "delivered"],
 ]
+## Reihen aus `RtsSimulation.course`. Mit `rate` zählt, was in der letzten Minute dazukam.
+const COURSES: Array[Dictionary] = [
+	{name = "Truppen", key = "strength", rate = false, text = "Wert der bewaffneten Einheiten in Nachschub. Beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist."},
+	{name = "Einnahmen", key = "income", rate = true, text = "Nachschub, der in der jeweils letzten Minute dazukam."},
+	{name = "Ausgaben", key = "spent", rate = true, text = "Nachschub, der in der jeweils letzten Minute ausgegeben wurde."},
+	{name = "Verluste", key = "lost", rate = false, text = "Wert aller bis dahin verlorenen Einheiten und Gebäude in Nachschub."},
+	{name = "Zerstört", key = "destroyed", rate = false, text = "Wert aller bis dahin zerstörten Einheiten und Gebäude in Nachschub."},
+]
+## So viele Zeilen haben die Listen, wer wen zerstört hat.
+const MOST_DUELS := 7
 
+var _report: MatchReport
 var _title := Label.new()
 var _message := Label.new()
+var _career := Label.new()
+var _tabs: Array[Button] = []
+var _pages: Array[Control] = []
 var _table := GridContainer.new()
 var _best := Label.new()
-var _chart := StrengthChart.new()
+var _awards := GridContainer.new()
+var _courses: Array[Button] = []
+var _course_note := Menu.note("", 14)
+var _chart := CourseChart.new()
+var _players := HBoxContainer.new()
+var _types := VBoxContainer.new()
+var _duels := VBoxContainer.new()
+var _ledger := LedgerTable.new()
+var _timeline := Timeline.new()
+var _frame := MarginContainer.new()
 var _watch := Button.new()
 
 
@@ -26,20 +57,43 @@ func _init() -> void:
 	grow_horizontal = Control.GROW_DIRECTION_BOTH
 	grow_vertical = Control.GROW_DIRECTION_BOTH
 	var lines := VBoxContainer.new()
-	lines.add_theme_constant_override("separation", 10)
+	lines.add_theme_constant_override("separation", 8)
 	add_child(lines)
+	var top := HBoxContainer.new()
+	lines.add_child(top)
 	_title.add_theme_font_override("font", ActionButton.BOLD)
 	_title.add_theme_font_size_override("font_size", 38)
-	lines.add_child(_title)
+	_title.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top.add_child(_title)
+	_career.add_theme_color_override("font_color", UpgradeCard.GOLD)
+	_career.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top.add_child(_career)
 	_message.add_theme_color_override("font_color", MUTED)
 	lines.add_child(_message)
-	_table.columns = 2 + ROWS.size()
-	_table.add_theme_constant_override("h_separation", 24)
-	_table.add_theme_constant_override("v_separation", 4)
-	lines.add_child(_table)
-	_best.add_theme_color_override("font_color", UpgradeCard.GOLD)
-	lines.add_child(_best)
-	lines.add_child(_chart)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	lines.add_child(bar)
+	var group := ButtonGroup.new()
+	for tab in TABS.size():
+		_tabs.append(_choice(TABS[tab], group, _show_page.bind(tab)))
+		bar.add_child(_tabs[tab])
+	_frame.custom_minimum_size = PAGE
+	lines.add_child(_frame)
+	for page: Control in [_make_overview(), _make_course(), _make_types(), _ledger]:
+		_frame.add_child(page)
+		_pages.append(page)
+	lines.add_child(HSeparator.new())
+	lines.add_child(_timeline)
+	_timeline.picked.connect(func(seconds: float, at: Vector2) -> void:
+		hide()
+		moment_requested.emit(seconds, at))
+	var legend := Legend.new()
+	lines.add_child(legend)
+	_add_buttons(lines)
+	hide()
+
+
+func _add_buttons(lines: Control) -> void:
 	var buttons := HBoxContainer.new()
 	buttons.add_theme_constant_override("separation", 8)
 	lines.add_child(buttons)
@@ -56,7 +110,64 @@ func _init() -> void:
 	replay.focus_mode = Control.FOCUS_NONE
 	replay.pressed.connect(_leave.bind(replay_requested))
 	buttons.add_child(replay)
-	hide()
+
+
+func _make_overview() -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 12)
+	_table.columns = 2 + ROWS.size()
+	_table.add_theme_constant_override("h_separation", 24)
+	_table.add_theme_constant_override("v_separation", 3)
+	page.add_child(_table)
+	_best.add_theme_color_override("font_color", MUTED)
+	page.add_child(_best)
+	_awards.columns = 3
+	_awards.add_theme_constant_override("h_separation", 10)
+	_awards.add_theme_constant_override("v_separation", 8)
+	page.add_child(_awards)
+	return page
+
+
+func _make_course() -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 6)
+	var bar := HBoxContainer.new()
+	bar.add_theme_constant_override("separation", 6)
+	page.add_child(bar)
+	var group := ButtonGroup.new()
+	for i in COURSES.size():
+		_courses.append(_choice(COURSES[i].name, group, _show_course.bind(i)))
+		bar.add_child(_courses[i])
+	page.add_child(_course_note)
+	_chart.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(_chart)
+	return page
+
+
+func _make_types() -> Control:
+	var page := VBoxContainer.new()
+	page.add_theme_constant_override("separation", 6)
+	_players.add_theme_constant_override("separation", 6)
+	page.add_child(_players)
+	var halves := HBoxContainer.new()
+	halves.add_theme_constant_override("separation", 22)
+	halves.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	page.add_child(halves)
+	var left := VBoxContainer.new()
+	left.add_theme_constant_override("separation", 2)
+	halves.add_child(left)
+	left.add_child(TypeRow.new({}, 1, Color.WHITE))
+	var scroll := ScrollContainer.new()
+	scroll.custom_minimum_size.x = TypeRow.WIDTH + 14.0
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	left.add_child(scroll)
+	_types.add_theme_constant_override("separation", 0)
+	scroll.add_child(_types)
+	_duels.add_theme_constant_override("separation", 1)
+	_duels.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	halves.add_child(_duels)
+	return page
 
 
 func _leave(done: Signal) -> void:
@@ -64,54 +175,189 @@ func _leave(done: Signal) -> void:
 	done.emit()
 
 
-## `names` sind die Fraktionen, `records` und `histories` stammen aus `RtsSimulation`, `plans` nennt die
-## Spielweisen der Computer als [Beginn in Sekunden, Name], je Spieler ein Eintrag. `title` und `message` sagen, wie es ausging, `best` beschreibt die erfolgreichste eigene Einheit.
-## Mit `can_watch` kämpfen andere noch weiter.
-func show_results(title: String, color: Color, message: String, names: PackedStringArray, records: Array[Dictionary], histories: Array[PackedFloat32Array], plans: Array[Array], best: String, can_watch: bool) -> void:
+func _choice(text: String, group: ButtonGroup, action: Callable) -> Button:
+	var button := Button.new()
+	button.text = text
+	button.toggle_mode = true
+	button.button_group = group
+	button.focus_mode = Control.FOCUS_NONE
+	button.toggled.connect(func(on: bool) -> void:
+		if on:
+			action.call())
+	return button
+
+
+func _show_page(tab: int) -> void:
+	for i in _pages.size():
+		_pages[i].visible = i == tab
+
+
+## `title` und `message` sagen, wie es ausging, `best` beschreibt die erfolgreichste eigene Einheit, `career` ist
+## ein Satz aus der dauerhaften Bilanz. Mit `can_watch` kämpfen andere noch weiter.
+func show_results(title: String, color: Color, message: String, report: MatchReport, best: String, career: String, can_watch: bool) -> void:
+	_report = report
 	_title.text = title
 	_title.add_theme_color_override("font_color", color)
 	_message.text = message
-	for cell in _table.get_children():
-		_table.remove_child(cell)
-		cell.queue_free()
+	_career.text = career
+	_fill_table()
+	_best.text = best
+	_best.visible = not best.is_empty()
+	_fill_awards()
+	_fill_players()
+	_ledger.show_report(report)
+	_timeline.show_report(report)
+	_watch.visible = can_watch
+	_courses[0].set_pressed_no_signal(true)
+	_show_course(0)
+	_tabs[0].set_pressed_no_signal(true)
+	_show_page(0)
+	_frame.custom_minimum_size.y = PAGE.y if report.titles.size() <= 4 else LOW_PAGE
+	show()
+	set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+
+
+static func clear(box: Control) -> void:
+	for child in box.get_children():
+		box.remove_child(child)
+		child.queue_free()
+
+
+func _fill_table() -> void:
+	clear(_table)
 	_table.add_child(Control.new())
 	for row in ROWS:
 		_table.add_child(_cell(row[0], MUTED, HORIZONTAL_ALIGNMENT_RIGHT, 14))
-	_table.add_child(_cell("Spielweise\ndes Computers" if plans.any(func(plan: Array) -> bool: return not plan.is_empty()) else "", MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
-	for player in names.size():
-		_table.add_child(_heading("%s · %s" % [Sides.title(player), names[player]], Sides.color(player)))
+	_table.add_child(_cell("Spielweise\ndes Computers" if _report.plans.any(func(plan: Array) -> bool: return not plan.is_empty()) else "", MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
+	var is_full := _report.titles.size() > 4
+	for player in _report.titles.size():
+		_table.add_child(_heading("%s · %s" % [_report.titles[player], _report.factions[player]], Sides.color(player)))
 		for row in ROWS:
-			_table.add_child(_cell(Hud.format_number(records[player][row[1]]), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT))
-		_table.add_child(_plan(plans[player]))
-	_best.text = best
-	_best.visible = not best.is_empty()
-	_watch.visible = can_watch
-	var titles := PackedStringArray()
-	for player in names.size():
-		titles.append(Sides.title(player))
-	_chart.custom_minimum_size.y = 280.0 if names.size() <= 4 else 190.0
-	_chart.show_histories(titles, histories)
-	show()
+			_table.add_child(_cell(Hud.format_number(_report.records[player][row[1]]), Color.WHITE, HORIZONTAL_ALIGNMENT_RIGHT))
+		_table.add_child(_plan(_report.plans[player], is_full))
 
 
-## Name einer Seite mit ihrer Farbe davor.
-func _heading(text: String, color: Color) -> Control:
+func _fill_awards() -> void:
+	clear(_awards)
+	# Bei vielen Spielern ist unter der Tabelle nur Platz für eine Reihe.
+	var most := 3 if _report.titles.size() > 6 else MatchReport.MOST_AWARDS
+	for award: Dictionary in _report.awards().slice(0, most):
+		var line := HBoxContainer.new()
+		line.custom_minimum_size.x = (PAGE.x - 20.0) / 3.0
+		line.add_theme_constant_override("separation", 12)
+		var picture := TextureRect.new()
+		picture.texture = award.icon
+		picture.modulate = UpgradeCard.GOLD
+		picture.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+		picture.stretch_mode = TextureRect.STRETCH_KEEP_ASPECT_CENTERED
+		picture.custom_minimum_size = Vector2(44, 44)
+		line.add_child(picture)
+		var texts := VBoxContainer.new()
+		texts.add_theme_constant_override("separation", -2)
+		line.add_child(texts)
+		var title := _cell(award.title, UpgradeCard.GOLD, HORIZONTAL_ALIGNMENT_LEFT, 18)
+		title.add_theme_font_override("font", ActionButton.BOLD)
+		texts.add_child(title)
+		texts.add_child(_heading(_report.titles[award.player], Sides.color(award.player), 15))
+		texts.add_child(_cell(award.text, MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
+		_awards.add_child(line)
+
+
+func _show_course(index: int) -> void:
+	var course := COURSES[index]
+	_course_note.text = course.text
+	var series: Array[PackedFloat32Array] = []
+	for player in _report.titles.size():
+		var values: PackedFloat32Array = _report.courses[player][course.key]
+		series.append(_gain(values) if course.rate else values)
+	_chart.show_series(_report.titles, series)
+
+
+## Was in der Minute vor jedem Messpunkt dazukam
+static func _gain(values: PackedFloat32Array) -> PackedFloat32Array:
+	var minute := roundi(60.0 / RtsSimulation.HISTORY_SECONDS)
+	var gains := PackedFloat32Array()
+	for i in values.size():
+		gains.append(values[i] - values[maxi(i - minute, 0)])
+	return gains
+
+
+func _fill_players() -> void:
+	clear(_players)
+	var group := ButtonGroup.new()
+	for player in _report.titles.size():
+		var button := _choice(_report.titles[player], group, _show_types.bind(player))
+		button.icon = _swatch(Sides.color(player))
+		_players.add_child(button)
+	(_players.get_child(maxi(Sides.own, 0)) as Button).set_pressed_no_signal(true)
+	_show_types(maxi(Sides.own, 0))
+
+
+static func _swatch(color: Color) -> Texture2D:
+	var image := Image.create(12, 12, false, Image.FORMAT_RGBA8)
+	image.fill(color)
+	return ImageTexture.create_from_image(image)
+
+
+func _show_types(player: int) -> void:
+	clear(_types)
+	var rows := _report.types(player)
+	var most := 1
+	for row in rows:
+		most = maxi(most, row.worth)
+	var group := ButtonGroup.new()
+	for row in rows:
+		row.name = _report.title_of(row.thing)
+		var line := TypeRow.new(row, most, Sides.color(player))
+		line.button_group = group
+		line.toggled.connect(func(on: bool) -> void:
+			if on:
+				_show_duels(player, row.thing))
+		_types.add_child(line)
+	clear(_duels)
+	if rows:
+		(_types.get_child(0) as Button).button_pressed = true
+
+
+func _show_duels(player: int, thing: Vector2i) -> void:
+	clear(_duels)
+	_duels.add_child(Menu.heading(_report.title_of(thing), 19))
+	_list_duels("Hat zerstört", "Noch keinen Gegner", _report.victims_of(player, thing))
+	if thing.x != RtsSimulation.STRIKE:
+		_list_duels("Wurde zerstört von", "Niemandem", _report.killers_of(player, thing))
+
+
+func _list_duels(title: String, nobody: String, entries: Array[Array]) -> void:
+	_duels.add_child(_cell(title, MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
+	if entries.is_empty():
+		_duels.add_child(_cell(nobody, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 15))
+	for entry in entries.slice(0, MOST_DUELS):
+		_duels.add_child(_heading("%d × %s" % [entry[2], _report.title_of(entry[0])], Sides.color(entry[1]), 15))
+	var rest: int = entries.slice(MOST_DUELS).reduce(func(sum: int, entry: Array) -> int: return sum + entry[2], 0)
+	if rest > 0:
+		_duels.add_child(_cell("und %d weitere" % rest, MUTED, HORIZONTAL_ALIGNMENT_LEFT, 14))
+
+
+## Text mit der Farbe einer Seite davor
+func _heading(text: String, color: Color, font_size := 17) -> Control:
 	var box := HBoxContainer.new()
 	var mark := ColorRect.new()
 	mark.color = color
-	mark.custom_minimum_size = Vector2(12, 12)
+	mark.custom_minimum_size = Vector2(12, 12) if font_size > 15 else Vector2(9, 9)
 	mark.size_flags_vertical = Control.SIZE_SHRINK_CENTER
 	box.add_child(mark)
-	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT)
-	label.add_theme_font_override("font", ActionButton.BOLD)
+	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, font_size)
+	if font_size > 15:
+		label.add_theme_font_override("font", ActionButton.BOLD)
 	box.add_child(label)
 	return box
 
 
-## Womit der Computer begann und wobei er endete. Alles dazwischen steht im Hinweis.
-func _plan(steps: Array) -> Control:
-	var text: String = steps[0][1] if steps else ""
-	if steps.size() > 1:
+## Womit der Computer begann und wobei er endete. Alles dazwischen steht im Hinweis. `is_brief` nennt nur das
+## Ende.
+func _plan(steps: Array, is_brief := false) -> Control:
+	var text: String = steps[-1 if is_brief else 0][1] if steps else ""
+	if steps.size() > 1 and not is_brief:
 		text += "\n%s %s" % ["→" if steps.size() == 2 else "→ … →", steps[-1][1]]
 	var label := _cell(text, Color.WHITE, HORIZONTAL_ALIGNMENT_LEFT, 14)
 	label.mouse_filter = Control.MOUSE_FILTER_PASS
@@ -128,119 +374,115 @@ func _cell(text: String, color: Color, alignment: HorizontalAlignment, font_size
 	return label
 
 
-## Wert der kampfbereiten Truppe aller Spieler über die Spielzeit.
-class StrengthChart extends Control:
-	const LEFT := 58.0
-	const TOP := 30.0
-	const BOTTOM := 26.0
-	const RIGHT := 84.0
+## Balken mit seinem Wert dahinter. Er beginnt gerade und endet rund.
+static func draw_bar(canvas: Control, at: Vector2, length: float, color: Color, text: String) -> void:
+	if length >= 1.0:
+		var box := StyleBoxFlat.new()
+		box.bg_color = color
+		box.corner_radius_top_right = 3
+		box.corner_radius_bottom_right = 3
+		canvas.draw_style_box(box, Rect2(at.x, at.y - 5.0, maxf(length, 2.0), 10.0))
+	CourseChart.write(canvas, Vector2(at.x + length + (7.0 if length >= 1.0 else 0.0), at.y + 5.0), text, Color.WHITE, 14)
 
-	var _names := PackedStringArray()
-	var _histories: Array[PackedFloat32Array] = []
-	var _step := 1.0
-	var _top := 1.0
 
+## Erklärt die Zeichen der Zeitleiste.
+class Legend extends Control:
 	func _init() -> void:
-		custom_minimum_size = Vector2(560, 280)
-		mouse_entered.connect(queue_redraw)
-		mouse_exited.connect(queue_redraw)
-
-	func show_histories(names: PackedStringArray, histories: Array[PackedFloat32Array]) -> void:
-		_names = names
-		_histories = histories
-		var most := 1.0
-		for history in histories:
-			for value in history:
-				most = maxf(most, value)
-		# Runde Schritte: höchstens fünf Linien
-		_step = 1000.0
-		for step: float in [500.0, 1000.0, 2000.0, 5000.0, 10000.0, 20000.0, 50000.0]:
-			_step = step
-			if most / step <= 5.0:
-				break
-		_top = ceilf(most / _step) * _step
-		queue_redraw()
-
-	func _gui_input(event: InputEvent) -> void:
-		if event is InputEventMouseMotion:
-			queue_redraw()
-
-	func _area() -> Rect2:
-		return Rect2(LEFT, TOP, size.x - LEFT - RIGHT, size.y - TOP - BOTTOM)
-
-	func _point(area: Rect2, index: int, value: float, count: int) -> Vector2:
-		return Vector2(area.position.x + area.size.x * index / maxf(count - 1, 1.0), area.end.y - area.size.y * value / _top)
+		custom_minimum_size.y = 18.0
 
 	func _draw() -> void:
-		var area := _area()
-		_text(Vector2(0.0, 14.0), "Truppenstärke (Wert in Nachschub)", Color.WHITE, 15)
-		var value := 0.0
-		while value <= _top:
-			var y := _point(area, 0, value, 2).y
-			draw_line(Vector2(area.position.x, y), Vector2(area.end.x, y), Color(1, 1, 1, 0.16 if value == 0.0 else 0.07), 1.0)
-			_text(Vector2(area.position.x - 8.0, y + 5.0), Hud.format_number(int(value)), MUTED, 12, true)
-			value += _step
-		var count := _histories[0].size() if _histories else 0
-		if count < 2:
-			return
-		var minutes := (count - 1) * RtsSimulation.HISTORY_SECONDS / 60.0
-		var stride := 1
-		while minutes / stride > 8.0:
-			stride *= 2
-		for minute in range(0, floori(minutes) + 1, stride):
-			var x := area.position.x + area.size.x * minute / minutes
-			_text(Vector2(x + 6.0, area.end.y + 18.0), "%d min" % minute, MUTED, 12, false, true)
-		var ends := PackedFloat32Array()
-		for player in _histories.size():
-			var line := PackedVector2Array()
-			for i in count:
-				line.append(_point(area, i, _histories[player][i], count))
-			draw_polyline(line, Sides.color(player), 2.0, true)
-			ends.append(line[-1].y)
-		# Die Namen stehen am Ende der Linien und weichen einander aus.
-		var order := range(ends.size())
-		order.sort_custom(func(a: int, b: int) -> bool: return ends[a] < ends[b])
-		var gap := minf(16.0, area.size.y / maxf(order.size() - 1, 1.0))
-		for i in range(1, order.size()):
-			ends[order[i]] = maxf(ends[order[i]], ends[order[i - 1]] + gap)
-		for i in range(order.size() - 1, -1, -1):
-			var lowest := area.end.y if i == order.size() - 1 else ends[order[i + 1]] - gap
-			ends[order[i]] = minf(ends[order[i]], lowest)
-		for player in _histories.size():
-			draw_circle(Vector2(area.end.x + 10.0, ends[player]), 4.0, Sides.color(player), true, -1.0, true)
-			_text(Vector2(area.end.x + 18.0, ends[player] + 5.0), _names[player], Color.WHITE, 13)
-		_draw_reading(area, count)
+		var x := 6.0
+		for entry in Timeline.LEGEND:
+			Timeline.draw_sign(self, entry[0], Vector2(x, 9.0), MUTED)
+			CourseChart.write(self, Vector2(x + 12.0, 14.0), entry[1], MUTED, 13)
+			x += 32.0 + get_theme_default_font().get_string_size(entry[1], HORIZONTAL_ALIGNMENT_LEFT, -1, 13).x
+		CourseChart.write(self, Vector2(size.x - 14.0, 14.0), "Ein Klick springt in die Wiederholung", MUTED, 13, 1.0)
 
-	## Werte unter der Maus
-	func _draw_reading(area: Rect2, count: int) -> void:
-		var at := get_local_mouse_position()
-		if not area.grow(6.0).has_point(at):
-			return
-		var index := clampi(roundi((at.x - area.position.x) / area.size.x * (count - 1)), 0, count - 1)
-		var x := _point(area, index, 0.0, count).x
-		draw_line(Vector2(x, area.position.y), Vector2(x, area.end.y), Color(1, 1, 1, 0.35), 1.0)
-		var seconds := int(index * RtsSimulation.HISTORY_SECONDS)
-		@warning_ignore("integer_division")
-		var lines := ["%d:%02d" % [seconds / 60, seconds % 60]]
-		for player in _histories.size():
-			var spot := _point(area, index, _histories[player][index], count)
-			draw_circle(spot, 6.0, Color(0.045, 0.058, 0.056), true, -1.0, true)
-			draw_circle(spot, 4.0, Sides.color(player), true, -1.0, true)
-			lines.append("%s  %s" % [Hud.format_number(roundi(_histories[player][index])), _names[player]])
-		var box := Rect2(x + 12.0, area.position.y + 4.0, 150.0, 8.0 + 17.0 * lines.size())
-		if box.end.x > area.end.x:
-			box.position.x = x - 12.0 - box.size.x
-		draw_rect(box, Color(0.1, 0.13, 0.12, 0.96))
-		for i in lines.size():
-			_text(box.position + Vector2(24.0 if i > 0 else 10.0, 17.0 + i * 17.0), lines[i], Color.WHITE if i > 0 else MUTED, 13)
-			if i > 0:
-				draw_circle(box.position + Vector2(14.0, 12.5 + i * 17.0), 4.0, Sides.color(i - 1), true, -1.0, true)
 
-	func _text(at: Vector2, text: String, color: Color, font_size: int, right := false, centred := false) -> void:
-		var font := get_theme_default_font()
-		var width := font.get_string_size(text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size).x
-		if right:
-			at.x -= width
-		elif centred:
-			at.x -= width / 2.0
-		draw_string(font, at, text, HORIZONTAL_ALIGNMENT_LEFT, -1, font_size, color)
+## Zeile der Tabelle je Typ. Ohne `row` ist es die Kopfzeile.
+class TypeRow extends Button:
+	const WIDTH := 730.0
+	const NUMBERS: Array[Array] = [["Gebaut", "built", 330.0], ["Verloren", "lost", 415.0], ["Abschüsse", "kills", 505.0]]
+	const BAR := 535.0
+
+	var _row := {}
+	var _most := 1
+	var _color := Color.WHITE
+
+	func _init(row: Dictionary, most: int, color: Color) -> void:
+		_row = row
+		_most = most
+		_color = color
+		custom_minimum_size = Vector2(WIDTH, 25)
+		focus_mode = Control.FOCUS_NONE
+		toggle_mode = true
+		flat = true
+		disabled = row.is_empty()
+
+	func _draw() -> void:
+		if button_pressed or is_hovered() and not disabled:
+			draw_rect(Rect2(Vector2.ZERO, size), Color(1, 1, 1, 0.12 if button_pressed else 0.05))
+		var middle := size.y / 2.0
+		CourseChart.write(self, Vector2(8.0, middle + 5.0), _row.get("name", "Typ"), Color.WHITE if _row else MUTED, 15 if _row else 13)
+		for column in NUMBERS:
+			var text: String = (str(_row[column[1]]) if _row[column[1]] > 0 else "–") if _row else column[0]
+			CourseChart.write(self, Vector2(column[2], middle + 5.0), text, Color.WHITE if _row and text != "–" else MUTED, 15 if _row else 13, 1.0)
+		if _row.is_empty():
+			CourseChart.write(self, Vector2(BAR, middle + 5.0), "Wert des Zerstörten", MUTED, 13)
+		elif _row.worth > 0:
+			Results.draw_bar(self, Vector2(BAR, middle), (WIDTH - BAR - 60.0) * _row.worth / _most, _color, Hud.format_number(_row.worth))
+
+
+## Woher der Nachschub kam und wohin er ging, je Spieler eine Spalte. Alle Balken haben denselben Maßstab.
+class LedgerTable extends Control:
+	const LEFT := 190.0
+	const LINE := 27.0
+
+	var _report: MatchReport
+
+	func show_report(report: MatchReport) -> void:
+		_report = report
+		queue_redraw()
+
+	func _draw() -> void:
+		if not _report:
+			return
+		var players := _report.titles.size()
+		var width := (size.x - LEFT) / players
+		for player in players:
+			draw_rect(Rect2(LEFT + player * width, 6.0, 10.0, 10.0), Sides.color(player))
+			CourseChart.write(self, Vector2(LEFT + player * width + 16.0, 16.0), _report.titles[player], Color.WHITE, 15 if players < 7 else 13)
+		var most := 1
+		for record in _report.records:
+			for key: String in ["income", "spent"]:
+				for value: int in record[key]:
+					most = maxi(most, value)
+		var y := LINE + 12.0
+		for part: Array in [["Einnahmen", "income", _report.sources], ["Ausgaben", "spent", _report.expenses]]:
+			y = _draw_part(y, part[0], part[1], part[2], width, most) + 12.0
+
+	func _draw_part(y: float, title: String, key: String, names: PackedStringArray, width: float, most: int) -> float:
+		var font := ActionButton.BOLD
+		draw_string(font, Vector2(0.0, y + 5.0), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+		for player in _report.records.size():
+			var sum: int = Array(_report.records[player][key]).reduce(func(total: int, value: int) -> int: return total + value, 0)
+			draw_string(font, Vector2(LEFT + player * width, y + 5.0), Hud.format_number(sum), HORIZONTAL_ALIGNMENT_LEFT, -1, 17, Color.WHITE)
+		draw_line(Vector2(0.0, y + 13.0), Vector2(size.x, y + 13.0), Color(1, 1, 1, 0.13), 1.0)
+		y += LINE
+		for i in names.size():
+			# Was in dieser Partie bei keinem vorkam, fehlt.
+			if _report.records.all(func(record: Dictionary) -> bool: return record[key][i] == 0):
+				continue
+			CourseChart.write(self, Vector2(0.0, y + 5.0), names[i], MUTED, 15)
+			for player in _report.records.size():
+				var value: int = _report.records[player][key][i]
+				var text := Hud.format_number(value) if value else "–"
+				var left := LEFT + player * width
+				if _report.records.size() > 4:
+					# In schmalen Spalten steht die Zahl über dem Balken.
+					CourseChart.write(self, Vector2(left, y + 3.0), text, Color.WHITE, 14)
+					draw_rect(Rect2(left, y + 7.0, (width - 18.0) * value / most, 4.0), Sides.color(player))
+				else:
+					Results.draw_bar(self, Vector2(left, y), (width - 76.0) * value / most, Sides.color(player), text)
+			y += LINE
+		return y

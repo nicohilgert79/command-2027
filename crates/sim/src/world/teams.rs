@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::{Expense, Source};
 use super::{Event, PlayerId, World};
 
 pub const MOST_PLAYERS: usize = 8;
@@ -72,8 +73,8 @@ impl World {
         if !exists || from == to || amount == 0 || self.teams.are_foes(from, to) {
             return;
         }
-        *self.supplies_of(from) -= amount;
-        *self.supplies_of(to) += amount;
+        self.spend(from, Expense::Gift, amount);
+        self.earn(to, Source::Gift, amount);
         self.events.push(Event::Donated {
             from,
             to,

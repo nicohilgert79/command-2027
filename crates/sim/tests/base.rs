@@ -9,7 +9,7 @@ use common::{
 };
 use rts_sim::map::Facing;
 use rts_sim::rules::Role;
-use rts_sim::world::{BOX_VALUE, Habit, Order, Refusal};
+use rts_sim::world::{BOX_VALUE, Habit, Order, Refusal, Thing};
 use rts_sim::{Command, EntityId, Event, Fx, PlayerId, Vec2, World};
 
 const ME: PlayerId = PlayerId(0);
@@ -501,6 +501,7 @@ fn buildings_can_be_destroyed_and_free_their_ground() {
         id: target,
         owner: enemy_base.owner,
         pos: enemy_base.area.centre(),
+        what: Thing::Structure(enemy_base.kind),
         is_decoy: false,
     };
     assert!(world.events().contains(&destroyed));

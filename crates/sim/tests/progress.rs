@@ -3,11 +3,13 @@
 
 mod common;
 
+use std::sync::Arc;
+
 use common::{FILES, build, by, near_base, run_until, set_count, units_of, with_role, world_with};
-use rts_sim::map::Facing;
+use rts_sim::map::{Facing, Map};
 use rts_sim::rules::{Faction, Role, RuleFiles};
 use rts_sim::scenario::Squad;
-use rts_sim::world::{Barrier, Hold, Refusal};
+use rts_sim::world::{Barrier, Goal, Hold, Refusal};
 use rts_sim::{Command, Event, Fx, PlayerId, Rules, Vec2, World};
 
 const UKRAINE: PlayerId = PlayerId(0);
@@ -290,6 +292,29 @@ fn strikes_on_unexplored_ground_do_nothing() {
     let mut world = rich_ukraine(1, &[]);
     assert_eq!(research(&mut world, "ua_own_1"), Ok(()));
     let (weapon, at) = (weapon(&world, "fpv"), world.map().starts()[1]);
+    world.step(&[by(0, Command::Strike { weapon, at })]);
+    assert!(world.projectiles().is_empty());
+    assert_eq!(world.player(UKRAINE).unwrap().strikes[0].reload, 0);
+}
+
+/// In großen Partien kämpfen die anderen weiter, während ein Geschlagener noch Schläge bereit hätte.
+#[test]
+fn the_beaten_call_no_more_strikes() {
+    let mut scenario = common::scenario();
+    scenario.players = vec![Faction::Ukraine, Faction::Russia, Faction::China];
+    scenario.points = 1000;
+    scenario.terms.goal = Goal::Headquarters;
+    let map = include_str!("../../../game/data/maps/gartenstadt.txt");
+    let map = Map::from_text(map).unwrap();
+    let mut world = World::new(Arc::new(common::rules()), map, &scenario).unwrap();
+    assert_eq!(research(&mut world, "ua_own_1"), Ok(()));
+    let weapon = weapon(&world, "fpv");
+    let base = world.structures().iter().find(|s| s.owner == UKRAINE);
+    let base = base.unwrap();
+    let (structure, at) = (base.id, base.area.centre());
+    assert_eq!(world.check_strike(UKRAINE, weapon, at), Ok(()));
+    world.step(&[by(0, Command::Sell { structure })]);
+    assert!(!world.is_alive(UKRAINE) && world.winner().is_none());
     world.step(&[by(0, Command::Strike { weapon, at })]);
     assert!(world.projectiles().is_empty());
     assert_eq!(world.player(UKRAINE).unwrap().strikes[0].reload, 0);

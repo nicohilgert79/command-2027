@@ -10,6 +10,7 @@ use std::sync::Arc;
 
 use serde::{Deserialize, Serialize};
 
+use crate::chronicle::Chronicle;
 use crate::computer::{Computer, Difficulty, Focus, Stance, Strategy};
 use crate::hash::StateHasher;
 use crate::map::Map;
@@ -22,8 +23,11 @@ use crate::world::{PlayerCommand, PlayerId, TICKS_PER_SECOND, World};
 const FORMAT: u32 = 5;
 /// Damit beginnt jede Datei.
 const MAGIC: [u8; 4] = *b"C2KG";
-/// Ticks zwischen zwei Messungen der Truppenstärke
-pub const HISTORY_INTERVAL: u32 = 5 * TICKS_PER_SECOND;
+/// In diesem Abstand merkt sich [`Marks`] zu Beginn den Stand. Dazwischen rechnet eine Wiederholung in einem
+/// Augenblick.
+const MARK_INTERVAL: u32 = 60 * TICKS_PER_SECOND;
+/// Mehr Stände behält sie nie. Sind es so viele, fällt jeder zweite weg, und der Abstand verdoppelt sich.
+const MOST_MARKS: usize = 24;
 
 /// Ein Computergegner, wie ihn jemand vor der Partie wählt. Was offen bleibt, wird ausgelost.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -98,8 +102,7 @@ pub struct Game {
     computers: Vec<Computer>,
     /// Was die Menschen befohlen haben
     log: Vec<Entry>,
-    /// Stärke der Truppen je Spieler in Nachschub, in festen Abständen gemessen
-    history: Vec<Vec<u32>>,
+    chronicle: Chronicle,
     /// Bei einer Wiederholung: wann die Aufzeichnung endet und wie weit das Protokoll abgespielt ist
     replay: Option<(u32, usize)>,
 }
@@ -114,16 +117,14 @@ impl Game {
         let computers = computers
             .filter_map(|(player, computer)| Some((*computer)?.join(&mut world, player, seed)))
             .collect();
-        let mut game = Self {
+        Ok(Self {
             computers,
-            history: vec![Vec::new(); setup.scenario.players.len()],
+            chronicle: Chronicle::new(&world),
             setup,
             world,
             log: Vec::new(),
             replay: None,
-        };
-        game.measure();
-        Ok(game)
+        })
     }
 
     pub fn world(&self) -> &World {
@@ -134,9 +135,8 @@ impl Game {
         &self.setup
     }
 
-    pub fn history(&self, player: PlayerId) -> &[u32] {
-        let history = self.history.get(usize::from(player.0));
-        history.map_or(&[], Vec::as_slice)
+    pub fn chronicle(&self) -> &Chronicle {
+        &self.chronicle
     }
 
     /// Stufe des Computers, der gerade auf diesem Platz sitzt
@@ -153,6 +153,11 @@ impl Game {
 
     pub fn is_replay(&self) -> bool {
         self.replay.is_some()
+    }
+
+    /// Prüfsumme der Aufstellung samt Startwert
+    pub fn fingerprint(&self) -> u64 {
+        checksum(&postcard::to_allocvec(&self.setup).unwrap_or_default())
     }
 
     /// Letzter Tick der Aufzeichnung, wenn das eine Wiederholung ist
@@ -197,7 +202,7 @@ impl Game {
             commands.extend(computer.commands(&self.world));
         }
         self.world.step(&commands);
-        self.measure();
+        self.chronicle.note(&self.world);
         true
     }
 
@@ -215,25 +220,6 @@ impl Game {
         }
         // Die Reihenfolge ihrer Befehle soll nicht davon abhängen, wer wann kam.
         self.computers.sort_by_key(|c| c.player().0);
-    }
-
-    /// Hält in festen Abständen fest, wie stark die Truppen sind.
-    fn measure(&mut self) {
-        if !self.world.tick().is_multiple_of(HISTORY_INTERVAL) {
-            return;
-        }
-        let rules = self.world.rules();
-        for (player, values) in self.history.iter_mut().enumerate() {
-            let units = self.world.units().iter();
-            let own = units.filter(|u| usize::from(u.owner.0) == player);
-            let armed = own.map(|u| (&rules.units[u.kind], u));
-            let armed = armed.filter(|(kind, _)| kind.weapon.is_some());
-            let worth = armed.map(|(kind, u)| {
-                let left = u64::from(u.hit_points.max(0).unsigned_abs());
-                (u64::from(kind.cost) * left / u64::from(kind.hit_points.unsigned_abs())) as u32
-            });
-            values.push(worth.sum());
-        }
     }
 
     /// Dieselbe Partie noch einmal von vorn, bis hierher
@@ -276,6 +262,67 @@ impl Game {
         let mut game: Self = postcard::from_bytes(state).map_err(|_| broken())?;
         game.world.set_rules(rules);
         Ok(game)
+    }
+}
+
+/// Zwischenstände einer Partie. Von ihnen aus kommt eine Wiederholung schnell an jede andere Stelle, auch
+/// zurück.
+#[derive(Debug)]
+pub struct Marks {
+    games: Vec<Game>,
+    interval: u32,
+}
+
+impl Default for Marks {
+    fn default() -> Self {
+        Self {
+            games: Vec::new(),
+            interval: MARK_INTERVAL,
+        }
+    }
+}
+
+impl Marks {
+    /// Merkt sich den Stand, wenn seit dem letzten genug Zeit vergangen ist.
+    pub fn note(&mut self, game: &Game) {
+        let tick = game.world.tick();
+        let is_new = self.games.last().is_none_or(|m| m.world.tick() < tick);
+        if !is_new || !tick.is_multiple_of(self.interval) {
+            return;
+        }
+        // Die Befehle stehen im Original, einmal genügt.
+        self.games.push(Game {
+            log: Vec::new(),
+            ..game.clone()
+        });
+        if self.games.len() >= MOST_MARKS {
+            self.interval *= 2;
+            let interval = self.interval;
+            self.games
+                .retain(|m| m.world.tick().is_multiple_of(interval));
+        }
+    }
+
+    /// Wiederholung dieser Partie, so weit vorgespult, wie es ohne Rechnen geht, höchstens bis `tick`
+    pub fn before(&self, game: &Game, tick: u32) -> Result<Game, DataError> {
+        let is_replay = game.is_replay();
+        let mut known = self.games.iter().filter(|m| m.world.tick() <= tick);
+        // Läuft die Wiederholung schon kurz davor, spielt sie einfach weiter.
+        let now = game.world.tick();
+        let known = known.next_back();
+        if is_replay && now <= tick && known.is_none_or(|m| m.world.tick() <= now) {
+            return Ok(game.clone());
+        }
+        let Some(mark) = known else {
+            return game.replay();
+        };
+        let begin = mark.world.tick();
+        let next = game.log.partition_point(|e| e.tick < begin);
+        Ok(Game {
+            log: game.log.clone(),
+            replay: Some((game.end().unwrap_or(now), next)),
+            ..mark.clone()
+        })
     }
 }
 

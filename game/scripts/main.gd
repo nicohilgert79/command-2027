@@ -48,6 +48,11 @@ var _keeps := false
 var _next_save := 0
 ## Die Auswertung war schon zu sehen.
 var _is_over := false
+## Die Partie geht in die dauerhafte Bilanz ein, sobald sie entschieden ist.
+var _counts := false
+## Tick, zu dem die Wiederholung gerade vorspult, sonst -1, und wohin sie danach blickt
+var _seek := -1
+var _seek_at := Vector2.INF
 
 ## Spieltempo der eigenen Partie. Beim Zuschauen gilt das der Leiste.
 var _tempo := 1.0
@@ -144,7 +149,8 @@ func _connect_menu() -> void:
 			_begin_online(seats, terms)
 			return
 		begin(seats, terms)
-		_keeps = _running)
+		_keeps = _running
+		_counts = _running and Sides.own >= 0)
 	menu.test_requested.connect(_try_map)
 	menu.resume_requested.connect(_toggle_pause)
 	menu.save_requested.connect(func(title: String) -> void: _save(Saves.fresh_name(), title))
@@ -157,12 +163,14 @@ func _connect_menu() -> void:
 	_hud.players.donation_requested.connect(func(to: int, supplies: int) -> void: _simulation.order_donate(_own, to, supplies))
 	_hud.watch.view_requested.connect(_watch)
 	_hud.watch.leave_requested.connect(_leave)
+	_hud.watch.seek_requested.connect(func(share: float) -> void: _seek_to(roundi(share * _simulation.last_tick())))
 	_hud.results.closed.connect(func() -> void:
 		if _online.is_open():
 			_return_to_room()
 		else:
 			_hud.show_menu("Bereit für das nächste Gefecht?"))
 	_hud.results.replay_requested.connect(_replay)
+	_hud.results.moment_requested.connect(func(seconds: float, at: Vector2) -> void: _seek_to(roundi(seconds * 30.0), at))
 	_hud.results.watch_requested.connect(func() -> void:
 		_watch(-1)
 		_set_running(true))
@@ -224,6 +232,7 @@ func _open_online(seats: Array[Dictionary]) -> void:
 	_keeps = false
 	_closing = -1.0
 	_open(seats, _online.network.player())
+	_counts = Sides.own >= 0
 	_online.network.loaded()
 
 
@@ -433,6 +442,8 @@ func _open(seats: Array[Dictionary], own: int) -> void:
 	_me = own if own >= 0 else NOBODY
 	_own = maxi(own, 0)
 	_is_over = false
+	_counts = false
+	_seek = -1
 	_simulation.look_as(own)
 	var cells := _simulation.map_text()
 	_world.reset(_factions)
@@ -518,6 +529,7 @@ func _load(file: String, opens := true) -> bool:
 	if opens:
 		_open(seats, Sides.own)
 		_keeps = true
+		_counts = Sides.own >= 0
 	return true
 
 
@@ -531,8 +543,44 @@ func _replay() -> void:
 	_open(Sides.seats, Sides.own)
 
 
+## Springt in der Wiederholung zu diesem Tick. Aus einer beendeten Partie wird dabei eine Wiederholung. Bis die
+## Simulation dort ist, bleibt das alte Bild stehen, siehe `_catch_up`.
+func _seek_to(tick: int, at := Vector2.INF) -> void:
+	var error := _simulation.jump(tick)
+	if error:
+		_hud.show_menu(error)
+		return
+	_keeps = false
+	_is_over = false
+	_set_running(false)
+	_seek = tick
+	_seek_at = at
+	if not _hud.watch.visible:
+		_hud.watch.open(true, _faction_titles(), Sides.own)
+	_hud.watch.show_seeking(true)
+
+
+func _catch_up() -> void:
+	var is_there := _simulation.catch_up(_seek, 30)
+	_hud.watch.show_progress(_simulation.tick(), _simulation.last_tick())
+	if not is_there:
+		return
+	var at := _seek_at
+	var view := _hud.watch.view()
+	var speed := _hud.watch.speed
+	var before := _camera.global_transform
+	_open(Sides.seats, Sides.own)
+	_watch(view)
+	_hud.watch.go_on(view, speed)
+	_hud.watch.show_progress(_simulation.tick(), _simulation.last_tick())
+	_camera.look_at_point(before.origin, before.basis.get_euler().y)
+	if at != Vector2.INF:
+		_camera.jump_to(at)
+
+
 ## Zurück ins Hauptmenü. Die Aufzeichnung bleibt als letzte Partie erhalten.
 func _leave() -> void:
+	_seek = -1
 	_keep_record()
 	_is_over = true
 	_set_running(false)
@@ -558,6 +606,9 @@ func _process(delta: float) -> void:
 			_return_to_room()
 			_hud.menu.lobby.chat.add("", Color.WHITE, "Der Gastgeber hat die Partie beendet.")
 			return
+	if _seek >= 0:
+		_catch_up()
+		return
 	# Mit anderen Menschen geht die Partie auch weiter, während jemand im Menü blättert.
 	if not _running and not is_shared:
 		if _simulation.winner() >= 0:
@@ -667,31 +718,40 @@ func _check_outcome() -> void:
 
 ## `winner` ist -1, wenn nur der Spieler ausgeschieden ist und andere weiterkämpfen.
 func _show_results(winner: int, can_watch: bool) -> void:
-	var names := PackedStringArray()
-	var records: Array[Dictionary] = []
-	var histories: Array[PackedFloat32Array] = []
-	var plans: Array[Array] = []
+	_hud.watch.hide()
+	var report := MatchReport.new(_simulation)
 	for player in _factions.size():
-		names.append(_simulation.faction_names()[_factions[player]])
-		records.append(_simulation.record(player))
-		histories.append(_simulation.history(player))
-		plans.append(_plans(player))
-	var best := ""
+		report.plans.append(_plans(player))
 	var clock := Briefing.clock(_seconds())
 	if Sides.own < 0:
 		var team := range(_factions.size()).filter(func(player: int) -> bool: return Sides.are_allied(player, winner))
-		var heroes := PackedStringArray(team.map(func(player: int) -> String: return "%s (%s)" % [Sides.title(player), names[player]]))
+		var heroes := PackedStringArray(team.map(func(player: int) -> String: return "%s (%s)" % [Sides.title(player), report.factions[player]]))
 		_sounds.signal_with("victory")
-		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], names, records, histories, plans, best, can_watch)
+		_hud.results.show_results("Entschieden", Hud.GOOD, "Nach %s Minuten hat gesiegt: %s." % [clock, ", ".join(heroes)], report, "", "", can_watch)
 		return
-	var own := records[_own]
+	var own := report.records[_own]
+	var best := ""
 	if own.best_kind >= 0:
 		best = "Erfolgreichste Einheit: %s, zerstörte Gegner im Wert von %s Nachschub" % [_world.unit_types[own.best_kind].name, Hud.format_number(own.best_worth)]
 	var won := winner >= 0 and Sides.are_allied(winner, _own)
+	var career := ""
+	if _counts and not _simulation.is_replay():
+		_counts = false
+		career = Career.new().note(report, _own, won, _name_foes(), Landscapes.about(_simulation.map_text()).name, _simulation.fingerprint())
 	_sounds.signal_with("victory" if won else "defeat")
 	_speech.tell("victory" if won else "defeat")
-	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD,
-		_explain_outcome(won, clock), names, records, histories, plans, best, can_watch)
+	_hud.results.show_results("Sieg" if won else "Niederlage", Hud.GOOD if won else Hud.BAD, _explain_outcome(won, clock), report, best, career, can_watch)
+
+
+## Wogegen der Spieler antrat, für die Bilanz: andere Menschen oder der stärkste Computer
+func _name_foes() -> String:
+	var hardest := -1
+	for foe in Sides.foes_of(_own):
+		var computer: int = Sides.seats[foe].get("computer", -1)
+		if computer < 0 and _simulation.strategies(foe).is_empty():
+			return "Menschen"
+		hardest = maxi(hardest, computer)
+	return "Computer, %s" % _simulation.difficulty_names()[maxi(hardest, 0)]
 
 
 ## Warum die Partie für den Spieler so ausging
@@ -846,7 +906,7 @@ func _watch_clock() -> void:
 
 
 func _toggle_pause() -> void:
-	if not _world.structure_types.is_empty() and not _is_over and not _hud.results.visible and (_running or _hud.menu.can_resume):
+	if _seek < 0 and not _world.structure_types.is_empty() and not _is_over and not _hud.results.visible and (_running or _hud.menu.can_resume):
 		_set_running(not _running)
 		if not _running:
 			_hud.chat.stop()

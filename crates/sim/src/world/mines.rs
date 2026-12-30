@@ -4,6 +4,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Thing;
 use super::{
     Event, Order, PlayerId, Players, REACH, Structure, TICKS_PER_SECOND, Unit, World, Wound, bit,
 };
@@ -91,7 +92,7 @@ impl World {
             if field.mines.left == 0 || field.mines.pause > 0 {
                 continue;
             }
-            let (id, owner, area) = (field.id, field.owner, field.area);
+            let (id, owner, area, field) = (field.id, field.owner, field.area, field.kind);
             let victim = self.units.iter().position(|u| {
                 let kind = &self.rules.units[u.kind];
                 let drives = !kind.flies() && kind.gait() != Gait::Walking && u.speed > 0;
@@ -107,6 +108,7 @@ impl World {
             let wound = Wound {
                 owner,
                 shooter: id,
+                by: Thing::Structure(field),
                 tick: self.tick,
             };
             let unit = &mut self.units[victim];

@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Expense;
 use super::{EntityId, Event, PlayerId, Structure, World};
 use crate::rules::{Annex, Mobility, Perks, Rules, UnitType};
 
@@ -59,7 +60,7 @@ impl World {
         let cost = annex.cost;
         let is_possible = structure.is_complete(&self.rules) && structure.annex.is_none();
         if is_possible && *self.supplies_of(player) >= cost {
-            *self.supplies_of(player) -= cost;
+            self.spend(player, Expense::Projects, cost);
             self.structures[index].annex = Some(Extension { choice, built: 0 });
         }
     }

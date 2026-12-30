@@ -14,6 +14,7 @@
 
 pub mod bulk;
 pub mod cells;
+pub mod chronicle;
 pub mod computer;
 pub mod game;
 pub mod ground;
@@ -28,8 +29,9 @@ pub mod survey;
 pub mod upgrades;
 pub mod world;
 
+pub use chronicle::{Chronicle, Clash, Deed, Moment, Sample};
 pub use computer::{Computer, Difficulty, Focus, Stance, Strategy};
-pub use game::{Change, Game, Opponent, Setup, Turn};
+pub use game::{Change, Game, Marks, Opponent, Setup, Turn};
 pub use map::{Area, Map};
 pub use num::{Angle, Fx, Vec2};
 pub use rules::Rules;

@@ -31,6 +31,7 @@ func _run() -> void:
 	Landscapes.own_folder = _folder
 	Lobby.file = _folder.path_join("gefecht.cfg")
 	Online.file = _folder.path_join("mehrspieler.cfg")
+	Career.file = _folder.path_join("bilanz.cfg")
 	MapEditor.draft_file = _folder.path_join("entwurf.karte")
 	_main = load("res://scenes/main.tscn").instantiate()
 	root.add_child(_main)
@@ -646,6 +647,7 @@ func _props() -> Array[Prop]:
 func _test_results() -> void:
 	_main.match_seed = 5
 	_main.start(0, 3, 3)
+	_main._counts = true
 	var promoted := false
 	for i in 9000:
 		_main._process(5.0 / 30.0)
@@ -659,14 +661,106 @@ func _test_results() -> void:
 	await process_frame
 	_check(hud.results.visible and not hud.menu.visible, "danach kommt die Auswertung")
 	_check(root.get_visible_rect().encloses(hud.results.get_global_rect()), "sie passt auf den Bildschirm")
-	_check(_simulation.history(0).size() == _simulation.history(1).size() and _simulation.history(0)[-1] == 0.0
-		and _simulation.history(1)[-1] > 0.0, "sie kennt den Verlauf beider Seiten")
+	var courses := [_simulation.course(0), _simulation.course(1)]
+	_check(courses[0].strength.size() == courses[1].strength.size() and courses[0].strength[-1] == 0.0 and courses[1].strength[-1] > 0.0
+		and courses[1].income[-1] > 0.0 and courses[1].destroyed[-1] <= _simulation.record(1).worth, "sie kennt den Verlauf beider Seiten")
 	_check(_simulation.record(1).units_destroyed == _simulation.record(0).units_lost, "die Bilanzen passen zueinander")
 	var plans: Array = hud.results._table.get_children().filter(func(cell: Node) -> bool: return cell is Label and "," in cell.text)
 	_check(plans.size() == 1 and "ab 0:00" in plans[0].tooltip_text, "die Auswertung verrät, wie der Computer gespielt hat")
-	hud.results.hide()
-	hud.results.closed.emit()
+	await _test_report(hud)
+	await _test_seeking(hud)
+	_test_career(hud)
+
+
+## Reiter, Auszeichnungen und Zeitleiste der Auswertung
+func _test_report(hud: Hud) -> void:
+	var results := hud.results
+	var report := results._report
+	for tab in Results.TABS.size():
+		results._tabs[tab].button_pressed = true
+		await process_frame
+		_check(results._pages[tab].visible and results._pages.filter(func(page: Control) -> bool: return page.visible).size() == 1
+			and root.get_visible_rect().encloses(results.get_global_rect()), "der Reiter %s passt auf den Bildschirm" % Results.TABS[tab])
+	_check(results._awards.get_child_count() == report.awards().size() and report.awards().size() >= 2
+		and report.awards().all(func(award: Dictionary) -> bool: return not "%" in award.text), "die Auswertung verleiht Auszeichnungen")
+	for button in results._courses:
+		button.button_pressed = true
+	_check(results._chart._series.size() == 2 and results._chart._top >= 1000.0, "der Verlauf lässt sich umschalten")
+	(results._players.get_child(1) as Button).button_pressed = true
+	var kills: int = report.types(1).reduce(func(sum: int, row: Dictionary) -> int: return sum + row.kills, 0)
+	var record := report.records[1]
+	_check(kills == record.units_destroyed + record.structures_destroyed and results._types.get_child_count() == report.types(1).size(),
+		"je Typ stehen Gebautes, Verlorenes und Abschüsse da")
+	var best := report.types(1)[0]
+	var victims := report.victims_of(1, best.thing)
+	_check(victims.size() > 0 and report.killers_of(0, victims[0][0]).any(func(entry: Array) -> bool: return entry[0] == best.thing and entry[2] == victims[0][2]),
+		"wer wen zerstört hat, stimmt von beiden Seiten")
+	_check(report.income(1) > 0 and record.income.size() == report.sources.size() and record.spent.size() == report.expenses.size(),
+		"die Wirtschaft ist nach Posten aufgeschlüsselt")
+	_check(not report.battles.is_empty() and report.moments.any(func(moment: Dictionary) -> bool: return moment.type == "beaten" and moment.player == 0),
+		"die Zeitleiste kennt Gefechte und Niederlagen")
+	_check(report.moments.all(func(moment: Dictionary) -> bool: return not report.describe(moment).is_empty()), "zu jedem Zeichen gibt es einen Text")
+
+
+## Ein Klick auf die Zeitleiste springt in die Wiederholung, der Balken vor und zurück.
+func _test_seeking(hud: Hud) -> void:
+	var timeline := hud.results._timeline
+	var end := _simulation.tick()
+	var spot := timeline._spots[0]
+	var motion := InputEventMouseMotion.new()
+	motion.position = spot.at
+	timeline._gui_input(motion)
+	_check(timeline._hovered == spot, "unter der Maus steht, was geschah")
+	var click := InputEventMouseButton.new()
+	click.button_index = MOUSE_BUTTON_LEFT
+	click.pressed = true
+	click.position = spot.at
+	timeline._gui_input(click)
+	var arrive := func() -> void:
+		for i in 4000:
+			if _main._seek < 0:
+				break
+			_main._process(1.0 / 60.0)
+	_check(_main._seek >= 0 and not hud.results.visible and hud.watch.visible, "die Wiederholung spult vor")
+	arrive.call()
+	var wanted := roundi(maxf(spot.seconds - Timeline.LEAD, 0.0) * 30.0)
+	_check(_simulation.is_replay() and _simulation.tick() == wanted and _simulation.last_tick() == end and _main._running,
+		"der Klick springt an die Stelle")
+	var rig: RtsCamera = _main.get_node("CameraRig")
+	_check(Vector2(rig.position.x, rig.position.z).distance_to(spot.position) < 1.0, "die Kamera zeigt den Ort")
+	_check(_world.vehicles.size() > 0 and _world.structures.size() > 0, "dort steht, was damals stand")
+	hud.watch._speeds[3].button_pressed = true
+	for target: float in [0.75, 0.25]:
+		var press := click.duplicate() as InputEventMouseButton
+		press.position = Vector2(hud.watch._progress.size.x * target, 4.0)
+		hud.watch._on_progress_input(press)
+		arrive.call()
+		_check(absi(_simulation.tick() - roundi(end * target)) <= 1 and hud.watch.speed == 4.0, "der Balken springt auf %d %%" % (target * 100))
+	var at := _simulation.tick()
+	_main._process(0.5)
+	_check(_simulation.tick() > at, "von dort läuft sie weiter")
+	_main._leave()
 	_check(hud.menu.visible, "danach geht es zum Menü")
+
+
+## Die dauerhafte Bilanz zählt jede Partie einmal.
+func _test_career(hud: Hud) -> void:
+	var career := Career.new()
+	_check(career.total("matches") == 1 and career.total("wins") == 0 and career.total("streak") == -1, "die Niederlage steht in der Bilanz")
+	var report := hud.results._report
+	_check(career.note(report, 0, true, "Menschen", "Flusstal", _simulation.fingerprint()).is_empty() and career.total("matches") == 1,
+		"dieselbe Partie zählt kein zweites Mal")
+	for i in 2:
+		career.note(report, 1, true, "Menschen", "Flusstal", "probe%d" % i)
+	career = Career.new()
+	_check(career.total("wins") == 2 and career.total("best_streak") == 2 and career.group("foes").size() == 2 and career.units()[0][4] > 0,
+		"Siege, Serien und Einheiten bleiben gespeichert")
+	hud.menu.career_page.fill()
+	_check(hud.menu.career_page._tiles.get_child_count() == 6 and hud.menu.career_page._left.get_child_count() > 6, "die Seite Bilanz zeigt sie")
+	hud.menu.career_page._on_erase()
+	_check(Career.new().total("matches") == 3, "Löschen fragt erst nach")
+	hud.menu.career_page._on_erase()
+	_check(Career.new().total("matches") == 0 and not hud.menu.career_page._tiles.get_child_count(), "danach beginnt die Bilanz von vorn")
 
 
 func _test_landscapes(maps: Array) -> void:

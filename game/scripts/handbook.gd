@@ -86,6 +86,7 @@ const ORDERS: Array[Dictionary] = [
 		[&"players", "Wer mitspielt. Hier schenkst du Verbündeten Nachschub"],
 		[&"handbook", "Dieses Handbuch. Ist etwas ausgewählt, schlägt es dessen Seite auf."],
 		[[&"slower", &"faster"], "Spieltempo senken und erhöhen"],
+		["Zeitleiste der Auswertung", "Springt in die Wiederholung, kurz vor das Ereignis. In der Wiederholung springt der Balken unten vor und zurück"],
 		["Alt + Enter", "Vollbild"],
 	]},
 ]

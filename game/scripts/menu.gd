@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Menu
 extends PanelContainer
-## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände, Karten-Editor und Einstellungen.
+## Hauptmenü mit Startseite und je einer Seite für Gefecht, Spielstände, Karten-Editor, Bilanz und Einstellungen.
 ## Während einer Partie dient dieselbe Startseite als Pausenmenü.
 
 signal start_requested(map: String, seats: Array[Dictionary], terms: Dictionary)
@@ -26,6 +26,7 @@ var online_page := OnlinePage.new()
 var online: Online
 var saves_page := SavesPage.new()
 var settings_page := SettingsPage.new()
+var career_page := CareerPage.new()
 var editor := MapEditor.new()
 ## Die laufende Partie probiert eine Karte aus. Danach geht es im Editor weiter.
 var is_trying := false
@@ -46,7 +47,7 @@ func _init() -> void:
 	add_theme_stylebox_override("panel", shade)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_add_home()
-	for page: Array in [["Gefecht", lobby], ["Mehrspieler", online_page], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Einstellungen", settings_page]]:
+	for page: Array in [["Gefecht", lobby], ["Mehrspieler", online_page], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Bilanz", career_page], ["Einstellungen", settings_page]]:
 		_add_page(page[0], page[1])
 	lobby.start_requested.connect(start_requested.emit)
 	editor.saved.connect(func() -> void: lobby.list_maps())
@@ -145,7 +146,7 @@ func _add_page(title: String, page: Control) -> void:
 	var frame := PanelContainer.new()
 	margin.add_child(frame)
 	if page not in [lobby, editor]:
-		frame.custom_minimum_size.x = 800
+		frame.custom_minimum_size.x = 1000 if page == career_page else 800
 		frame.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
 	var lines := VBoxContainer.new()
 	lines.add_theme_constant_override("separation", 10)
@@ -198,6 +199,9 @@ func _fill_home() -> void:
 		_add_choice("Mehrspieler", open_page.bind(online_page))
 		_add_choice("Spielstände und Wiederholungen", _open_saves)
 		_add_choice("Karten-Editor", open_page.bind(editor))
+		_add_choice("Bilanz", func() -> void:
+			career_page.fill()
+			open_page(career_page))
 	_add_choice("Feldhandbuch  [%s]" % Keys.label(&"handbook"), handbook_requested.emit)
 	_add_choice("Einstellungen", open_page.bind(settings_page))
 	_add_choice("Beenden", func() -> void: get_tree().quit())

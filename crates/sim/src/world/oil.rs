@@ -7,6 +7,7 @@
 use serde::{Deserialize, Serialize};
 
 use super::base::next_site;
+use super::ledger::{Expense, Source};
 use super::{EntityId, Event, Order, PlayerId, REACH, Structure, TICKS_PER_SECOND, World};
 use crate::map::{Area, Costs, cell_at, cell_centre};
 use crate::num::{Fx, Vec2};
@@ -138,7 +139,7 @@ impl World {
         let (Some(index), Some(kind)) = (self.structure_index(well), self.pipe_kind()) else {
             return;
         };
-        *self.supplies_of(player) -= plan.cost;
+        self.spend(player, Expense::Works, plan.cost);
         self.structures[index].well.pipeline = Some(plan.pipeline);
         // Von einer alten Leitung zu einem zerstörten Zentrum bleibt nur, was noch passt.
         self.remove_loose_pipes();
@@ -267,18 +268,9 @@ impl World {
             let full = PAYOUT * 60 * TICKS_PER_SECOND;
             if well.pumped >= full {
                 well.pumped -= full;
-                self.deliver(owner, id, PAYOUT);
+                self.deliver(owner, id, Source::Oil, PAYOUT);
             }
         }
-    }
-
-    /// Schreibt dem Spieler Nachschub gut, den eine Einheit oder ein Gebäude eingebracht hat.
-    pub(super) fn deliver(&mut self, player: PlayerId, by: EntityId, supplies: u32) {
-        let state = &mut self.players[usize::from(player.0)];
-        let supplies = supplies * (100 + state.subsidy) / 100;
-        state.supplies += supplies;
-        state.record.delivered += supplies;
-        self.events.push(Event::Delivered { by, supplies });
     }
 }
 

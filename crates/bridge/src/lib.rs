@@ -7,8 +7,10 @@
 //!
 //! Achsen: Die Simulation rechnet in x/y. In Godot wird daraus x/z, die Höhe ist dort y.
 
+use std::collections::BTreeMap;
 use std::f64::consts::TAU;
 use std::sync::Arc;
+use std::time::Instant;
 
 use godot::prelude::*;
 use rts_sim::ground::{Footing, Ground};
@@ -20,13 +22,14 @@ use rts_sim::rules::{
 };
 use rts_sim::survey::{is_lopsided, survey};
 use rts_sim::world::{
-    Barrier, CLAIM_TICKS, Depot, Disclosure, FALL_TICKS, FELLING, Goal, Habit, Hold, Order,
-    PipelineProblem, Refusal, SMOKE_RELOAD, Stage, Structure, Task, Terms, Unit, View,
+    Barrier, CLAIM_TICKS, Depot, Disclosure, Duel, Expense, FALL_TICKS, FELLING, Goal, Habit, Hold,
+    Order, PipelineProblem, Refusal, SMOKE_RELOAD, Source, Stage, Structure, Task, Terms, Thing,
+    Unit, View,
 };
 use rts_sim::{
-    Angle, Area, Bonus, Change, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map,
-    Opponent, PlayerCommand, PlayerId, Rules, Scenario, Setup, Stance, TICKS_PER_SECOND, Turn,
-    Vec2, World,
+    Angle, Area, Bonus, Change, Command, Deed, Difficulty, EntityId, Event, Focus, Fx, Game, Map,
+    Marks, Opponent, PlayerCommand, PlayerId, Rules, Sample, Scenario, Setup, Stance,
+    TICKS_PER_SECOND, Turn, Vec2, World,
 };
 
 mod network;
@@ -64,6 +67,8 @@ struct Pose {
 
 struct Session {
     game: Game,
+    /// Zwischenstände, von denen aus die Wiederholung an andere Stellen springt
+    marks: Marks,
     previous: Vec<Pose>,
     commands: Vec<PlayerCommand>,
     events: Array<VarDictionary>,
@@ -123,9 +128,9 @@ impl RtsSimulation {
         Faction::ALL.iter().map(|f| f.name().into()).collect()
     }
 
-    /// Abstand der Werte aus [`Self::history`].
+    /// Abstand der Werte aus [`Self::course`].
     #[constant]
-    const HISTORY_SECONDS: i32 = (rts_sim::game::HISTORY_INTERVAL / TICKS_PER_SECOND) as i32;
+    const HISTORY_SECONDS: i32 = (rts_sim::chronicle::INTERVAL / TICKS_PER_SECOND) as i32;
 
     /// Ränge in aufsteigender Reihenfolge: `name` und `effects`, ein Text je Zuschlag.
     #[func]
@@ -158,18 +163,103 @@ impl RtsSimulation {
             "structures_lost" => record.structures_lost,
             "structures_destroyed" => record.structures_destroyed,
             "delivered" => record.delivered,
+            "lost_worth" => record.lost_worth,
+            // Je Posten in der Reihenfolge von `source_names` und `expense_names`
+            "income" => &amounts(record.ledger.income()),
+            "spent" => &amounts(record.ledger.spent()),
+            // Je Typ drei Zahlen: Art (`UNIT`, `STRUCTURE`), Index und Anzahl
+            "built" => &tally(&record.built),
+            "lost" => &tally(&record.lost),
+            // Je Paar sechs Zahlen: Art und Index des Siegers, Besitzer, Art und Index des Opfers, Anzahl
+            "duels" => &duels(&record.duels),
             "best_kind" => index(record.best.map(|(kind, _)| kind)),
             "best_worth" => record.best.map_or(0, |(_, worth)| worth),
         }
     }
 
-    /// Wert der bewaffneten Einheiten eines Spielers, in festen Abständen seit Beginn gemessen.
-    /// Beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist.
+    /// Arten in `built`, `lost` und `duels` aus [`Self::record`]: Einheit, Gebäude oder Schlag. Der Index
+    /// dazu gehört zu `unit_types`, `structure_types` oder `weapon_types`.
+    #[constant]
+    const UNIT: i32 = 0;
+    #[constant]
+    const STRUCTURE: i32 = 1;
+    #[constant]
+    const STRIKE: i32 = 2;
+
+    /// Woher Nachschub kommt, siehe `income` in [`Self::record`]
     #[func]
-    fn history(&self, player: u8) -> PackedFloat32Array {
-        let values = self.game.iter();
-        let values = values.flat_map(|g| g.game.history(PlayerId(player)));
-        values.map(|v| *v as f32).collect()
+    fn source_names(&self) -> PackedStringArray {
+        Source::ALL.iter().map(|s| s.name().into()).collect()
+    }
+
+    /// Wofür er ausgegeben wird, siehe `spent` in [`Self::record`]
+    #[func]
+    fn expense_names(&self) -> PackedStringArray {
+        Expense::ALL.iter().map(|e| e.name().into()).collect()
+    }
+
+    /// Verlauf eines Spielers in festen Abständen seit Beginn. `strength` ist der Wert seiner bewaffneten
+    /// Einheiten, beschädigte zählen nur mit dem Anteil, der ihnen geblieben ist. `income`, `spent`, `lost`
+    /// und `destroyed` sind Summen seit Beginn.
+    #[func]
+    fn course(&self, player: u8) -> VarDictionary {
+        let game = self.game.as_ref();
+        let samples = game.map_or(&[][..], |g| g.game.chronicle().history(PlayerId(player)));
+        let series = |value: fn(&Sample) -> u32| -> PackedFloat32Array {
+            samples.iter().map(|s| value(s) as f32).collect()
+        };
+        vdict! {
+            "strength" => &series(|s| s.strength),
+            "income" => &series(|s| s.income),
+            "spent" => &series(|s| s.spent),
+            "lost" => &series(|s| s.lost),
+            "destroyed" => &series(|s| s.destroyed),
+        }
+    }
+
+    /// Denkwürdige Augenblicke der Partie: `seconds`, `player`, `position`, `type` (`built`, `fallen`,
+    /// `captured`, `researched`, `strike`, `beaten`) und `kind`, der Index des Gebäudes, des zivilen Gebäudes,
+    /// der Stufe oder der Waffe. Erst nach der Partie zeigen, vorher verriete es den Gegner.
+    #[func]
+    fn moments(&self) -> Array<VarDictionary> {
+        let moments = self.game.iter().flat_map(|g| g.game.chronicle().moments());
+        moments
+            .map(|moment| {
+                let (name, kind) = match moment.deed {
+                    Deed::Built(kind) => ("built", Some(kind)),
+                    Deed::Fallen(kind) => ("fallen", Some(kind)),
+                    Deed::Captured(kind) => ("captured", Some(kind)),
+                    Deed::Researched(kind) => ("researched", Some(kind)),
+                    Deed::Strike(kind) => ("strike", Some(kind)),
+                    Deed::Beaten => ("beaten", None),
+                };
+                vdict! {
+                    "seconds" => seconds(moment.tick),
+                    "player" => i32::from(moment.player.0),
+                    "position" => point(moment.at),
+                    "type" => name,
+                    "kind" => index(kind),
+                }
+            })
+            .collect()
+    }
+
+    /// Die `most` größten Gefechte in zeitlicher Reihenfolge: `begin` und `end` in Sekunden, `position` und
+    /// `lost`, der Wert der Verluste je Spieler.
+    #[func]
+    fn battles(&self, most: u32) -> Array<VarDictionary> {
+        let battles = self.game.iter();
+        let battles = battles.flat_map(|g| g.game.chronicle().battles(most as usize));
+        battles
+            .map(|battle| {
+                vdict! {
+                    "begin" => seconds(battle.begin),
+                    "end" => seconds(battle.end),
+                    "position" => point(battle.at),
+                    "lost" => &amounts(&battle.lost),
+                }
+            })
+            .collect()
     }
 
     /// Schwierigkeitsgrade für [`Self::start`]. Bekommt der Computer dabei mehr Nachschub als ein Mensch, steht
@@ -368,7 +458,48 @@ impl RtsSimulation {
         let missing = || DataError("Es gibt keine Partie".into());
         let game = self.game.as_ref().ok_or_else(missing);
         let game = game.and_then(|g| g.game.replay());
-        self.open(game)
+        self.reopen(game)
+    }
+
+    /// Erkennt dieselbe Partie wieder, auch nach dem Laden. Zwei verschiedene gleichen sich nie.
+    #[func]
+    fn fingerprint(&self) -> GString {
+        let game = self.game.as_ref();
+        game.map_or(GString::new(), |g| {
+            GString::from(&format!("{:016x}", g.game.fingerprint()))
+        })
+    }
+
+    /// Macht aus der Partie eine Wiederholung und stellt sie so nah vor diesen Tick, wie es ohne Rechnen
+    /// geht. Den Rest holt [`Self::catch_up`] nach.
+    #[func]
+    fn jump(&mut self, tick: u32) -> GString {
+        let missing = || DataError("Es gibt keine Partie".into());
+        let game = self.game.as_ref().ok_or_else(missing);
+        let game = game.and_then(|g| g.marks.before(&g.game, tick));
+        self.reopen(game)
+    }
+
+    /// Rechnet eine Wiederholung ohne Bild und Ereignisse bis zu diesem Tick weiter, höchstens so viele
+    /// Millisekunden lang. Liefert, ob sie dort ist.
+    #[func]
+    fn catch_up(&mut self, tick: u32, milliseconds: u32) -> bool {
+        let Some(session) = &mut self.game else {
+            return true;
+        };
+        let begin = Instant::now();
+        while session.game.world().tick() < tick {
+            if begin.elapsed().as_millis() >= u128::from(milliseconds) {
+                return false;
+            }
+            if !session.game.step(Vec::new()) {
+                break;
+            }
+            session.marks.note(&session.game);
+        }
+        session.previous = poses(session.game.world());
+        session.fog = session.brightness(self.viewer);
+        true
     }
 
     #[func]
@@ -485,6 +616,7 @@ impl RtsSimulation {
             if !game.game.play(turn) {
                 break;
             }
+            game.marks.note(&game.game);
             if let Some(line) = &line {
                 line.done(game.world().tick(), || game.world().state_hash());
             }
@@ -1931,6 +2063,7 @@ impl RtsSimulation {
         let mut session = Session {
             previous: poses(game.world()),
             game,
+            marks: Marks::default(),
             commands: Vec::new(),
             events: Array::new(),
             fog: Vec::new(),
@@ -1940,6 +2073,16 @@ impl RtsSimulation {
         self.game = Some(session);
         self.line = None;
         GString::new()
+    }
+
+    /// Wie [`Self::open`] für eine andere Stelle derselben Partie. Die Zwischenstände bleiben.
+    fn reopen(&mut self, game: Result<Game, DataError>) -> GString {
+        let marks = self.game.as_mut().map(|g| std::mem::take(&mut g.marks));
+        let error = self.open(game);
+        if let (Some(session), Some(marks)) = (&mut self.game, marks) {
+            session.marks = marks;
+        }
+        error
     }
 
     fn order(&mut self, player: u8, command: Command) {
@@ -2354,6 +2497,40 @@ fn indices(list: impl Iterator<Item = usize>) -> PackedInt32Array {
 }
 
 /// Index für GDScript, -1 steht für „keiner“.
+fn seconds(tick: u32) -> f32 {
+    tick as f32 / TICKS_PER_SECOND as f32
+}
+
+fn amounts(values: &[u32]) -> PackedInt32Array {
+    values.iter().map(|v| *v as i32).collect()
+}
+
+/// Art und Index eines Typs, siehe [`RtsSimulation::UNIT`]
+fn thing(thing: Thing) -> [i32; 2] {
+    match thing {
+        Thing::Unit(kind) => [RtsSimulation::UNIT, kind as i32],
+        Thing::Structure(kind) => [RtsSimulation::STRUCTURE, kind as i32],
+        Thing::Strike(kind) => [RtsSimulation::STRIKE, kind as i32],
+    }
+}
+
+fn tally(counts: &BTreeMap<Thing, u32>) -> PackedInt32Array {
+    let counts = counts.iter();
+    let rows = counts.map(|(kind, count)| (thing(*kind), *count as i32));
+    rows.flat_map(|([art, kind], count)| [art, kind, count])
+        .collect()
+}
+
+fn duels(duels: &BTreeMap<Duel, u32>) -> PackedInt32Array {
+    let duels = duels.iter();
+    duels
+        .flat_map(|(duel, count)| {
+            let ([a, b], [c, d]) = (thing(duel.by), thing(duel.what));
+            [a, b, i32::from(duel.foe.0), c, d, *count as i32]
+        })
+        .collect()
+}
+
 fn index(index: Option<usize>) -> i64 {
     index.map_or(-1, |i| i as i64)
 }

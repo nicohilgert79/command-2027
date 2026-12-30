@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Source;
 use super::{EntityId, Event, PlayerId, TICKS_PER_SECOND, World};
 use crate::map::{Area, Facing, Gait};
 use crate::num::{Fx, Vec2};
@@ -139,7 +140,7 @@ impl World {
             }
         }
         for (holder, id, supplies) in due {
-            self.deliver(holder, id, supplies);
+            self.deliver(holder, id, Source::Landmark, supplies);
         }
     }
 }

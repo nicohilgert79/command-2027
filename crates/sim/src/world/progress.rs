@@ -2,8 +2,11 @@
 //! Fortschritt während einer Partie: Punkte für Erfolge, Entwicklungswege und Schläge aus der
 //! Ferne.
 
+use std::collections::BTreeMap;
+
 use serde::{Deserialize, Serialize};
 
+use super::ledger::{self, Ledger, Thing};
 use super::{EntityId, Event, Player, PlayerId, Projectile, Structure, TICKS_PER_SECOND, Unit};
 use super::{Terms, World, combat, wings};
 use crate::map::Map;
@@ -71,6 +74,8 @@ pub struct Strike {
 pub struct Wound {
     pub owner: PlayerId,
     pub shooter: EntityId,
+    /// Womit. Der Schütze kann schon tot sein, wenn sein Geschoss einschlägt.
+    pub by: Thing,
     pub tick: u32,
 }
 
@@ -97,14 +102,29 @@ pub struct Record {
     /// Typ (Index in [`Rules::units`]) und Erfahrung der erfolgreichsten Einheit, auch wenn sie
     /// inzwischen gefallen ist.
     pub best: Option<(usize, u32)>,
+    /// Was die verlorenen Einheiten und Gebäude gekostet haben
+    pub lost_worth: u32,
+    /// Fertige und verlorene Stücke je Typ. Womit die Partie begann, zählt nur bei den verlorenen mit.
+    pub built: BTreeMap<Thing, u32>,
+    pub lost: BTreeMap<Thing, u32>,
+    /// Was der Spieler wie oft zerstört hat
+    pub duels: BTreeMap<Duel, u32>,
+    pub ledger: Ledger,
+}
+
+/// Wer womit gegen was gewann. Das Opfer gehörte `foe`, denn dieselben Typen können mehrere besitzen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
+pub struct Duel {
+    pub by: Thing,
+    pub foe: PlayerId,
+    pub what: Thing,
 }
 
 /// Etwas, das gerade zerstört wurde.
 pub(super) struct Loss {
     pub(super) owner: PlayerId,
     pub(super) wound: Option<Wound>,
-    pub(super) cost: u32,
-    pub(super) is_unit: bool,
+    pub(super) what: Thing,
 }
 
 impl Player {
@@ -239,7 +259,8 @@ impl World {
 
     pub(super) fn call_strike(&mut self, player: PlayerId, weapon: usize, at: Vec2) {
         let at = self.map.clamp(at);
-        if self.check_strike(player, weapon, at).is_err() {
+        // Wer geschlagen ist, hat niemanden mehr, der ihn anfordern könnte.
+        if !self.is_alive(player) || self.check_strike(player, weapon, at).is_err() {
             return;
         }
         let kind = &self.rules.weapons[weapon];
@@ -386,8 +407,12 @@ impl World {
     /// Punkte für den Spieler und Erfahrung für die Einheit, die etwas zerstört hat.
     pub(super) fn award(&mut self, losses: &[Loss]) {
         for loss in losses {
+            let cost = loss.what.cost(&self.rules);
+            let is_unit = matches!(loss.what, Thing::Unit(_));
             let record = &mut self.players[usize::from(loss.owner.0)].record;
-            if loss.is_unit {
+            record.lost_worth += cost;
+            ledger::count(&mut record.lost, loss.what);
+            if is_unit {
                 record.units_lost += 1;
             } else {
                 record.structures_lost += 1;
@@ -396,9 +421,15 @@ impl World {
                 continue;
             };
             let victor = &mut self.players[usize::from(wound.owner.0)];
-            victor.points += loss.cost / WORTH_OF_POINT;
-            victor.record.worth += loss.cost;
-            if loss.is_unit {
+            victor.points += cost / WORTH_OF_POINT;
+            victor.record.worth += cost;
+            let duel = Duel {
+                by: wound.by,
+                foe: loss.owner,
+                what: loss.what,
+            };
+            ledger::count(&mut victor.record.duels, duel);
+            if is_unit {
                 victor.record.units_destroyed += 1;
             } else {
                 victor.record.structures_destroyed += 1;
@@ -408,7 +439,7 @@ impl World {
                 continue;
             };
             let unit = &mut self.units[index];
-            unit.experience += loss.cost;
+            unit.experience += cost;
             let best = &mut self.players[usize::from(unit.owner.0)].record.best;
             if best.is_none_or(|(_, experience)| experience < unit.experience) {
                 *best = Some((unit.kind, unit.experience));
@@ -460,6 +491,7 @@ impl Projectile {
             owner,
             // Kein Schütze auf der Karte
             shooter: EntityId(0),
+            by: Thing::Strike(weapon),
             weapon,
             pos: from,
             velocity: (at - from) / Fx::from_num(flight),

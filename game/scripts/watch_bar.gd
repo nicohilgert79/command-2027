@@ -7,6 +7,8 @@ extends PanelContainer
 ## `player` ist -1, wenn alles zu sehen sein soll.
 signal view_requested(player: int)
 signal leave_requested
+## Klick auf den Balken: Anteil der Aufzeichnung von 0 bis 1
+signal seek_requested(share: float)
 
 const SPEEDS: Array[float] = [0.0, 1.0, 2.0, 4.0, 8.0]
 
@@ -46,7 +48,10 @@ func _init() -> void:
 	_view.focus_mode = Control.FOCUS_NONE
 	_view.item_selected.connect(func(item: int) -> void: view_requested.emit(item - 1))
 	line.add_child(_view)
-	_progress.custom_minimum_size = Vector2(160, 8)
+	_progress.custom_minimum_size = Vector2(260, 18)
+	_progress.tooltip_text = "Klick springt an diese Stelle"
+	_progress.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_progress.gui_input.connect(_on_progress_input)
 	_progress.show_percentage = false
 	_progress.max_value = 1.0
 	_progress.step = 0.001
@@ -78,6 +83,29 @@ func open(is_replay: bool, names: PackedStringArray, view: int, is_shared := fal
 	_speeds[1].button_pressed = true
 	speed = 1.0
 	show()
+
+
+## Wessen Sicht gewählt ist, -1: alles
+func view() -> int:
+	return _view.selected - 1
+
+
+## Nach einem Sprung bleibt, was vorher eingestellt war.
+func go_on(player: int, tempo: float) -> void:
+	_view.select(player + 1)
+	_speeds[SPEEDS.find(tempo)].button_pressed = true
+	speed = tempo
+	show_seeking(false)
+
+
+## Die Aufzeichnung spult gerade vor.
+func show_seeking(is_seeking: bool) -> void:
+	_title.text = "Spult vor …" if is_seeking else "Wiederholung"
+
+
+func _on_progress_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton and event.pressed and event.button_index == MOUSE_BUTTON_LEFT:
+		seek_requested.emit(clampf(event.position.x / _progress.size.x, 0.0, 1.0))
 
 
 ## Beides in Ticks

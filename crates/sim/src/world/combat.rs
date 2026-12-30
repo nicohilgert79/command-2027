@@ -3,6 +3,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::ledger::Thing;
 use super::pilots::WORTHWHILE;
 use super::progress::Loss;
 use super::{
@@ -44,6 +45,7 @@ pub struct Gun {
 pub struct Projectile {
     pub owner: PlayerId,
     pub shooter: EntityId,
+    pub by: Thing,
     pub weapon: usize,
     pub pos: Vec2,
     pub velocity: Vec2,
@@ -86,6 +88,7 @@ impl Projectile {
 /// Wer gerade zielt oder schießt.
 struct Shooter<'a> {
     id: EntityId,
+    what: Thing,
     owner: PlayerId,
     pos: Vec2,
     /// Abstand der Mündung von der Mitte.
@@ -386,6 +389,7 @@ impl World {
         let wound = Wound {
             owner: shell.owner,
             shooter: shell.shooter,
+            by: shell.by,
             tick: self.tick,
         };
         for (id, damage) in &hits {
@@ -518,7 +522,7 @@ impl World {
     }
 
     pub(super) fn remove_destroyed(&mut self) {
-        let (rules, events) = (&self.rules, &mut self.events);
+        let events = &mut self.events;
         let mut losses = Vec::new();
         self.units.retain(|u| {
             if u.hit_points <= 0 {
@@ -527,14 +531,14 @@ impl World {
                     losses.push(Loss {
                         owner: u.owner,
                         wound: u.wound,
-                        cost: rules.units[u.kind].cost,
-                        is_unit: true,
+                        what: Thing::Unit(u.kind),
                     });
                 }
                 events.push(Event::Destroyed {
                     id: u.id,
                     owner: u.owner,
                     pos: u.pos,
+                    what: Thing::Unit(u.kind),
                     is_decoy: !u.is_real(),
                 });
             }
@@ -554,14 +558,14 @@ impl World {
                     losses.push(Loss {
                         owner: s.owner,
                         wound: s.wound,
-                        cost: rules.structures[s.kind].cost,
-                        is_unit: false,
+                        what: Thing::Structure(s.kind),
                     });
                 }
                 events.push(Event::Destroyed {
                     id: s.id,
                     owner: s.owner,
                     pos: s.area.centre(),
+                    what: Thing::Structure(s.kind),
                     is_decoy: false,
                 });
             }
@@ -570,7 +574,7 @@ impl World {
         if mines_gone {
             self.mark_mines();
         }
-        if losses.iter().any(|l| !l.is_unit) {
+        if losses.iter().any(|l| matches!(l.what, Thing::Structure(_))) {
             self.remove_loose_pipes();
         }
         self.award(&losses);
@@ -591,6 +595,7 @@ impl Rules {
         let kind = &self.units[unit.kind];
         kind.weapon.map(|weapon_index| Shooter {
             id: unit.id,
+            what: Thing::Unit(unit.kind),
             owner: unit.owner,
             pos: unit.pos,
             reach: kind.radius,
@@ -615,6 +620,7 @@ impl Rules {
         let weapon_index = self.weapon_on(kind, faction)?;
         structure.is_complete(self).then(|| Shooter {
             id: structure.id,
+            what: Thing::Structure(structure.kind),
             owner: structure.owner,
             pos: structure.area.centre(),
             reach: Fx::ONE,
@@ -784,6 +790,7 @@ impl Gun {
         Some(Projectile {
             owner: shooter.owner,
             shooter: shooter.id,
+            by: shooter.what,
             weapon: shooter.weapon_index,
             pos: muzzle,
             velocity: (impact - muzzle) / Fx::from_num(flight),

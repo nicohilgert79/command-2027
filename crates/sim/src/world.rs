@@ -13,6 +13,7 @@ mod fire_field;
 mod flares;
 mod house;
 mod landmark;
+mod ledger;
 mod mines;
 mod movement;
 mod oil;
@@ -48,13 +49,14 @@ pub use develop::Study;
 pub use flares::Flares;
 pub use house::House;
 pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
+pub use ledger::{Expense, Ledger, Source, Thing};
 pub use mines::Mines;
 pub use movement::{Order, Route};
 pub use oil::{FIELD_SIZE, Leg, Pipeline, PipelinePlan, PipelineProblem, Well};
 pub use pads::{CLIMB, Hover, PADS, Pad};
 pub use pilots::Drones;
 pub use plans::{Habit, Habits, Plan, Task};
-pub use progress::{Barrier, Hold, Record, Strike, Wound};
+pub use progress::{Barrier, Duel, Hold, Record, Strike, Wound};
 pub use sight::View;
 pub use site::Refusal;
 pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
@@ -324,6 +326,7 @@ pub enum Event {
         id: EntityId,
         owner: PlayerId,
         pos: Vec2,
+        what: Thing,
         /// Es war nur eine Attrappe.
         is_decoy: bool,
     },
@@ -735,6 +738,15 @@ impl World {
 
     pub fn player(&self, id: PlayerId) -> Option<&Player> {
         self.players.get(usize::from(id.0))
+    }
+
+    pub fn player_count(&self) -> usize {
+        self.players.len()
+    }
+
+    /// Kommandozentrale, Index in [`Rules::structures`]
+    pub fn base_kind(&self) -> usize {
+        self.base
     }
 
     pub fn units(&self) -> &[Unit] {
