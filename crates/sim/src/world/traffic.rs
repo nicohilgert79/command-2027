@@ -10,7 +10,7 @@ use serde::{Deserialize, Serialize};
 use std::cell::RefCell;
 
 use super::{EntityId, Order, TICKS_PER_SECOND, Teams, Unit};
-use crate::map::{Gait, Map};
+use crate::map::{Gait, Map, PARKING_DISTANCE};
 use crate::num::{Fx, Vec2, percent};
 use crate::rules::{Mobility, Role, Rules, UnitType};
 
@@ -413,6 +413,12 @@ impl<'a> Road<'a> {
             (1..=PASSING_ROOM).take_while(is_open).count() as i32
         };
         room(1) + room(-1) < PASSING_ROOM
+    }
+
+    /// Steht dort schon ein anderer?
+    pub fn is_taken(&self, place: Vec2, me: EntityId) -> bool {
+        let mut others = self.cars.iter().filter(|c| c.id != me && !c.is_going);
+        others.any(|c| c.pos.is_within(place, PARKING_DISTANCE))
     }
 
     /// Rückt niemand nach, wenn die Einheit ein Stück in diese Richtung fährt?

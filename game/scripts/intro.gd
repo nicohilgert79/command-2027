@@ -193,12 +193,13 @@ func _find_base() -> Vector2:
 	return spots[0 if crowds[0] < crowds[1] else 1]
 
 
-## So viele Fahrzeuge des Spielers stehen um `spot` dicht an einem anderen.
+## So viele Kampffahrzeuge des Spielers stehen um `spot` dicht an einem anderen. Lastwagen zählen nicht, die
+## stehen am Lager immer an.
 func _count_crowded(player: int, spot: Vector2) -> int:
 	var cars: Array[Vector3] = []
 	for vehicle: VehicleView in battle_view.world.vehicles.values():
 		var is_near := Vector2(vehicle.position.x, vehicle.position.z).distance_to(spot) < 70.0
-		if vehicle.player == player and is_near and not vehicle.type.flies and not vehicle.type.infantry:
+		if vehicle.player == player and is_near and vehicle.type.armed and not vehicle.type.flies and not vehicle.type.infantry:
 			cars.append(vehicle.position)
 	return cars.filter(func(at: Vector3) -> bool:
 		return cars.any(func(other: Vector3) -> bool: return other != at and other.distance_to(at) < 9.0)).size()

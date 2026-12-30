@@ -3,8 +3,9 @@
 
 mod common;
 
-use common::{FILES, build, by, near_base, run_until, structure_kind, with_role, world_of};
+use common::{FILES, build, by, near_base, run_until, structure_kind, with_role, world_with};
 use rts_sim::rules::{Role, RuleFiles};
+use rts_sim::scenario::Squad;
 use rts_sim::{Command, EntityId, Event, PlayerId, Rules, TICKS_PER_SECOND, World};
 
 const ME: PlayerId = PlayerId(0);
@@ -38,24 +39,30 @@ fn move_to(world: &mut World, units: Vec<EntityId>, x: i32, y: i32) {
     });
 }
 
-/// Eigene Panzer und Schützen haben die gegnerischen besiegt, und von beidem ist etwas beschädigt.
+/// Eigene Panzer und Schützen haben die gegnerischen besiegt, und von beidem ist etwas beschädigt. Der Pionier
+/// muss noch leben, er baut danach.
 fn after_battle() -> World {
     let is_hurt = |w: &World| {
         let roles = [Role::MainBattleTank, Role::Infantry];
-        roles.iter().all(|role| !injured(w, *role).is_empty())
+        let is_hurt = |role: &Role| !injured(w, *role).is_empty();
+        roles.iter().all(is_hurt) && !common::with_role(w, 0, Role::Engineer).is_empty()
     };
-    let mut battles = (2..=6).map(battle_in_waves);
+    let mut battles = (0..40).map(|n| battle_in_waves(2 + n % 5, n as u64 / 5));
     battles.find(is_hurt).expect("zu gut gekämpft")
 }
 
 /// Der Gegner kommt in Wellen dieser Größe, damit genug eigene Einheiten übrig bleiben.
-fn battle_in_waves(size: usize) -> World {
+fn battle_in_waves(size: usize, seed: u64) -> World {
     let army = [
         (Role::Engineer, 1),
         (Role::MainBattleTank, 6),
         (Role::Infantry, 6),
     ];
-    let mut world = world_of(&army);
+    let army = army.map(|(role, count)| Squad { role, count });
+    let mut world = world_with(|s| {
+        s.army = army.to_vec();
+        s.seed += seed;
+    });
     let foes: Vec<EntityId> = common::units_of(&world, 1);
     let to = near_base(&world, 0, -12);
     for wave in foes.chunks(size) {

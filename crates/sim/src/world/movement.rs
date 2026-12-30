@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 //! Fahren: Aufträge, Wege, Ausweichen.
 
+use std::cmp::Reverse;
+
 use serde::{Deserialize, Serialize};
 
 use super::traffic::{self, Helm, Road, Shape};
@@ -17,6 +19,12 @@ const WAYPOINT_RADIUS: Fx = Fx::const_from_int(2);
 const ARRIVAL_RADIUS: Fx = Fx::lit("0.3");
 /// Wer so nah am Ziel nicht weiterkommt, ist angekommen: Der Platz ist besetzt.
 const CROWDED_RADIUS: Fx = Fx::const_from_int(12);
+/// Ist ihr Platz frei, bittet auf den letzten Metern davor niemand mehr andere um ihren: Wer dort steht,
+/// gehört meist zur selben Gruppe. Erst wenn es nicht weitergeht, muss er weg.
+const LAST_METRES: Fx = Fx::const_from_int(20);
+const PATIENCE: u32 = 30;
+/// Von so weit her kommt eine Gruppe aus Sicht ihrer Plätze.
+const ARRIVAL_WAY: Fx = Fx::const_from_int(60);
 /// Größte Verschiebung pro Tick, wenn sich zwei Fahrzeuge trotz allem überlappen.
 const MAX_PUSH: Fx = Fx::lit("0.2");
 /// Liegt der übernächste Punkt frei vor ihr, muss eine Einheit einem Zwischenpunkt nur so nahe kommen.
@@ -67,7 +75,9 @@ const STUCK_ARRIVED: u32 = 10;
 /// sucht sich zuletzt einen neuen Weg. Gezählt wie in [`Helm::watch_progress`].
 const STALLED_ARRIVED: u32 = 150;
 /// So viele Ticks lang sucht sie höchstens nach einem Weg auf ihren Platz, wenn er schon nahe ist.
-const LONGEST_ARRIVAL: u32 = 10 * TICKS_PER_SECOND;
+const LONGEST_ARRIVAL: u32 = 14 * TICKS_PER_SECOND;
+/// Danach bleibt sie auch auf den letzten Metern davor stehen, etwa wenn ein Gegner auf ihrem Platz steht.
+const LONGEST_APPROACH: u32 = 20 * TICKS_PER_SECOND;
 const STALLED_BACK: u32 = 150;
 const STALLED_REPATH: u32 = 260;
 /// So lange rangieren Räder, bevor sie sich auf der Stelle drehen dürfen.
@@ -190,6 +200,7 @@ impl World {
             Gait::Driving
         };
         let slots = self.map.formation(to, others.len(), gait);
+        let slots = self.rear_first(&others, slots);
         places.extend(self.assign(others, slots));
         let slots = self.map.air_formation(to, air.len());
         places.extend(self.assign(air, slots));
@@ -198,6 +209,30 @@ impl World {
 
     pub(super) fn gait_of(&self, unit: usize) -> Gait {
         self.rules.units[self.units[unit].kind].gait()
+    }
+
+    /// Ordnet die Plätze so, dass die hintersten zuerst vergeben werden. Bekäme der Vorderste den Platz in der
+    /// Mitte, stünde er den Nachkommenden im Weg und müsste noch einmal zur Seite. Im Graben zählt das nicht, dort
+    /// kommt man aneinander vorbei.
+    fn rear_first(&self, movers: &[usize], mut slots: Vec<Vec2>) -> Vec<Vec2> {
+        let Some(goal) = slots.first().copied().filter(|_| slots.len() > 1) else {
+            return slots;
+        };
+        let distance = |i: &usize| {
+            let unit = &self.units[*i];
+            ((unit.pos - goal).length_sq_raw(), unit.id)
+        };
+        let Some(lead) = movers.iter().copied().min_by_key(distance) else {
+            return slots;
+        };
+        // Es zählt, woher der Weg am Ende kommt, nicht, wo die Gruppe losfährt.
+        let lead = &self.units[lead];
+        let kind = &self.rules.units[lead.kind];
+        let path = kind.find_path(&self.map, lead.owner, lead.pos, goal);
+        let way = path.get(1).copied().unwrap_or(lead.pos) - goal;
+        let origin = goal + way * (ARRIVAL_WAY / way.length().max(Fx::ONE));
+        slots.sort_by_key(|slot| Reverse((*slot - origin).length_sq_raw()));
+        slots
     }
 
     /// Verteilt die Einheiten auf die Plätze.
@@ -536,6 +571,11 @@ impl Unit {
     /// Merkt sich, wo die Einheit steht, solange sie keinen Befehl hat. Dorthin kehrt sie zurück, wenn
     /// sie sich aus eigenem Antrieb entfernt.
     fn keep_post(&mut self) {
+        if !matches!(self.order, Order::Idle) {
+            // Mit einem neuen Auftrag ist vergessen, wem sie gerade Platz gemacht hat. Sonst führe sie danach
+            // erst dorthin.
+            self.helm.aside = None;
+        }
         match self.order {
             Order::Idle => _ = self.post.get_or_insert(self.pos),
             Order::Work {
@@ -725,7 +765,7 @@ impl Unit {
             // Beim Ausweichen vom Weg abgekommen, und jetzt ist eine Ecke dazwischen
             *path = kind.find_path(map, self.owner, self.pos, path[0]);
         }
-        let arriving = matches!(path[..], [to] if to.is_within(self.pos, CROWDED_RADIUS));
+        let arriving = matches!(path[..], [to] if to.is_within(self.pos, LAST_METRES));
         self.helm.watch_progress(self.pos, self.speed, arriving);
         if self.helm.stalled >= STALLED_REPATH && !path.is_empty() {
             *path = kind.find_path(map, self.owner, self.pos, path[0]);
@@ -747,7 +787,7 @@ impl Unit {
             || self.helm.arriving >= LONGEST_ARRIVAL;
         let crowded = precision.is_some()
             && is_held_up
-            && distance < CROWDED_RADIUS
+            && (distance < CROWDED_RADIUS || self.helm.arriving >= LONGEST_APPROACH)
             && kind.fits(map, self.pos);
         let near = self.speed.max(precision.unwrap_or(ARRIVAL_RADIUS));
         if last_leg && (distance <= near || crowded) {
@@ -773,7 +813,8 @@ impl Unit {
         }
 
         let aim = delta / distance;
-        let is_far = !last_leg || distance > CROWDED_RADIUS;
+        let must_ask = || self.helm.stalled > PATIENCE || road.is_taken(next, self.id);
+        let is_far = !last_leg || distance > LAST_METRES || distance > CROWDED_RADIUS && must_ask();
         let course = road.steer(self, kind, aim, distance, is_far);
         let mut top = percent(percent(kind.speed, self.pace), course.pace);
         if last_leg {

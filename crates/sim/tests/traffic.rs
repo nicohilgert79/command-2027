@@ -116,6 +116,73 @@ fn idle_vehicles_make_way_and_return() {
 }
 
 #[test]
+fn a_new_order_ends_making_way() {
+    // Ein Panzer steht in der Lücke einer Mauer und macht gerade Platz, da schickt man ihn weg.
+    let army = [
+        (Role::MainBattleTank, 90, 102),
+        (Role::MainBattleTank, 50, 102),
+    ];
+    let (mut world, ids) = field_of(&army, |rows| {
+        for (y, row) in rows.iter_mut().enumerate() {
+            if (10..45).contains(&y) && !(24..27).contains(&y) {
+                row.replace_range(22..23, "#");
+            }
+        }
+    });
+    let post = world.unit(ids[0]).unwrap().pos;
+    world.step(&[go(&ids[1..], metres(150, 102))]);
+    run_until(&mut world, 30 * 30, |w| {
+        !(w.unit(ids[0]).unwrap().pos).is_within(post, Fx::from_num(3))
+    });
+    world.step(&[go(&ids[..1], metres(200, 60))]);
+    run_until(&mut world, 60 * 30, |w| is_idle(w, ids[0]));
+    let place = world.unit(ids[0]).unwrap().pos;
+    for _ in 0..20 * 30 {
+        world.step(&[]);
+        let pos = world.unit(ids[0]).unwrap().pos;
+        assert!(pos.is_within(place, Fx::from_num(3)), "er fährt zurück");
+    }
+}
+
+#[test]
+fn a_group_takes_its_places_without_driving_back() {
+    // Vier Fahrzeuge fahren gemeinsam hierhin und dorthin, auch um die Mauer herum.
+    let army = [
+        (Role::MainBattleTank, 40, 100),
+        (Role::MainBattleTank, 40, 112),
+        (Role::InfantryFightingVehicle, 52, 100),
+        (Role::InfantryFightingVehicle, 52, 112),
+    ];
+    let (mut world, ids) = field_of(&army, |rows| {
+        for row in &mut rows[12..34] {
+            row.replace_range(34..35, "#");
+        }
+    });
+    let mut returns = 0;
+    let goals = [(90, 90), (180, 100), (120, 170), (60, 70), (200, 60)];
+    for (x, y) in goals.into_iter().chain([(110, 60), (100, 110), (190, 150)]) {
+        world.step(&[go(&ids, metres(x, y))]);
+        let places: Vec<Vec2> = ids
+            .iter()
+            .map(|id| world.unit(*id).unwrap().destination())
+            .collect();
+        let mut arrived = [false; 4];
+        let mut left = [false; 4];
+        for _ in 0..30 * 30 {
+            world.step(&[]);
+            for (i, id) in ids.iter().enumerate() {
+                let pos = world.unit(*id).unwrap().pos;
+                arrived[i] |= pos.is_within(places[i], Fx::from_num(3));
+                left[i] |= arrived[i] && !pos.is_within(places[i], Fx::from_num(7));
+            }
+        }
+        assert!(arrived.iter().filter(|a| **a).count() >= 3, "{x}, {y}");
+        returns += left.iter().filter(|l| **l).count();
+    }
+    assert_eq!(returns, 0, "so oft fuhr jemand noch einmal weg");
+}
+
+#[test]
 fn units_holding_their_position_do_not_budge() {
     let (mut world, ids) = field_with(&[
         (Role::MainBattleTank, 40, 100),

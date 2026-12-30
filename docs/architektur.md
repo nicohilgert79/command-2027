@@ -142,6 +142,10 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   erste Reihe am Rand der Reichweite stehen, käme die zweite nicht zum Schuss. Das gilt nicht für Haubitzen.
 - **Platz machen:** Wer untätig im Weg steht, fährt auf Bitte zur Seite und danach zurück. Wer seine Position hält
   oder schießt, bleibt stehen, die anderen fahren um ihn herum.
+  Ein neuer Auftrag beendet das, sonst führe er danach erst zur alten Stelle. Auf den letzten 20 Metern vor dem eigenen
+  Platz bittet niemand mehr, solange er noch vorankommt.
+- **Plätze einer Gruppe:** `rear_first` vergibt die hintersten zuerst, gesehen von dort, wo der Weg am Ende herkommt. Bekäme
+  der Vorderste die Mitte, müsste er für die Nachkommenden noch einmal weg.
 - **Rückwärtsgang:** Räder wenden nicht auf der Stelle. Liegt das Ziel hinter ihnen oder innerhalb ihres Wendekreises,
   setzen sie zurück. Panzer tun das nur auf kurzen Strecken.
 - **Notbehelf:** Wer zu lange auf der Stelle tritt (`Helm::watch_progress`), setzt erst ein Stück zurück und sucht sich
