@@ -1,10 +1,12 @@
 # Command 2027
 
+**Ab 16 Jahren** · Gewalt, Kriegsthematik, Chats (Einstufung durch den Anbieter)
+
 Echtzeitstrategie im Stil von Command & Conquer: Generals mit fünf Fraktionen: USA, Europa,
 China, Russland und Ukraine. Gebaut wird nur, was heute wirklich bei der Truppe ist. Zielsysteme sind
 Windows, macOS und Linux.
 
-**Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, bisher alle bis auf einen vom Computer gesteuert, mit
+**Stand:** spielbares Gefecht mit bis zu acht Spielern in Teams, gegen den Computer oder mit anderen im Netz, mit
 Basisbau, Wirtschaft, Entwicklungswegen, Spielständen und Wiederholungen auf dreißig Karten für zwei bis acht Spieler, dazu einem Karten-Editor.
 Es gibt dreizehn Gebäude, die jede Fraktion auf ihre Art baut, dazu Gräben, Bunker, Panzersperren und Minen, und je Fraktion siebzehn Einheiten: Pionierfahrzeug, Transporter, Kampf- und
 Schützenpanzer, Panzerhaubitze, Flugabwehr, Spähwagen, Artillerieradar, Störsender, Schützengruppe, Panzerabwehrtrupp,
@@ -320,7 +322,8 @@ Friedenszeit und Restzeit zeigt die Uhr oben rechts.
 Wunsch der Computer. Wer eine Runde eröffnet, bestimmt Karte und Regeln, eigene Karten bekommen die anderen dabei
 mitgeschickt. In demselben Netz erscheint die Runde bei allen von selbst in der Liste, sonst tritt man über die Adresse bei.
 Über das Internet geht es mit einem Raumcode aus sechs Zeichen, ohne am Router etwas einzustellen. Dafür muss ein
-[Vermittlungsserver](docs/server.md) laufen.
+[Vermittlungsserver](docs/server.md) laufen. Nur wer eine Runde über das Internet eröffnet oder einen Raumcode eingibt,
+verbindet sich mit ihm. Er sieht dabei wie jeder Server die IP-Adresse, reicht die Daten der Partie weiter und speichert nichts.
 Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Bricht eine Verbindung ab, wartet die Partie eine
 Minute, dann vertritt ein Computer den Fehlenden, bis er zurück ist. Endet das Spiel des Gastgebers, können die anderen
 allein weiterspielen. Fragt die Firewall beim ersten Mal nach, muss der Gastgeber das Spiel zulassen (TCP-Port 27027, für
@@ -445,7 +448,7 @@ Die Texturen beruhen auf Fotografien von ambientCG (CC0), die Titelmusik ist „
 (OpenGameArt, CC0), die Schrift ist Barlow (SIL Open Font License), siehe
 [game/assets/QUELLEN.md](game/assets/QUELLEN.md). Aus dem Original stammt keine Grafik.
 
-GPL-3.0-or-later, siehe [LICENSE](LICENSE). Ausgenommen sind nur die Sprachaufnahmen und der Schuss der Haubitze: Sie
+Copyright (C) 2026 nicohilgert79. GPL-3.0-or-later, siehe [LICENSE](LICENSE). Ausgenommen sind nur die Sprachaufnahmen und der Schuss der Haubitze: Sie
 entstanden mit ElevenLabs und haben einen [eigenen Hinweis](game/assets/voices/LIZENZ.md).
 
 Vorbild für Architektur und Spielmechanik ist der von Electronic Arts unter GPLv3 veröffentlichte
@@ -453,5 +456,8 @@ Vorbild für Architektur und Spielmechanik ist der von Electronic Arts unter GPL
 kein Code daraus übernommen. Falls sich das ändert, müssen die betroffenen Dateien den
 Urheberhinweis von EA und die Zusatzbedingungen aus dessen Lizenz tragen.
 
-Dieses Projekt steht in keiner Verbindung zu Electronic Arts. „Command & Conquer“ ist eine Marke
-von EA und darf im Namen des Spiels nicht vorkommen.
+Die Fahrzeuge, Flugzeuge und Waffen tragen ihre wirklichen Namen und sind ihren Vorbildern nachempfunden, damit das Spiel
+die Wirklichkeit abbildet. Die Modelle sind eigene Arbeit, Marken gehören ihren Inhabern. Dieses Projekt steht in keiner
+Verbindung zu Herstellern, Streitkräften oder Regierungen und wird von ihnen weder unterstützt noch gebilligt.
+
+Auch zu Electronic Arts besteht keine Verbindung. „Command & Conquer“ ist eine Marke von EA und darf im Namen des Spiels nicht vorkommen.

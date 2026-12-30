@@ -2,6 +2,8 @@ Command 2027
 
 Ein Strategiespiel mit fünf Fraktionen und Waffen von heute.
 
+Ab 16 Jahren. Gewalt, Kriegsthematik, Chats (Einstufung durch den Anbieter).
+
 STARTEN
 
 Windows: „Command 2027.exe“ doppelt anklicken. Das Paket ist nicht signiert, deshalb meldet sich vielleicht
@@ -9,7 +11,8 @@ SmartScreen. Dann „Weitere Informationen“ und „Trotzdem ausführen“ wäh
 
 macOS (ab Version 11): „Command 2027.app“ in den Ordner „Programme“ ziehen und öffnen. Weil das Paket nicht bei Apple
 angemeldet ist, lehnt macOS den ersten Start ab. Danach unter „Systemeinstellungen“, „Datenschutz & Sicherheit“ auf
-„Dennoch öffnen“ klicken.
+„Dennoch öffnen“ klicken. Meldet macOS stattdessen, die App sei beschädigt, hilft im Terminal dieser Befehl:
+  xattr -dr com.apple.quarantine "/Applications/Command 2027.app"
 
 Linux (glibc ab 2.28): „Command 2027.x86_64“ starten. Die Dateien daneben müssen im selben Ordner bleiben.
 
@@ -21,6 +24,10 @@ Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Einer er
 selben Netz sehen die anderen sie dort von selbst, über das Internet geben sie den Raumcode ein. Fragt die Firewall oder
 macOS nach dem Zugriff auf das Netzwerk, bitte erlauben, sonst findet das Spiel keine anderen.
 
+Partien über das Internet laufen über einen Vermittlungsserver. Nur wer dort eine Runde eröffnet oder einen Raumcode
+eingibt, verbindet sich mit ihm. Er sieht dabei wie jeder Server die IP-Adresse, reicht die Daten der Partie weiter und
+speichert nichts.
+
 WO DAS SPIEL SEINE DATEN ABLEGT
 
 Einstellungen, Spielstände und eigene Karten liegen
@@ -30,7 +37,13 @@ Einstellungen, Spielstände und eigene Karten liegen
 
 LIZENZ
 
+Copyright (C) 2026 nicohilgert79
+
 Das Spiel ist freie Software unter der GPL, Version 3 oder neuer (LIZENZ.txt). Den Quelltext bekommst du dort, wo du
 dieses Paket bekommen hast. Für die gesprochenen Funksprüche und den Schuss der Haubitze
 gelten eigene Bedingungen (LIZENZ-STIMMEN.txt). Woher Texturen, Schriften und Klänge stammen, steht in QUELLEN.txt, die
 Lizenzen der verwendeten Programme stehen in LIZENZEN-DRITTER.txt.
+
+Die Fahrzeuge, Flugzeuge und Waffen tragen ihre wirklichen Namen, damit das Spiel die Wirklichkeit abbildet. Marken
+gehören ihren Inhabern. Das Spiel steht in keiner Verbindung zu Herstellern, Streitkräften oder Regierungen und wird von
+ihnen weder unterstützt noch gebilligt.
