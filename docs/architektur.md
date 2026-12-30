@@ -480,7 +480,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Gehört wird von einem Punkt zwischen Kamera und Boden. Bei Meldungen wird das Gefecht leiser
   (`default_bus_layout.tres`). Zu hören ist nur, was der Spieler auch sieht. Kanonen, Haubitzen und große
   Explosionen haben für die Ferne eigene Fassungen (`carries` in `Sounds.BATTLE`), in denen nur das Grollen bleibt.
-  `Settings` regelt Gefecht, Sprache und Umgebung getrennt.
+  `Settings` regelt Gefecht, Sprache, Umgebung und Musik getrennt. `Music` spielt die Titelmusik in Vorspann und Hauptmenü.
 - **Sprache:** `Speech` spielt Funksprüche in der Landessprache der Einheit und Lagemeldungen auf Deutsch. Die
   Satzlisten `game/assets/voices/*.json` ordnen jeden Satz einer Rolle (`armor`, `infantry`, `engineers`, `pilots`,
   `drones`, `staff`) und einem Anlass zu, auf Wunsch eigens für eine Einheit (`units`). Die Aufnahme heißt wie der Satz:

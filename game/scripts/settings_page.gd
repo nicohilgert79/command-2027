@@ -132,7 +132,8 @@ func _fill_reading() -> void:
 
 func _fill_sound() -> void:
 	for area: Array in [["Lautstärke", "volume", "Alles zusammen"], ["– Gefecht", "battle_volume", "Waffen, Fahrzeuge und Explosionen"],
-			["– Sprache", "voice_volume", "Funksprüche und Lagemeldungen"], ["– Umgebung", "ambience_volume", "Wind, Vögel, Brandung"]]:
+			["– Sprache", "voice_volume", "Funksprüche und Lagemeldungen"], ["– Umgebung", "ambience_volume", "Wind, Vögel, Brandung"],
+			["– Musik", "music_volume", "Titelmusik in Vorspann und Hauptmenü"]]:
 		_add(_pages[Tab.SOUND], area[0], _percent(area[1], 0.0, 100.0, 5.0), area[2])
 
 

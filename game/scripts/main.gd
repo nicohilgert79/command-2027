@@ -19,7 +19,7 @@ const CLOSING_TIME := 2.0
 ## So viele Sekunden vor dem Zeitlimit kommt eine Ansage.
 const LAST_CALLS: Array[int] = [600, 300, 60]
 ## Lautstärke des Gefechts im Vorspann und hinter dem Menü
-const INTRO_VOLUME := 0.9
+const INTRO_VOLUME := 0.55
 const MENU_VOLUME := 0.45
 ## Hinter dem Menü liegt das Geschehen rechts von der Mitte, als Anteil des Kameraabstands.
 const MENU_SHIFT := 0.17
@@ -61,6 +61,7 @@ var _seek_at := Vector2.INF
 ## Gefecht hinter dem Hauptmenü und Vorspann
 var _menu_battle := MenuBattle.new()
 var _intro := Intro.new()
+var _music := Music.new()
 
 ## Spieltempo der eigenen Partie. Beim Zuschauen gilt das der Leiste.
 var _tempo := 1.0
@@ -204,6 +205,7 @@ func _connect_menu_battle() -> void:
 		_hud.show_field(false)
 		# Er verdunkelt alles jenseits der Karte, auch den Himmel.
 		_fog.hide())
+	add_child(_music)
 	_intro.battle_view = _menu_battle
 	$Interface.add_child(_intro)
 	_intro.finished.connect(func() -> void:
@@ -683,6 +685,8 @@ func _keep_record() -> void:
 
 func _process(delta: float) -> void:
 	var is_shared := _simulation.is_online() and not _is_over
+	# Wer lange an einer Karte baut, möchte dabei keine Schleife hören.
+	_music.is_wanted = _intro.visible or (_is_idle() and not is_shared and not _hud.menu.editor.is_visible_in_tree())
 	_hud.waiting.update(is_shared and not _hud.menu.visible)
 	if _closing >= 0.0:
 		_closing += delta

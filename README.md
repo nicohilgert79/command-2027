@@ -279,7 +279,8 @@ Ergebnis. Die Zahlen bleiben auf deinem Rechner und lassen sich dort auch lösch
 
 **Vorspann und Hauptmenü:** Beim Start zeigt ein kurzer Vorspann, worum es geht. Er ist kein Video, das Spiel zeichnet ihn
 selbst, und jede Taste überspringt ihn. Hinter dem Hauptmenü laufen danach die größten Gefechte deiner letzten Partie, ohne
-eine solche kämpfen zwei Computer. Beides lässt sich in den Einstellungen unter „Bild“ abschalten.
+eine solche kämpfen zwei Computer. Beides lässt sich in den Einstellungen unter „Bild“ abschalten. Die Titelmusik hat unter
+„Ton“ einen eigenen Regler und schweigt während der Partie.
 
 **Spielstände und Wiederholungen:** F8 speichert schnell, F9 lädt diesen Stand, weitere legst du im Menü mit eigenem Namen
 an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält die ganze Partie von Anfang an und lässt
@@ -299,7 +300,7 @@ Editors oder wählt „Datei importieren“.
 
 **Funk:** Wer ausgewählt wird oder einen Befehl bekommt, antwortet in seiner Landessprache: Englisch, Deutsch,
 Chinesisch, Russisch oder Ukrainisch. Fremde Sprachen haben deutsche Untertitel. Die Lage meldet der Gefechtsstand immer
-auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache und Umgebung einzeln regeln und die Untertitel umstellen.
+auf Deutsch. In den Einstellungen lassen sich Gefecht, Sprache, Umgebung und Musik einzeln regeln und die Untertitel umstellen.
 
 **Partie-Regeln:** Unter der Aufstellung steht, was für dieses Gefecht gilt: Nachschub zu Beginn, Spieltempo von 50 bis
 200 %, eine Friedenszeit ohne Schüsse, ein Zeitlimit (dann siegt, wer Gegner im höheren Wert zerstört hat), ob der Verlust
@@ -431,7 +432,8 @@ es kein Startplatz besser hat. Ob eine Karte in Ordnung und wie fair sie ist, ze
 
 ## Lizenz und Herkunft
 
-Die Texturen beruhen auf Fotografien von ambientCG (CC0), die Schrift ist Barlow (SIL Open Font License), siehe
+Die Texturen beruhen auf Fotografien von ambientCG (CC0), die Titelmusik ist „War Theme“ von Spring Spring
+(OpenGameArt, CC0), die Schrift ist Barlow (SIL Open Font License), siehe
 [game/assets/QUELLEN.md](game/assets/QUELLEN.md). Aus dem Original stammt keine Grafik.
 
 GPL-3.0-or-later, siehe [LICENSE](LICENSE). Ausgenommen sind nur die Sprachaufnahmen und der Schuss der Haubitze: Sie

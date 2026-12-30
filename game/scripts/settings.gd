@@ -61,6 +61,7 @@ var volume := 0.8
 var battle_volume := 1.0
 var voice_volume := 1.0
 var ambience_volume := 1.0
+var music_volume := 1.0
 
 ## Welche Sprache unten im Bild mitzulesen ist
 enum Subtitles { NONE, FOREIGN, ALL }
@@ -126,6 +127,7 @@ func read(file: ConfigFile) -> void:
 	battle_volume = clampf(file.get_value("ton", "gefecht", battle_volume), 0.0, 1.0)
 	voice_volume = clampf(file.get_value("ton", "sprache", voice_volume), 0.0, 1.0)
 	ambience_volume = clampf(file.get_value("ton", "umgebung", ambience_volume), 0.0, 1.0)
+	music_volume = clampf(file.get_value("ton", "musik", music_volume), 0.0, 1.0)
 	subtitles = clampi(file.get_value("ton", "untertitel", subtitles), 0, SUBTITLES.size() - 1) as Subtitles
 	Keys.read(file)
 
@@ -161,6 +163,7 @@ func write() -> ConfigFile:
 	file.set_value("ton", "gefecht", battle_volume)
 	file.set_value("ton", "sprache", voice_volume)
 	file.set_value("ton", "umgebung", ambience_volume)
+	file.set_value("ton", "musik", music_volume)
 	file.set_value("ton", "untertitel", subtitles)
 	Keys.write(file)
 	return file
@@ -190,6 +193,7 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	_set_level(&"Master", volume)
 	muffle(hush)
 	_set_level(&"Voice", voice_volume)
+	_set_level(&"Music", music_volume)
 	if DisplayServer.get_name() != "headless":
 		Engine.max_fps = maxi(frame_rate, 0)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if frame_rate == NO_LIMIT else DisplayServer.VSYNC_ENABLED)

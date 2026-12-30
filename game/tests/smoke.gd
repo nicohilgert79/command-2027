@@ -1787,10 +1787,16 @@ func _test_intro() -> void:
 	_check(not intro.visible and battle._stage == MenuBattle.Stage.IDLE, "ohne Fenster bleiben Vorspann und Menügefecht aus")
 	MenuBattle.is_allowed = true
 	battle.has_match = false
+	var music: Music = _main._music
+	if not music.stream:
+		music.stream = AudioStreamGenerator.new()
 
 	hud.hide_menu()
 	_main._play_intro()
 	_check(intro.visible and not hud.visible, "der Vorspann verdeckt Menü und Anzeigen")
+	_main._process(0.0)
+	music._process(Music.FADE_IN)
+	_check(music.playing and music.volume_linear > 0.99, "mit ihm beginnt die Titelmusik")
 	var shots: Array[Director.Shot] = []
 	var blind := 0
 	for i in 4000:
@@ -1808,6 +1814,8 @@ func _test_intro() -> void:
 	var tick := _simulation.tick()
 	_advance(10)
 	_check(_simulation.tick() > tick and not _main._running, "es läuft, ohne dass der Spieler etwas steuert")
+	music._process(0.1)
+	_check(music.playing and music.volume_linear > 0.99, "und die Musik spielt im Menü weiter")
 
 	# In einem Untermenü baut es keine neue Karte auf.
 	hud.menu.open_page(hud.menu.settings_page)
@@ -1824,6 +1832,14 @@ func _test_intro() -> void:
 	_main._settings.intro = false
 	_main._settings.read(file)
 	_check(_main._settings.intro and not _main._settings.menu_battle, "beide Schalter werden gespeichert")
+	_main._settings.music_volume = 0.0
+	file = _main._settings.write()
+	_main._settings.music_volume = 1.0
+	_main._settings.read(file)
+	_main._apply_settings()
+	_check(_main._settings.music_volume == 0.0 and AudioServer.is_bus_mute(AudioServer.get_bus_index(&"Music")), "die Musik lässt sich für sich abschalten")
+	_main._settings.music_volume = 1.0
+	_main._apply_settings()
 	_main._settings.menu_battle = true
 
 	# Eine neue Partie bekommt alles so, wie sie es kennt.
@@ -1834,10 +1850,16 @@ func _test_intro() -> void:
 	_main.begin(seats)
 	_check(_main._running and hud.minimap.visible and _main._fog.visible and not camera._is_filming and is_equal_approx(_main._settings.hush, 1.0),
 		"in der Partie sind Karte, Nebel, Kamera und Lautstärke wieder normal")
+	_main._process(0.0)
+	music._process(Music.FADE_OUT * 0.5)
+	_check(music.playing and music.volume_linear < 0.3, "die Musik blendet aus")
+	music._process(Music.FADE_OUT)
+	_check(not music.playing, "und schweigt während der Partie")
 	_main._toggle_pause()
 	tick = _simulation.tick()
 	_advance(5)
 	_check(hud.menu.can_resume and _simulation.tick() == tick and hud.minimap.visible, "in der Pause bleibt die eigene Partie stehen")
+	_check(not music.is_wanted, "und es bleibt ohne Musik")
 	_main._toggle_pause()
 	while _simulation.winner() < 0 and _simulation.tick() < 40000:
 		_simulation.advance(0.1)

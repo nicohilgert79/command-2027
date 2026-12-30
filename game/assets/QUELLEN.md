@@ -17,5 +17,8 @@ Die Klänge in `sounds/` berechnet `art/sounds` aus Rauschen und Schwingungen: `
 Einzige Ausnahme ist die Haubitze (`howitzer_*.wav`). Ihre Vorlage `art/sounds/recordings/howitzer.wav` hat
 [ElevenLabs](https://elevenlabs.io) nach einer Beschreibung erzeugt. Für sie gilt `voices/LIZENZ.md`, nicht die GPL.
 
+Die Titelmusik `music/theme.ogg` ist [War Theme](https://opengameart.org/content/war-theme) von Spring Spring (2018), unverändert
+übernommen von OpenGameArt. Sie steht unter [CC0 1.0](https://creativecommons.org/publicdomain/zero/1.0/).
+
 Die Schrift in `fonts/` ist [Barlow Semi Condensed](https://github.com/jpt/barlow) von The Barlow Project Authors unter der
 SIL Open Font License 1.1, deren Text in `fonts/OFL.txt` steht.
