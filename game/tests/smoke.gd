@@ -2574,7 +2574,19 @@ func _test_wings() -> void:
 			seen = true
 			break
 	_check(seen, "der Panzer kommt in Sicht")
-	_simulation.order_attack(0, PackedInt32Array([id]), prey.id)
+	# Angriffsmarsch, der auf einen Gegner zeigt, greift genau diesen an, wie es das Fadenkreuz verspricht.
+	prey = _world.vehicles[prey.id]
+	_commander._select([_world.vehicles[id]], false)
+	_commander.camera.look_at_point(Vector3(prey.position.x, 0.0, prey.position.z), 0.0)
+	await _press(KEY_F)
+	var spot := _commander._screen_position(prey)
+	_check(_commander._act_at(spot, false) == Commander.Act.ATTACK, "beim Angriffsmarsch steht über dem Gegner das Fadenkreuz")
+	_check(_commander._act_at(spot + Vector2(140.0, 90.0), false) == Commander.Act.MARCH, "und über freiem Boden ein eigener Zeiger")
+	await _click(spot, MOUSE_BUTTON_LEFT)
+	_advance(6)
+	var plan := _simulation.plans(0, PackedInt32Array([id]))
+	_check(plan.size() == 4 and Vector2(plan[1], plan[2]).distance_to(Vector2(prey.position.x, prey.position.z)) < 3.0, "der Klick darauf verfolgt den Gegner, statt nur dorthin zu fliegen")
+	_test_strike_alerts(prey)
 	var highest := 0.0
 	var least := 1.0
 	var steepest := 0.0
@@ -2618,6 +2630,22 @@ func _test_wings() -> void:
 	_simulation.order_sell(0, base.id)
 	_advance(4)
 	_check(_own("payload").is_empty() and _structure("airbase") == null, "mit dem Horst gehen die Flugzeuge")
+
+## Vor Schlägen warnt die Sirene nur, wen sie treffen können.
+func _test_strike_alerts(foe: VehicleView) -> void:
+	var hud: Hud = _main.get_node("Interface/Hud")
+	var weapon := _world.weapon_types.find_custom(func(type: Dictionary) -> bool: return type.id == "gbu_54")
+	var home := _structure("headquarters").position
+	var hear := func(at: Vector3, player: int) -> Array:
+		hud._notice.text = ""
+		var before := _commander._warnings.size()
+		_main._announce_strike({position = Vector2(at.x, at.z), weapon = weapon, player = player})
+		return ["Beschuss" in hud._notice.text, _commander._warnings.size() > before]
+	_check(hear.call(home, 1) == [true, true], "ein Schlag auf die eigene Basis löst Alarm aus")
+	_check(hear.call(home + Vector3(26.0, 0.0, 0.0), 1) == [true, true], "einer dicht daneben auch")
+	_check(hear.call(foe.position, 1) == [false, false], "ein Schlag anderswo geht einen nichts an")
+	_check(hear.call(foe.position, 0) == [false, true], "der eigene wird ohne Alarm angekündigt")
+
 
 ## Kein Flugzeug springt von einem Bild zum nächsten in eine andere Höhe, auch nicht beim Durchstarten.
 func _test_flight_levels() -> void:

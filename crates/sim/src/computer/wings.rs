@@ -4,7 +4,7 @@
 use super::{Focus, Turn};
 use crate::num::{Fx, Vec2};
 use crate::rules::{Armor, Role, StructureType, UnitType, WeaponType};
-use crate::world::{Command, EntityId, Order, Unit};
+use crate::world::{Command, EntityId, Order, Stage, Unit};
 
 /// Ab dieser Stärke der Truppe lohnt sich ein Fliegerhorst. Wer auf die Luft setzt, baut ihn früher.
 const ARMY_FOR_WINGS: usize = 11;
@@ -81,6 +81,15 @@ impl Turn<'_> {
             let wing = unit.wing.as_ref().zip(sortie);
             matches!(unit.order, Order::Idle) && wing.is_some_and(|(w, s)| w.is_ready(&s))
         };
+        // Wohin es als Nächstes geht, wägt er nach jedem Einsatz neu ab. Von selbst flögen sie dasselbe Ziel an.
+        let returned = self.with_role(Role::StrikeAircraft).filter(|u| {
+            let is_down = u.wing.as_ref().is_some_and(|w| w.stage == Stage::Parked);
+            is_down && u.plan.tasks().next().is_some()
+        });
+        let units: Vec<EntityId> = returned.map(|u| u.id).collect();
+        if !units.is_empty() {
+            self.commands.push(Command::Retreat { units });
+        }
         let bombers = self.with_role(Role::StrikeAircraft);
         let total = bombers.count();
         let bombers: Vec<&Unit> = self.with_role(Role::StrikeAircraft).filter(ready).collect();

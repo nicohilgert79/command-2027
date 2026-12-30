@@ -9,6 +9,8 @@ const NOBODY := 255
 const AUTOSAVE_INTERVAL := 5 * 60 * 30
 ## So oft wird nachgesehen, wer noch lebt.
 const ROLL_CALL := 10
+## So weit in Metern neben dem Wirkungskreis eines Schlags wird noch gewarnt: Wer so nah ist, fährt vielleicht hinein.
+const STRIKE_MARGIN := 15.0
 ## Ticks, bis die Warnung vor einem Angriff wiederholt wird.
 const ALARM_PAUSE := 20 * 30
 ## So viele Ticks gilt ein Plan für eine Pipeline, danach wird neu gerechnet.
@@ -1198,16 +1200,38 @@ func _report_project(index: int) -> void:
 			return
 
 
-## Vor Schlägen werden beide Seiten gewarnt.
+## Wem gehört, was in diesem Umkreis steht oder fährt?
+func _players_near(at: Vector2, radius: float) -> Array[int]:
+	var near: Array[int] = []
+	var views: Array = _world.vehicles.values() + _world.structures.values() + _world.pipes.values() + _world.works.values()
+	views.append_array(_world.houses.values() + _world.landmarks.values())
+	for view: EntityView in views:
+		if view.player < 0 or near.has(view.player):
+			continue
+		var size: Vector2 = view.state.size if view is StructureView else Vector2.ZERO
+		if at.distance_to(Vector2(view.position.x, view.position.z)) <= radius + size.length() / 2.0:
+			near.append(view.player)
+	return near
+
+
+## Kündigt einen Schlag an, der diesen Spieler etwas angeht: den eigenen, den eines Verbündeten und jeden, der
+## eigene Leute oder die eines Verbündeten treffen kann.
 func _announce_strike(event: Dictionary) -> void:
 	var weapon := _world.weapon_types[event.weapon]
 	var own: bool = event.player == _me
-	_commander.warn(event.position, event.weapon, own or Sides.are_allied(event.player, _me))
-	if _me == NOBODY or Sides.are_allied(event.player, _me) and not own:
+	var friendly: bool = own or Sides.are_allied(event.player, _me)
+	var near := _players_near(event.position, _commander.reach_of(event.weapon) + STRIKE_MARGIN)
+	var is_mine := near.has(_me)
+	if _me != NOBODY and not friendly and not is_mine and not near.any(func(p: int) -> bool: return Sides.are_allied(p, _me)):
+		return
+	_commander.warn(event.position, event.weapon, friendly)
+	if _me == NOBODY or friendly and not own:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s: %s unterwegs" % [Sides.title(event.player), weapon.name], event.position)
 	elif own:
 		_hud.report(preload("res://assets/icons/attack.svg"), "%s unterwegs" % weapon.name, event.position)
 		_speech.tell("strike_own")
+	elif not is_mine:
+		_hud.report(preload("res://assets/icons/alert.svg"), "Beschuss bei Verbündeten: %s" % weapon.name, event.position)
 	else:
 		_hud.notify("Achtung, Beschuss: %s!" % weapon.name)
 		_sounds.signal_with("siren")

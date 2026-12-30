@@ -91,7 +91,8 @@ abschalten. Europa und China setzen statt einer FPV-Drohne die HX-2 und die CH-9
 
 **Flugzeuge** starten von einem **Fliegerhorst** mit vier Stellplätzen. Sie fliegen zum Ziel, werfen ab, kehren von selbst
 zurück und stehen etwa zwanzig Sekunden lang zum Beladen auf ihrem Platz. Dort sind sie leichte Beute für alles, was am
-Boden schießt. Geht der Horst verloren, sind auch die Flugzeuge darauf verloren; wer gerade fliegt, sucht sich einen
+Boden schießt. Ein Gebäude fliegen sie danach von selbst wieder an, bis es zerstört ist, außer man hält sie an oder ruft
+sie zurück. Geht der Horst verloren, sind auch die Flugzeuge darauf verloren; wer gerade fliegt, sucht sich einen
 freien Platz auf einem anderen Horst.
 
 | Nation | Jagdflugzeug | Jagdbomber |
@@ -347,7 +348,7 @@ Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und de
 | Entf, zweimal | gewähltes Gebäude verkaufen oder Bau abbrechen, der erste Druck fragt nach |
 | Y bei gewähltem Pionier | Auto-Reparatur ein- und ausschalten |
 | F1 | Feldhandbuch: Einheiten, Gebäude, Gelände, Befehle und wer wen schlägt. Hält das Gefecht an und zeigt, was gerade ausgewählt ist |
-| F, dann Linksklick | Angriffsmarsch |
+| F, dann Linksklick | Angriffsmarsch. Auf einem Gegner greift die Auswahl genau diesen an |
 | F, X bei gewähltem Gebäude | Forschung beginnen, noch einmal: abbrechen |
 | N | Nebelwand (nicht, wenn ein Pionier mit ausgewählt ist: dann baut die Taste) |
 | Umschalt + Rechtsklick | Wegpunkt oder weiteres Ziel anhängen |

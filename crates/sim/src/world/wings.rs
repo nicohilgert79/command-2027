@@ -425,6 +425,7 @@ impl Unit {
                 if !wing.is_ready(sortie) && !self.is_alarmed(kind, wing, sortie) {
                     return;
                 }
+                self.forget_fallen(sky);
                 self.take_next_task(kind, sky.map);
                 if !matches!(self.order, Order::Idle) {
                     wing.stage = Stage::Starting;
@@ -443,6 +444,7 @@ impl Unit {
                 let needed = (way / kind.speed).to_num::<u32>() + RESERVE;
                 let can_go_on = wing.ammo > 0 && wing.fuel > needed;
                 if !can_go_on {
+                    self.come_back_for(sky);
                     self.break_off();
                 } else if matches!(self.order, Order::Idle) {
                     self.scramble(kind, wing, lane.stand, sky);
@@ -504,6 +506,28 @@ impl Unit {
         if wing.fuel == 0 {
             self.hit_points = 0;
         }
+    }
+
+    /// Merkt sich ein Gebäude, das noch steht, für den nächsten Anflug. Was fahren kann, ist bis dahin
+    /// weg.
+    fn come_back_for(&mut self, sky: &Sky) {
+        if let Order::Attack { target, .. } = self.order
+            && let Some(Place::Area(_)) = sky.sight.place_of(sky.contacts, target)
+        {
+            self.plan.tasks.push_front(Task::Attack { target });
+        }
+    }
+
+    /// Streicht vor dem Start Ziele, die es nicht mehr gibt.
+    fn forget_fallen(&mut self, sky: &Sky) {
+        let is_there = |target| {
+            let known = sky.sight.place_of(sky.contacts, target);
+            known.is_some() || find(sky.contacts, target).is_some()
+        };
+        self.plan.tasks.retain(|task| match task {
+            Task::Attack { target } => is_there(*target),
+            _ => true,
+        });
     }
 
     /// Bricht den Einsatz ab. Was danach noch anstand, folgt nach der Abfertigung.

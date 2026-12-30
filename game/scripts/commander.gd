@@ -13,7 +13,7 @@ signal mark_requested(at: Vector2)
 ## Befehle, die auf ein Ziel warten: Der nächste Linksklick gibt es an.
 enum Mission { NONE, ATTACK, PATROL, ESCORT }
 ## Was ein Klick an einer Stelle täte. Danach richtet sich der Mauszeiger.
-enum Act { NONE, SELECT, MOVE, ATTACK, BOMBARD, ENTER, REPAIR, SUPPLY, PATROL, ESCORT, CAPTURE, RALLY, DENY }
+enum Act { NONE, SELECT, MOVE, ATTACK, BOMBARD, MARCH, ENTER, REPAIR, SUPPLY, PATROL, ESCORT, CAPTURE, RALLY, DENY }
 
 ## Zeigerform, unter der das Bild für diese Handlung angemeldet ist, sein Name in `assets/cursors` und
 ## der Punkt, mit dem er klickt. Die Formen selbst nutzt die Oberfläche sonst nicht.
@@ -22,6 +22,7 @@ const CURSORS: Dictionary[Act, Array] = {
 	Act.MOVE: [CURSOR_MOVE, "move", Vector2(24, 24)],
 	Act.ATTACK: [CURSOR_CROSS, "attack", Vector2(24, 24)],
 	Act.BOMBARD: [CURSOR_CROSS, "attack", Vector2(24, 24)],
+	Act.MARCH: [CURSOR_VSIZE, "march", Vector2(24, 24)],
 	Act.ENTER: [CURSOR_DRAG, "enter", Vector2(4, 3)],
 	Act.REPAIR: [CURSOR_CAN_DROP, "repair", Vector2(4, 3)],
 	Act.SUPPLY: [CURSOR_WAIT, "supply", Vector2(4, 3)],
@@ -38,6 +39,9 @@ const HINT_SECONDS := 8.0
 ## So weit muss man die Maus in Metern ziehen, damit sich ein neues Gebäude dreht.
 const TURN_THRESHOLD := 7.0
 const PICK_RADIUS := 34.0
+## Kästchen für einen Schuss in Bildpunkten und die Lücke dazwischen
+const SHOT := Vector2(4.0, 9.0)
+const SHOT_GAP := 3.0
 const LINE_COLOR := Color(0.75, 1.0, 0.7)
 const GOLD := Color(1.0, 0.82, 0.36)
 const RADAR_COLOR := Color(0.55, 0.85, 1.0)
@@ -198,7 +202,7 @@ func aim(weapon: int) -> void:
 
 ## Zeigt am Boden, wo ein Schlag einschlagen wird.
 func warn(at: Vector2, weapon: int, own: bool) -> void:
-	_warnings.append({at = at, radius = _reach(weapon), color = LINE_COLOR if own else Color(1.0, 0.35, 0.25), left = 8.0})
+	_warnings.append({at = at, radius = reach_of(weapon), color = LINE_COLOR if own else Color(1.0, 0.35, 0.25), left = 8.0})
 
 
 ## Jemand zeigt diese Stelle.
@@ -294,17 +298,24 @@ func alight(squad: int) -> void:
 		_respond("order", "unload", [world.vehicles[squad]])
 
 
-## Gibt den wartenden Befehl mit dem Ziel `to`, beim Begleiten zählt die Einheit `ward`. Mit `more`
-## wird es ein weiterer Wegpunkt, und der nächste Klick setzt noch einen.
-func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
+## Gibt den wartenden Befehl mit dem Ziel `to`. Beim Begleiten zählt die angeklickte Einheit `clicked`, beim
+## Angriffsmarsch der Gegner dort: Wer ihn treffen kann, greift ihn an. Mit `more` wird es ein weiterer
+## Wegpunkt, und der nächste Klick setzt noch einen.
+func _fulfil(to: Vector2, clicked: EntityView, more: bool) -> void:
 	var units := _ids(selection())
 	match mission:
 		Mission.ATTACK:
-			_send(units, to, true, more)
+			if clicked:
+				var able := _ids(_filter(selection(), func(v: VehicleView) -> bool: return _can_hit([v], clicked)))
+				_attack(able, clicked, more)
+				units = _without(units, able)
+			if not units.is_empty():
+				_send(units, to, true, more)
 		Mission.PATROL:
 			simulation.order_patrol(player, units, to, more)
 		Mission.ESCORT:
 			more = false
+			var ward := clicked as VehicleView
 			if not ward or not _is_friend(ward) or units == PackedInt32Array([ward.id]):
 				_respond("deny", "deny", selection())
 				return
@@ -312,6 +323,14 @@ func _fulfil(to: Vector2, ward: VehicleView, more: bool) -> void:
 	_respond("order", (Mission.find_key(mission) as String).to_lower(), selection())
 	if not more:
 		mission = Mission.NONE
+
+
+## Lässt Einheiten dieses Ziel angreifen, mit `later` erst nach allem, was sie schon vorhaben.
+func _attack(units: PackedInt32Array, target: EntityView, later: bool) -> void:
+	if later:
+		simulation.append_attack(player, units, target.id)
+	else:
+		simulation.order_attack(player, units, target.id)
 
 
 ## Schickt Einheiten los, mit `later` erst nach allem, was sie schon vorhaben.
@@ -405,7 +424,8 @@ func _left_button(button: InputEventMouseButton) -> void:
 			_strike(_ground(button.position))
 			return
 		if mission != Mission.NONE:
-			_fulfil(_ground(button.position), _vehicle_at(button.position), button.shift_pressed)
+			var clicked := _target_at(button.position) if mission == Mission.ATTACK else _vehicle_at(button.position)
+			_fulfil(_ground(button.position), clicked, button.shift_pressed)
 			return
 		if button.ctrl_pressed and not selection().is_empty():
 			_bombard(button.position)
@@ -513,7 +533,8 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 		return Act.DENY if simulation.strike_problem(player, aiming, _ground(at)) else Act.ATTACK
 	match mission:
 		Mission.ATTACK:
-			return Act.ATTACK
+			var foe := _target_at(at)
+			return Act.ATTACK if foe and _can_hit(selection(), foe) else Act.MARCH
 		Mission.PATROL:
 			return Act.PATROL
 		Mission.ESCORT:
@@ -579,10 +600,7 @@ func _order_at(at: Vector2, later: bool) -> void:
 			simulation.order_move(player, rest, _ground(at), false)
 		return
 	if target:
-		if later:
-			simulation.append_attack(player, _ids(units), target.id)
-		else:
-			simulation.order_attack(player, _ids(units), target.id)
+		_attack(_ids(units), target, later)
 		return
 	if later:
 		var goal := _landmark_at(at)
@@ -662,7 +680,7 @@ func _strike(at: Vector2) -> void:
 
 
 ## So weit um das Ziel herum kann ein Schlag treffen.
-func _reach(weapon: int) -> float:
+func reach_of(weapon: int) -> float:
 	return world.weapon_types[weapon].splash + world.weapon_types[weapon].scatter
 
 
@@ -980,7 +998,7 @@ func _draw() -> void:
 	if aiming >= 0:
 		var at := _ground(get_local_mouse_position())
 		var problem := simulation.strike_problem(player, aiming, at)
-		_draw_circle_on_ground(at, _reach(aiming), Color(1.0, 0.5, 0.4) if problem else Color(1.0, 0.86, 0.4))
+		_draw_circle_on_ground(at, reach_of(aiming), Color(1.0, 0.5, 0.4) if problem else Color(1.0, 0.86, 0.4))
 		if problem:
 			_draw_text(get_local_mouse_position() + Vector2(18, -10), problem, Color(1.0, 0.55, 0.45))
 	if _dragging:
@@ -1399,13 +1417,14 @@ func _draw_bar(at: Vector3, width: float, share: float, color: Color) -> void:
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), color)
 
 
-## Kästchen unter dem Balken: was ein Flugzeug noch verschießen kann oder ein Trupp an Drohnen hat
+## Hohe, schmale Kästchen unter dem Balken: was ein Flugzeug noch verschießen kann oder ein Trupp an
+## Drohnen hat
 func _draw_shots(vehicle: VehicleView) -> void:
 	var payload: int = maxi(vehicle.type.payload, vehicle.type.drones)
-	var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-22.0, 8.0)
-	var width := (44.0 - (payload - 1) * 2.0) / payload
+	var row := payload * SHOT.x + (payload - 1) * SHOT_GAP
+	var top := camera.camera.unproject_position(vehicle.global_position + Vector3.UP * 5.0) + Vector2(-row / 2.0, 9.0)
 	for i in payload:
-		var box := Rect2(top + Vector2(i * (width + 2.0), 0.0), Vector2(width, 4.0))
+		var box := Rect2(top + Vector2(i * (SHOT.x + SHOT_GAP), 0.0), SHOT)
 		draw_rect(box.grow(1.0), Color(0, 0, 0, 0.65))
 		if i < roundi(vehicle.cargo * payload):
 			draw_rect(box, GOLD)

@@ -150,15 +150,37 @@ fn a_bomber_strikes_returns_and_loads_again() {
         "zurück auf seinem Platz"
     );
     assert!(ammo(&world, bomber) < payload(&world, bomber));
-    // Auf dem Horst wird neu beladen, danach bleibt es stehen.
+    // Auf dem Horst wird neu beladen, danach fliegt es dasselbe Gebäude an, bis es fällt.
     run_until(&mut world, 3 * MINUTE, |w| {
         ammo(w, bomber) == payload(w, bomber)
     });
-    for _ in 0..MINUTE {
+    run_until(&mut world, MINUTE, |w| stage(w, bomber) == Stage::Aloft);
+    run_until(&mut world, 10 * MINUTE, |w| w.structure(target).is_none());
+    run_until(&mut world, MINUTE, |w| stage(w, bomber) == Stage::Parked);
+    for _ in 0..3 * MINUTE {
         world.step(&[]);
+        assert_eq!(stage(&world, bomber), Stage::Parked);
     }
-    assert_eq!(stage(&world, bomber), Stage::Parked);
     assert!(matches!(world.unit(bomber).unwrap().order, Order::Idle));
+}
+
+#[test]
+fn a_recalled_bomber_forgets_its_target() {
+    let (mut world, _, ids) = field(&[Role::StrikeAircraft, Role::Fighter], &[]);
+    let [bomber, fighter] = ids[..] else {
+        panic!("zwei Flugzeuge")
+    };
+    let target = find_enemy(&mut world, fighter);
+    let units = vec![bomber];
+    world.step(&[by(0, Command::Attack { units, target })]);
+    run_until(&mut world, MINUTE, |w| ammo(w, bomber) == 0);
+    run_until(&mut world, MINUTE, |w| stage(w, bomber) == Stage::Parked);
+    let units = vec![bomber];
+    world.step(&[by(0, Command::Retreat { units })]);
+    for _ in 0..3 * MINUTE {
+        world.step(&[]);
+        assert_eq!(stage(&world, bomber), Stage::Parked);
+    }
 }
 
 #[test]

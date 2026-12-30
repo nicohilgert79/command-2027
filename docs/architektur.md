@@ -279,7 +279,9 @@ Schuss je Einsatz, Zeit in der Luft, Zeit zum Beladen.
 - **Waffen** zeigen in Flugrichtung, nur ihr Suchkopf schwenkt. Bomben (`Flight::Falling`, Schadensart `Bomb`) treffen
   den Ort, an dem das Ziel beim Abwurf war.
 - **Aufträge:** Angriff, Kreisen und Streife enden, wenn Munition oder Treibstoff knapp werden, die Streife geht nach
-  dem Beladen weiter. Wer seinen Horst verliert, sucht einen freien Platz auf einem anderen und stürzt sonst ab.
+  dem Beladen weiter. Ein Gebäude, das noch steht, kommt wieder an die erste Stelle des Plans (`come_back_for`), so
+  fliegen sie es an, bis es fällt. Der Computer ruft seine nach jedem Einsatz zurück und wägt neu ab. Wer seinen
+  Horst verliert, sucht einen freien Platz auf einem anderen und stürzt sonst ab.
 - **Im Bild:** `JetFactory` baut die zehn Flugzeuge aus Maßen in echten Metern, `JetView` rechnet Höhe, Kurvenlage,
   Fahrwerk und Nachbrenner aus der Bewegung am Boden. `BuildingParts.flight_line` legt die Bahnen aller Horste an.
 - **Steigen und Sinken:** Die Simulation nennt nur den Anteil der Flughöhe. `AircraftView.climb` folgt ihm mit begrenzter
