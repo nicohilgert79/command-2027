@@ -322,7 +322,7 @@ Friedenszeit und Restzeit zeigt die Uhr oben rechts.
 Wunsch der Computer. Wer eine Runde eröffnet, bestimmt Karte und Regeln, eigene Karten bekommen die anderen dabei
 mitgeschickt. In demselben Netz erscheint die Runde bei allen von selbst in der Liste, sonst tritt man über die Adresse bei.
 Über das Internet geht es mit einem Raumcode aus sechs Zeichen, ohne am Router etwas einzustellen. Dafür muss ein
-[Vermittlungsserver](docs/server.md) laufen. Nur wer eine Runde über das Internet eröffnet oder einen Raumcode eingibt,
+[Vermittlungsserver](docs/server.md) laufen. **Noch ist keiner in Betrieb, Partien gehen bis dahin im eigenen Netz.** Nur wer eine Runde über das Internet eröffnet oder einen Raumcode eingibt,
 verbindet sich mit ihm. Er sieht dabei wie jeder Server die IP-Adresse, reicht die Daten der Partie weiter und speichert nichts.
 Alle brauchen dieselbe Version des Spiels, das Betriebssystem ist egal. Bricht eine Verbindung ab, wartet die Partie eine
 Minute, dann vertritt ein Computer den Fehlenden, bis er zurück ist. Endet das Spiel des Gastgebers, können die anderen
