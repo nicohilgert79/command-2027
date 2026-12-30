@@ -31,7 +31,11 @@ fetch_godot() {
     local check="sha512sum"
     command -v sha512sum >/dev/null || check="shasum -a 512"
     (cd .tools && grep -F " $zip" SHA512-SUMS.txt | $check -c -)
-    unzip -oq ".tools/$zip" -d .tools
+    if command -v unzip >/dev/null; then
+        unzip -oq ".tools/$zip" -d .tools
+    else # Der Git-Bash fehlt unzip, dafür liest das tar von Windows auch ZIP-Dateien.
+        "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf ".tools/$zip" -C .tools
+    fi
 }
 
 godot=${GODOT:-}

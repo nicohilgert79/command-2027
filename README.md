@@ -15,7 +15,7 @@ altem Gerät sowjetischer Herkunft und rüstet im Lauf der Partie um.
 
 ## Starten
 
-Nötig sind [Rust](https://rustup.rs), `curl` und `unzip`. Godot 4.7.2 lädt das Skript beim ersten
+Nötig sind [Rust](https://rustup.rs), `curl` und `unzip`, unter Windows nur Rust und die Git-Bash. Godot 4.7.2 lädt das Skript beim ersten
 Mal selbst nach `.tools/`.
 
 ```sh

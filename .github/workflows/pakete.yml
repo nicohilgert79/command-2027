@@ -40,6 +40,12 @@ jobs:
       - uses: actions/download-artifact@v8
         with:
           name: pakete
-      - run: unzip -q Command-2027-*-${{ matrix.system }}.zip -d spiel
+      - run: |
+          mkdir spiel
+          if command -v unzip; then
+              unzip -q Command-2027-*-${{ matrix.system }}.zip -d spiel
+          else # Unter Windows fehlt unzip, dafür liest dessen tar auch ZIP-Dateien.
+              "$(cygpath "$SYSTEMROOT")/System32/tar.exe" -xf Command-2027-*-${{ matrix.system }}.zip -C spiel
+          fi
       - run: cd spiel && "${{ matrix.start }}" --headless -- --probe
         timeout-minutes: 5
