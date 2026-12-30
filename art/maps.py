@@ -834,9 +834,11 @@ def gipfelring():
     b.blob("#", 181, 5, 16, 11, 20)
     b.blob("f", 168, 22, 14, 9, 40, over=".")
     b.blob("^", 158, 8, 10, 6, over=".")
-    # Wer im Westen und Osten beginnt, hat zwei Nachbarn gleich nah. Dafür liegt er weiter außen.
+    # Wer im Westen und Osten beginnt, ist für niemanden der nächste Gegner und übersteht die ersten Gefechte
+    # besser. Dafür fahren seine Transporter 45 statt 36 m. Rücken die Ecken so weit auseinander, dass er doch
+    # der nächste ist, kippt die Karte schlagartig.
     b.start(170, 83)
-    b.start(126, 143)
+    b.start(127, 143)
     b.ops = corners
     b.level()
     b.road((152, 83), (105, 83), width=3)
@@ -845,9 +847,9 @@ def gipfelring():
     b.houses(124, 86, ["hh"])
     # Drehungen um 60 Grad gehen nicht auf. Damit jeder gleich weit fährt, sind Lager und Öl gespiegelt.
     b.ops = [(1, 0, 0, 1), (-1, 0, 0, 1), (1, 0, 0, -1), (-1, 0, 0, -1)]
-    for symbol, x, y in [("$", 162, 71), ("$", 140, 69), ("o", 178, 97), ("o", 151, 64)]:
+    for symbol, x, y in [("$", 161, 69), ("$", 140, 69), ("o", 178, 97), ("o", 151, 64)]:
         b.put(symbol, x, y)
-    for symbol, x, y in [("$", 139, 137), ("$", 112, 139), ("$", 129, 119), ("$", 122, 158), ("o", 139, 154), ("o", 145, 122)]:
+    for symbol, x, y in [("$", 140, 137), ("$", 113, 139), ("$", 130, 119), ("$", 123, 158), ("o", 140, 154), ("o", 145, 122)]:
         b.put(symbol, x, y)
     b.put("K", 92, 83)
     return b
@@ -1073,7 +1075,8 @@ def rangierbahnhof():
     b.put("$", 80, 38)
     b.put("$", 24, 79)
     b.put("$", 40, 86)
-    b.put("$", 40, 47)
+    # Näher an den Seiten als an den Ecken. Bei (40, 47) gewannen die Seiten nur 11 statt 17 von 100 Partien.
+    b.put("$", 36, 54)
     b.put("o", 52, 39)
     b.put("o", 81, 9)
     b.put("o", 8, 90)
@@ -1272,29 +1275,31 @@ def karawanenweg():
     b.blob(":", 60, 78, 8, 4)
     b.blob("#", 74, 58, 3.5, 2.5)
     b.blob("^", 112, 6, 10, 5)
+    # Für jeden ist sein Spiegelbild der nächste Gegner. Lagen die inneren Plätze drei Zellen weiter auseinander,
+    # schauten sie auf die äußeren und wurden vom Nachbarn in die Seite getroffen.
     b.start(18, 50)
-    b.start(78, 22)
+    b.start(81, 22)
     b.level()
     # Der Karawanenweg quer durch, ein zweiter am Rand der Dünen
     b.road((10, 82), (94, 82), width=3)
     b.road((94, 82), (94, 66), (112, 66), width=3)
     b.road((36, 82), (36, 62), (30, 50))
-    b.road((78, 32), (78, 44), (86, 60), (94, 66))
+    b.road((81, 32), (80, 44), (86, 60), (94, 66))
     b.road((36, 62), (62, 66), (86, 60))
     b.houses(97, 57, ["hhhh.", "h..h."])
     b.houses(80, 69, ["hhh", "h.h"])
     b.houses(65, 69, ["hh"])
     b.houses(40, 71, ["hhh"])
     b.put("$", 27, 61)
-    b.put("$", 12, 28)
-    b.put("$", 61, 52)
-    b.put("$", 90, 30)
-    b.put("$", 97, 12)
+    b.put("$", 12, 25)
+    b.put("$", 63, 51)
+    b.put("$", 93, 30)
+    b.put("$", 98, 9)
     b.put("$", 98, 47)
     b.put("o", 22, 36)
     b.put("o", 33, 46)
-    b.put("o", 72, 37)
-    b.put("o", 93, 21)
+    b.put("o", 74, 37)
+    b.put("o", 96, 21)
     b.put("F", 57, 73)
     b.put("F", 112, 58)
     return b

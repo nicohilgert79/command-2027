@@ -532,14 +532,18 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   Schwerpunkt und Reihenfolge. Die Brücke verteilt die Partien auf die Hälfte der Kerne (`trials.rs`). Auffällig ist eine
   Verteilung erst, wenn der Zufall sie nur in einem von zwanzig Fällen erklärt (Chi-Quadrat-Test).
 - **Mitgelieferte Karten** zeichnet zum Teil `art/maps.py`. Ein Ausschnitt wird mehrfach gedreht oder gespiegelt, danach prüft
-  `rts-headless survey` alle Karten und lässt auf Wunsch Partien laufen. Bei sechs und acht Startplätzen gleichen sich nicht alle
-  Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich gegenüber.
-  Ungleich wird eine Karte erfahrungsgemäß aus drei Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20 Zellen
-  hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, oder jemand ist für zwei Nachbarn zugleich der
-  nächste Gegner. Auf „Seenplatte“ gewannen die Plätze an den Seiten darum nur 13 von 183 Partien, bis die vier Ecken näher
-  zusammenrückten. Baut der Computer an einem Platz kein zweites Zentrum, halbiert das dort den Nachschub. Ein Lager um wenige
-  Zellen zu versetzen kann eine Karte deshalb kippen: Auf „Packeis“ fielen die Seiten so von 89 auf 2 Siege. Nach jeder Änderung
-  ist neu zu messen.
+  `rts-headless survey` alle Karten und lässt auf Wunsch Partien laufen. Bei sechs und acht Startplätzen gleichen sich nicht
+  alle Plätze. Ihre Lager und Abstände sind nach Messung ausgewogen, zwei Teams stehen sich dagegen immer genau gleich
+  gegenüber. Ungleich wird eine Karte erfahrungsgemäß aus vier Gründen: Ein Zentrum erreicht beide nahen Lager (Abstand über 20
+  Zellen hilft), es steht schräg zum Lager und die Transporter fahren doppelt so weit, jemand ist für zwei Nachbarn zugleich
+  der nächste Gegner, oder das zweite Lager liegt offen neben dem des Nachbarn und kostet früh Transporter. Ölfelder machen
+  dagegen kaum etwas aus: Auf „Gipfelring“ gewannen Osten und Westen mit zwei statt vier Feldern genauso oft. Wie viel zwei
+  nahe Nachbarn ausmachen, zeigte „Seenplatte“: Die Plätze an den Seiten gewannen nur 13 von 183 Partien, bis die vier Ecken
+  näher zusammenrückten. Baut der Computer an einem Platz kein zweites Zentrum, halbiert das dort den Nachschub. Ein Lager um
+  wenige Zellen zu versetzen kann eine Karte deshalb kippen: Auf „Packeis“ fielen die Seiten so von 89 auf 2 Siege. Gleiches
+  gilt, sobald für jemanden ein anderer Gegner der nächste wird, denn dorthin richtet er seine Truppe aus. Sanft wirkt nur der
+  Weg zum Lager, solange keine der beiden Schwellen überschritten wird. Nach jeder Änderung ist neu zu messen, bei sechs und
+  acht Plätzen mit 480 Partien: Eine Fassung von „Rangierbahnhof“ sah nach 160 ausgeglichen aus und war es nach 480 nicht.
 - **Drei Plätze** gehen im Raster nicht durch Drehen auf. `Board.third` setzt Lager und Öl, `Board.fold` spiegelt das Gelände von
   rechts nach links.
 - **Gespiegelte Plätze** sind nur gleich viel wert, wenn auch der Computer keine Seite bevorzugt. Er wich beim Graben immer zuerst
