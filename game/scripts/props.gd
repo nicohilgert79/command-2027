@@ -480,8 +480,9 @@ func _start(prop: Prop) -> void:
 		_moving.append(prop)
 
 
-func _soon(seconds: float, run: Callable) -> void:
-	_later.append({at = _now + seconds, run = run})
+## Tut etwas später, außer `who` gibt es dann nicht mehr.
+func _soon(who: Node3D, seconds: float, run: Callable) -> void:
+	_later.append({at = _now + seconds, run = run, who = who.get_instance_id()})
 
 
 ## Lässt die Zeit vergehen, gerufen von `Effects.advance`.
@@ -490,7 +491,8 @@ func advance(delta: float) -> void:
 	var due := _later.filter(func(entry: Dictionary) -> bool: return entry.at <= _now)
 	_later = _later.filter(func(entry: Dictionary) -> bool: return entry.at > _now)
 	for entry in due:
-		entry.run.call()
+		if is_instance_id_valid(entry.who):
+			entry.run.call()
 	var restless := false
 	for prop: Prop in _moving.duplicate():
 		restless = restless or prop.motion == Prop.Motion.TOPPLE
@@ -724,8 +726,8 @@ func _hit_toilet(toilet: Prop, force: Force, way: Vector3) -> void:
 			# Steil nach oben, die Drehung kommt von selbst.
 			toilet.launch(way * randf_range(2.0, 5.0) + Vector3.UP * randf_range(17.0, 23.0), _any_axis() * randf_range(5.0, 9.0))
 			for i in 12:
-				_soon(0.1 + i * 0.12, func() -> void:
-					if is_instance_valid(toilet) and toilet.motion == Prop.Motion.FLY:
+				_soon(toilet, 0.1 + i * 0.12, func() -> void:
+					if toilet.motion == Prop.Motion.FLY:
 						effects.splatter(toilet.centre(), Color(0.05, 0.22, 0.62), 2, 2.0, 0.11))
 
 
@@ -742,7 +744,7 @@ func _hit_hydrant(hydrant: Prop, force: Force, way: Vector3) -> void:
 		effects.sounds.last("water", source, seconds)
 		effects.sounds.play("clank", hydrant.position)
 		effects.sounds.play("splash", hydrant.position)
-		_soon(seconds, source.queue_free)
+		_soon(source, seconds, source.queue_free)
 	hydrant.launch(way * randf_range(2.0, 6.0) + Vector3.UP * (12.0 if force == Force.BLAST else 8.0), _any_axis() * 9.0)
 
 
@@ -773,9 +775,7 @@ func _ignite(bale: Prop) -> void:
 		return
 	bale.spent = true
 	effects.burn(bale, Vector3.UP * 0.8, 1.9, randf_range(14.0, 22.0), 10.0)
-	_soon(8.0, func() -> void:
-		if is_instance_valid(bale):
-			bale.set_instance_shader_parameter("burnt", 1.0))
+	_soon(bale, 8.0, func() -> void: bale.set_instance_shader_parameter("burnt", 1.0))
 
 
 ## Ein Mast fällt und reißt seine Nachbarn mit.
@@ -792,9 +792,8 @@ func _fell(pole: Prop, way: Vector3, rest: int) -> void:
 		return
 	for next in pole.line:
 		var away := (next.position - pole.position).normalized()
-		_soon(randf_range(0.45, 0.65), func() -> void:
-			if is_instance_valid(next):
-				_fell(next, away + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)), rest - 1))
+		_soon(next, randf_range(0.45, 0.65), func() -> void:
+			_fell(next, away + Vector3(randf_range(-0.3, 0.3), 0.0, randf_range(-0.3, 0.3)), rest - 1))
 
 
 func _hit_snowman(snowman: Prop, force: Force, way: Vector3) -> void:
@@ -971,11 +970,10 @@ func _hit_wagon(wagon: Prop, force: Force, way: Vector3) -> void:
 		wagon.launch(aside * 4.0 + Vector3.UP * (9.0 if force == Force.BLAST else 4.5), Vector3.UP.cross(aside) * (1.3 if force == Force.BLAST else 2.2))
 		effects.sounds.play("crush", wagon.position, 1.3)
 		if wagon.kind == "tanker":
-			_soon(0.5, func() -> void:
-				if is_instance_valid(wagon):
-					wagon.set_instance_shader_parameter("burnt", 1.0)
-					effects.explosion(wagon.position, "fuel")
-					effects.burn(wagon, Vector3.UP * 2.0, 3.4, randf_range(30.0, 45.0), 30.0))
+			_soon(wagon, 0.5, func() -> void:
+				wagon.set_instance_shader_parameter("burnt", 1.0)
+				effects.explosion(wagon.position, "fuel")
+				effects.burn(wagon, Vector3.UP * 2.0, 3.4, randf_range(30.0, 45.0), 30.0))
 		elif force == Force.BLAST:
 			effects.burn(wagon, Vector3.UP * 2.0, 2.6, randf_range(20.0, 30.0), 22.0)
 

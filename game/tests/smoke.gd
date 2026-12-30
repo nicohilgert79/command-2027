@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "timber", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "pads", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "timber", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "pads", "skirmish", "saves", "ruse", "editor", "settings", "intro", "terms", "online", "guest", "relay"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -97,6 +97,8 @@ func _run() -> void:
 				_test_soldiers()
 			"settings":
 				await _test_settings()
+			"intro":
+				await _test_intro()
 			"terms":
 				await _test_terms()
 			"online":
@@ -1776,6 +1778,93 @@ func _test_soldiers() -> void:
 
 
 ## Tasten, Befehle mit der linken Maustaste und alles andere auf der Seite „Einstellungen“
+## Vorspann und Gefecht hinter dem Hauptmenü. In allen anderen Teilen sind beide aus.
+func _test_intro() -> void:
+	var hud: Hud = _main._hud
+	var camera: RtsCamera = _main._camera
+	var intro: Intro = _main._intro
+	var battle: MenuBattle = _main._menu_battle
+	_check(not intro.visible and battle._stage == MenuBattle.Stage.IDLE, "ohne Fenster bleiben Vorspann und Menügefecht aus")
+	MenuBattle.is_allowed = true
+	battle.has_match = false
+
+	hud.hide_menu()
+	_main._play_intro()
+	_check(intro.visible and not hud.visible, "der Vorspann verdeckt Menü und Anzeigen")
+	var shots: Array[Director.Shot] = []
+	var blind := 0
+	for i in 4000:
+		_main._process(0.05)
+		if intro._stage == Intro.Stage.SHOWING and intro.visible:
+			if intro._scene == shots.size():
+				shots.append(battle.director._shot)
+			var at := camera.camera.global_position
+			blind += int(at.y < _main._battlefield.terrain.at(at.x, at.z) + 1.0)
+		if not intro.visible:
+			break
+	_check(shots.size() == Intro.SCENES.size() and blind == 0, "alle Einstellungen laufen, und die Kamera bleibt über dem Boden: %s" % [shots])
+	_check(not intro.visible and hud.visible and hud.menu.is_home(), "danach steht das Hauptmenü da")
+	_check(battle.is_playing() and _world.vehicles.size() > 0 and not hud.minimap.visible, "dahinter geht das Gefecht ohne Übersichtskarte weiter")
+	var tick := _simulation.tick()
+	_advance(10)
+	_check(_simulation.tick() > tick and not _main._running, "es läuft, ohne dass der Spieler etwas steuert")
+
+	# In einem Untermenü baut es keine neue Karte auf.
+	hud.menu.open_page(hud.menu.settings_page)
+	battle._scenes.clear()
+	battle._until = 0.0
+	_advance(3)
+	_check(battle.is_playing(), "solange der Spieler ein Untermenü liest, bleibt es bei der alten Szene")
+	_main._settings.menu_battle = false
+	tick = _simulation.tick()
+	_advance(5)
+	_check(_simulation.tick() == tick, "als Standbild steht es still")
+	var file: ConfigFile = _main._settings.write()
+	_main._settings.menu_battle = true
+	_main._settings.intro = false
+	_main._settings.read(file)
+	_check(_main._settings.intro and not _main._settings.menu_battle, "beide Schalter werden gespeichert")
+	_main._settings.menu_battle = true
+
+	# Eine neue Partie bekommt alles so, wie sie es kennt.
+	_main.match_seed = 7
+	var seats: Array[Dictionary] = [
+		{faction = 2, team = 0, start = 0, computer = 2, color = 0}, {faction = 3, team = 0, start = 1, computer = 2, color = 1}]
+	_main.map = "res://data/maps/fischerdorf.txt"
+	_main.begin(seats)
+	_check(_main._running and hud.minimap.visible and _main._fog.visible and not camera._is_filming and is_equal_approx(_main._settings.hush, 1.0),
+		"in der Partie sind Karte, Nebel, Kamera und Lautstärke wieder normal")
+	_main._toggle_pause()
+	tick = _simulation.tick()
+	_advance(5)
+	_check(hud.menu.can_resume and _simulation.tick() == tick and hud.minimap.visible, "in der Pause bleibt die eigene Partie stehen")
+	_main._toggle_pause()
+	while _simulation.winner() < 0 and _simulation.tick() < 40000:
+		_simulation.advance(0.1)
+	_simulation.take_events()
+	var battles := _simulation.battles(MenuBattle.MOST_SCENES)
+	var worths := battles.map(MenuBattle._worth)
+	var best := battles[worths.find(worths.max())]
+	_main._leave()
+	_check(not hud.minimap.visible and hud.menu.is_home(), "nach der Partie zeigt das Hauptmenü keine Karte")
+	for i in 2000:
+		_main._process(0.05)
+		if battle.is_playing():
+			break
+	var seconds := _simulation.tick() / 30.0
+	_check(battle.is_playing() and absf(seconds - maxf(best.begin - MenuBattle.LEAD, 0.0)) < 1.0 and Sides.seats[0].faction == 2,
+		"dahinter läuft deren größtes Gefecht ab %d s (beginnt bei %d s)" % [seconds, best.begin])
+
+	# Wer sofort eine Taste drückt, landet im Menü.
+	_main._play_intro()
+	_main._process(0.05)
+	await _press(KEY_SPACE)
+	_check(not intro.visible and hud.menu.is_home() and not battle.has_match, "jede Taste überspringt den Vorspann")
+	battle.stop()
+	MenuBattle.is_allowed = false
+	_main.match_seed = -1
+
+
 func _test_settings() -> void:
 	var actions := Keys.actions()
 	var doubles := actions.filter(func(action: StringName) -> bool: return not Keys._rivals(action, Keys.of(action)).is_empty())

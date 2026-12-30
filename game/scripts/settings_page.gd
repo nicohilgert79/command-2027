@@ -104,6 +104,9 @@ func _fill_picture() -> void:
 	_add(page, "Bilder je Sekunde", _choice(rates, Settings.FRAME_RATES.find(settings.frame_rate), func(index: int) -> void: _change("frame_rate", Settings.FRAME_RATES[index])),
 		"Weniger Bilder halten den Rechner kühl und leise.")
 	_add(page, "Helligkeit", _percent("brightness", 70.0, 140.0, 5.0))
+	_add(page, "Vorspann beim Start", _switch("intro"), "Jede Taste überspringt ihn.")
+	_add(page, "Hinter dem Hauptmenü", _choice(["Standbild", "Gefecht"], int(settings.menu_battle), func(index: int) -> void: _change("menu_battle", index == 1)),
+		"Zeigt Szenen aus deiner letzten Partie oder zwei Computer im Kampf. Das Standbild schont den Rechner.")
 	_connect_switch(fullscreen, "fullscreen")
 	_add(page, "Vollbild  [Alt+Enter]", fullscreen)
 	if DisplayServer.get_screen_count() > 1:

@@ -21,6 +21,8 @@ const MIDDLE_DISTANCE := 130.0
 const INSET := 70.0
 ## So viele Meter über den Bedienfeldern am unteren Bildrand liegt der Kartenrand mindestens frei.
 const CLEAR := 12.0
+## So hoch über dem Boden bleibt die Kamera, wenn die Regie sie führt.
+const CLEARANCE := 2.6
 
 @export var min_distance := 28.0
 @export var max_distance := 260.0
@@ -60,6 +62,9 @@ var _dragging := false
 var _dragged := Vector2.ZERO
 ## Erschütterung durch Explosionen, klingt schnell ab.
 var _shake := 0.0
+## Die Regie führt die Kamera, siehe `film`. Neigung dabei im Bogenmaß, negativ von unten
+var _is_filming := false
+var _film_pitch := 0.0
 
 @onready var camera: Camera3D = $Camera
 
@@ -68,6 +73,28 @@ func look_at_point(point: Vector3, facing: float) -> void:
 	position = point
 	rotation.y = facing
 	_velocity = Vector2.ZERO
+	_place()
+
+
+## Einstellung der Regie: Blickpunkt, Drehung, Abstand und Neigung in Grad, so flach sie will. `shift` rückt das
+## Motiv so viele Meter nach rechts, damit links Platz für das Menü bleibt.
+func film(point: Vector3, facing: float, away: float, pitch: float, shift := 0.0) -> void:
+	_is_filming = true
+	_film_pitch = deg_to_rad(pitch)
+	_distance = away
+	_wanted_distance = away
+	camera.h_offset = -shift
+	look_at_point(point, facing)
+
+
+## Danach gehört die Kamera wieder dem Spieler.
+func stop_filming() -> void:
+	if not _is_filming:
+		return
+	_is_filming = false
+	_distance = 75.0
+	_wanted_distance = 75.0
+	camera.h_offset = 0.0
 	_place()
 
 
@@ -95,7 +122,7 @@ func _process(delta: float) -> void:
 		var turn := Input.get_axis("camera_turn_right", "camera_turn_left") * TURN_SPEED
 		_turn = lerpf(_turn, turn, 1.0 - exp(-SPEED_UP * delta))
 		rotation.y += _turn * delta
-	if terrain:
+	if terrain and not _is_filming:
 		position.y = lerpf(position.y, _ground_height(position.x, position.z), 1.0 - exp(-4.0 * delta))
 	_place()
 	if _shake > 0.01:
@@ -233,8 +260,18 @@ func _far() -> float:
 func _place() -> void:
 	var near := clampf(inverse_lerp(min_distance, MIDDLE_DISTANCE, _distance), 0.0, 1.0)
 	var pitch := deg_to_rad(lerpf(lerpf(near_pitch, middle_pitch, near), far_pitch, _far()))
+	if _is_filming:
+		pitch = _film_pitch
 	camera.position = Vector3(0.0, sin(pitch), cos(pitch)) * _distance
 	camera.rotation = Vector3(-pitch, 0.0, 0.0)
+	if _is_filming:
+		# Flach über dem Boden darf kein Hügel im Weg sein.
+		if terrain:
+			var at := to_global(camera.position)
+			camera.position.y += maxf(terrain.at(at.x, at.z) + CLEARANCE - at.y, 0.0)
+		if sun:
+			sun.directional_shadow_max_distance = shadow_range
+		return
 	if sun:
 		var sight := _distance * sin(pitch) / sin(pitch - deg_to_rad(camera.fov / 2.0))
 		# Das letzte Fünftel blendet Godot aus. In Stufen, denn mit der Reichweite ändert sich auch

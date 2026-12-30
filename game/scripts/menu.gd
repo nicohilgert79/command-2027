@@ -19,6 +19,8 @@ signal reopen_requested
 signal quit_round_requested
 
 const SHADE := Color(0.01, 0.015, 0.015, 0.45)
+## Im Hauptmenü soll man das Gefecht dahinter sehen.
+const LIGHT_SHADE := Color(0.01, 0.015, 0.015, 0.14)
 const MUTED := Color(0.75, 0.8, 0.74)
 
 var lobby := Lobby.new()
@@ -33,6 +35,7 @@ var is_trying := false
 ## Läuft im Hintergrund eine Partie, die man fortsetzen kann?
 var can_resume := false
 
+var _shade := StyleBoxFlat.new()
 var _home := PanelContainer.new()
 var _message := Label.new()
 var _buttons := VBoxContainer.new()
@@ -42,9 +45,8 @@ var _latest: Dictionary = {}
 
 func _init() -> void:
 	name = "Menu"
-	var shade := StyleBoxFlat.new()
-	shade.bg_color = SHADE
-	add_theme_stylebox_override("panel", shade)
+	_shade.bg_color = SHADE
+	add_theme_stylebox_override("panel", _shade)
 	set_anchors_preset(Control.PRESET_FULL_RECT)
 	_add_home()
 	for page: Array in [["Gefecht", lobby], ["Mehrspieler", online_page], ["Spielstände", saves_page], ["Karten-Editor", editor], ["Bilanz", career_page], ["Einstellungen", settings_page]]:
@@ -90,6 +92,7 @@ static func big_button(text: String) -> Button:
 ## Zeigt die Startseite. `resumable` bietet an, die laufende Partie fortzusetzen.
 func open(message: String, resumable: bool) -> void:
 	can_resume = resumable
+	_shade.bg_color = SHADE if resumable else LIGHT_SHADE
 	_message.text = message
 	_fill_home()
 	if is_trying and not resumable:
@@ -108,6 +111,10 @@ func go_back() -> bool:
 	_fill_home()
 	open_page(_home)
 	return true
+
+
+func is_home() -> bool:
+	return _home.is_visible_in_tree()
 
 
 func open_page(page: Control) -> void:

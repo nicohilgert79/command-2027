@@ -53,6 +53,9 @@ var scale := 1.0
 var drone_picture := true
 ## Farben, die auch bei Farbenblindheit gut zu unterscheiden sind
 var safe_colors := false
+## Zeigt beim Start den Vorspann und hinter dem Menü ein Gefecht statt eines Standbilds.
+var intro := true
+var menu_battle := true
 ## Lautstärken von 0 bis 1: insgesamt und je Bereich
 var volume := 0.8
 var battle_volume := 1.0
@@ -70,6 +73,9 @@ var subtitle_size := 19
 enum Bars { SELECTED, DAMAGED, ALWAYS }
 const BARS: Array[String] = ["Nur bei Ausgewählten", "Bei Schäden", "Immer"]
 var bars := Bars.DAMAGED
+
+## Dämpft Gefecht und Umgebung, solange hinter dem Menü gekämpft wird. Wird nicht gespeichert.
+var hush := 1.0
 
 ## Grundlautstärke je Bereich, wie sie in `default_bus_layout.tres` abgestimmt ist
 static var _levels: Dictionary[StringName, float] = {}
@@ -105,6 +111,8 @@ func read(file: ConfigFile) -> void:
 	screen = file.get_value("bild", "bildschirm", screen)
 	scale = clampf(file.get_value("bild", "groesse", scale), SCALES[0], SCALES[-1])
 	drone_picture = file.get_value("bild", "drohnenkamera", drone_picture)
+	intro = file.get_value("bild", "vorspann", intro)
+	menu_battle = file.get_value("bild", "menuegefecht", menu_battle)
 	edge_scroll = file.get_value("steuerung", "rand", edge_scroll)
 	scroll_speed = clampf(file.get_value("steuerung", "tempo", scroll_speed), 0.5, 2.0)
 	zoom_speed = clampf(file.get_value("steuerung", "zoom", zoom_speed), 0.5, 2.5)
@@ -140,6 +148,8 @@ func write() -> ConfigFile:
 	file.set_value("bild", "bildschirm", screen)
 	file.set_value("bild", "groesse", scale)
 	file.set_value("bild", "drohnenkamera", drone_picture)
+	file.set_value("bild", "vorspann", intro)
+	file.set_value("bild", "menuegefecht", menu_battle)
 	file.set_value("steuerung", "rand", edge_scroll)
 	file.set_value("steuerung", "tempo", scroll_speed)
 	file.set_value("steuerung", "zoom", zoom_speed)
@@ -178,13 +188,18 @@ func apply(window: Window, environment: Environment, sun: DirectionalLight3D, ba
 	camera.scroll_speed = scroll_speed
 	camera.zoom_speed = zoom_speed
 	_set_level(&"Master", volume)
-	_set_level(&"Battle", battle_volume)
+	muffle(hush)
 	_set_level(&"Voice", voice_volume)
-	_set_level(&"Ambience", ambience_volume)
 	if DisplayServer.get_name() != "headless":
 		Engine.max_fps = maxi(frame_rate, 0)
 		DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED if frame_rate == NO_LIMIT else DisplayServer.VSYNC_ENABLED)
 		_apply_mode(window)
+
+
+func muffle(share: float) -> void:
+	hush = share
+	_set_level(&"Battle", battle_volume * hush)
+	_set_level(&"Ambience", ambience_volume * hush)
 
 
 static func _set_level(area: StringName, share: float) -> void:

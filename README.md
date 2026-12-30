@@ -277,6 +277,10 @@ genau dorthin.
 deine Quote je Nation, Gegner und Karte und deine erfolgreichsten Einheiten. Jede Partie zählt einmal, mit ihrem ersten
 Ergebnis. Die Zahlen bleiben auf deinem Rechner und lassen sich dort auch löschen.
 
+**Vorspann und Hauptmenü:** Beim Start zeigt ein kurzer Vorspann, worum es geht. Er ist kein Video, das Spiel zeichnet ihn
+selbst, und jede Taste überspringt ihn. Hinter dem Hauptmenü laufen danach die größten Gefechte deiner letzten Partie, ohne
+eine solche kämpfen zwei Computer. Beides lässt sich in den Einstellungen unter „Bild“ abschalten.
+
 **Spielstände und Wiederholungen:** F8 speichert schnell, F9 lädt diesen Stand, weitere legst du im Menü mit eigenem Namen
 an. Alle fünf Minuten speichert das Spiel von selbst. Jeder Spielstand enthält die ganze Partie von Anfang an und lässt
 sich deshalb auch als Wiederholung ansehen: mit bis zu achtfachem Tempo und aus der Sicht jedes Spielers. Ein Klick auf

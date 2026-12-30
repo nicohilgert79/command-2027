@@ -139,6 +139,17 @@ func hide_menu() -> void:
 	results.hide()
 
 
+## Karte, Vorräte und Meldungen gehören zu einer Partie. Hinter dem Hauptmenü stören sie nur.
+func show_field(on: bool) -> void:
+	minimap.visible = on
+	_feed.visible = on
+	_notice.visible = on
+	if not on:
+		show_stores(false)
+		for part: Control in [panel, development, players, watch, _ground_info, drone_picture]:
+			part.hide()
+
+
 ## Vergisst alles aus der vorigen Partie. `faction` ist die Fraktion des Spielers.
 func reset(faction: int) -> void:
 	_deliveries.clear()

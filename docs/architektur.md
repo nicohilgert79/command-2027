@@ -462,6 +462,13 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Menü:** `Menu` hat eine Startseite, die während der Partie auch Pausenmenü ist, und eigene Seiten: `Lobby` (Aufstellung mit
   `MapCard` und `MapSketch`), `SavesPage`, `CareerPage` und `SettingsPage`. `PlayersPanel` zeigt Mitspieler und Geschenke, `WatchBar`
   Tempo und Sicht beim Zuschauen. Wer zuschaut, hat als Spielernummer `main.NOBODY`, und kein Befehl kommt durch.
+- **Vorspann und Menügefecht:** Beide zeigen eine gewöhnliche Partie zwischen zwei Computern. `MenuBattle` rechnet sie
+  zuerst ohne Bild voraus, wenige Millisekunden je Bild, und springt dann über die Zwischenstände (`RtsSimulation.jump`)
+  zu den Gefechten, die `RtsSimulation.battles` nennt. Liegt noch eine echte Partie in der Simulation, nimmt es deren
+  Gefechte. Eine neue Karte baut es nur auf, solange die Startseite zu sehen ist, denn das ruckelt kurz. `Intro` filmt mit
+  festem Zufall immer dieselbe Partie (`Intro.CAST`) in fünf Einstellungen. Die Kamera führt `Director` über
+  `RtsCamera.film`: Er sucht Motive und eine Richtung ohne Wald und Mauern davor. Ohne Fenster und im Selbsttest ist
+  alles aus (`MenuBattle.is_allowed`), sonst liefe den Tests die Zeit davon. Das Startbild nimmt `art/splash.gd` auf.
 - **Oberfläche:** `hud.tscn` mit `Hud` (Vorräte, Meldungen), `CommandPanel` (Auswahl und Befehle) und
   `Minimap`. Das Auswahlfenster ist immer gleich breit und wächst nur nach oben, die Warteschlange hat feste Plätze.
   So verrutscht kein Knopf, während man klickt. `SellButton` fragt am Knopf selbst nach. `Handbook` ist das

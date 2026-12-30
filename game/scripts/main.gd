@@ -18,6 +18,11 @@ const TEMPOS: Array[float] = [0.5, 0.75, 1.0, 1.25, 1.5, 2.0]
 const CLOSING_TIME := 2.0
 ## So viele Sekunden vor dem Zeitlimit kommt eine Ansage.
 const LAST_CALLS: Array[int] = [600, 300, 60]
+## Lautstärke des Gefechts im Vorspann und hinter dem Menü
+const INTRO_VOLUME := 0.9
+const MENU_VOLUME := 0.45
+## Hinter dem Menü liegt das Geschehen rechts von der Mitte, als Anteil des Kameraabstands.
+const MENU_SHIFT := 0.17
 
 const GREETING := "Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört."
 const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses", "projects"]
@@ -53,6 +58,9 @@ var _counts := false
 ## Tick, zu dem die Wiederholung gerade vorspult, sonst -1, und wohin sie danach blickt
 var _seek := -1
 var _seek_at := Vector2.INF
+## Gefecht hinter dem Hauptmenü und Vorspann
+var _menu_battle := MenuBattle.new()
+var _intro := Intro.new()
 
 ## Spieltempo der eigenen Partie. Beim Zuschauen gilt das der Leiste.
 var _tempo := 1.0
@@ -128,15 +136,19 @@ func _ready() -> void:
 	_hud.handbook.closed.connect(_close_handbook)
 	_connect_menu()
 	_connect_online()
+	_connect_menu_battle()
 	_apply_settings()
-	# Als Hintergrund für das Menü schon einmal eine Partie aufstellen
-	start(1, 3, 1)
-	_set_running(false)
+	var plays_intro := _settings.intro and MenuBattle.is_allowed and not SelfCheck.is_wanted()
+	if not plays_intro:
+		_show_still()
 	_hud.menu.lobby.fill(_simulation, _faction_pictures())
 	_hud.menu.editor.fill(_simulation, _scenario, _world.structure_types, _world.landmark_types)
 	_hud.show_menu(GREETING)
 	if SelfCheck.is_wanted():
+		MenuBattle.is_allowed = false
 		SelfCheck.run(self)
+	elif plays_intro:
+		_play_intro()
 
 
 func _connect_menu() -> void:
@@ -168,12 +180,74 @@ func _connect_menu() -> void:
 		if _online.is_open():
 			_return_to_room()
 		else:
+			_hud.show_field(false)
 			_hud.show_menu("Bereit für das nächste Gefecht?"))
 	_hud.results.replay_requested.connect(_replay)
 	_hud.results.moment_requested.connect(func(seconds: float, at: Vector2) -> void: _seek_to(roundi(seconds * 30.0), at))
 	_hud.results.watch_requested.connect(func() -> void:
 		_watch(-1)
 		_set_running(true))
+
+
+func _connect_menu_battle() -> void:
+	_menu_battle.simulation = _simulation
+	_menu_battle.world = _world
+	_menu_battle.scenario = _scenario
+	_menu_battle.director.camera = _camera
+	_menu_battle.director.world = _world
+	_menu_battle.director.battlefield = _battlefield
+	add_child(_menu_battle)
+	$Interface.add_child(_menu_battle.curtain)
+	$Interface.move_child(_menu_battle.curtain, 0)
+	_menu_battle.opened.connect(func(seats: Array[Dictionary]) -> void:
+		_build(seats, -1)
+		_hud.show_field(false)
+		# Er verdunkelt alles jenseits der Karte, auch den Himmel.
+		_fog.hide())
+	_intro.battle_view = _menu_battle
+	$Interface.add_child(_intro)
+	_intro.finished.connect(func() -> void:
+		if _world.structures.is_empty():
+			# Abgebrochen, bevor es etwas zu sehen gab
+			if _settings.menu_battle:
+				_menu_battle.curtain.color.a = 1.0
+			else:
+				_show_still()
+		_hud.show()
+		_hud.show_menu(GREETING))
+
+
+## Stellt als Hintergrund für das Menü eine Partie auf, in der noch nichts geschieht.
+func _show_still() -> void:
+	start(1, 3, 1)
+	_set_running(false)
+	_hud.show_field(false)
+
+
+func _play_intro() -> void:
+	_set_running(false)
+	_hud.hide()
+	_settings.muffle(INTRO_VOLUME)
+	_intro.begin()
+
+
+## Steht das Hauptmenü da, ohne dass dahinter eine Partie wartet?
+func _is_idle() -> bool:
+	return _hud.menu.visible and not _hud.menu.can_resume and not _running and not _hud.results.visible
+
+
+## Hinter dem Hauptmenü wird gekämpft. Im Editor nicht, der braucht die Rechenzeit selbst.
+func _advance_menu_battle(delta: float) -> void:
+	# Das Standbild ist ein angehaltenes Gefecht. Bei geschlossenem Vorhang läuft es weiter, bis etwas zu sehen ist.
+	var is_still := not _settings.menu_battle and _menu_battle.curtain.color.a <= 0.0
+	if is_still or not MenuBattle.is_allowed or _hud.menu.editor.is_visible_in_tree():
+		_sounds.running = false
+		return
+	_menu_battle.is_held = not _hud.menu.is_home()
+	_menu_battle.director.shift = MENU_SHIFT
+	_settings.muffle(MENU_VOLUME)
+	_sounds.running = _menu_battle.is_playing()
+	_menu_battle.advance(delta)
 
 
 func _connect_online() -> void:
@@ -278,7 +352,7 @@ func _return_to_room() -> void:
 	_closing = -1.0
 	_online.is_playing = false
 	_set_running(false)
-	_hud.watch.hide()
+	_hud.show_field(false)
 	_hud.show_menu(GREETING)
 	_hud.menu.lobby.regroup()
 	_hud.menu.open_page(_hud.menu.lobby)
@@ -432,6 +506,22 @@ func _fill_scenario(terms: Dictionary) -> String:
 ## Baut alles für die Partie auf, die gerade in der Simulation liegt. `own` ist der Platz des Spielers oder
 ## -1, wenn er zuschaut.
 func _open(seats: Array[Dictionary], own: int) -> void:
+	_menu_battle.stop()
+	_menu_battle.has_match = true
+	_camera.stop_filming()
+	_settings.muffle(1.0)
+	_build(seats, own)
+	_fog.show()
+	_hud.show_field(true)
+	_hud.show_stores(_me != NOBODY)
+	if _watching:
+		_hud.watch.open(_simulation.is_replay(), _faction_titles(), own)
+	_set_running(true)
+	_update_interface()
+
+
+## Stellt die Welt so dar, wie sie in der Simulation gerade ist, und blickt auf die Basis des Spielers.
+func _build(seats: Array[Dictionary], own: int) -> void:
 	Sides.begin(seats, own)
 	var players := _simulation.players()
 	_factions.clear()
@@ -474,11 +564,6 @@ func _open(seats: Array[Dictionary], own: int) -> void:
 			break
 	# Etwas unterhalb der Mitte, dort stehen die Fahrzeuge vor dem Tor
 	_camera.look_at_point(Vector3(home.x, 0.0, home.y + 14.0), 0.0)
-	_hud.show_stores(_me != NOBODY)
-	if _watching:
-		_hud.watch.open(_simulation.is_replay(), _faction_titles(), own)
-	_set_running(true)
-	_update_interface()
 
 
 func _faction_titles() -> PackedStringArray:
@@ -584,7 +669,7 @@ func _leave() -> void:
 	_keep_record()
 	_is_over = true
 	_set_running(false)
-	_hud.watch.hide()
+	_hud.show_field(false)
 	_hud.show_menu(GREETING)
 
 
@@ -608,6 +693,13 @@ func _process(delta: float) -> void:
 			return
 	if _seek >= 0:
 		_catch_up()
+		return
+	if _intro.visible:
+		_sounds.running = true
+		_intro.advance(delta)
+		return
+	if _is_idle() and not is_shared:
+		_advance_menu_battle(delta)
 		return
 	# Mit anderen Menschen geht die Partie auch weiter, während jemand im Menü blättert.
 	if not _running and not is_shared:
