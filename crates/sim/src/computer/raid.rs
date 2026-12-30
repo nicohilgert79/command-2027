@@ -86,7 +86,7 @@ impl<'a> Turn<'a> {
         let limit = if truck.is_some() { WORTH_IT } else { TOO_MANY };
         let is_caught = self.opposition(first.pos, WATCH) * 100 > worth * limit;
         if is_caught || self.view.tick() >= raid.until || !self.can_grow() {
-            let home = self.gathering_place();
+            let home = self.gathering_place;
             self.order_move(raid.units.clone(), home, false);
             return false;
         }
@@ -116,7 +116,7 @@ impl<'a> Turn<'a> {
                 self.order_move(raid.units.clone(), goal, false);
                 return true;
             }
-            let home = self.gathering_place();
+            let home = self.gathering_place;
             self.order_move(raid.units.clone(), home, false);
             return false;
         };

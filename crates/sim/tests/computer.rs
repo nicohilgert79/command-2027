@@ -5,9 +5,12 @@ mod common;
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use common::{by, set_count, units_of, with_role, world_with};
+use common::{by, set_count, units_of, with_role, world_on, world_with};
 use rts_sim::rules::{Faction, Role};
-use rts_sim::{Command, Computer, Difficulty, Focus, Opponent, PlayerId, Stance, Strategy, World};
+use rts_sim::world::Unit;
+use rts_sim::{
+    Command, Computer, Difficulty, Focus, Fx, Opponent, PlayerId, Stance, Strategy, World,
+};
 
 const MINUTE: u32 = 60 * rts_sim::TICKS_PER_SECOND;
 
@@ -94,6 +97,56 @@ fn only_the_strongest_opponent_gets_more_supplies_than_a_human() {
             };
         assert_eq!(first_delivery(level), fair * share / 100, "{level:?}");
     }
+}
+
+/// Die Truppe wartet vor der Basis und nicht in den Gassen zwischen den Gebäuden, durch die neue Fahrzeuge
+/// hinausmüssen.
+#[test]
+fn army_waits_outside_the_base() {
+    let (mut waiting, mut inside) = (0, 0);
+    for seed in 0..4 {
+        let mut rallies = BTreeMap::new();
+        let mut world = world_with(|s| s.seed = seed);
+        let mut computers = [0, 1].map(|p| computer(p, Difficulty::Hard));
+        for tick in 0..6 * MINUTE {
+            let commands = computers.iter_mut().flat_map(|c| c.commands(&world));
+            let commands: Vec<_> = commands.collect();
+            for command in &commands {
+                if let Command::Rally { structure, .. } = command.command {
+                    *rallies.entry(structure).or_insert(0) += 1;
+                }
+            }
+            world.step(&commands);
+            if tick < 3 * MINUTE || tick % 150 != 0 {
+                continue;
+            }
+            let is_tank = |u: &&Unit| world.rules().units[u.kind].role == Role::MainBattleTank;
+            for tank in world.units().iter().filter(is_tank) {
+                if tank.destination() != tank.pos {
+                    continue;
+                }
+                let near = world.structures().iter().filter(|s| {
+                    let kind = &world.rules().structures[s.kind];
+                    // Zwischen Bunkern und Stellungen darf er stehen, die gehören an die Front.
+                    let is_base =
+                        kind.form.is_building() && kind.armament.is_none() && kind.garrison == 0;
+                    is_base && s.area.is_within(tank.pos, Fx::from_num(12))
+                });
+                waiting += 1;
+                inside += usize::from(near.count() >= 2);
+            }
+        }
+        // Sonst führe die Truppe zwischen zwei gleich guten Plätzen hin und her.
+        assert!(
+            rallies.values().all(|count| *count <= 3),
+            "der Sammelplatz springt: {rallies:?}"
+        );
+    }
+    assert!(waiting > 500, "nur {waiting} wartende Panzer gezählt");
+    assert!(
+        inside * 10 <= waiting,
+        "{inside} von {waiting} Panzern stehen zwischen Gebäuden"
+    );
 }
 
 /// Ein Störtrupp greift an, lange bevor die erste Welle losfährt, und sein Ziel ist der Nachschub.
@@ -249,6 +302,13 @@ fn easy_opponent_leaves_time_to_settle_in() {
 
 /// Partien je Vergleich zweier Schwierigkeitsgrade
 const MATCHES: usize = 40;
+/// Karten, auf denen verglichen wird. Auf einer allein hinge das Ergebnis zu sehr von ihrer Eigenart ab.
+const MAPS: [&str; 4] = [
+    include_str!("../../../game/data/maps/flusstal.txt"),
+    include_str!("../../../game/data/maps/raffinerie.txt"),
+    include_str!("../../../game/data/maps/wadi.txt"),
+    include_str!("../../../game/data/maps/alpenpass.txt"),
+];
 
 /// Eine einzelne Partie kann auch der Schwächere gewinnen, die meisten aber nicht. Gespielt wird mit
 /// jeder Fraktion und zufälliger Spielweise. Über Hunderte von Partien und viele Karten gemessen gewinnt der
@@ -259,7 +319,8 @@ fn harder_opponent_wins_most_matches() {
         let wins = |number: usize| {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
             let faction = Faction::ALL[number / 2 % Faction::ALL.len()];
-            let mut world = world_with(|s| {
+            // Jede Karte kommt mit jeder Fraktion und beiden Startplätzen vor.
+            let mut world = world_on(MAPS[number / 10 % MAPS.len()], |s| {
                 s.players.fill(faction);
                 s.seed += number as u64;
             });

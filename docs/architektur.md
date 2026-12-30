@@ -567,7 +567,15 @@ Je nach Stufe betreibt er bis zu einen, zwei oder vier Fördertürme, schließt 
 und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
 Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
 
-Auf „Mittel“ und „Schwer“ baut er eine Werkstatt an seinem Sammelplatz und zieht angeschlagene Einheiten aus dem
+Seine Truppe wartet 45 m vor der Basis auf den nächsten Angriff, aber nicht unbedingt auf der geraden Linie zum Gegner:
+`pick_gathering_place` vergleicht fünf Richtungen bis 60 Grad zur Seite und nimmt die, in der die wenigsten eigenen
+Gebäude stehen. Sonst parken Panzer in den Gassen, und neue kommen nicht aus der Fabrik. Plätze, die von der Kartenmitte
+weg liegen, scheiden aus: Bei mehreren Gegnern liegt der nächste oft schon seitlich, und noch weiter zur Seite stünde die
+Truppe hinter der Basis. An einem gewählten Platz hält er fest, bis ein anderer deutlich freier ist, und wer trotzdem in
+einer Gasse steht, wird nachgeholt. Weiter hinaus geht es nicht: Schon bei 75 m stehen sich auf kleinen Karten beide Truppen so nah gegenüber, dass sie sich einzeln aufreiben,
+statt gesammelt anzugreifen. Bunker, Gräben und Werkstatt bleiben an der Front (`front`), also geradeaus.
+
+Auf „Mittel“ und „Schwer“ baut er eine Werkstatt an der Front und zieht angeschlagene Einheiten aus dem
 Gefecht dorthin oder zum Lazarett zurück (`computer/care.rs`). Welche Ausbauten er kauft, richtet sich nach seiner Lage
 (`computer/annex.rs`): ein Fließband nur mit reichlich Nachschub, einen Gefechtsstand nur mit Schlägen, einen Hangar nur,
 wenn der Flugplatz schon beschossen wurde, sonst dort die Wartungshalle. Fehlt Strom,

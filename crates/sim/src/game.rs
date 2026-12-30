@@ -20,7 +20,7 @@ use crate::world::{PlayerCommand, PlayerId, TICKS_PER_SECOND, World};
 
 /// Erhöhen, sobald sich der Aufbau des Zustands oder das Verhalten der Simulation ändert. Ältere
 /// Spielstände lassen sich danach nicht mehr laden.
-const FORMAT: u32 = 5;
+const FORMAT: u32 = 6;
 /// Damit beginnt jede Datei.
 const MAGIC: [u8; 4] = *b"C2KG";
 /// In diesem Abstand merkt sich [`Marks`] zu Beginn den Stand. Dazwischen rechnet eine Wiederholung in einem

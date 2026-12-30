@@ -23,7 +23,7 @@ impl<'a> Turn<'a> {
     /// Schickt Trupps aus der Reserve in leere Häuser an der Front, zuerst in die großen. Wer
     /// unterwegs ist, gehört nicht mehr zur Reserve.
     pub(super) fn man_houses(&mut self, reserve: &mut Vec<&'a Unit>) {
-        let front = self.gathering_place();
+        let front = self.gathering_place;
         let mut free = self.style.bunkers;
         for house in self.view.houses() {
             if house.holder != Some(self.player) {

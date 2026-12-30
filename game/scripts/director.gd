@@ -149,7 +149,7 @@ func _obstacles(at: Vector3) -> float:
 	return 0.0
 
 
-## Das eindrucksvollste Fahrzeug für eine Nahaufnahme: Es fährt, ist schwer und nicht weit vom Geschehen.
+## Das eindrucksvollste Fahrzeug für eine Nahaufnahme: Es fährt frei, ist schwer und nicht weit vom Geschehen.
 func find_vehicle(near: Vector2) -> VehicleView:
 	return _find(near, func(vehicle: VehicleView) -> float:
 		if vehicle.type.flies or vehicle.type.infantry or vehicle.aboard:
@@ -160,7 +160,19 @@ func find_vehicle(near: Vector2) -> VehicleView:
 			if structure.position.distance_to(vehicle.position) < 36.0:
 				weight -= 90.0
 				break
+		# Im Gedränge schieben sich Panzer aneinander vorbei, das sieht nach Stau aus.
+		weight -= 30.0 * mini(count_near(vehicle, 13.0), 4)
 		return weight + minf(vehicle.speed, 8.0) * 14.0 - (30.0 if battlefield.forest.is_wooded(vehicle.position) else 0.0))
+
+
+## So viele andere Fahrzeuge am Boden sind näher als `radius`.
+func count_near(vehicle: VehicleView, radius: float) -> int:
+	var count := 0
+	for other: VehicleView in world.vehicles.values():
+		var is_car: bool = not other.type.flies and not other.type.infantry and not other.aboard
+		if other != vehicle and is_car and other.position.distance_to(vehicle.position) < radius:
+			count += 1
+	return count
 
 
 ## Ein Luftfahrzeug, das gerade fliegt, am liebsten ein Jet oder Kampfhubschrauber

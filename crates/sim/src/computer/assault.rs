@@ -57,7 +57,7 @@ impl<'a> Turn<'a> {
     /// Stellt die Einheiten zu einem Angriff auf, der sich vor dem Ziel sammelt. Nichts, wenn der Weg dafür zu
     /// kurz ist.
     pub(super) fn form_column(&self, units: &[&Unit], goal: Vec2) -> Option<Column> {
-        let from = self.gathering_place();
+        let from = self.gathering_place;
         let path = self.view.find_path(from, goal);
         let known: Vec<&Structure> = self.enemy_structures().collect();
         let standoff = STANDOFF;

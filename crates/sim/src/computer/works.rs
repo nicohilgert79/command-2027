@@ -8,14 +8,14 @@ use crate::num::{Fx, Vec2};
 use crate::rules::{Form, StructureType};
 use crate::world::{Command, EntityId, Order, Structure, Unit};
 
-/// So weit vor dem Sammelplatz verläuft der Graben, und so weit reicht er nach beiden Seiten.
+/// So weit vor der Front verläuft der Graben, und so weit reicht er nach beiden Seiten.
 const TRENCH_AHEAD: i32 = 12;
 const TRENCH_HALF: i32 = 20;
 /// Die Sperren stehen davor und lassen in der Mitte eine Gasse für die eigenen Fahrzeuge.
 const BARRIER_AHEAD: i32 = 30;
 const BARRIER_FROM: i32 = 16;
 const BARRIER_TO: i32 = 32;
-/// Das erste Minenfeld liegt so weit vor dem Sammelplatz am Weg zum Gegner, jedes weitere noch
+/// Das erste Minenfeld liegt so weit vor der Front am Weg zum Gegner, jedes weitere noch
 /// einmal so viel weiter draußen.
 const FIRST_MINES: i32 = 48;
 const MINES_APART: i32 = 26;
@@ -59,7 +59,7 @@ impl<'a> Turn<'a> {
     /// Baut die Front aus, sobald die Truppe groß genug ist.
     pub(super) fn dig_in(&mut self) -> Option<()> {
         let strength = self.strength(self.army().into_iter());
-        let front = self.gathering_place();
+        let front = self.front();
         let is_bunker = |t: &StructureType| t.garrison > 0;
         let bunkers = self.structures(is_bunker).len();
         if bunkers < self.style.bunkers && strength >= 5 + 5 * bunkers {
@@ -205,7 +205,7 @@ impl<'a> Turn<'a> {
             return Some(());
         };
         let enemy = self.enemy_direction();
-        let front = self.gathering_place();
+        let front = self.front();
         let path = self.view.find_path(front, enemy);
         let distance = Fx::from_num(FIRST_MINES + index * MINES_APART);
         let Some(at) = along(front, &path, distance) else {

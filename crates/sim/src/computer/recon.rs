@@ -84,7 +84,7 @@ impl<'a> Turn<'a> {
     /// Weist allen, die gerade nichts zu tun haben, ihren Posten zu. `lead` ist die Spitze des
     /// Angriffs, `explorer` das Fahrzeug, das gerade die Karte erkundet.
     pub(super) fn post_scouts(&mut self, lead: Option<Vec2>, explorer: Option<EntityId>) {
-        let front = self.gathering_place();
+        let front = self.gathering_place;
         let home = self.home;
         let towards = |share: i32| home + (front - home) * (Fx::from_num(share) / 100);
         let ahead = self.enemy_direction() - home;

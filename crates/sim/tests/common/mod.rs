@@ -34,9 +34,14 @@ pub fn scenario() -> Scenario {
 }
 
 pub fn world_with(change: impl FnOnce(&mut Scenario)) -> World {
+    world_on(MAP, change)
+}
+
+/// Dasselbe auf einer anderen Karte
+pub fn world_on(map: &str, change: impl FnOnce(&mut Scenario)) -> World {
     let mut scenario = scenario();
     change(&mut scenario);
-    let map = Map::from_text(MAP).unwrap();
+    let map = Map::from_text(map).unwrap();
     World::new(Arc::new(rules()), map, &scenario).unwrap()
 }
 

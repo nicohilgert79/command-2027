@@ -49,7 +49,7 @@ impl<'a> Turn<'a> {
         self.build(is_centre, self.home, |_| Fx::ZERO)
     }
 
-    /// Werkstatt am Sammelplatz
+    /// Werkstatt an der Front
     pub(super) fn provide_care(&mut self) -> Option<()> {
         let strength = self.strength(self.army().into_iter());
         let is_workshop =
@@ -58,7 +58,7 @@ impl<'a> Turn<'a> {
             && strength >= ARMY_FOR_WORKSHOP
             && self.structures(is_workshop).is_empty()
         {
-            self.build_with_power(is_workshop, self.gathering_place(), WORKSHOP_RESERVE)?;
+            self.build_with_power(is_workshop, self.front(), WORKSHOP_RESERVE)?;
         }
         Some(())
     }

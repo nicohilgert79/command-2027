@@ -20,7 +20,7 @@ const URGENT_PROJECT: u32 = 7;
 const RESCUE: u32 = 3;
 /// Mit weniger Trefferpunkten (in Prozent) nebelt sich ein, wer gerade beschossen wird.
 const SMOKE_BELOW: i32 = 60;
-/// Attrappen stehen so weit vor dem Sammelplatz und so weit neben der Gasse für die eigenen Fahrzeuge.
+/// Attrappen stehen so weit vor der Front und so weit neben der Gasse für die eigenen Fahrzeuge.
 const DECOYS_AHEAD: i32 = 22;
 const DECOYS_ASIDE: i32 = 24;
 const DECOYS_APART: i32 = 14;

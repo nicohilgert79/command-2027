@@ -58,8 +58,25 @@ const GIFT_INTERVAL: u32 = 15 * TICKS_PER_SECOND;
 const SERVICE_RADIUS: Fx = Fx::const_from_int(80);
 /// So nah an gegnerischen Gebäuden wird kein Nachschubzentrum gebaut.
 const ENEMY_RADIUS: Fx = Fx::const_from_int(100);
-/// Abstand des Sammelplatzes von der Basis in Richtung Gegner.
+/// Abstand der Front und des Sammelplatzes vom Startplatz. Weiter draußen stünden sich auf kleinen Karten zwei
+/// Truppen so nah gegenüber, dass sie sich einzeln aufrieben, statt gesammelt anzugreifen.
 const GATHER_DISTANCE: Fx = Fx::const_from_int(45);
+/// So weit um den Sammelplatz soll kein eigenes Gebäude stehen, sonst versperrt die Truppe neuen Fahrzeugen die
+/// Gassen.
+const GATHER_ROOM: Fx = Fx::const_from_int(30);
+/// Richtungen, in denen er den Sammelplatz sucht: geradeaus zum Gegner, dann 30 und 60 Grad zur Seite. Längs und
+/// quer, in Prozent.
+const GATHER_WAYS: [(i32, i32); 5] = [(100, 0), (87, 50), (87, -50), (50, 87), (50, -87)];
+/// Er bleibt bei seinem Sammelplatz, bis ein anderer um so viele Gebäude freier ist oder die Front weiter weg
+/// liegt. Sonst führe die Truppe zwischen zwei gleich guten hin und her.
+const GATHER_INERTIA: usize = 2;
+const GATHER_REACH: Fx = Fx::const_from_int(60);
+/// Länger darf der Weg von der Basis dorthin nicht sein, etwa um einen See herum.
+const GATHER_DETOUR: Fx = Fx::const_from_int(90);
+/// Wer so nah an zwei Gebäuden zugleich steht, versperrt eine Gasse.
+const LANE: Fx = Fx::const_from_int(12);
+/// Hat sich der Sammelplatz weiter verschoben, bekommen auch die Fabriken den neuen.
+const RALLY_SLACK: Fx = Fx::const_from_int(6);
 /// Wer weiter vom Sammelplatz entfernt untätig herumsteht, wird zurückgeholt.
 const GATHER_RADIUS: Fx = Fx::const_from_int(40);
 /// So viele Ticks wartet er darauf, dass seine Truppe noch wächst.
@@ -144,6 +161,8 @@ pub struct Computer {
     history: Vec<(u32, Strategy)>,
     /// Wo die Partie begann. Hier entsteht auch eine verlorene Basis neu.
     home: Option<Vec2>,
+    /// Dort wartet die Truppe gerade.
+    gathering_place: Option<Vec2>,
     /// Ausgelost zu Beginn: wohin er sich wendet, wenn zwei Orte gleich gut sind
     luck: u64,
     lookouts: Vec<Lookout>,
@@ -193,6 +212,7 @@ impl Computer {
             style: level.style().with(strategy.stance),
             history: vec![(0, strategy)],
             home: None,
+            gathering_place: None,
             luck: 0,
             lookouts: Vec::new(),
             scout: None,
@@ -291,6 +311,8 @@ impl Computer {
         turn.focus = self.strategy.focus;
         turn.threats = self.threats;
         turn.luck = self.luck;
+        turn.gathering_place = turn.pick_gathering_place(self.gathering_place);
+        self.gathering_place = Some(turn.gathering_place);
         turn.rival = turn.pick_rival(self.last_wave);
         turn.orders = std::mem::take(&mut self.orders);
         turn.surveys = std::mem::take(&mut self.surveys);
@@ -348,9 +370,10 @@ impl Computer {
     }
 
     fn command_army(&mut self, turn: &mut Turn) {
-        let gathering_place = turn.gathering_place();
+        let gathering_place = turn.gathering_place;
         for factory in turn.structures(makes_army) {
-            if factory.rally.is_none() {
+            let is_current = |at: Vec2| at.is_within(gathering_place, RALLY_SLACK);
+            if !factory.rally.is_some_and(is_current) {
                 turn.commands.push(Command::Rally {
                     structure: factory.id,
                     to: gathering_place,
@@ -408,7 +431,7 @@ impl Computer {
             self.last_wave = turn.view.tick();
             self.ledger.get_or_insert_with(|| Ledger::open(turn));
             turn.rival = turn.pick_rival(self.last_wave);
-            let goal = turn.target(turn.gathering_place());
+            let goal = turn.target(turn.gathering_place);
             let goal = goal.filter(|_| turn.style.gathers && turn.can_grow());
             self.column = goal.and_then(|goal| turn.form_column(&reserve, goal));
             if self.column.is_none() {
@@ -417,9 +440,13 @@ impl Computer {
         } else {
             turn.man_works(&mut reserve);
             turn.man_houses(&mut reserve);
-            let strays = reserve
-                .iter()
-                .filter(|u| is_idle(u) && !u.pos.is_within(gathering_place, GATHER_RADIUS));
+            let lanes = turn.structures(is_base);
+            let is_stray = |at: Vec2| {
+                let near = lanes.iter().filter(|s| s.area.is_within(at, LANE));
+                let blocks = !at.is_within(gathering_place, GATHER_ROOM / 2) && near.count() >= 2;
+                blocks || !at.is_within(gathering_place, GATHER_RADIUS)
+            };
+            let strays = reserve.iter().filter(|u| is_idle(u) && is_stray(u.pos));
             let units: Vec<EntityId> = strays.map(|u| u.id).collect();
             turn.order_move(units, gathering_place, false);
         }
@@ -438,7 +465,7 @@ impl Computer {
         turn.dismount(&marching);
         let lead = turn.lead(&attackers);
         if lead.is_some_and(|lead| turn.can_grow() && turn.is_outmatched(&attackers, lead)) {
-            let home = turn.gathering_place();
+            let home = turn.gathering_place;
             turn.order_move(std::mem::take(&mut self.attackers), home, false);
             attackers.clear();
         }
@@ -547,6 +574,11 @@ impl Computer {
     }
 }
 
+/// Gehört es zur Basis und nicht zu den Stellungen davor?
+fn is_base(structure: &StructureType) -> bool {
+    structure.armament.is_none() && structure.garrison == 0
+}
+
 /// Entstehen in dem Gebäude Kampfeinheiten?
 fn makes_army(structure: &StructureType) -> bool {
     ARMY.iter().any(|role| structure.produces.contains(role))
@@ -572,6 +604,8 @@ struct Turn<'a> {
     orders: Orders,
     surveys: Surveys,
     luck: u64,
+    /// Dort wartet die Truppe auf den nächsten Angriff.
+    gathering_place: Vec2,
     /// Wen die laufende Angriffswelle trifft, wenn es mehrere Gegner gibt
     rival: Option<PlayerId>,
     commands: Vec<Command>,
@@ -604,6 +638,7 @@ impl<'a> Turn<'a> {
             orders: Orders::new(),
             surveys: Surveys::new(),
             luck: 0,
+            gathering_place: home,
             rival: None,
             commands: Vec::new(),
         }
@@ -1106,7 +1141,7 @@ impl<'a> Turn<'a> {
     /// Stellungen auf der Seite des Gegners.
     fn fortify(&mut self) -> Option<()> {
         let strength = self.strength(self.army().into_iter());
-        let front = self.gathering_place();
+        let front = self.front();
         let against_air = if self.threats.air {
             self.style.posts
         } else {
@@ -1473,9 +1508,60 @@ impl<'a> Turn<'a> {
 
     // --- Kampf ---
 
-    /// Sammelplatz vor der Basis auf der Seite des Gegners. Solange von ihm nichts zu sehen war,
-    /// ist das die Richtung seines Startplatzes.
-    fn gathering_place(&self) -> Vec2 {
+    /// Dort wartet die Truppe: so weit vor der Basis wie die Front, aber zu der Seite hin, auf der die wenigsten
+    /// eigenen Gebäude stehen. `last` ist der bisherige Platz.
+    fn pick_gathering_place(&self, last: Option<Vec2>) -> Vec2 {
+        let front = self.front();
+        let way = front - self.home;
+        // Welche Seite bei Gleichstand gilt, ist ausgelost, siehe `dig_in`.
+        let side = if self.luck & 8 == 0 { 1 } else { -1 };
+        let share = |percent: i32| Fx::from_num(percent) / 100;
+        let places = GATHER_WAYS.map(|(ahead, aside)| {
+            self.home + way * share(ahead) + way.perp() * share(aside * side)
+        });
+        let own = self.structures(is_base);
+        let crowd = |at: Vec2| {
+            let near = own.iter().filter(|s| s.area.is_within(at, GATHER_ROOM));
+            near.count()
+        };
+        // Bei mehreren Gegnern liegt der nächste oft schon seitlich. Noch weiter zur Seite stünde die Truppe dann
+        // hinter der Basis.
+        let inward = self.view.centre() - self.home;
+        let is_ahead = |at: Vec2| {
+            let off = at - self.home;
+            at == front || off.x * inward.x + off.y * inward.y >= 0
+        };
+        let places = places.into_iter().filter(|at| is_ahead(*at));
+        let mut places: Vec<_> = places.map(|at| (crowd(at), at)).collect();
+        places.sort_by_key(|(crowd, _)| *crowd);
+        let is_fine = |at: &Vec2| {
+            at.is_within(front, GATHER_REACH) && crowd(*at) < places[0].0 + GATHER_INERTIA
+        };
+        if let Some(last) = last.filter(is_fine) {
+            return last;
+        }
+        let mut places = places.into_iter().map(|(_, at)| at);
+        places.find(|at| self.is_near_by_road(*at)).unwrap_or(front)
+    }
+
+    /// Kommt man von der Basis ohne weiten Umweg genau dorthin?
+    fn is_near_by_road(&self, at: Vec2) -> bool {
+        let path = self.view.find_path(self.home, at);
+        let arrives = path
+            .first()
+            .is_some_and(|end| end.is_within(at, Fx::from_num(CELL_SIZE)));
+        let mut from = self.home;
+        let mut length = Fx::ZERO;
+        for next in path.iter().rev() {
+            length += (*next - from).length();
+            from = *next;
+        }
+        arrives && length <= GATHER_DETOUR
+    }
+
+    /// Hier verlaufen Graben und Sperren, hier stehen Bunker und Werkstatt: vor der Basis auf der Seite des
+    /// Gegners. Solange von ihm nichts zu sehen war, ist das die Richtung seines Startplatzes.
+    fn front(&self) -> Vec2 {
         let way = self.enemy_direction() - self.home;
         let distance = way.length().max(GATHER_DISTANCE);
         self.home + way / distance * GATHER_DISTANCE

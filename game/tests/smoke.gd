@@ -1801,6 +1801,7 @@ func _test_intro() -> void:
 	var blind := 0
 	var rests := 0
 	var crowd := -1
+	var jostle := 0
 	for i in 4000:
 		var was_showing := intro._stage == Intro.Stage.SHOWING
 		var letters := maxf(intro._year.modulate.a, intro._text.modulate.a)
@@ -1813,6 +1814,8 @@ func _test_intro() -> void:
 		if intro._stage == Intro.Stage.SHOWING and intro.visible:
 			if intro._scene == shots.size():
 				shots.append(battle.director._shot)
+				if battle.director._shot == Director.Shot.TRACK and battle.director._subject is VehicleView:
+					jostle = maxi(jostle, battle.director.count_near(battle.director._subject, 9.0))
 			var at := camera.camera.global_position
 			blind += int(at.y < _main._battlefield.terrain.at(at.x, at.z) + 1.0)
 		if not intro.visible:
@@ -1820,6 +1823,7 @@ func _test_intro() -> void:
 	_check(shots.size() == Intro.SCENES.size() and blind == 0, "alle Einstellungen laufen, und die Kamera bleibt über dem Boden: %s" % [shots])
 	_check(rests == 0, "vor jedem Schnitt ist die Schrift ganz verschwunden (%d Reste)" % rests)
 	_check(crowd in range(5), "in der ersten Einstellung staut sich niemand (%d dicht an dicht)" % crowd)
+	_check(jostle <= 2, "wen die Kamera begleitet, der fährt frei (%d dicht daneben)" % jostle)
 	_check(not intro.visible and hud.visible and hud.menu.is_home(), "danach steht das Hauptmenü da")
 	_check(battle.is_playing() and _world.vehicles.size() > 0 and not hud.minimap.visible, "dahinter geht das Gefecht ohne Übersichtskarte weiter")
 	var tick := _simulation.tick()
