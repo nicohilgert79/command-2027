@@ -22,7 +22,7 @@ const SITE_RADIUS: Fx = Fx::const_from_int(120);
 /// Längste Warteschlange eines Gebäudes.
 pub const MAX_QUEUE: usize = 9;
 /// Ein Pionier braucht so lange, um ein fast zerstörtes Gebäude instand zu setzen.
-const REPAIR_TICKS: i32 = 60 * TICKS_PER_SECOND as i32;
+pub(super) const REPAIR_TICKS: i32 = 60 * TICKS_PER_SECOND as i32;
 /// Erlös beim Verkauf in Prozent des Preises. Ein Baustopp bringt alles zurück. Schäden mindern beides.
 pub(super) const SELL_PERCENT: u32 = 50;
 /// So weit um seinen Posten sucht ein Pionier mit Auto-Reparatur nach Schäden.
@@ -312,6 +312,7 @@ impl World {
                 continue;
             };
             let Some(index) = self.structure_index(structure) else {
+                self.work_on_landmark(i, structure);
                 continue;
             };
             let site = &self.structures[index];
@@ -344,14 +345,14 @@ impl World {
     }
 
     /// Gebäude, an dem die Einheit gerade baut oder ausbessert
-    pub fn toils_at(&self, unit: &Unit) -> Option<&Structure> {
+    pub fn toils_at(&self, unit: &Unit) -> Option<EntityId> {
         let Order::Work { structure, .. } = unit.order else {
             return None;
         };
-        let site = self.structure(structure)?;
-        let place = Place::Area(site.area);
+        let site = self.structure(structure).map(|s| s.area);
+        let place = Place::Area(site.or_else(|| Some(self.landmark(structure)?.area))?);
         unit.has_reached(&self.rules, &self.map, place, REACH)
-            .then_some(site)
+            .then_some(structure)
     }
 
     pub(super) fn enqueue(&mut self, player: PlayerId, structure: EntityId, kind: usize) {

@@ -224,14 +224,20 @@ und ist von weitem zu erkennen.
 **Zivile Gebäude:** Auf jeder Karte stehen Gebäude, die niemandem gehören. Ein Trupp, der zehn Sekunden lang
 ungestört danebensteht, besetzt sie: anwählen und mit rechts auf das Gebäude klicken. Fahrzeuge können das nicht, sie
 verhindern es aber, solange sie in der Nähe sind. Das Gebäude bleibt deins, bis ein anderer Trupp es übernimmt.
-Zerstören kann es niemand. Die Karte zeigt sie als Rauten, und die Fahne am Mast verrät den Besitzer.
+Die Karte zeigt sie als Rauten, und die Fahne am Mast verrät den Besitzer.
 
-| Gebäude | Nutzen |
-|---|---|
-| Krankenhaus | Bringt gefallene Soldaten im Umkreis von 70 m zu ihrem Trupp zurück |
-| Funkturm | Sieht 112 m weit und erkennt Fluggeräte im Umkreis von 260 m |
-| Raffinerie | 100 Nachschub alle 20 Sekunden |
-| Bahnhof | Ein Güterzug bringt alle zwei Minuten 900 Nachschub |
+| Gebäude | Nutzen | Trefferpunkte | Wiederaufbau |
+|---|---|---|---|
+| Krankenhaus | Bringt gefallene Soldaten im Umkreis von 70 m zu ihrem Trupp zurück | 2.600 | 800 |
+| Funkturm | Sieht 112 m weit und erkennt Fluggeräte im Umkreis von 260 m | 1.400 | 600 |
+| Raffinerie | 100 Nachschub alle 20 Sekunden | 2.400 | 1.000 |
+| Bahnhof | Ein Güterzug bringt alle zwei Minuten 900 Nachschub | 3.000 | 1.000 |
+
+Von selbst schießt niemand auf ein ziviles Gebäude. Hält es der Gegner, greifen es Fahrzeuge und Flugzeuge nach einem
+Rechtsklick an. Ist ein Trupp dabei, besetzt er es lieber, dann hilft ein Angriffsmarsch darauf. Eines, das niemandem gehört,
+lässt sich mit Strg und Klick beschießen. Schäden bessern Pioniere kostenlos aus. Zerstört bleibt eine Ruine, die nichts mehr
+bringt und die niemand besetzen kann, bis Pioniere sie gegen Nachschub wieder aufbauen. Danach gehört sie niemandem.
+Eine zerstörte Raffinerie brennt 40 Sekunden lang und beschädigt alles, was näher als 14 Meter danebensteht.
 
 **Ränge:** Wer Gegner zerstört, sammelt Erfahrung. Hat eine Einheit so viel zerstört, wie sie selbst gekostet hat,
 ist sie „Erfahren“, später „Veteran“ und „Elite“. Sie trifft besser und schießt schneller, Elite hält auch mehr aus und
@@ -423,7 +429,7 @@ Karten entstehen am einfachsten im Karten-Editor. Es sind Textdateien in `game/d
 `#` Fels, `f` Wald, `^` Hügel, `=` Straße, `:` weicher Boden, `$` Nachschublager (`%`, wenn es hochkant steht), `o` Ölfeld,
 `1` bis `8` Startplätze. In Ortschaften stehen `h` für Wohnhäuser und `H` für Wohnblocks (je 3 × 3 Zeichen eines), `R`
 und `T` für Rathaus und Tankstelle, `P` für Parkplätze und `g` für Gleise. `K`, `F`, `E` und `B` bezeichnen die Mitte von Krankenhaus,
-Funkturm, Raffinerie und Bahnhof. Größe und Nutzen dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
+Funkturm, Raffinerie und Bahnhof. Größe, Nutzen und Trefferpunkte dieser zivilen Gebäude stehen in `game/data/landmarks.ron`,
 was Häuser aushalten, in `houses.ron`. Wo ein Gebäude Schüsse aufhält, zeigt dort sein Muster `bulk`.
 Darüber stehen Name, Landschaft (`temperate`, `steppe`, `desert`, `arctic`, `coast`, `alpine`, `industrial`, `suburb`) und Beschreibung, siehe `flusstal.txt`.
 Neue Karten kommen außerdem in die Liste `MAPS` in `game/scripts/landscapes.gd`.

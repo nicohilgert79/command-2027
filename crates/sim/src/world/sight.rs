@@ -7,8 +7,8 @@ use super::pilots::CAMERA_SIGHT;
 use super::recon::Trace;
 use super::{
     Barrier, Contact, Depot, Disclosure, EntityId, Hold, House, Landmark, LinePlan, PipelinePlan,
-    PipelineProblem, Place, Player, PlayerId, Power, Refusal, Structure, Unit, World, find,
-    progress, recon,
+    PipelineProblem, Place, Player, PlayerId, Players, Power, Refusal, Structure, Unit, World, bit,
+    find, progress, recon,
 };
 use crate::cells::CellSet;
 use crate::map::{Area, CELL_SIZE, Cell, Costs, Facing, Map, Terrain, cell_at};
@@ -39,6 +39,8 @@ pub(super) struct Sight {
     depots: Vec<Depot>,
     /// Alle zivilen Gebäude. Wo sie stehen, ist bekannt, wer sie hält, nur so wie zuletzt gesehen.
     pub(super) landmarks: Vec<Landmark>,
+    /// Das eigene Team
+    ours: Players,
     /// Ebenso alle Häuser
     pub(super) houses: Vec<House>,
     /// Gerodete Zellen, die er gesehen hat, und solche, von denen er noch nichts weiß
@@ -65,6 +67,7 @@ impl Sight {
             structures: Vec::new(),
             depots: Vec::new(),
             landmarks: Vec::new(),
+            ours: 0,
             houses: Vec::new(),
             clearings: Vec::new(),
             unnoticed: Vec::new(),
@@ -116,7 +119,9 @@ impl Sight {
     /// erinnert er sich.
     pub(super) fn place_of(&self, contacts: &[Contact], target: EntityId) -> Option<Place> {
         let known = self.structures.iter().find(|s| s.id == target);
-        let known = known.map(|s| s.area).or_else(|| self.held_house(target));
+        let known = known.map(|s| s.area);
+        let known = known.or_else(|| self.held_house(target));
+        let known = known.or_else(|| self.held_landmark(target));
         known.map(Place::Area).or_else(|| {
             let contact = find(contacts, target)?;
             match contact.place {
@@ -135,6 +140,15 @@ impl Sight {
         let index = self.houses.binary_search_by_key(&id, |h| h.id).ok()?;
         let house = &self.houses[index];
         house.holder.map(|_| house.area)
+    }
+
+    /// Grundfläche dieses zivilen Gebäudes, wenn es ein Gegner hält, soweit bekannt, und es zerstörbar ist
+    pub(super) fn held_landmark(&self, id: EntityId) -> Option<Area> {
+        let index = self.landmarks.binary_search_by_key(&id, |l| l.id).ok()?;
+        let landmark = &self.landmarks[index];
+        let is_foe = |p| self.ours & bit(p) == 0;
+        let is_target = landmark.is_vulnerable() && landmark.holder.is_some_and(is_foe);
+        is_target.then_some(landmark.area)
     }
 
     /// Fremde Gebäude, so wie sie zuletzt aussahen.
@@ -195,6 +209,7 @@ impl World {
         for (index, sight) in sights.iter_mut().enumerate() {
             let is_ours = |player: PlayerId| teams.of(player) == index;
             let ours = teams.members_of(index);
+            sight.ours = ours;
             sight.visible.clear();
             sight.revealed.clear();
             let mut look = |at: Vec2, radius: i32| {

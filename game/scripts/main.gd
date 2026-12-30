@@ -762,10 +762,17 @@ func _process(delta: float) -> void:
 					_hud.add_income(event.supplies, _seconds())
 			"occupied":
 				_report_landmark(event)
+			"razed":
+				_report_ruin(event)
+			"restored":
+				_report_rebuilt(event)
 			"pipeline":
 				_report_pipeline(event)
 		_world.show_event(event)
 	_world.sync(_simulation, delta)
+	for landmark: LandmarkView in _world.landmarks.values():
+		if landmark.is_struck and landmark.player == _me and _me != NOBODY:
+			_sound_alarm("Dein besetztes Gebäude wird beschossen: %s" % landmark.type.name, "", landmark)
 	_hud.show_drone(_me, delta)
 	for id in produced:
 		if _world.vehicles.has(id):
@@ -1183,6 +1190,36 @@ func _report_landmark(event: Dictionary) -> void:
 		_speech.tell("enemy_captured")
 
 
+## Meldet ein zerstörtes ziviles Gebäude. Brennt es, warnt die Lage, wer eigene Leute danebenstehen hat.
+func _report_ruin(event: Dictionary) -> void:
+	var landmark: LandmarkView = _world.landmarks.get(event.landmark)
+	if not landmark:
+		return
+	var at := Vector2(landmark.position.x, landmark.position.z)
+	var title: String = landmark.type.name
+	if event.previous == _me and _me != NOBODY:
+		_hud.report(preload("res://assets/icons/lost.svg"), "%s zerstört" % title, at, Hud.BAD)
+		_tell("capture_ruined", "lost")
+	elif event.previous >= 0 and Sides.are_allied(event.previous, _me):
+		_hud.report(preload("res://assets/icons/lost.svg"), "Verbündete haben etwas verloren: %s" % title, at, Hud.BAD)
+	else:
+		_hud.report(preload("res://assets/icons/attack.svg"), "%s zerstört" % title, at)
+	if landmark.type.fire_seconds and _me != NOBODY:
+		var near := func(view: EntityView) -> bool: return view.player == _me and landmark.covers(view.position, landmark.type.fire_radius + 4.0)
+		if _world.vehicles.values().any(near) or _world.structures.values().any(near):
+			_hud.notify("Achtung, die %s brennt! Zieh deine Leute dort ab." % title)
+			_speech.tell("fire")
+
+
+func _report_rebuilt(event: Dictionary) -> void:
+	var landmark: LandmarkView = _world.landmarks.get(event.landmark)
+	if not landmark:
+		return
+	_hud.report(preload("res://assets/icons/work.svg"), "%s wieder aufgebaut" % landmark.type.name, Vector2(landmark.position.x, landmark.position.z))
+	if event.player == _me:
+		_tell("built", "done")
+
+
 func _report_donation(event: Dictionary) -> void:
 	var amount := Hud.format_number(event.supplies)
 	if event.to == _me:
@@ -1302,8 +1339,6 @@ func _warn(hit: int) -> void:
 	var own: VehicleView = _world.vehicles.get(hit)
 	if own and own.player == _me and own.type.armed and not own.is_decoy and not own.aboard:
 		_speech.call_in("hit", own)
-	if _simulation.tick() < _next_alarm:
-		return
 	var text := ""
 	var report := ""
 	var target: EntityView = null
@@ -1324,8 +1359,16 @@ func _warn(hit: int) -> void:
 		text = "Deine Pipeline wird angegriffen!"
 		report = "pipeline_attacked"
 	if target:
-		_hud.notify(text)
-		_sounds.signal_with("alarm")
+		_sound_alarm(text, report, target)
+
+
+## Schlägt Alarm, aber nicht dauernd. `report` ist die Meldung der Lage oder leer.
+func _sound_alarm(text: String, report: String, target: EntityView) -> void:
+	if _simulation.tick() < _next_alarm:
+		return
+	_hud.notify(text)
+	_sounds.signal_with("alarm")
+	if report:
 		_speech.tell(report)
-		_hud.minimap.alarm(Vector2(target.position.x, target.position.z))
-		_next_alarm = _simulation.tick() + ALARM_PAUSE
+	_hud.minimap.alarm(Vector2(target.position.x, target.position.z))
+	_next_alarm = _simulation.tick() + ALARM_PAUSE

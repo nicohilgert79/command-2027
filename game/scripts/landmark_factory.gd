@@ -10,7 +10,7 @@ const BLUE := Color(0.03, 0.13, 0.36)
 static var _models: Dictionary[String, Dictionary] = {}
 
 
-## Modell mit `body` und `pad`, `height`, `smoke` und `movers` wie bei `StructureFactory`, dazu `pole`,
+## Modell mit `body`, `pad`, `rubble` und `scaffold`, `height`, `smoke` und `movers` wie bei `StructureFactory`, dazu `pole`,
 ## der Fuß des Fahnenmasts, `sign` mit dem Schriftzug und `flare`, die Mündung einer Fackel. `size` ist
 ## die Grundfläche in Metern, `style` eine Bauweise aus `HouseFactory`.
 static func build(id: String, size: Vector2, style: String) -> Dictionary:
@@ -32,6 +32,8 @@ static func build(id: String, size: Vector2, style: String) -> Dictionary:
 	model.pad = pad.finish(materials)
 	model.height = site.height()
 	model.body = site.kit.finish(materials)
+	model.rubble = StructureFactory._debris(size).finish(materials)
+	model.scaffold = StructureFactory._scaffold(size, model.height).finish(materials)
 	model.smoke = site.smoke
 	model.movers = site.movers
 	_models[key] = model

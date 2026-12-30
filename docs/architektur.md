@@ -195,10 +195,16 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Bauform** (`Form`): Alles, was entsteht, ist ein `Structure`. Nur `Building` zählt als Gebäude, etwa für Sieg und
   Bilanz. Pipelines, Gräben und Minenfelder liegen flach und belegen keine Zellen.
 - **Zivile Gebäude** (`world/landmark.rs`, Zahlen in `landmarks.ron`) sind keine `Structure`, sondern eine eigene Liste:
-  Sie haben keine Trefferpunkte, zählen nicht für den Sieg und stehen von Anfang an auf der Karte. Besetzt wird mit
+  Sie zählen nicht für den Sieg und stehen von Anfang an auf der Karte. Besetzt wird mit
   einem Zähler, der nur läuft, solange allein Trupps einer Seite im Umkreis stehen. Lieferungen folgen einem Takt, der
   für alle gleich läuft, ein Wechsel des Besitzers setzt ihn nicht zurück. Den Besitzer zeigt die Sicht so, wie man ihn
   zuletzt gesehen hat. Wer ein Gebäude verliert, erfährt es immer.
+- **Ruinen** (`world/ruin.rs`): Zivile Gebäude mit `hit_points` nehmen Schaden wie Häuser, also durch Flächenwirkung und durch
+  Schüsse, die sonst nichts treffen, das eigene Feuer verschont eigene und verbündete. Ohne `hit_points` ist eines unzerstörbar.
+  Als Ziel eines Angriffsbefehls gilt nur, was nach Wissen des Spielers ein Gegner hält (`Sight::held_landmark`), und von selbst
+  zielt niemand darauf (`Contact::is_civil`). Wechselt der Besitzer, endet der Angriff von allein. Bei null entsteht ein `Ruin`: Die
+  Zellen bleiben gesperrt, damit sich kein Weg ändert, nur Schüsse gehen darüber hinweg. Der Wiederaufbau wird einmal bezahlt,
+  danach darf jeder Pionier daran arbeiten. `fire` in den Daten lässt die Ruine brennen (`World::burn`), das trifft alle, auch Gebäude.
 - **Kein Strom, keine Flugabwehr:** Bewaffnete Gebäude mit Strombedarf schießen bei Mangel nicht.
 
 ## Stellungskampf
@@ -462,7 +468,8 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   `HouseFactory` baut die Häuser in der Art der Landschaft, dazu Rathaus und Tankstelle. `Breakage` gibt ihnen
   dieselben Löcher, Ruß und Einstürze wie den Gebäuden der Spieler. Löcher, Ruß und Feuer sind
   Zierde, den Einsturz gibt die Simulation vor. Soldaten weichen den Mauern aus (`Town.outside`).
-- **Zivile Gebäude:** `LandmarkFactory` baut die vier Modelle, `LandmarkView` zieht die Fahne des Besitzers auf. `TrainView`
+- **Zivile Gebäude:** `LandmarkFactory` baut die vier Modelle, `LandmarkView` zieht die Fahne des Besitzers auf und lässt sie mit
+  `Breakage` einstürzen und wieder aus dem Schutt wachsen (`regrow`). Den Brand einer Raffinerie zeichnet `Effects.blaze`. `TrainView`
   fährt den Güterzug nach dem Fahrplan der Simulation, die selbst keinen Zug kennt: Er hupt und bremst vor Einheiten,
   die der Spieler sieht, und wartet, bis die Strecke frei ist. Der Nachschub kommt trotzdem pünktlich. `Town` verlängert die Gleise über den Kartenrand hinaus, damit er nicht aus dem Nichts kommt.
 - **Menü:** `Menu` hat eine Startseite, die während der Partie auch Pausenmenü ist, und eigene Seiten: `Lobby` (Aufstellung mit
@@ -609,7 +616,9 @@ von der eigenen Basis aus, vorne zuerst, dann eine ausgeloste Seite, und die Tor
 Ausgelost ist dort auch, ob er vor dem zweiten Nachschubzentrum nach Öl bohrt.
 
 Zivile Gebäude besetzt er mit Trupps seiner Reserve (`computer/landmark.rs`), auf „Leicht“ eines, auf „Mittel“ zwei und
-auf „Schwer“ alle, die er halten kann. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“
+auf „Schwer“ alle, die er halten kann. Ein Pionier bessert sie aus, und Ruinen auf seiner Seite der Karte baut er wieder auf,
+wenn danach noch 1.000 Nachschub übrig sind. Besetzte Gebäude des Gegners sind Ziele für Störtrupps, wenn sie Nachschub liefern,
+und für seine Flugzeuge. Auf „Leicht“ und „Mittel“ baut er dafür die Kaserne vor allem anderen. „Schwer“
 bleibt beim Plan seines Schwerpunkts, denn dort kostete die vorgezogene Kaserne mehr, als die Gebäude einbrachten. Das erste
 Gebäude auf diesem Plan zieht er ab „Mittel“ den Panzern vor (`starts_on_focus`), sonst käme es nie an die Reihe.
 

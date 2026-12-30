@@ -5,8 +5,6 @@ extends EntityView
 ## reißen Löcher, aus denen es raucht und brennt, und nach der Zerstörung bleibt eine Ruine. Radare,
 ## Lüfter und Kräne bewegen sich, solange das Gebäude steht, Strom hat oder etwas fertigt.
 
-## Ab hier gibt es das erste Loch, danach je zehn Prozent Schaden ein weiteres.
-const SOUND_HEALTH := 0.9
 const SMOKING_HEALTH := 0.62
 const CLICK_HEIGHT := 9.0
 const BURNING_HEALTH := 0.36
@@ -40,13 +38,6 @@ var _plot := Vector2.ZERO
 var _most_trees := 0
 var _model := {}
 var _breakage: Breakage
-## Wo es zuletzt eingeschlagen hat, dort entsteht das nächste Loch.
-var _struck: Array[Vector4] = []
-## Merkposten für `Effects.smoulder` und `Effects.fabricate`.
-var fume := 0.0
-var spark := 0.0
-## Restzeit des Schraubenschlüssels über dem Gebäude, solange es jemand ausbessert.
-var mending := 0.0
 ## Restzeit, solange eine Werkstatt in ihrer Nähe ein Fahrzeug instand setzt
 var serving := 0.0
 var _lamps: Array[OmniLight3D] = []
@@ -138,7 +129,7 @@ func apply(value: Dictionary) -> void:
 		mending = 0.6
 	state = value
 	health = state.health
-	_show_damage()
+	_breakage.show(health if is_complete() else 1.0)
 	_body.position.y = (state.built - 1.0) * _height
 	# Kamine rauchen erst, wenn das Gebäude steht.
 	_body.set_meta("working", is_complete())
@@ -285,25 +276,9 @@ func is_hit_by(origin: Vector3, direction: Vector3) -> bool:
 
 ## Merkt sich einen Einschlag bei `at` als Stelle für das nächste Loch.
 func strike(at: Vector3, from_above: bool) -> void:
-	var hole := _breakage.hole_from(to_local(at), from_above)
-	if hole.w > 0.0:
-		_struck.append(hole)
-		if _struck.size() > 4:
-			_struck.pop_front()
+	_breakage.strike(to_local(at), from_above)
 
 
-## Ruß und Löcher passend zum Zustand. Wird repariert, schließen sie sich wieder.
-func _show_damage() -> void:
-	_breakage.blacken(snappedf(clampf(0.95 - health, 0.0, 1.0) * 0.72, 0.03) if is_complete() else 0.0)
-	var due := clampi(ceili((SOUND_HEALTH - health) * 10.0), 0, Breakage.HOLES) if is_complete() else 0
-	while _breakage.holes.size() > due:
-		_breakage.mend()
-	while _breakage.holes.size() < due:
-		# Ohne beobachteten Treffer, etwa aus dem Nebel, irgendwo
-		_breakage.open(_struck.pop_back() if _struck else _breakage.hole_anywhere())
-
-
-## Stellen, aus denen es qualmt, in der Welt.
 func wounds() -> Array[Vector3]:
 	return _breakage.wounds()
 

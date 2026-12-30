@@ -1,5 +1,9 @@
-// Zivile Gebäude, die auf manchen Karten stehen. Ein Trupp, der ungestört danebensteht, besetzt sie. Zerstören
-// kann sie niemand. `symbol` ist der Buchstabe auf der Karte, `size` nennt Breite und Tiefe in Zellen.
+// Zivile Gebäude, die auf manchen Karten stehen. Ein Trupp, der ungestört danebensteht, besetzt sie. `symbol` ist
+// der Buchstabe auf der Karte, `size` nennt Breite und Tiefe in Zellen.
+//
+// `hit_points` hält ein Gebäude aus, danach bleibt eine Ruine ohne Wirkung. Ohne diese Angabe ist es unzerstörbar.
+// Pioniere jeder Seite bauen eine Ruine für `cost` in `build_s` wieder auf, danach gehört sie niemandem. `fire`: So
+// lange brennt die Ruine und beschädigt alles im Umkreis, in Prozent der vollen Trefferpunkte je Minute.
 //
 // Wer eins hält, sieht `sight_m` weit in die Umgebung und erkennt Fluggeräte im Umkreis von `air_watch_m`. `care`
 // wirkt wie bei einem Gebäude, nur ohne Strom. `delivery` bringt Nachschub in einem Takt, der für alle gleich läuft.
@@ -13,6 +17,9 @@
         bulk: ["#########", "#########", "#########", "..######.", "...###.#."],
         sight_m: 40,
         care: (patients: Squads, radius_m: 70, percent_per_min: 300),
+        // Diese Zeile weglassen, und das Krankenhaus ist unzerstörbar.
+        hit_points: 2600,
+        cost: 800, build_s: 40,
     ),
     (
         id: "radio_tower",
@@ -22,6 +29,8 @@
         bulk: ["##...", "###..", "..##.", ".....", "#...."],
         sight_m: 112,
         air_watch_m: 260,
+        hit_points: 1400,
+        cost: 600, build_s: 25,
     ),
     (
         id: "refinery",
@@ -31,6 +40,9 @@
         bulk: [".....#.#.", ".########", "..#######", ".########", "##......#", ".####.###", "...##...."],
         sight_m: 40,
         delivery: (supplies: 100, every_s: 20),
+        hit_points: 2400,
+        cost: 1000, build_s: 40,
+        fire: (radius_m: 14, burns_s: 40, percent_per_min: 90),
     ),
     (
         id: "station",
@@ -40,5 +52,7 @@
         bulk: ["###########", "###########", "###########", "..........."],
         sight_m: 40,
         delivery: (supplies: 900, every_s: 120),
+        hit_points: 3000,
+        cost: 1000, build_s: 40,
     ),
 ]

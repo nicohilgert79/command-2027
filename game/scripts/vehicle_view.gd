@@ -24,8 +24,6 @@ var cargo := 0.0:
 
 ## Steht getarnt, der Gegner sieht sie nur aus der Nähe.
 var concealed := false
-## So viele Sekunden lang gilt sie noch als in Instandsetzung oder Behandlung.
-var mending := 0.0
 ## Bessert als Pionier von selbst Gebäude aus.
 var tends := false
 ## Verlässt ihren Platz nur auf Befehl.
@@ -73,7 +71,6 @@ var tracked := true
 
 ## Merkposten für `Effects.drive`.
 var breath := randf()
-var fume := 0.0
 var since_mark := 0.0
 var last_mark := Vector3.INF
 

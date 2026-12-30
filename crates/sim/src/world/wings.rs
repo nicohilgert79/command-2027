@@ -627,6 +627,7 @@ impl Unit {
     fn is_prey(&self, weapon: &WeaponType, contact: &Contact, sky: &Sky) -> bool {
         contact.is_foe_of(self.owner)
             && !contact.is_minor
+            && !contact.is_civil
             && weapon.can_hit(contact.airborne)
             && sky.sight.place_of(sky.contacts, contact.id).is_some()
     }

@@ -145,7 +145,9 @@ impl World {
         if aboard || !self.structure(target).is_none_or(is_target) {
             return;
         }
-        let is_known = sight.knows_structure(target) || self.is_foe_in(player, target);
+        let is_known = sight.knows_structure(target)
+            || self.is_foe_in(player, target)
+            || sight.held_landmark(target).is_some();
         if !unit.is_some_and(|u| sight.spots_unit(u)) && !is_known {
             return;
         }
@@ -166,7 +168,10 @@ impl World {
         let target = match (self.unit(target), self.structure(target)) {
             (Some(unit), _) => (Place::Point(unit.pos), self.is_aloft(unit)),
             (_, Some(structure)) => (Place::Area(structure.area), false),
-            _ => return false,
+            _ => match self.landmark(target) {
+                Some(landmark) => (Place::Area(landmark.area), false),
+                None => return false,
+            },
         };
         let (place, airborne) = target;
         shooter.weapon.can_hit(airborne)
@@ -399,7 +404,8 @@ impl World {
                 self.structures[index].injure(*damage, wound);
             }
         }
-        let shaken = self.batter_houses(shell, hits.is_empty(), luck);
+        let mut shaken = self.batter_houses(shell, hits.is_empty(), luck);
+        shaken.extend(self.batter_landmarks(shell, hits.is_empty(), luck));
         self.events.push(Event::Impact {
             pos: shell.pos,
             way: shell.velocity,
@@ -702,6 +708,7 @@ impl Gun {
     ) {
         let is_possible = |c: &Contact| {
             (idle || !c.is_minor)
+                && !c.is_civil
                 && (!shooter.is_pilot || rules.effect(shooter.weapon, c.armor) >= WORTHWHILE)
                 && shooter.can_hit(c)
                 && match c.place {

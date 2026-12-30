@@ -22,6 +22,7 @@ mod pilots;
 mod plans;
 mod progress;
 mod recon;
+mod ruin;
 mod sight;
 mod site;
 mod smoke;
@@ -57,6 +58,7 @@ pub use pads::{CLIMB, Hover, PADS, Pad};
 pub use pilots::Drones;
 pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Duel, Hold, Record, Strike, Wound};
+pub use ruin::Ruin;
 pub use sight::View;
 pub use site::Refusal;
 pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
@@ -122,7 +124,8 @@ pub enum Command {
         /// Dorthin zeigt das Tor.
         facing: Facing,
     },
-    /// Eigene Baustelle fortsetzen oder beschädigtes Gebäude reparieren.
+    /// Eigene Baustelle fortsetzen oder beschädigtes Gebäude reparieren, auch ein ziviles. Der Wiederaufbau
+    /// einer Ruine kostet Nachschub.
     Work {
         units: Vec<EntityId>,
         structure: EntityId,
@@ -351,6 +354,17 @@ pub enum Event {
         player: PlayerId,
         previous: Option<PlayerId>,
     },
+    /// Ein ziviles Gebäude ist zerstört. `player` hat es getroffen, `previous` hielt es bis dahin.
+    Razed {
+        landmark: EntityId,
+        player: PlayerId,
+        previous: Option<PlayerId>,
+    },
+    /// Pioniere dieses Spielers haben ein ziviles Gebäude wieder aufgebaut.
+    Restored {
+        landmark: EntityId,
+        player: PlayerId,
+    },
     /// Die Pipeline eines Förderturms ist fertig oder wurde unterbrochen.
     Pipeline {
         structure: EntityId,
@@ -518,6 +532,8 @@ struct Contact {
     hidden: bool,
     /// Pipeline oder Sperre, die niemand von sich aus angreift, solange er etwas anderes vorhat.
     is_minor: bool,
+    /// Ziviles Gebäude. Darauf schießt nur, wer den Befehl dazu hat, denn vielleicht will man es besetzen.
+    is_civil: bool,
     /// Wehrt es sich? Solche Gebäude sind so dringend wie Einheiten.
     shoots: bool,
 }
@@ -857,6 +873,7 @@ impl World {
         self.drift_smoke();
         self.blind_missiles();
         self.lure_missiles();
+        self.burn();
         self.fly();
         self.ready_drones();
         self.lose_parked();
@@ -888,6 +905,7 @@ impl World {
             airborne: self.is_aloft(u),
             hidden: u.hidden,
             is_minor: false,
+            is_civil: false,
             shoots: true,
         });
         let berths = self.units.iter().filter_map(|u| u.aboard);
@@ -904,6 +922,7 @@ impl World {
             airborne: false,
             hidden: false,
             is_minor: !s.form.is_building(),
+            is_civil: false,
             shoots: self.rules.structures[s.kind].armament.is_some()
                 || manned.binary_search(&s.id).is_ok(),
         });
@@ -917,9 +936,25 @@ impl World {
             airborne: false,
             hidden: false,
             is_minor: false,
+            is_civil: false,
             shoots: true,
         });
-        let mut contacts: Vec<Contact> = units.chain(structures).chain(held).collect();
+        let landmarks = self.landmarks.iter().filter(|l| l.is_vulnerable());
+        let landmarks = landmarks.filter_map(|l| Some((l, l.holder?)));
+        let landmarks = landmarks.map(|(landmark, owner)| Contact {
+            id: landmark.id,
+            foes: foes_of(owner),
+            place: Place::Area(landmark.area),
+            velocity: Vec2::ZERO,
+            armor: Armor::Building,
+            airborne: false,
+            hidden: false,
+            is_minor: false,
+            is_civil: true,
+            shoots: false,
+        });
+        let contacts = units.chain(structures).chain(held).chain(landmarks);
+        let mut contacts: Vec<Contact> = contacts.collect();
         contacts.sort_unstable_by_key(|c| c.id);
         contacts
     }
@@ -968,6 +1003,8 @@ impl World {
                     for index in self.owned_with(player, units, Role::Engineer) {
                         self.units[index].work_on(*structure);
                     }
+                } else {
+                    self.mend(player, units, *structure);
                 }
             }
             Command::Habit { units, habit, on } => self.set_habit(player, units, *habit, *on),

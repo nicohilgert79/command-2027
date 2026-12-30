@@ -757,6 +757,7 @@ impl<'a> Turn<'a> {
             }
         }
         self.work_in_the_field(&worked_on, &mut free);
+        self.mend_landmarks(&mut free);
         self.engineers = free.iter().map(|u| u.id).collect();
     }
 

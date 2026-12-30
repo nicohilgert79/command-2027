@@ -496,6 +496,48 @@ func collapse(view: StructureView) -> void:
 		camera.shake(at, 1.6)
 
 
+## Ein ziviles Gebäude stürzt ein. Lagert dort Treibstoff, fliegt es in mehreren Schlägen in die Luft.
+func wreck(view: LandmarkView) -> void:
+	var size: Vector2 = view.type.size
+	var burns: bool = view.type.fire_seconds > 0
+	for i in 12 if burns else 5:
+		var spot := view.to_global(Vector3(randf_range(-0.42, 0.42) * size.x, randf_range(0.0, 5.0), randf_range(-0.42, 0.42) * size.y))
+		var boom := explosion.bind(spot, "fuel") if burns and i % 3 == 0 else _blast.bind(spot, randf_range(0.8, 1.5))
+		get_tree().create_timer(i * 0.22 + randf() * 0.1).timeout.connect(boom)
+	tumble(view, size)
+	if not burns:
+		for i in 2:
+			burn(view, Vector3(randf_range(-0.3, 0.3) * size.x, 0.6, randf_range(-0.3, 0.3) * size.y), randf_range(1.6, 2.4), randf_range(12.0, 20.0), randf_range(20.0, 35.0))
+	if camera:
+		camera.shake(view.position, 2.4 if burns else 1.4)
+
+
+## Brand in den Trümmern einer Raffinerie. Auch ringsum brennen Lachen, so weit, wie es gefährlich ist.
+func blaze(view: LandmarkView, delta: float) -> void:
+	view.fume -= delta
+	if view.fume > 0.0:
+		return
+	view.fume = 0.045
+	sounds.burn(view, 0.6)
+	var half: Vector2 = view.type.size / 2.0
+	# Zum Ende hin wird es kleiner.
+	var share := clampf(view.state.fire / minf(view.type.fire_seconds, 12.0), 0.35, 1.0)
+	var spot := randi() % 7
+	var chance := hash(Vector2i(view.id, spot))
+	var place := Vector3(((chance % 100) / 50.0 - 1.0) * 0.8 * half.x, 0.5, ((chance / 100 % 100) / 50.0 - 1.0) * 0.8 * half.y)
+	_puff(_flame, view.to_global(place) + _any(1.6) * Vector3(1, 0.2, 1), Vector3.UP * 1.4, Vector2(2.6, 4.6) * share, randf_range(0.7, 1.3), 1.0, 0.4, Color(0.12, 0.11, 0.1, 0.6))
+	if spot < 3:
+		_puff(_smoke, view.to_global(place) + Vector3.UP * 3.0 + _any(1.0), Vector3(0.6, randf_range(4.0, 6.0), 0.3) + _any(0.5), Vector2(2.6, randf_range(8.0, 12.0)) * share, randf_range(5.0, 8.0), 0.2, 1.0, Color(0.05, 0.047, 0.045, 0.62))
+	elif spot == 3:
+		_light(view.to_global(place) + Vector3.UP * 4.0, 7.0 * share, 34.0, 0.35)
+	var puddle := hash(Vector2i(view.id, 100 + randi() % 14))
+	var out := Vector2.from_angle(puddle % 628 / 100.0)
+	var wall := minf(half.x / maxf(absf(out.x), 0.001), half.y / maxf(absf(out.y), 0.001))
+	var reach: float = wall + view.type.fire_radius * (0.15 + (puddle / 1000 % 100) / 140.0)
+	var at := view.to_global(Vector3(out.x * reach, 0.0, out.y * reach))
+	_puff(_flame, battlefield.ground(at.x, at.z) + Vector3.UP * 0.3 + _any(0.7) * Vector3(1, 0, 1), Vector3.UP * 0.6, Vector2(0.9, 1.8) * share, randf_range(0.5, 0.9), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.5))
+
+
 ## Staub und Brocken von einem Bauwerk, das in sich zusammenfällt.
 func tumble(view: Node3D, size: Vector2) -> void:
 	var at := view.position
@@ -511,7 +553,7 @@ func tumble(view: Node3D, size: Vector2) -> void:
 
 
 ## Rauch und Flammen aus den Löchern eines beschädigten Gebäudes.
-func smoulder(view: StructureView, delta: float) -> void:
+func smoulder(view: EntityView, delta: float) -> void:
 	if view.health > StructureView.SMOKING_HEALTH or not view.is_complete():
 		return
 	view.fume -= delta
@@ -597,7 +639,7 @@ func weld(vehicle: VehicleView) -> void:
 
 
 ## Jemand bessert ein Gebäude aus: Funken an den Außenwänden.
-func patch(view: StructureView, delta: float) -> void:
+func patch(view: EntityView, delta: float) -> void:
 	view.spark -= delta
 	if view.spark > 0.0:
 		return
@@ -773,7 +815,8 @@ func _steam(node: Node3D, at: Vector3, size: float) -> void:
 ## Fackel einer Raffinerie, solange es `node` gibt
 func flare(node: Node3D, at: Vector3) -> void:
 	_add_source(node, at, INF, 0.09, func(spot: Vector3) -> void:
-		_puff(_flame, spot, Vector3(0.5, 2.2, 0.0) + _any(0.4), Vector2(1.0, 2.4), randf_range(0.5, 0.9), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.6)))
+		if node.get_meta("working", true):
+			_puff(_flame, spot, Vector3(0.5, 2.2, 0.0) + _any(0.4), Vector2(1.0, 2.4), randf_range(0.5, 0.9), 1.0, 0.3, Color(0.12, 0.11, 0.1, 0.6)))
 
 
 ## Abgase, Staub und Spuren eines fahrenden Fahrzeugs. Beschädigte rauchen und brennen.

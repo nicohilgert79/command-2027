@@ -20,7 +20,7 @@ const REACH := 11.0
 ## Die Wiederholung beginnt so viele Sekunden vor dem Ereignis.
 const LEAD := 6.0
 ## Zeichen und Bedeutung für die Legende
-const LEGEND: Array[Array] = [["battle", "Gefecht"], ["built", "Erstes Gebäude"], ["researched", "Entwicklung"], ["captured", "Besetzt"], ["strike", "Erster Schlag"], ["fallen", "Zentrale verloren"], ["beaten", "Geschlagen"]]
+const LEGEND: Array[Array] = [["battle", "Gefecht"], ["built", "Erstes Gebäude"], ["researched", "Entwicklung"], ["captured", "Besetzt"], ["razed", "Zerstört"], ["strike", "Erster Schlag"], ["fallen", "Zentrale verloren"], ["beaten", "Geschlagen"]]
 
 var _report: MatchReport
 ## Je Zeichen `at`, `seconds`, `position`, `text`
@@ -136,6 +136,9 @@ static func draw_sign(canvas: Control, type: String, at: Vector2, color: Color) 
 			canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(0, -5.5), at + Vector2(5.5, 0), at + Vector2(0, 5.5), at + Vector2(-5.5, 0)]), color)
 		"captured":
 			canvas.draw_circle(at, 4.5, color, false, 2.2, true)
+		"razed":
+			canvas.draw_circle(at, 4.5, color, false, 2.2, true)
+			canvas.draw_line(at + Vector2(-6.0, 6.0), at + Vector2(6.0, -6.0), color, 2.2, true)
 		"strike":
 			canvas.draw_colored_polygon(PackedVector2Array([at + Vector2(-6.0, -5.0), at + Vector2(6.0, -5.0), at + Vector2(0, 6.0)]), color)
 		_:

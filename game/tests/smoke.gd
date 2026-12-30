@@ -2893,7 +2893,7 @@ func _test_animals(maps: Array) -> void:
 
 func _test_landmarks() -> void:
 	var original: String = _main._scenario
-	_main._scenario = original.left(original.find("army:")) + "army: [(role: Infantry, count: 2), (role: InfantryFightingVehicle, count: 1)])"
+	_main._scenario = original.left(original.find("army:")) + "army: [(role: Infantry, count: 2), (role: InfantryFightingVehicle, count: 1), (role: MainBattleTank, count: 4), (role: Engineer, count: 1)])"
 	_main.map = "wadi"
 	_main.start(1, 3, -1)
 	_main._scenario = original
@@ -2923,6 +2923,95 @@ func _test_landmarks() -> void:
 	var entries := book._list.get_children().slice(-_world.landmark_types.size())
 	_check(entries.all(func(entry: HandbookEntry) -> bool: return entry._note == "Zivil"), "das Handbuch führt zivile Gebäude auf")
 	book.close()
+	await _test_ruin(refinery)
+
+
+## Der Gegner zerstört die eigene Raffinerie. Sie brennt aus, Pioniere bauen sie wieder auf, dann holt er sie sich.
+func _test_ruin(refinery: LandmarkView) -> void:
+	var at := Vector2(refinery.position.x, refinery.position.z)
+	var over := refinery.position + Vector3.UP * 2.0
+	var roof := refinery.position.y + refinery.top().y
+	_simulation.order_move(0, _commander._ids(_own("infantry") + _own("seats")), at - Vector2(70.0, 0.0), false)
+	# Angreifen kann er sie erst, wenn er gesehen hat, wem sie gehört.
+	var raiders := PackedInt32Array(_with_type(1, "main_battle_tank"))
+	_simulation.order_move(1, raiders, at + Vector2(30.0, -30.0), false)
+	_pass_until(func() -> bool: return Array(raiders).any(func(id: int) -> bool: return _world.vehicles.has(id) and _world.vehicles[id].position.distance_to(refinery.position) < 50.0), 3000)
+	_simulation.order_attack(1, raiders, refinery.id)
+	var steps := _pass_until(func() -> bool: return refinery.health < 0.55, 2400)
+	_check(refinery.health < 0.55 and not refinery.wounds().is_empty(), "Treffer reißen Löcher in die Raffinerie (%d)" % steps)
+	_check(_main._next_alarm > _simulation.tick(), "es gibt Alarm")
+	_pass_until(refinery.is_ruin, 1200)
+	_check(refinery.is_ruin() and refinery.player < 0 and not refinery._flag.visible, "danach liegt sie in Trümmern und gehört niemandem")
+	_check(refinery._rubble.visible and refinery.position.y + refinery.top().y < roof and not _world.skyline.has(refinery.id), "es bleibt Schutt, über den man hinwegfliegt")
+	_check(_main._hud._feed.get_children().any(func(line: Button) -> bool: return line.text == "Raffinerie zerstört"), "eine Meldung nennt den Verlust")
+	_check(refinery.state.fire > 35.0, "sie brennt")
+	var engineers := _own("builds")
+	_commander._select(engineers, false)
+	_commander.camera.look_at_point(refinery.position, 0.0)
+	await process_frame
+	_check(_act_over(over) == Commander.Act.DENY and "brennt" in _commander._work_problem(refinery), "solange es brennt, baut niemand etwas auf")
+	_simulation.order_move(1, raiders, ENEMY_BASE, false)
+	_pass_until(func() -> bool: return refinery.state.fire == 0.0, 1300)
+	_check(_act_over(over) == Commander.Act.REPAIR, "danach zeigt der Zeiger den Schraubenschlüssel")
+	_commander._select(_own("infantry"), false)
+	_check(_act_over(over) == Commander.Act.MOVE, "Trupps können mit der Ruine nichts anfangen")
+	_commander._select(engineers, false)
+	var before := _simulation.supplies(0)
+	await _click_at(over, MOUSE_BUTTON_RIGHT)
+	_advance(1)
+	_check(_simulation.supplies(0) == before - refinery.type.cost, "der Wiederaufbau kostet einmal (%d)" % (before - _simulation.supplies(0)))
+	_pass_until(func() -> bool: return refinery.state.rebuilt > 0.5, 2400)
+	_check(refinery._scaffold != null and refinery.mending > 0.0, "ringsum steht ein Gerüst, und es wird geschweißt")
+	_pass_until(refinery.is_complete, 1200)
+	_check(refinery.is_complete() and refinery.health == 1.0 and not refinery._rubble and not refinery._scaffold and refinery.player < 0, "dann steht sie wieder und gehört niemandem")
+
+	# Niemand steht im Weg, wenn der Gegner sie sich holt.
+	_simulation.order_move(0, _commander._ids(_own("infantry") + _own("seats") + _own("builds")), at - Vector2(130.0, 0.0), false)
+	_advance(60)
+	var squad := _with_type(1, "infantry")[0]
+	_simulation.order_move(1, PackedInt32Array([squad]), _simulation.landmark_approach(refinery.id, Vector2(_world.battlefield.size.x, _world.battlefield.size.y)), false)
+	_simulation.viewer = 1
+	_pass_until(func() -> bool: return refinery.player == 1, 4200)
+	_simulation.viewer = 0
+	_advance(1)
+	_check(refinery.player == -1, "davon weiß nur, wer es gesehen hat")
+	_simulation.order_move(0, _commander._ids(_own("armed")), at - Vector2(60.0, 0.0), false)
+	_pass_until(func() -> bool: return refinery.player == 1, 2400)
+	await process_frame
+	var tanks := _commander._filter(_commander._mine(), func(v: VehicleView) -> bool: return v.type.category == "main_battle_tank")
+	_commander._select(tanks, false)
+	_check(_act_over(over) == Commander.Act.ATTACK, "hält sie der Gegner, greifen Panzer sie an")
+	_commander._select(tanks + _own("infantry"), false)
+	_check(_act_over(over) == Commander.Act.CAPTURE, "sind Trupps dabei, besetzen die sie")
+	_commander.prepare(Commander.Mission.ATTACK)
+	_check(_act_over(over) == Commander.Act.ATTACK, "ein Angriffsmarsch darauf zerstört sie trotzdem")
+	_commander.cancel()
+
+
+func _act_over(at: Vector3) -> int:
+	return _commander._act_at(_commander.camera.camera.unproject_position(at), false)
+
+
+## Kennungen aller Einheiten dieser Rolle, auch der verborgenen
+func _with_type(player: int, category: String) -> Array[int]:
+	var ids: Array[int] = []
+	_simulation.viewer = player
+	_advance(1)
+	for vehicle: VehicleView in _world.vehicles.values():
+		if vehicle.player == player and vehicle.type.category == category:
+			ids.append(vehicle.id)
+	_simulation.viewer = 0
+	_advance(1)
+	return ids
+
+
+## Lässt die Zeit laufen, bis `done` eintritt, höchstens `most` Ticks. Liefert, wie viele es waren.
+func _pass_until(done: Callable, most: int) -> int:
+	var steps := 0
+	while not done.call() and steps < most:
+		_advance(1)
+		steps += 5
+	return steps
 
 
 ## Güterzug: Er steht rechtzeitig am Bahnhof, entlädt, wartet vor Einheiten und fährt zurück.

@@ -143,7 +143,7 @@ impl Turn<'_> {
         }
     }
 
-    /// Bekannte Gebäude des Gegners und seine stehenden Einheiten. Was fährt, ist bis zum Abwurf
+    /// Bekannte Gebäude des Gegners, auch besetzte zivile, und seine stehenden Einheiten. Was fährt, ist bis zum Abwurf
     /// woanders.
     fn prey(&self) -> Vec<Prey> {
         let units = self.enemy_units().filter(|u| !self.view.is_aloft(u));
@@ -165,7 +165,14 @@ impl Turn<'_> {
             hit_points: s.hit_points.into(),
             armor: Armor::Building,
         });
-        units.chain(structures).collect()
+        let landmarks = self.enemy_landmarks().map(|l| Prey {
+            id: l.id,
+            at: l.area.centre(),
+            cost: self.rules.landmarks[l.kind].cost.into(),
+            hit_points: l.hit_points.into(),
+            armor: Armor::Building,
+        });
+        units.chain(structures).chain(landmarks).collect()
     }
 
     /// Wo bekannte Flugabwehr steht

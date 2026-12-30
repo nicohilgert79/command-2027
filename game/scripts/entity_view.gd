@@ -15,6 +15,11 @@ var kind := -1
 var type := {}
 ## Zustand von 0 bis 1.
 var health := 1.0
+## So viele Sekunden lang wird es noch ausgebessert oder behandelt.
+var mending := 0.0
+## Merkposten für `Effects`: Pausen bis zum nächsten Rauch und zum nächsten Funken
+var fume := 0.0
+var spark := 0.0
 
 var selected := false:
 	set(value):
@@ -23,6 +28,16 @@ var selected := false:
 
 ## Zeigt die Auswahl an. Legt die abgeleitete Klasse an.
 var _marker: MeshInstance3D
+
+
+## Steht es und ist fertig gebaut?
+func is_complete() -> bool:
+	return true
+
+
+## Stellen, aus denen es qualmt, in der Welt
+func wounds() -> Array[Vector3]:
+	return []
 
 
 static func _burnt_material() -> StandardMaterial3D:

@@ -5,9 +5,10 @@
 use serde::{Deserialize, Serialize};
 
 use super::{Turn, is_idle};
+use crate::map::Area;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Role, StructureType};
-use crate::world::{Command, EntityId, Order, Structure, TICKS_PER_SECOND, Unit};
+use crate::world::{Command, EntityId, Order, TICKS_PER_SECOND, Unit};
 
 /// Nach einem Störangriff ist so lange Ruhe.
 const PAUSE: u32 = 150 * TICKS_PER_SECOND;
@@ -154,17 +155,21 @@ impl<'a> Turn<'a> {
         nearest.map(|u| u.id)
     }
 
-    /// Bekannte Gebäude, von denen der Gegner lebt
-    fn sources(&self) -> impl Iterator<Item = &'a Structure> {
+    /// Bekannte Gebäude, von denen der Gegner lebt, auch besetzte zivile
+    fn sources(&self) -> impl Iterator<Item = (EntityId, Area)> {
         let rules = self.rules;
         let structures = self.enemy_structures();
-        structures.filter(move |s| feeds(&rules.structures[s.kind]))
+        let structures = structures.filter(move |s| feeds(&rules.structures[s.kind]));
+        let landmarks = self.enemy_landmarks();
+        let landmarks = landmarks.filter(move |l| rules.landmarks[l.kind].delivery.is_some());
+        let structures = structures.map(|s| (s.id, s.area));
+        structures.chain(landmarks.map(|l| (l.id, l.area)))
     }
 
     fn source_near(&self, at: Vec2) -> Option<EntityId> {
-        let sources = self.sources().filter(|s| s.area.is_within(at, HUNT));
-        let nearest = sources.min_by_key(|s| ((s.area.centre() - at).length_sq_raw(), s.id));
-        nearest.map(|s| s.id)
+        let sources = self.sources().filter(|(_, area)| area.is_within(at, HUNT));
+        let nearest = sources.min_by_key(|(id, area)| ((area.centre() - at).length_sq_raw(), *id));
+        nearest.map(|(id, _)| id)
     }
 
     /// Nachschubquelle des Gegners, die am schlechtesten bewacht ist. Kennt er noch keine, sucht er an den Lagern
@@ -181,9 +186,9 @@ impl<'a> Turn<'a> {
             let nearest = theirs.min_by_key(|at| ((*at - foe).length_sq_raw(), self.tie(*at)));
             return Some(nearest.unwrap_or(foe));
         }
-        let open = self.sources().map(|s| {
-            let at = s.area.centre();
-            (self.opposition(at, WATCH), at, s.id)
+        let open = self.sources().map(|(id, area)| {
+            let at = area.centre();
+            (self.opposition(at, WATCH), at, id)
         });
         open.filter(|(guard, ..)| guard * 100 < worth * TOO_MANY)
             .min_by_key(|(guard, at, id)| (*guard, (*at - self.home).length_sq_raw(), *id))

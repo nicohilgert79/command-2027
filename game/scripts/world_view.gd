@@ -125,7 +125,9 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 		effects.show_clouds(simulation.clouds(), delta)
 		for station in trains:
 			var landmark := landmarks[station]
-			trains[station].advance(delta, battlefield, effects.sounds, landmark.state.seconds, landmark.type.every, grounded)
+			# Zu einer Ruine fährt niemand.
+			var due: float = landmark.type.every / 2.0 if landmark.is_ruin() else landmark.state.seconds
+			trains[station].advance(delta, battlefield, effects.sounds, due, landmark.type.every, grounded)
 			var locomotive := trains[station].locomotive.position
 			seen.append(Vector2(locomotive.x, locomotive.z))
 		battlefield.wildlife.advance(delta, seen)
@@ -137,6 +139,14 @@ func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 				structure.serving = maxf(structure.serving - delta, 0.0)
 				if structure.mending > 0.0:
 					effects.patch(structure, delta)
+		for landmark: LandmarkView in landmarks.values():
+			landmark.mending = maxf(landmark.mending - delta, 0.0)
+			if landmark.state.visible:
+				effects.smoulder(landmark, delta)
+				if landmark.state.fire > 0.0:
+					effects.blaze(landmark, delta)
+				if landmark.mending > 0.0:
+					effects.patch(landmark, delta)
 		_cross_ruins()
 		for id: int in mechanics.keys():
 			mechanics[id].advance(delta)
@@ -262,6 +272,9 @@ func _show_impact(event: Dictionary) -> void:
 		effects.air_burst(target.position if target else at, weapon, target != null)
 	elif weapon.splash > 0.0 or weapon.is_mine:
 		effects.detonate(at, maxf(weapon.splash, 4.0))
+		for landmark: LandmarkView in landmarks.values():
+			if landmark.covers(at, weapon.splash * 0.5):
+				landmark.strike(at, true)
 		if structures.has(event.hit):
 			structures[event.hit].strike(at, true)
 	else:
@@ -278,6 +291,9 @@ func _show_impact(event: Dictionary) -> void:
 				battlefield.town.blast(at, 2.6)
 		elif event.wall:
 			target = "structure"
+			for landmark: LandmarkView in landmarks.values():
+				if landmark.covers(at) and weapon.kind != "small_arms":
+					landmark.strike(at, weapon.ballistic)
 		effects.impact(at, target, weapon)
 
 
@@ -377,10 +393,10 @@ func _sync_workplaces(pairs: PackedInt32Array, delta: float) -> void:
 	var busy: Dictionary[int, Vector3] = {}
 	var felling: Dictionary[int, bool] = {}
 	for i in range(0, pairs.size(), 2):
-		var site: EntityView = structures.get(pairs[i + 1], pipes.get(pairs[i + 1], works.get(pairs[i + 1])))
+		var site: EntityView = structures.get(pairs[i + 1], pipes.get(pairs[i + 1], works.get(pairs[i + 1], landmarks.get(pairs[i + 1]))))
 		if site:
 			busy[pairs[i]] = site.position
-			if not site is PipeView and site.is_wooded():
+			if (site is StructureView or site is WorkView) and site.is_wooded():
 				felling[pairs[i]] = true
 	for vehicle: VehicleView in vehicles.values():
 		vehicle.workplace = busy.get(vehicle.id, Vector3.INF)
@@ -606,7 +622,6 @@ func _sync_landmarks(states: Array[Dictionary]) -> void:
 			view.setup(battlefield.look.houses, battlefield.town.front_of(state.position, state.size))
 			add_child(view)
 			landmarks[state.id] = view
-			skyline.raise(state.id, Transform3D(Basis.IDENTITY, view.position), state.size, view.top().y - view.position.y - 2.0)
 			for pipe in view.smoke():
 				effects.chimney(view, pipe)
 			if view.flare() != Vector3.INF:
@@ -614,7 +629,13 @@ func _sync_landmarks(states: Array[Dictionary]) -> void:
 			var line := battlefield.town.line_to(state.position) if view.type.every >= 60 else {}
 			if line:
 				_send_train(state.id, line)
-		landmarks[state.id].apply(state)
+		var landmark := landmarks[state.id]
+		if landmark.apply(state):
+			effects.wreck(landmark)
+		if landmark.is_ruin():
+			skyline.lower(landmark.id)
+		elif not skyline.has(landmark.id):
+			skyline.raise(landmark.id, Transform3D(Basis.IDENTITY, landmark.position), state.size, landmark.top().y - landmark.position.y - 2.0)
 
 
 ## Häuser ändern sich selten, dann ist nichts zu tun.

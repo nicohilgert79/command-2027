@@ -449,6 +449,22 @@ struct LandmarkFile {
     care: Option<CareFile>,
     #[serde(default)]
     delivery: Option<AirdropFile>,
+    #[serde(default)]
+    hit_points: i32,
+    #[serde(default)]
+    cost: u32,
+    #[serde(default)]
+    build_s: u32,
+    #[serde(default)]
+    fire: Option<FireFile>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct FireFile {
+    radius_m: u32,
+    burns_s: u32,
+    percent_per_min: u32,
 }
 
 #[derive(Deserialize)]
@@ -825,6 +841,23 @@ pub struct LandmarkType {
     pub air_watch: Fx,
     pub care: Option<Care>,
     pub delivery: Option<Delivery>,
+    /// 0, wenn es niemand zerstören kann
+    pub hit_points: i32,
+    /// Was der Wiederaufbau kostet und wie lange ein Pionier dafür braucht, in Ticks
+    pub cost: u32,
+    pub build_ticks: u32,
+    /// So brennt die Ruine.
+    pub fire: Option<Fire>,
+}
+
+/// Brand, der alles beschädigt, was danebensteht
+#[derive(Clone, Copy, Debug)]
+pub struct Fire {
+    /// Abstand vom Rand der Ruine
+    pub radius: Fx,
+    pub ticks: u32,
+    /// Schaden in Prozent der vollen Trefferpunkte je Minute
+    pub damage: i32,
 }
 
 /// Haus in einer Ortschaft
@@ -1384,6 +1417,22 @@ impl LandmarkFile {
             ];
             require_positive(&owner, &fields)?;
         }
+        if self.hit_points != 0 {
+            let fields = [
+                ("hit_points", self.hit_points.into()),
+                ("cost", self.cost.into()),
+                ("build_s", self.build_s.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
+        if let Some(fire) = &self.fire {
+            let fields = [
+                ("radius_m", fire.radius_m.into()),
+                ("burns_s", fire.burns_s.into()),
+                ("percent_per_min", fire.percent_per_min.into()),
+            ];
+            require_positive(&owner, &fields)?;
+        }
         Ok(LandmarkType {
             care: self.care.map(|care| care.check(&owner)).transpose()?,
             id: self.id,
@@ -1396,6 +1445,14 @@ impl LandmarkFile {
             delivery: self.delivery.map(|delivery| Delivery {
                 supplies: delivery.supplies,
                 interval: delivery.every_s * TICKS_PER_SECOND,
+            }),
+            hit_points: self.hit_points,
+            cost: self.cost,
+            build_ticks: self.build_s * TICKS_PER_SECOND,
+            fire: self.fire.map(|fire| Fire {
+                radius: Fx::from_num(fire.radius_m),
+                ticks: fire.burns_s * TICKS_PER_SECOND,
+                damage: fire.percent_per_min as i32,
             }),
         })
     }

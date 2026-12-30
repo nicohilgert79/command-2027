@@ -383,6 +383,9 @@ func _show_structure(kind: int) -> void:
 func _show_landmark(kind: int) -> void:
 	var type := landmark_types[kind]
 	var facts: Array[Array] = [["Sichtweite", "%d m" % type.sight]]
+	if type.hit_points:
+		facts.push_front(["Trefferpunkte", Hud.format_number(type.hit_points)])
+		facts.append(["Wiederaufbau", "%s Nachschub, %d s" % [Hud.format_number(type.cost), type.build_seconds]])
 	if type.air_watch > 0.0:
 		facts.append(["Zeigt Fluggeräte bis", "%d m" % roundi(type.air_watch)])
 	if type.care_radius > 0.0:
@@ -391,7 +394,13 @@ func _show_landmark(kind: int) -> void:
 		facts.append(["Ertrag", Briefing.of_landmark(type)])
 	_introduce(portraits.landmark(kind), type.name, "Zivil", facts)
 	_write(Briefing.LANDMARKS[type.id].text)
-	_write("Steht auf manchen Karten und gehört zu Beginn niemandem. Ein Trupp, der zehn Sekunden ungestört danebensteht, besetzt es. Es bleibt deins, auch wenn er weiterzieht, bis ein gegnerischer Trupp dasselbe tut. Niemand kann es zerstören. Die Fahne am Mast zeigt, wer es hält.")
+	_write("Steht auf manchen Karten und gehört zu Beginn niemandem. Ein Trupp, der zehn Sekunden ungestört danebensteht, besetzt es. Es bleibt deins, auch wenn er weiterzieht, bis ein gegnerischer Trupp dasselbe tut. Die Fahne am Mast zeigt, wer es hält.")
+	if not type.hit_points:
+		_write("Zerstören kann es niemand.")
+		return
+	_write("Von selbst schießt niemand darauf. Hält es der Gegner, lässt es sich mit einem Rechtsklick zerstören, und sind Trupps dabei, mit einem Angriffsmarsch darauf. Eine Ruine bringt nichts und lässt sich nicht besetzen. Pioniere jeder Seite können sie wieder aufbauen, danach gehört sie niemandem, bis ein Trupp sie besetzt. Schäden bessern sie kostenlos aus.")
+	if type.fire_seconds:
+		_write("Zerstört brennt sie %d Sekunden lang und beschädigt alles, was näher als %d Meter danebensteht. Erst danach lässt sie sich wieder aufbauen." % [type.fire_seconds, roundi(type.fire_radius)])
 
 
 func _show_ground(index: int) -> void:

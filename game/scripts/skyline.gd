@@ -39,6 +39,10 @@ func raise(id: int, place: Transform3D, size: Vector2, height: float) -> void:
 	_solids[id] = solid
 
 
+func has(id: int) -> bool:
+	return _solids.has(id)
+
+
 func lower(id: int) -> void:
 	if not _solids.has(id):
 		return

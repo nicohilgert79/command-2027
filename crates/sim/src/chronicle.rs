@@ -39,6 +39,8 @@ pub enum Deed {
     Fallen(usize),
     /// Ziviles Gebäude besetzt
     Captured(usize),
+    /// Ziviles Gebäude zerstört
+    Razed(usize),
     /// Stufe eines Entwicklungswegs erworben
     Researched(usize),
     /// Zum ersten Mal ein Schlag aus der Ferne mit dieser Waffe
@@ -173,6 +175,13 @@ impl Chronicle {
                 let taken = world.landmarks().iter().find(|l| l.id == landmark);
                 if let Some(taken) = taken {
                     moment(player, taken.area.centre(), Deed::Captured(taken.kind));
+                }
+            }
+            Event::Razed {
+                landmark, player, ..
+            } => {
+                if let Some(ruin) = world.landmark(landmark) {
+                    moment(player, ruin.area.centre(), Deed::Razed(ruin.kind));
                 }
             }
             Event::Researched { player, upgrade } => {

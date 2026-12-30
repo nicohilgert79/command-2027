@@ -218,7 +218,7 @@ impl RtsSimulation {
     }
 
     /// Denkwürdige Augenblicke der Partie: `seconds`, `player`, `position`, `type` (`built`, `fallen`,
-    /// `captured`, `researched`, `strike`, `beaten`) und `kind`, der Index des Gebäudes, des zivilen Gebäudes,
+    /// `captured`, `razed`, `researched`, `strike`, `beaten`) und `kind`, der Index des Gebäudes, des zivilen Gebäudes,
     /// der Stufe oder der Waffe. Erst nach der Partie zeigen, vorher verriete es den Gegner.
     #[func]
     fn moments(&self) -> Array<VarDictionary> {
@@ -229,6 +229,7 @@ impl RtsSimulation {
                     Deed::Built(kind) => ("built", Some(kind)),
                     Deed::Fallen(kind) => ("fallen", Some(kind)),
                     Deed::Captured(kind) => ("captured", Some(kind)),
+                    Deed::Razed(kind) => ("razed", Some(kind)),
                     Deed::Researched(kind) => ("researched", Some(kind)),
                     Deed::Strike(kind) => ("strike", Some(kind)),
                     Deed::Beaten => ("beaten", None),
@@ -1129,7 +1130,9 @@ impl RtsSimulation {
     }
 
     /// Arten ziviler Gebäude, die Trupps besetzen: `id`, `name`, `size`, `sight` und `air_watch` in Metern,
-    /// `care_…` wie bei [`Self::structure_types`], `supplies` je Lieferung alle `every` Sekunden.
+    /// `care_…` wie bei [`Self::structure_types`], `supplies` je Lieferung alle `every` Sekunden. `hit_points` ist
+    /// 0, wenn es niemand zerstören kann. `cost` und `build_seconds` gelten für den Wiederaufbau, `fire_radius` und
+    /// `fire_seconds` für den Brand der Ruine.
     #[func]
     fn landmark_types(&self) -> Array<VarDictionary> {
         let landmarks = self.rules.iter().flat_map(|r| &r.landmarks);
@@ -1148,6 +1151,11 @@ impl RtsSimulation {
                     "care_patients" => care_patients(landmark.care),
                     "supplies" => delivery.map_or(0, |d| d.supplies),
                     "every" => delivery.map_or(0, |d| d.interval / TICKS_PER_SECOND),
+                    "hit_points" => landmark.hit_points,
+                    "cost" => landmark.cost,
+                    "build_seconds" => landmark.build_ticks / TICKS_PER_SECOND,
+                    "fire_radius" => landmark.fire.map_or(0.0, |f| f.radius.to_num::<f32>()),
+                    "fire_seconds" => landmark.fire.map_or(0, |f| f.ticks / TICKS_PER_SECOND),
                 }
             })
             .collect()
@@ -1155,7 +1163,9 @@ impl RtsSimulation {
 
     /// Zivile Gebäude. `player` hält es, soweit bekannt, sonst -1. `claimer` besetzt es gerade,
     /// sonst -1, `claim` geht dabei von 0 bis 1 und steht still, solange `is_contested` gilt.
-    /// `seconds` bleiben bis zur nächsten Lieferung.
+    /// `seconds` bleiben bis zur nächsten Lieferung. `health` geht von 0 bis 1. Eine Ruine (`is_ruin`) brennt noch
+    /// `fire` Sekunden, `rebuilt` ist der Fortschritt des Wiederaufbaus von 0 bis 1 oder -1, solange niemand dafür
+    /// bezahlt hat.
     #[func]
     fn landmarks(&self) -> Array<VarDictionary> {
         let Some(game) = &self.game else {
@@ -1169,6 +1179,8 @@ impl RtsSimulation {
             .map(|landmark| {
                 let claim = landmark.claim;
                 let kind = &game.world().rules().landmarks[landmark.kind];
+                let ruin = landmark.ruin;
+                let rebuilt = ruin.and_then(|r| r.rebuilt);
                 let left = kind
                     .delivery
                     .map_or(0, |d| d.interval - game.world().tick() % d.interval);
@@ -1182,6 +1194,10 @@ impl RtsSimulation {
                     "claim" => claim.map_or(0.0, |c| c.ticks as f32 / CLAIM_TICKS as f32),
                     "is_contested" => claim.is_some_and(|c| c.is_contested),
                     "seconds" => left as f32 / TICKS_PER_SECOND as f32,
+                    "health" => landmark.hit_points as f32 / kind.hit_points.max(1) as f32,
+                    "is_ruin" => ruin.is_some(),
+                    "fire" => ruin.map_or(0.0, |r| seconds(r.fire)),
+                    "rebuilt" => rebuilt.map_or(-1.0, |t| t as f32 / kind.build_ticks as f32),
                     "visible" => view.is_none_or(|view| view.sees_part_of(landmark.area)),
                 }
             })
@@ -1638,7 +1654,7 @@ impl RtsSimulation {
         };
         let units = game.units(self.viewer).into_iter();
         units
-            .filter_map(|u| Some([u.id.0 as i32, game.world().toils_at(u)?.id.0 as i32]))
+            .filter_map(|u| Some([u.id.0 as i32, game.world().toils_at(u)?.0 as i32]))
             .flatten()
             .collect()
     }
@@ -2163,11 +2179,15 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
     let shows_unit = |id: EntityId| view.units().any(|u| u.id == id);
     let is_own = |id: EntityId| {
         let owner = world.unit(id).map(|u| u.owner);
-        let landmark = || world.landmarks().iter().find(|l| l.id == id);
+        let landmark = || world.landmark(id);
         owner
             .or(world.structure(id).map(|s| s.owner))
             .or_else(|| landmark()?.holder)
             == Some(view.id())
+    };
+    let shows_landmark = |id: EntityId| {
+        let landmark = world.landmark(id);
+        landmark.is_some_and(|l| view.sees_part_of(l.area))
     };
     match event {
         // Wer aus einem Bunker schießt, ist selbst nicht zu sehen.
@@ -2184,15 +2204,13 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
             landmark,
             player,
             previous,
-        } => {
-            let landmarks = world.landmarks().iter();
-            let area = landmarks
-                .filter(|l| l.id == *landmark)
-                .map(|l| l.area)
-                .next();
-            [Some(*player), *previous].contains(&Some(view.id()))
-                || area.is_some_and(|area| view.sees_part_of(area))
         }
+        | Event::Razed {
+            landmark,
+            player,
+            previous,
+        } => [Some(*player), *previous].contains(&Some(view.id())) || shows_landmark(*landmark),
+        Event::Restored { landmark, player } => *player == view.id() || shows_landmark(*landmark),
         Event::Pipeline { structure, .. } => is_own(*structure),
         Event::Dropped { unit, structure } => shows_unit(*unit) || is_own(*structure),
         Event::Impact { pos, hit, .. } => view.sees(*pos) || hit.is_some_and(is_own),
@@ -2662,6 +2680,21 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
             "landmark" => landmark.0,
             "player" => i32::from(player.0),
             "previous" => previous.map_or(-1, |p| i32::from(p.0)),
+        },
+        Event::Razed {
+            landmark,
+            player,
+            previous,
+        } => vdict! {
+            "type" => "razed",
+            "landmark" => landmark.0,
+            "player" => i32::from(player.0),
+            "previous" => previous.map_or(-1, |p| i32::from(p.0)),
+        },
+        Event::Restored { landmark, player } => vdict! {
+            "type" => "restored",
+            "landmark" => landmark.0,
+            "player" => i32::from(player.0),
         },
         Event::Pipeline {
             structure,

@@ -6,6 +6,8 @@ extends RefCounted
 
 ## So viele Löcher kann der Shader zeigen.
 const HOLES := 8
+## Ab hier gibt es das erste Loch, danach je zehn Prozent Schaden ein weiteres.
+const SOUND_HEALTH := 0.9
 const COLLAPSE_SECONDS := 2.4
 ## So hoch bleiben die Mauern der Ruine im Mittel stehen.
 const RUIN_HEIGHT := 0.9
@@ -21,6 +23,8 @@ var _loose: Array[MeshInstance3D] = []
 var _size: Vector2
 var _height: float
 var _soot := 0.0
+## Wo es zuletzt eingeschlagen hat, dort entsteht das nächste Loch.
+var _struck: Array[Vector4] = []
 ## Nächstes Loch der Ruine, das ein Fahrzeug bricht.
 var _next_gap := 0
 
@@ -79,6 +83,26 @@ func _hole_at(from: Vector3, way: Vector3) -> Vector4:
 	return Vector4(at.x, at.y, at.z, randf_range(1.15, 1.9) * clampf(_size.x / 20.0, 0.6, 1.1))
 
 
+## Merkt sich einen Einschlag bei `spot` als Stelle für das nächste Loch.
+func strike(spot: Vector3, from_above: bool) -> void:
+	var hole := hole_from(spot, from_above)
+	if hole.w > 0.0:
+		_struck.append(hole)
+		if _struck.size() > 4:
+			_struck.pop_front()
+
+
+## Ruß und Löcher passend zum Zustand. Wird repariert, schließen sie sich wieder.
+func show(health: float) -> void:
+	blacken(snappedf(clampf(0.95 - health, 0.0, 1.0) * 0.72, 0.03))
+	var due := clampi(ceili((SOUND_HEALTH - health) * 10.0), 0, HOLES)
+	while holes.size() > due:
+		mend()
+	while holes.size() < due:
+		# Ohne beobachteten Treffer, etwa aus dem Nebel, irgendwo
+		open(_struck.pop_back() if _struck else hole_anywhere())
+
+
 func open(hole: Vector4) -> void:
 	_apply("hole_%d" % holes.size(), hole)
 	holes.append(hole)
@@ -125,6 +149,29 @@ func collapse(tween: Tween, rubble: MeshInstance3D) -> void:
 	var fall := func(height: float) -> void: body.set_instance_shader_parameter(&"cut", height)
 	tween.tween_method(fall, _height + 1.0, RUIN_HEIGHT, COLLAPSE_SECONDS).set_ease(Tween.EASE_IN).set_trans(Tween.TRANS_QUAD)
 	tween.tween_property(rubble, "position:y", 0.0, COLLAPSE_SECONDS * 0.6).set_delay(COLLAPSE_SECONDS * 0.4)
+
+
+## Liegt sofort in Trümmern, ohne dass jemand den Einsturz sieht.
+func level(rubble: MeshInstance3D) -> void:
+	include(rubble)
+	_soot = 0.75
+	_apply(&"soot", _soot)
+	rubble.set_instance_shader_parameter(&"soot", 0.3)
+	_parts[0].set_instance_shader_parameter(&"cut", RUIN_HEIGHT)
+
+
+## Aus der Ruine wächst das Bauwerk wieder heraus, bis `share` 1 erreicht. Der Schutt verschwindet dabei, und ist
+## es fertig, sieht es aus wie neu.
+func regrow(share: float, rubble: MeshInstance3D) -> void:
+	while holes:
+		mend()
+	var is_done := share >= 1.0
+	blacken(0.0 if is_done else snappedf(0.75 * (1.0 - share), 0.03))
+	# Die Kante der Mauern ist um bis zu drei Meter ungleich.
+	_parts[0].set_instance_shader_parameter(&"cut", 1000.0 if is_done else lerpf(RUIN_HEIGHT, _height + 3.0, share))
+	rubble.position.y = -2.2 * share
+	if is_done:
+		_parts.erase(rubble)
 
 
 ## Ein Fahrzeug bricht bei `spot` durch die Mauern. Liefert, ob dort noch etwas stand.

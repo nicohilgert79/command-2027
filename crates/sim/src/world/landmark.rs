@@ -1,10 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Zivile Gebäude, die Trupps besetzen: Krankenhaus, Funkturm, Raffinerie und Bahnhof.
+//! Zivile Gebäude, die Trupps besetzen: Krankenhaus, Funkturm, Raffinerie und Bahnhof. Was mit ihnen im
+//! Gefecht geschieht, steht in `ruin`.
 
 use serde::{Deserialize, Serialize};
 
 use super::ledger::Source;
-use super::{EntityId, Event, PlayerId, TICKS_PER_SECOND, World};
+use super::{EntityId, Event, PlayerId, Ruin, TICKS_PER_SECOND, World, Wound};
 use crate::map::{Area, Facing, Gait};
 use crate::num::{Fx, Vec2};
 use crate::rules::DataError;
@@ -25,6 +26,11 @@ pub struct Landmark {
     pub area: Area,
     pub holder: Option<PlayerId>,
     pub claim: Option<Claim>,
+    /// Bleibt 0, wenn es niemand zerstören kann.
+    pub hit_points: i32,
+    /// Letzter Treffer
+    pub wound: Option<Wound>,
+    pub ruin: Option<Ruin>,
 }
 
 /// Ein Trupp ist dabei, das Gebäude zu besetzen.
@@ -74,6 +80,9 @@ impl World {
                 area,
                 holder: None,
                 claim: None,
+                hit_points: self.rules.landmarks[kind].hit_points,
+                wound: None,
+                ruin: None,
             });
         }
         for sight in &mut self.sights {
@@ -87,7 +96,7 @@ impl World {
         &self.landmarks
     }
 
-    /// Trupps besetzen, wo sie ungestört stehen. Danach kommt an, was fällig ist.
+    /// Trupps besetzen, wo sie ungestört stehen, nur keine Ruinen. Danach kommt an, was fällig ist.
     pub(super) fn hold_landmarks(&mut self) {
         let Self {
             rules,
@@ -99,7 +108,7 @@ impl World {
             ..
         } = self;
         let mut due = Vec::new();
-        for landmark in landmarks {
+        for landmark in landmarks.iter_mut().filter(|l| l.ruin.is_none()) {
             let on_ground = |k: usize| !rules.units[k].flies();
             let near = units.iter().filter(|u| {
                 let is_near = landmark.area.is_within(u.pos, CLAIM_RADIUS);

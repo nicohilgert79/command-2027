@@ -39,7 +39,7 @@ const LATER := {rank = 1, waits = 4.0, rests = 5.0}
 const REPORTS: Dictionary[String, Dictionary] = {
 	"start": SOON, "victory": NOW, "defeat": NOW, "beaten": NOW,
 	"strike_incoming": NOW, "base_attacked": NOW, "power_short": NOW,
-	"haulers_attacked": SOON, "plane_attacked": SOON, "pipeline_attacked": SOON, "building_lost": SOON, "capture_lost": SOON,
+	"haulers_attacked": SOON, "plane_attacked": SOON, "pipeline_attacked": SOON, "building_lost": SOON, "capture_lost": SOON, "capture_ruined": SOON, "fire": SOON,
 	"pipeline_off": SOON, "depots_low": SOON, "depots_empty": SOON, "strike_jammed": SOON, "drone_jammed": SOON, "strike_ready": SOON, "unit_lost": SOON,
 	"enemy_captured": LATER, "captured": LATER, "power_back": LATER, "built": LATER, "annex_built": LATER, "researched": LATER,
 	"developed": LATER, "pipeline_on": LATER, "donated": LATER, "strike_own": LATER, "no_site": LATER,

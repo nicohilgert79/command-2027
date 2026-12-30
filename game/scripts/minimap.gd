@@ -96,6 +96,8 @@ func _draw_marks() -> void:
 		_square(depot.position, 5.0, DEPOT_COLOR)
 	for landmark: LandmarkView in world.landmarks.values():
 		var color := Sides.color(landmark.player) if landmark.player >= 0 else LandmarkView.NEUTRAL
+		if landmark.is_ruin():
+			color = LandmarkView.LOST.darkened(0.3)
 		_diamond(landmark.position, 5.5, color)
 	for field: Vector2 in world.oil_fields:
 		_marks.draw_circle(_point(field), 5.0, DEPOT_COLOR, true, -1.0, true)

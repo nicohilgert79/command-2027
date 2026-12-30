@@ -256,6 +256,7 @@ impl RandomPlayer {
         let targets: Vec<EntityId> = foreign_units
             .map(|u| u.id)
             .chain(foreign_structures.map(|s| s.id))
+            .chain(world.landmarks().iter().map(|l| l.id))
             .collect();
         let kind = self.rng.below(10);
         let landmarks = world.landmarks();
@@ -284,7 +285,8 @@ impl RandomPlayer {
 
     fn build(&mut self, world: &World) -> Command {
         let units = self.units(world, |role| role == Role::Engineer);
-        let structures = self.structures(world);
+        let mut structures = self.structures(world);
+        structures.extend(world.landmarks().iter().map(|l| l.id));
         if let Some(index) = self.pick(&structures).filter(|_| self.rng.below(3) == 0) {
             let structure = structures[index];
             return Command::Work { units, structure };

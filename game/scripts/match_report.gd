@@ -203,6 +203,8 @@ func describe(moment: Dictionary) -> String:
 			return "%s verloren" % structure_types[moment.kind].name
 		"captured":
 			return "%s besetzt" % landmark_types[moment.kind].name
+		"razed":
+			return "%s zerstört" % landmark_types[moment.kind].name
 		"researched":
 			return "Entwicklung: %s" % upgrade_types[moment.kind].name
 		"strike":

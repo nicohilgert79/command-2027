@@ -7,7 +7,7 @@ use serde::{Deserialize, Serialize};
 
 use super::traffic::{self, Helm, Road, Shape};
 use super::{Contact, EntityId, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World};
-use super::{Place, base, find, pads, progress, supply};
+use super::{Place, base, find, pads, progress, ruin, supply};
 use crate::map::{Gait, Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
 use crate::rules::{Mobility, Rules, UnitType, WeaponType};
@@ -299,6 +299,7 @@ impl World {
             units,
             structures,
             houses,
+            landmarks,
             map,
             rules,
             sights,
@@ -311,6 +312,10 @@ impl World {
         // Wo jeder steht oder hinfährt, damit sich niemand auf denselben Platz stellt.
         let mut taken: Vec<Option<Vec2>> = units.iter().map(|u| Some(u.destination())).collect();
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
+        let next_repair = |engineer: &Unit| {
+            let next = base::next_repair(structures, rules, tick, engineer, &worked_on);
+            next.or_else(|| ruin::next_repair(landmarks, rules, tick, engineer, &worked_on))
+        };
         let road = Road::new(map, rules, *teams, units);
         for (index, unit) in units.iter_mut().enumerate() {
             if !unit.is_outside() || unit.wing.is_some() || !unit.is_real() || unit.is_low() {
@@ -345,7 +350,7 @@ impl World {
                         unit.brake(kind);
                     }
                     if unit.habits.tends && (tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
-                        let next = base::next_repair(structures, rules, tick, unit, &worked_on);
+                        let next = next_repair(unit);
                         next.map_or(Order::Idle, Order::tend)
                     } else {
                         Order::Idle
@@ -447,7 +452,14 @@ impl World {
                     let is_mined = |s: &&Structure| teams.are_foes(s.owner, unit.owner);
                     let site = site.filter(|s| is_mined(s) || s.needs_work(rules));
                     let site = site.filter(|s| !by_itself || s.alarm(tick) == 0);
-                    let goal = site.map(|s| Place::Area(s.area));
+                    let landmark = landmarks.iter().find(|l| l.id == structure);
+                    let landmark = landmark.filter(|l| {
+                        l.needs_work(rules)
+                            && l.is_open_to(unit.owner, *teams)
+                            && (!by_itself || l.alarm(tick) == 0)
+                    });
+                    let goal = site.map(|s| s.area).or(landmark.map(|l| l.area));
+                    let goal = goal.map(Place::Area);
                     unit.approach(kind, &road, &mut route, goal, REACH, others());
                     if goal.is_some() {
                         Order::Work {
@@ -456,7 +468,7 @@ impl World {
                             by_itself,
                         }
                     } else if by_itself {
-                        let next = base::next_repair(structures, rules, tick, unit, &worked_on);
+                        let next = next_repair(unit);
                         next.map_or_else(|| unit.way_back(kind, map), Order::tend)
                     } else {
                         // Fertig. Wer mehrere Baustellen angelegt hat, bekommt sie alle gebaut.

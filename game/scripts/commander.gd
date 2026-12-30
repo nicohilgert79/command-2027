@@ -498,7 +498,7 @@ func _bombard(at: Vector2) -> void:
 
 
 ## Gegner an dieser Stelle, auf den man schießen kann, sonst `null`. Auf Gräben und Minen schießt
-## niemand.
+## niemand, auf zivile Gebäude nur, wenn er sie hält.
 func _target_at(at: Vector2) -> EntityView:
 	# Im Frieden ist niemand ein Ziel.
 	if simulation.truce_left() > 0.0:
@@ -509,12 +509,37 @@ func _target_at(at: Vector2) -> EntityView:
 	if not target:
 		target = _hit(world.pipes.values() + world.works.values(), at)
 	if not target:
+		var landmark := _landmark_at(at)
+		target = landmark if landmark and landmark.is_target() else null
+	if not target:
 		target = _house_at(at)
 		if target and target.player < 0:
 			return null
 	if not target or Sides.are_allied(target.player, player) or target is WorkView and target.type.form != "barrier":
 		return null
 	return target
+
+
+## Worauf ein einfacher Rechtsklick zielt. Ist ein Trupp dabei, soll er ein ziviles Gebäude besetzen, statt dass es
+## die anderen zerstören. Wer das will, gibt ihnen einen Angriffsmarsch darauf.
+func _goal_at(at: Vector2, units: Array[VehicleView]) -> EntityView:
+	var target := _target_at(at)
+	return null if target is LandmarkView and not _squads(units).is_empty() else target
+
+
+## Was Pioniere davon abhält, an diesem zivilen Gebäude zu arbeiten, sonst leer
+func _work_problem(landmark: LandmarkView) -> String:
+	if landmark.is_ruin() and not landmark.is_rebuilt():
+		if landmark.state.fire > 0.0:
+			return "Hier brennt es noch %d s" % ceili(landmark.state.fire)
+		if simulation.supplies(player) < landmark.type.cost:
+			return "Zu wenig Nachschub, der Aufbau kostet %s" % Hud.format_number(landmark.type.cost)
+	return ""
+
+
+## Gibt es an diesem zivilen Gebäude etwas zu tun, und dürfen eigene Pioniere daran arbeiten?
+func _needs_work(landmark: LandmarkView) -> bool:
+	return (landmark.player < 0 or Sides.are_allied(landmark.player, player)) and (landmark.is_ruin() or landmark.is_damaged())
 
 
 ## Reicht die Bewaffnung mindestens einer Einheit für dieses Ziel? `null` ist der Boden.
@@ -553,7 +578,7 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 		if not vehicle and not structure and house and house.player == player and not house.selected:
 			return Act.SELECT
 		return Act.RALLY if own and own.is_complete() and own.type.has_gate else Act.NONE
-	var target := _target_at(at)
+	var target := _target_at(at) if forced else _goal_at(at, units)
 	if forced and not (target and _can_hit(units, target)):
 		return Act.BOMBARD if _can_hit(units, null) else Act.DENY
 	if _carrier_at(at):
@@ -561,8 +586,10 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 	if target:
 		return Act.ATTACK if _can_hit(units, target) else Act.DENY
 	var landmark := _landmark_at(at)
-	if landmark and not Sides.are_allied(landmark.player, player) and not _squads(units).is_empty():
+	if landmark and not landmark.is_ruin() and not Sides.are_allied(landmark.player, player) and not _squads(units).is_empty():
 		return Act.CAPTURE
+	if landmark and _needs_work(landmark) and not _ids(units, "builds").is_empty():
+		return Act.DENY if _work_problem(landmark) else Act.REPAIR
 	if structure and structure.player == player:
 		if structure.type.stands and not _ids(units, "payload").is_empty() or structure.type.pads and structure.is_complete() and not _ids(units, "needs_pad").is_empty():
 			return Act.ENTER
@@ -588,12 +615,13 @@ func _order_at(at: Vector2, later: bool) -> void:
 	var units := selection()
 	if units.is_empty():
 		return
-	var target := _target_at(at)
+	var target := _goal_at(at, units)
 	var carrier := _carrier_at(at)
-	if target and not carrier and not _can_hit(units, target):
+	var act := _act_at(at, false)
+	if act == Act.DENY:
 		_respond("deny", "deny", units)
 		return
-	_confirm(_act_at(at, false), units)
+	_confirm(act, units, _landmark_at(at))
 	if carrier and not later:
 		var squads := _squads(units)
 		simulation.order_board(player, squads, carrier.id)
@@ -612,10 +640,13 @@ func _order_at(at: Vector2, later: bool) -> void:
 	# Pioniere und Transporter arbeiten am angeklickten Gebäude, der Rest fährt nur hin.
 	var others := _ids(units)
 	var landmark := _landmark_at(at)
-	if landmark:
+	if landmark and not landmark.is_ruin():
 		for squad in _squads(units):
 			simulation.order_move(player, [squad], _beside(landmark, squad), false)
 		others = _without(others, _squads(units))
+	if landmark and _needs_work(landmark):
+		simulation.order_work(player, _ids(units, "builds"), landmark.id)
+		others = _without(others, _ids(units, "builds"))
 	if structure and structure.type.stands and structure.player == player:
 		simulation.order_retreat(player, _ids(units, "payload"))
 		others = _without(others, _ids(units, "payload"))
@@ -634,8 +665,9 @@ func _order_at(at: Vector2, later: bool) -> void:
 		simulation.order_move(player, others, _ground(at), false)
 
 
-## Wer den Rechtsklick ausführt, bestätigt ihn, passend zu dem, was er tut.
-func _confirm(act: Act, units: Array[VehicleView]) -> void:
+## Wer den Rechtsklick ausführt, bestätigt ihn, passend zu dem, was er tut. `landmark` ist das zivile Gebäude an
+## dieser Stelle oder `null`.
+func _confirm(act: Act, units: Array[VehicleView], landmark: LandmarkView = null) -> void:
 	var squads := _filter(units, func(v: VehicleView) -> bool: return v.type.infantry)
 	match act:
 		Act.ATTACK:
@@ -647,7 +679,7 @@ func _confirm(act: Act, units: Array[VehicleView]) -> void:
 		Act.SUPPLY:
 			_respond("order", "supply", _filter(units, func(v: VehicleView) -> bool: return v.type.hauls))
 		Act.REPAIR:
-			_respond("order", "repair", _filter(units, func(v: VehicleView) -> bool: return v.type.builds))
+			_respond("order", "rebuild" if landmark and landmark.is_ruin() else "repair", _filter(units, func(v: VehicleView) -> bool: return v.type.builds))
 		_:
 			_respond("order", "move", units)
 
@@ -1316,9 +1348,19 @@ func _draw_house(house: House) -> void:
 func _draw_landmark(landmark: LandmarkView) -> void:
 	var at := camera.camera.unproject_position(landmark.top())
 	var color := Sides.color(landmark.player) if landmark.player >= 0 else LandmarkView.NEUTRAL
+	if landmark.is_ruin():
+		color = LandmarkView.LOST
 	draw_circle(at, 15.0, Color(0, 0, 0, 0.6), true, -1.0, true)
 	draw_arc(at, 14.0, 0.0, TAU, 32, Color(color, 0.95), 2.5, true)
 	draw_texture_rect(Briefing.LANDMARKS[landmark.type.id].icon, Rect2(at - Vector2(9, 9), Vector2(18, 18)), false, color.lightened(0.45))
+	if landmark.is_ruin():
+		draw_line(at + Vector2(-9.0, 9.0), at + Vector2(9.0, -9.0), Color(1.0, 0.45, 0.35), 2.5, true)
+	if landmark.is_rebuilt():
+		_draw_bar(landmark.top(), 60.0, landmark.state.rebuilt, Color(0.95, 0.75, 0.25), 24.0)
+	elif landmark.is_damaged() and bars != Settings.Bars.SELECTED:
+		_draw_bar(landmark.top(), 60.0, landmark.health, health_color(landmark.health), 24.0)
+	if landmark.mending > 0.0:
+		_draw_sign(at + Vector2(0.0, -32.0), false, 27.0)
 	if landmark.state.claimer < 0:
 		return
 	var tone := Sides.color(landmark.state.claimer)
@@ -1340,13 +1382,35 @@ func _explain(landmark: LandmarkView, at: Vector2) -> void:
 	if landmark.state.is_contested:
 		holder += ", umkämpft"
 	var color := Sides.color(landmark.player).lightened(0.45) if landmark.player >= 0 else LINE_COLOR
+	if landmark.is_ruin():
+		_draw_text(at, "%s · zerstört" % landmark.type.name, color)
+		_explain_ruin(landmark, at + Vector2(0, 20))
+		return
 	_draw_text(at, "%s · %s" % [landmark.type.name, holder], color)
 	var note := Briefing.of_landmark(landmark.type)
 	if landmark.type.every >= 60:
 		note += ", der nächste Zug in %s" % Briefing.clock(ceili(landmark.state.seconds))
 	_draw_text(at + Vector2(0, 20), note, Color(0.85, 0.9, 0.82, 0.85))
-	if not Sides.are_allied(landmark.player, player) and not _squads(selection()).is_empty():
-		_draw_text(at + Vector2(0, 40), "Rechtsklick: besetzen", LINE_COLOR)
+	var act := _act_at(get_local_mouse_position(), Input.is_key_pressed(KEY_CTRL))
+	var hint: String = {Act.CAPTURE: "Rechtsklick: besetzen", Act.REPAIR: "Rechtsklick: ausbessern", Act.ATTACK: "Rechtsklick: angreifen"}.get(act, "")
+	if hint and mission == Mission.NONE:
+		_draw_text(at + Vector2(0, 40), hint, LINE_COLOR)
+
+
+## Wie es um eine Ruine steht und was Pioniere damit anfangen können
+func _explain_ruin(landmark: LandmarkView, at: Vector2) -> void:
+	const PALE := Color(0.85, 0.9, 0.82, 0.85)
+	if landmark.is_rebuilt():
+		_draw_text(at, "Wiederaufbau zu %d %% fertig" % floori(landmark.state.rebuilt * 100.0), PALE)
+	elif landmark.state.fire > 0.0:
+		_draw_text(at, "Brennt noch %d s, haltet %d m Abstand" % [ceili(landmark.state.fire), roundi(landmark.type.fire_radius)], Color(1.0, 0.62, 0.35))
+		return
+	else:
+		_draw_text(at, "Pioniere bauen es für %s Nachschub wieder auf" % Hud.format_number(landmark.type.cost), PALE)
+	if _ids(selection(), "builds").is_empty():
+		return
+	var problem := _work_problem(landmark)
+	_draw_text(at + Vector2(0, 20), problem if problem else "Rechtsklick: wieder aufbauen", Color(1.0, 0.55, 0.45) if problem else LINE_COLOR)
 
 
 ## Kreis, der dem Gelände folgt, bei Zielen mit Fadenkreuz.
@@ -1412,8 +1476,8 @@ static func health_color(health: float) -> Color:
 	return Color(0.85, 0.2, 0.15).lerp(Color(0.45, 0.85, 0.35), health)
 
 
-func _draw_bar(at: Vector3, width: float, share: float, color: Color) -> void:
-	var top := camera.camera.unproject_position(at)
+func _draw_bar(at: Vector3, width: float, share: float, color: Color, drop := 0.0) -> void:
+	var top := camera.camera.unproject_position(at) + Vector2(0.0, drop)
 	var bar := Rect2(top - Vector2(width / 2.0, 0.0), Vector2(width, 5.0))
 	draw_rect(bar.grow(1.0), Color(0, 0, 0, 0.65))
 	draw_rect(Rect2(bar.position, Vector2(bar.size.x * share, bar.size.y)), color)
