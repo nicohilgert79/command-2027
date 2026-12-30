@@ -47,6 +47,21 @@ sudo ./install.sh entfernen
 
 Ein Neustart unterbricht laufende Partien nur kurz. Alle Spiele verbinden sich von selbst wieder, der Raumcode bleibt.
 
+## Ohne Root einrichten
+
+Geht auch mit einem eigenen Konto ohne `sudo`, wenn der Betreiber den Port öffnet und einmal
+`loginctl enable-linger KONTO` aufruft, damit der Dienst ohne Anmeldung läuft:
+
+```sh
+mkdir -p ~/bin ~/.config/systemd/user
+cp rts-relay-x86_64 ~/bin/rts-relay
+cp command2027-relay-user.service ~/.config/systemd/user/command2027-relay.service
+systemctl --user daemon-reload
+systemctl --user enable --now command2027-relay
+```
+
+Hier sperrt ein Filter dem Programm den Aufruf `connect`: Es kann keine Verbindung zu anderen Diensten aufbauen.
+
 ## Verbrauch und Grenzen
 
 Gemessen mit acht Spielern auf einer großen Karte: zusammen etwa 80 KB je Sekunde oder 300 MB in der Stunde, unter 1 MB
@@ -54,11 +69,13 @@ Arbeitsspeicher und nicht einmal 1 % eines Prozessorkerns. Dazu kommen feste Gre
 
 - höchstens 100 Räume und 600 Verbindungen, 40 je Anschluss
 - je Verbindung im Dauerbetrieb höchstens 64 KB je Sekunde, damit niemand den Server für anderes benutzt
+- alle Verbindungen zusammen höchstens 2 MB je Sekunde hinein und ebenso viel hinaus, nach einer Pause bis zu 8 MB am Stück
 - höchstens 256 MB Arbeitsspeicher und ein halber Prozessorkern, und das nur, wenn sonst niemand ihn braucht
 - Der Dienst läuft unter einem eigenen Benutzer ohne Rechte und sieht weder Dateien noch andere Programme.
 - Wer 20-mal einen falschen Code eingibt, wird zehn Minuten abgewiesen.
 
-Die Verbindung ist nicht verschlüsselt. Wer sie abhört, kann das Gespräch der Runde mitlesen.
+Die Verbindung ist nicht verschlüsselt. Wer sie abhört, kann Namen und Gespräch der Runde mitlesen. Das Spiel weist
+darauf hin.
 
 ## Adresse im Spiel
 

@@ -13,6 +13,7 @@ var online: Online:
 		_internet.set_pressed_no_signal(online.wants_relay)
 
 var _name := LineEdit.new()
+var _warning := Menu.note("Namen und Chat gehen unverschlüsselt über das Netz. Schreib dort nichts Vertrauliches.")
 var _internet := CheckBox.new()
 var _open := Menu.big_button("Runde eröffnen")
 var _list := VBoxContainer.new()
@@ -33,6 +34,8 @@ func _init() -> void:
 	_name.text_changed.connect(func(text: String) -> void: online.player_name = text.strip_edges() if text.strip_edges() else "Spieler")
 	_name.focus_exited.connect(func() -> void: online.remember())
 	who.add_child(_name)
+	_warning.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	add_child(_warning)
 	_return.pressed.connect(func() -> void: _try(online.come_back))
 	add_child(_return)
 

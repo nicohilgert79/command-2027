@@ -18,8 +18,8 @@ mod rooms;
 
 use std::io::{self, Read, Write};
 use std::net::{IpAddr, Shutdown, TcpListener, TcpStream};
-use std::sync::Arc;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::thread;
 use std::time::{Duration, Instant};
 
@@ -41,6 +41,13 @@ const IDLE: Duration = Duration::from_secs(60);
 /// Mehr Verbindungen auf einmal nimmt der Server nicht an, insgesamt und von einer Adresse.
 const MOST_LINES: usize = 600;
 const MOST_PER_ADDRESS: usize = 40;
+/// Eine Partie braucht einige Kilobyte je Sekunde und ab und zu einen Spielstand am Stück. Wer viel mehr schickt,
+/// spielt nicht, und den bremst es. Gilt je Richtung einer Verbindung.
+const PER_LINE: f64 = 64.0 * 1024.0;
+/// So viel geht je Sekunde höchstens hinein und ebenso viel wieder hinaus, alle Verbindungen zusammen.
+const IN_TOTAL: f64 = 2_000_000.0;
+/// So viel darf nach einer ruhigen Zeit am Stück durch.
+const SAVED: f64 = 8.0 * 1024.0 * 1024.0;
 /// Die Threads tun wenig, der übliche Platz von acht Megabyte wäre verschwendet.
 const STACK: usize = 128 * 1024;
 
@@ -48,6 +55,7 @@ const STACK: usize = 128 * 1024;
 pub fn serve(listener: &TcpListener) {
     let rooms = Arc::new(Rooms::default());
     let lines = Arc::new(AtomicUsize::new(0));
+    let total = Total::new(IN_TOTAL);
     for stream in listener.incoming() {
         let Ok(stream) = stream else {
             // Etwa zu viele offene Dateien. Das legt sich vielleicht.
@@ -61,11 +69,11 @@ pub fn serve(listener: &TcpListener) {
             lines.fetch_sub(1, Ordering::Relaxed);
             continue;
         }
-        let (rooms, lines) = (rooms.clone(), lines.clone());
+        let (rooms, lines, total) = (rooms.clone(), lines.clone(), total.clone());
         let work = {
             let lines = lines.clone();
             move || {
-                let _ = attend(stream, address, &rooms);
+                let _ = attend(stream, address, &rooms, &total);
                 lines.fetch_sub(1, Ordering::Relaxed);
             }
         };
@@ -79,30 +87,46 @@ pub fn serve(listener: &TcpListener) {
     }
 }
 
-/// Wie viel eine Richtung einer Verbindung übertragen darf. Eine Partie braucht einige Kilobyte je Sekunde und ab
-/// und zu einen Spielstand am Stück. Wer viel mehr schickt, spielt nicht, und den bremst es.
+/// Wie viel übertragen werden darf. Was übrig bleibt, wird bis zu [`SAVED`] aufgehoben.
 struct Budget {
+    per_second: f64,
     left: f64,
     since: Instant,
 }
 
 impl Budget {
-    const MOST: f64 = 8.0 * 1024.0 * 1024.0;
-    const PER_SECOND: f64 = 64.0 * 1024.0;
-
-    fn new(now: Instant) -> Self {
+    fn new(per_second: f64, now: Instant) -> Self {
         Self {
-            left: Self::MOST,
+            per_second,
+            left: SAVED,
             since: now,
         }
     }
 
     /// Bucht so viele Bytes ab und sagt, wie lange die nächsten warten müssen.
     fn spend(&mut self, bytes: usize, now: Instant) -> Duration {
-        let gained = (now - self.since).as_secs_f64() * Self::PER_SECOND;
-        self.left = (self.left + gained).min(Self::MOST) - bytes as f64;
+        let gained = (now - self.since).as_secs_f64() * self.per_second;
+        self.left = (self.left + gained).min(SAVED) - bytes as f64;
         self.since = now;
-        Duration::from_secs_f64((-self.left / Self::PER_SECOND).max(0.0))
+        Duration::from_secs_f64((-self.left / self.per_second).max(0.0))
+    }
+}
+
+/// Das gemeinsame Budget aller Verbindungen
+#[derive(Clone)]
+struct Total(Arc<Mutex<Budget>>);
+
+impl Total {
+    fn new(per_second: f64) -> Self {
+        Self(Arc::new(Mutex::new(Budget::new(
+            per_second,
+            Instant::now(),
+        ))))
+    }
+
+    fn spend(&self, bytes: usize) -> Duration {
+        let mut budget = self.0.lock().unwrap_or_else(PoisonError::into_inner);
+        budget.spend(bytes, Instant::now())
     }
 }
 
@@ -117,19 +141,19 @@ fn household(address: IpAddr) -> IpAddr {
     }
 }
 
-fn attend(stream: TcpStream, address: IpAddr, rooms: &Rooms) -> io::Result<()> {
+fn attend(stream: TcpStream, address: IpAddr, rooms: &Rooms, total: &Total) -> io::Result<()> {
     stream.set_nodelay(true)?;
     stream.set_read_timeout(Some(GREETING_TIME))?;
     stream.set_write_timeout(Some(GREETING_TIME))?;
     if !rooms.admit(address, MOST_PER_ADDRESS) {
         return refuse(&stream, "BUSY");
     }
-    let result = answer(stream, address, rooms);
+    let result = answer(stream, address, rooms, total);
     rooms.dismiss(address);
     result
 }
 
-fn answer(stream: TcpStream, address: IpAddr, rooms: &Rooms) -> io::Result<()> {
+fn answer(stream: TcpStream, address: IpAddr, rooms: &Rooms, total: &Total) -> io::Result<()> {
     let mut lines = Lines::new(stream.try_clone()?);
     let line = lines.next()?;
     let Some(request) = line.strip_prefix(GREETING) else {
@@ -139,7 +163,7 @@ fn answer(stream: TcpStream, address: IpAddr, rooms: &Rooms) -> io::Result<()> {
     match (words.next(), words.next()) {
         (Some("HOST"), wanted) => host(stream, lines, wanted, rooms),
         (Some("JOIN"), Some(code)) => join(stream, code, address, rooms),
-        (Some("TAKE"), Some(token)) => take(stream, token, rooms),
+        (Some("TAKE"), Some(token)) => take(stream, token, rooms, total),
         _ => refuse(&stream, "VERSION"),
     }
 }
@@ -191,7 +215,7 @@ fn join(stream: TcpStream, code: &str, address: IpAddr, rooms: &Rooms) -> io::Re
 }
 
 /// Der Gastgeber holt einen Gast ab. Von jetzt an gehen alle Bytes durch.
-fn take(mut host: TcpStream, token: &str, rooms: &Rooms) -> io::Result<()> {
+fn take(mut host: TcpStream, token: &str, rooms: &Rooms, total: &Total) -> io::Result<()> {
     let Some(mut guest) = rooms.pick_up(token) else {
         return refuse(&host, "ROOM");
     };
@@ -201,22 +225,24 @@ fn take(mut host: TcpStream, token: &str, rooms: &Rooms) -> io::Result<()> {
         stream.set_write_timeout(Some(IDLE))?;
     }
     let (back_from, back_to) = (guest.try_clone()?, host.try_clone()?);
-    let back = move || pass_on(back_from, back_to);
+    let back_total = total.clone();
+    let back = move || pass_on(back_from, back_to, &back_total);
     let back = thread::Builder::new().stack_size(STACK).spawn(back)?;
-    pass_on(host, guest);
+    pass_on(host, guest, total);
     let _ = back.join();
     Ok(())
 }
 
 /// Reicht weiter, bis eine Seite aufhört, und trennt dann beide.
-fn pass_on(mut from: TcpStream, mut to: TcpStream) {
+fn pass_on(mut from: TcpStream, mut to: TcpStream, total: &Total) {
     let mut buffer = [0; 16 * 1024];
-    let mut budget = Budget::new(Instant::now());
+    let mut budget = Budget::new(PER_LINE, Instant::now());
     while let Ok(count @ 1..) = from.read(&mut buffer) {
         if to.write_all(&buffer[..count]).is_err() {
             break;
         }
-        thread::sleep(budget.spend(count, Instant::now()));
+        let pause = budget.spend(count, Instant::now());
+        thread::sleep(pause.max(total.spend(count)));
     }
     let _ = from.shutdown(Shutdown::Both);
     let _ = to.shutdown(Shutdown::Both);
@@ -230,7 +256,7 @@ mod tests {
     fn a_match_flows_and_a_flood_is_slowed() {
         let start = Instant::now();
         let after = |ms: u64| start + Duration::from_millis(ms);
-        let mut budget = Budget::new(start);
+        let mut budget = Budget::new(PER_LINE, start);
         for i in 0..100_000 {
             assert_eq!(budget.spend(1000, after(i * 33)), Duration::ZERO);
         }
@@ -238,12 +264,28 @@ mod tests {
         let end = 100_000 * 33;
         assert_eq!(budget.spend(6 << 20, after(end)), Duration::ZERO);
         // Ein Dauerstrom läuft bald nur noch so schnell, wie das Guthaben wächst.
-        let mut budget = Budget::new(start);
+        let mut budget = Budget::new(PER_LINE, start);
         let mut time = Duration::ZERO;
         for _ in 0..2048 {
             time += budget.spend(16 * 1024, start + time);
         }
-        let expected = ((32 << 20) as f64 - Budget::MOST) / Budget::PER_SECOND;
+        let expected = ((32 << 20) as f64 - SAVED) / PER_LINE;
         assert!((time.as_secs_f64() - expected).abs() < 1.0, "{time:?}");
+    }
+
+    /// Hundert Verbindungen, die alle nur senden wollen, kommen zusammen nicht über die gemeinsame Grenze.
+    #[test]
+    fn all_lines_together_stay_below_the_total() {
+        let start = Instant::now();
+        let mut total = Budget::new(IN_TOTAL, start);
+        let mut ready = [Duration::ZERO; 100];
+        let mut passed = 0;
+        let end = Duration::from_secs(60);
+        while let Some(next) = ready.iter_mut().min().filter(|next| **next < end) {
+            passed += 16 * 1024;
+            *next += total.spend(16 * 1024, start + *next);
+        }
+        let expected = SAVED + IN_TOTAL * end.as_secs_f64();
+        assert!((passed as f64 / expected - 1.0).abs() < 0.03, "{passed}");
     }
 }

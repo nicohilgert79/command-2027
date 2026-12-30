@@ -26,7 +26,7 @@ macOS nach dem Zugriff auf das Netzwerk, bitte erlauben, sonst findet das Spiel 
 
 Partien über das Internet laufen über einen Vermittlungsserver. Nur wer dort eine Runde eröffnet oder einen Raumcode
 eingibt, verbindet sich mit ihm. Er sieht dabei wie jeder Server die IP-Adresse, reicht die Daten der Partie weiter und
-speichert nichts.
+speichert nichts. Verschlüsselt ist die Verbindung nicht: Wer sie abhört, kann Namen und Chat mitlesen.
 
 WO DAS SPIEL SEINE DATEN ABLEGT
 

@@ -1,0 +1,32 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Dienst ohne Root, für ein eigenes Konto: nach ~/.config/systemd/user/command2027-relay.service, siehe docs/server.md
+[Unit]
+Description=Command 2027: vermittelt Partien über das Internet
+
+[Service]
+ExecStart=%h/bin/rts-relay [::]:27027
+Restart=on-failure
+RestartSec=5
+
+# Das Programm nimmt nur Verbindungen an und baut selbst nie eine auf. Ohne „connect“ erreicht es auch dann keinen
+# anderen Dienst auf diesem Rechner, wenn jemand es übernähme.
+NoNewPrivileges=yes
+SystemCallArchitectures=native
+SystemCallFilter=@system-service
+SystemCallFilter=~connect
+RestrictAddressFamilies=AF_INET AF_INET6
+RestrictNamespaces=yes
+RestrictRealtime=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryDenyWriteExecute=yes
+UMask=0077
+
+Nice=10
+CPUQuota=50%
+MemoryMax=256M
+TasksMax=1400
+LimitNOFILE=4096
+
+[Install]
+WantedBy=default.target
