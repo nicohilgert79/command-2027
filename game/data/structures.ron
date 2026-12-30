@@ -253,4 +253,12 @@
             },
         ),
     ),
+    // Nur Rodung, drei Zellen breit. Ist der letzte Baum gefallen, bleibt nichts davon zurück.
+    (
+        id: "clearing", name: "Schneise",
+        group: Fortification,
+        size: (3, 3), hit_points: 100, sight_m: 8, cost: 0, build_s: 1,
+        requires: "headquarters",
+        form: Clearing,
+    ),
 ]

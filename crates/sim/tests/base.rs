@@ -148,7 +148,7 @@ fn refusals_name_the_real_reason() {
         .flat_map(|y| (-13..25).map(move |x| (x, y - 24)))
         .filter_map(|(x, y)| refusal(x, y))
         .collect();
-    for expected in [Refusal::Terrain, Refusal::Forest, Refusal::NearDepot] {
+    for expected in [Refusal::Terrain, Refusal::NearDepot] {
         assert!(kinds.contains(&expected), "{expected:?} kommt nicht vor");
     }
 }

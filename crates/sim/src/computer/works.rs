@@ -31,6 +31,8 @@ const SHIFTS: [(i32, i32); 7] = [
 ];
 /// So viel Nachschub muss nach dem Bau einer Stellung noch übrig sein.
 const RESERVE: u32 = EXPANSION_RESERVE / 2;
+/// Für eine Linie rodet er höchstens so viele Waldfelder.
+const MOST_FELLED: u32 = 6;
 /// Bekannte Minen in diesem Umkreis um die Basis lässt er räumen.
 const CLEARING_RADIUS: Fx = Fx::const_from_int(180);
 /// So weit läuft ein Trupp, um mitzufahren.
@@ -123,7 +125,8 @@ impl<'a> Turn<'a> {
             let plan = self.view.plan_line(kind, *from, *to).ok();
             plan.map_or(0, |plan| {
                 let pieces = plan.pieces.iter();
-                pieces.filter(|p| p.problem.is_none()).count() * 100 / plan.pieces.len().max(1)
+                let possible = pieces.filter(|p| p.problem.is_none()).count() * 100;
+                (possible / plan.pieces.len().max(1)).saturating_sub(plan.trees as usize * 10)
             })
         };
         let score = |lines: &Vec<(Vec2, Vec2)>| lines.iter().map(fits).sum::<usize>();
@@ -138,7 +141,8 @@ impl<'a> Turn<'a> {
                 return;
             };
             let is_affordable = self.supplies >= plan.cost + RESERVE;
-            if plan.cost == 0 || !is_affordable || self.is_dangerous(*from) {
+            let is_wooded = plan.trees > MOST_FELLED;
+            if plan.cost == 0 || is_wooded || !is_affordable || self.is_dangerous(*from) {
                 continue;
             }
             let Some(engineer) = self.engineers.pop() else {

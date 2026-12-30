@@ -4,6 +4,9 @@ extends Node3D
 ## Zeigt den Zustand der Simulation: legt Fahrzeuge, Gebäude und Lager an, bewegt und entfernt
 ## sie und spielt die Effekte zu den Ereignissen ab.
 
+## Irgendwo ist Wald gerodet worden.
+signal woods_changed
+
 var effects: Effects
 var battlefield: Battlefield
 var unit_types: Array[Dictionary] = []
@@ -54,6 +57,8 @@ var _structure_models: Dictionary[Vector2i, Dictionary] = {}
 var _unbuilt: Array[WorkView] = []
 ## Zuletzt gezeigter Stand aus `RtsSimulation.houses`
 var _houses_before := PackedInt32Array()
+## Gerodete Zellen, die schon zu sehen sind
+var _felled: Dictionary[Vector2i, bool] = {}
 
 
 ## `factions` ist die Fraktion jedes Spielers.
@@ -67,6 +72,7 @@ func reset(factions: Array[int]) -> void:
 	landmarks.clear()
 	houses.clear()
 	_houses_before.clear()
+	_felled.clear()
 	trains.clear()
 	pipes.clear()
 	works.clear()
@@ -96,6 +102,7 @@ func prepare_models() -> void:
 ## `delta` ist die Zeit seit dem letzten Aufruf, 0 beim Aufstellen.
 func sync(simulation: RtsSimulation, delta := 0.0) -> void:
 	_sync_vehicles(simulation.unit_ids(), simulation.unit_poses(), delta)
+	_sync_clearings(simulation.clearings(), delta == 0.0)
 	_sync_structures(simulation.structures())
 	_sync_depots(simulation.depots())
 	_sync_landmarks(simulation.landmarks())
@@ -368,14 +375,17 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 ## Pioniere, die gerade bauen oder ausbessern, bewegen Arm und Schild und wühlen den Boden auf.
 func _sync_workplaces(pairs: PackedInt32Array, delta: float) -> void:
 	var busy: Dictionary[int, Vector3] = {}
+	var felling: Dictionary[int, bool] = {}
 	for i in range(0, pairs.size(), 2):
 		var site: EntityView = structures.get(pairs[i + 1], pipes.get(pairs[i + 1], works.get(pairs[i + 1])))
 		if site:
 			busy[pairs[i]] = site.position
+			if not site is PipeView and site.is_wooded():
+				felling[pairs[i]] = true
 	for vehicle: VehicleView in vehicles.values():
 		vehicle.workplace = busy.get(vehicle.id, Vector3.INF)
 		if delta > 0.0 and vehicle.workplace != Vector3.INF:
-			effects.toil(vehicle, delta)
+			effects.toil(vehicle, delta, felling.has(vehicle.id))
 
 
 ## Sagt einer tief fliegenden Maschine, ob sie über der Platte eines Flugplatzes ist, wie hoch die liegt und über
@@ -481,7 +491,7 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 		if not structures.has(state.id):
 			var view := new_structure_view(state.kind, state.player)
 			view.id = state.id
-			view.position = battlefield.level(state.position, state.size)
+			view.position = battlefield.level(state.position, state.size, state.trees > 0)
 			view.rotation.y = state.rotation
 			view.dress(battlefield.look)
 			add_child(view)
@@ -493,7 +503,10 @@ func _sync_structures(states: Array[Dictionary]) -> void:
 				effects.chimney(view.body(), pipe)
 		var known := structures[state.id]
 		var had_annex := known.has_annex()
+		var was_wooded := known.is_wooded()
 		known.apply(state)
+		if was_wooded and not known.is_wooded():
+			battlefield.clear_site(state.position, state.size)
 		if known.has_annex() and not had_annex:
 			for pipe in known.annex_smoke():
 				effects.chimney(known.body(), pipe)
@@ -549,6 +562,20 @@ func _cross_ruins() -> void:
 			if not vehicle.type.flies and not vehicle.type.infantry and vehicle.position.distance_squared_to(ruin.position) < reach * reach:
 				if ruin.break_through(vehicle.position):
 					effects.crumble(vehicle.position)
+
+
+## Wo der Spieler neue Rodungen sieht, fallen die Bäume. Bei `at_once` sind sie schon weg.
+func _sync_clearings(cells: PackedVector2Array, at_once: bool) -> void:
+	if cells.size() == _felled.size():
+		return
+	for at in cells:
+		var cell := Vector2i(at)
+		if _felled.has(cell):
+			continue
+		_felled[cell] = true
+		if battlefield.fell(cell, at_once) and not at_once:
+			effects.timber(battlefield.ground((cell.x + 0.5) * Battlefield.CELL, (cell.y + 0.5) * Battlefield.CELL))
+	woods_changed.emit()
 
 
 func _sync_depots(states: Array[Dictionary]) -> void:

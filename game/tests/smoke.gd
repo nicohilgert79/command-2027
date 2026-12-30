@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "pads", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "timber", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "pads", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -115,6 +115,8 @@ func _run() -> void:
 				await _test_wings()
 			"pads":
 				await _test_pads()
+			"timber":
+				await _test_timber()
 			"skirmish":
 				await _test_skirmish()
 			"saves":
@@ -1308,7 +1310,7 @@ func _test_works() -> void:
 	await process_frame
 	await _press(KEY_M)
 	await process_frame
-	_check(_panel._tab == "fortification" and _panel._actions.size() == 7, "der dritte Reiter bietet sieben Stellungen an")
+	_check(_panel._tab == "fortification" and _panel._actions.size() == 8, "der dritte Reiter bietet acht Stellungen an")
 	await _press(KEY_M)
 	await process_frame
 	_check(_panel._tab == "economy", "danach geht es von vorne los")
@@ -1379,6 +1381,93 @@ func _test_works() -> void:
 	_advance(120)
 	var fields := _world.works.values().filter(func(w: WorkView) -> bool: return w.is_minefield())
 	_check(_world.works.size() == count + 1 and fields[0].is_complete() and fields[0].state.mines == 6, "ein Minenfeld mit sechs Minen liegt bereit")
+
+
+## Im Wald fällen Pioniere erst die Bäume, dann bauen sie. Eine Schneise ist nur Rodung.
+func _test_timber() -> void:
+	var original: String = _main._scenario
+	_main._scenario = original.left(original.find("army:")) + "army: [(role: Engineer, count: 1), (role: MainBattleTank, count: 1)])"
+	_main.map = "alpenpass"
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	_main.map = Landscapes.MAPS[0]
+	await process_frame
+	var field: Battlefield = _main.get_node("Battlefield")
+	var kind := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == "power_plant")
+	var home := _structure("headquarters").position
+	var site := Vector3.INF
+	for ring in range(6, 40):
+		for step in 24:
+			var at := Vector2(home.x, home.z) + Vector2.from_angle(step * TAU / 24.0) * ring * CELL
+			var spot := _simulation.placement(0, kind, at, 0)
+			if site == Vector3.INF and spot.problem.is_empty() and spot.trees >= 18:
+				site = Vector3(spot.position.x, 0.0, spot.position.y)
+	_check(site != Vector3.INF, "auch im Wald lässt sich bauen")
+	if site == Vector3.INF:
+		return
+	var middle := Vector2(site.x, site.z)
+	var trees: int = _simulation.placement(0, kind, middle, 0).trees
+	_check(field.forest.is_wooded(site) and field.forest.grows(site), "dort stehen Bäume")
+	_commander._select(_own("builds"), false)
+	_commander.place(kind)
+	_commander.camera.look_at_point(site, 0.0)
+	await process_frame
+	_check( Briefing.of_felling(trees) == "%d Waldfelder roden: %d s für einen Pionier" % [trees, roundi(trees * 0.8)], "der Bauplatz nennt die Rodungszeit (%s)" % Briefing.of_felling(trees))
+	await _click_at(site, MOUSE_BUTTON_LEFT)
+	_advance(1)
+	var plant := _structure("power_plant")
+	_check(plant.is_wooded() and plant.state.trees == trees and not plant._pad.visible and not plant._scaffold.visible and plant._stakes, "erst steckt nur eine Absperrung den Platz ab")
+	_check(field.forest.grows(site), "bis der Pionier da ist, stehen die Bäume")
+	for i in 200:
+		_advance(1)
+		if plant.state.trees < trees:
+			break
+	_check(plant.state.trees < trees and plant.state.built == 0.0 and plant.felled() > 0.0, "dann fällt er sie, und gebaut wird noch nicht")
+	_check(field.forest._falling.size() > 0 and _world._felled.size() == trees - plant.state.trees, "wo er rodet, kippen sie um")
+	_choose(plant)
+	await process_frame
+	_check("Pioniere roden, noch" in _panel._details.text, "die Leiste nennt den Rest")
+	for i in 60:
+		_advance(2)
+		if not plant.is_wooded():
+			break
+	_check(plant._pad.visible and plant._scaffold.visible and not plant._stakes and not field.forest.is_wooded(site), "danach beginnt der Bau")
+	_check(field.overview.get_pixelv(Vector2i(middle / CELL)).get_luminance() > (field.look.overview_forest as Color).get_luminance() + 0.05, "auf der Übersichtskarte ist der Wald weg")
+	_advance(120)
+	_check(plant.is_complete() and not field.forest.grows(site), "und das Kraftwerk steht")
+
+	# Schneise durch den nächsten Streifen Wald
+	var cut := Vector3.INF
+	for ring in range(4, 40):
+		for step in 24:
+			var at := middle + Vector2.from_angle(step * TAU / 24.0) * ring * CELL
+			var wooded := range(-1, 6).all(func(i: int) -> bool: return field.forest.is_wooded(Vector3(at.x + i * CELL, 0.0, at.y)))
+			if cut == Vector3.INF and wooded:
+				cut = Vector3(at.x, 0.0, at.y)
+	var way := Vector3(4.0, 0.0, 0.0) * CELL
+	var before := _simulation.supplies(0)
+	_commander._select(_own("builds"), false)
+	_commander.place(_world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.id == "clearing"))
+	await _drag_at(cut, way)
+	_advance(1)
+	var swathes := _world.works.values().filter(func(w: WorkView) -> bool: return w.is_clearing())
+	_check(swathes.size() >= 1 and _simulation.supplies(0) >= before, "eine Schneise zieht man wie einen Graben, sie kostet nichts (%d)" % swathes.size())
+	var middles := swathes.map(func(w: WorkView) -> Vector3: return Vector3(w.from.x + w.to.x, 0.0, w.from.y + w.to.y) / 2.0)
+	cut = middles[0]
+	for i in 400:
+		_advance(2)
+		if _world.works.is_empty():
+			break
+	_check(_world.works.is_empty() and not middles.any(field.forest.is_wooded), "ist der letzte Baum gefallen, bleibt nur die Gasse")
+	_check(field.forest._stumps.visible_instance_count > 0, "Stümpfe zeigen, wo er stand")
+	_check(_simulation.ground_at(Vector2(cut.x, cut.z), -1).is_empty(), "der Boden zählt nicht mehr als Wald")
+
+	# Aus einem Spielstand geladen, sind sie schon weg.
+	var gone := _world._felled.size()
+	_world.reset(_main._factions)
+	field.build(_simulation.map_text())
+	_world.sync(_simulation)
+	_check(_world._felled.size() == gone and field.forest._falling.is_empty() and not field.forest.is_wooded(cut) and not field.forest.grows(cut), "nach dem Laden ist der Wald dort ebenfalls gerodet")
 
 
 ## Trupps verschanzen sich in einem Wohnblock und werden herausgeschossen.

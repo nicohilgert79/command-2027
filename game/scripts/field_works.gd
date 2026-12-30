@@ -193,6 +193,26 @@ static func _hedgehog(kit: MeshKit, at: Vector3, turn: float) -> void:
 	kit.place()
 
 
+## Muster einer Schneise fürs Baumenü: links und rechts Fichten, dazwischen Stümpfe und gestapelte Stämme
+static func clearing() -> MeshKit:
+	var kit := MeshKit.new()
+	for spot: Vector3 in [Vector3(-4.1, 1.0, -4.0), Vector3(-4.4, 0.85, 0.2), Vector3(-3.9, 1.1, 3.9), Vector3(4.0, 1.1, -4.0), Vector3(4.3, 0.9, -0.4), Vector3(4.1, 0.95, 3.8)]:
+		var foot := Vector3(spot.x, 0.0, spot.z)
+		var growth := spot.y
+		kit.tube(&"timber", 0.22 * growth, 1.6 * growth, foot + Vector3.UP * 0.8 * growth, Vector3.UP, -1.0, 7)
+		for i in 4:
+			kit.tube(&"fir", (1.75 - i * 0.38) * growth, 1.9 * growth, foot + Vector3.UP * (1.9 + i * 1.15) * growth, Vector3.UP, 0.08, 9)
+	for spot: Vector2 in [Vector2(-1.9, -3.6), Vector2(1.4, -1.9), Vector2(-1.2, 0.9), Vector2(2.0, 4.2)]:
+		var stump := Vector3(spot.x, 0.0, spot.y)
+		kit.tube(&"timber", 0.44, 0.6, stump + Vector3.UP * 0.3, Vector3.UP, 0.36, 9)
+		kit.tube(&"cut", 0.35, 0.04, stump + Vector3.UP * 0.62, Vector3.UP, -1.0, 9)
+	for log: Vector3 in [Vector3(-1.75, 0.36, 3.6), Vector3(-0.95, 0.36, 3.6), Vector3(-1.35, 1.0, 3.6)]:
+		kit.tube(&"timber", 0.36, 4.6, log, Vector3.BACK, 0.3, 9)
+		for end: float in [-2.31, 2.31]:
+			kit.tube(&"cut", 0.31, 0.04, log + Vector3.BACK * end, Vector3.BACK, -1.0, 9)
+	return kit
+
+
 ## Minenfeld mit Warnschildern und Absperrband. `count` Minen liegen halb vergraben darin, `at` hebt
 ## die Punkte auf das Gelände.
 static func minefield(size: Vector2, count: int, at: Callable) -> MeshKit:
@@ -249,6 +269,8 @@ static func materials(look: Dictionary, faction: int) -> Dictionary[StringName, 
 	result[&"spoil"] = soil(look, 2)
 	result[&"timber"] = StructureFactory.surface("siding", Color(0.42, 0.32, 0.22), 1.6, 0.85, 0.5)
 	result[&"rust"] = StructureFactory.surface("worn_metal", Color(0.34, 0.22, 0.16), 1.4, 0.75, 0.6, 0.3)
+	result[&"fir"] = StructureFactory.fitting(Color(0.09, 0.17, 0.07), 0.95)
+	result[&"cut"] = StructureFactory.fitting(Color(0.72, 0.55, 0.33), 0.85)
 	result[&"shell"] = StructureFactory.fitting(Color(0.22, 0.25, 0.13), 0.6)
 	return result
 

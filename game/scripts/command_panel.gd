@@ -387,6 +387,9 @@ func _show_house(house: House) -> void:
 
 ## Was das Gebäude gerade leistet.
 func _status(structure: StructureView) -> String:
+	if structure.is_wooded():
+		var trees: int = structure.state.trees
+		return "Pioniere roden, noch %s" % ("1 Waldfeld" if trees == 1 else "%d Waldfelder" % trees)
 	if not structure.is_complete():
 		return "Im Bau"
 	var type := structure.type

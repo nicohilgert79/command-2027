@@ -490,6 +490,33 @@ fn jamming() -> Vec<f32> {
     sound
 }
 
+/// Motorsäge: Der Zweitakter heult auf, zieht durchs Holz und wird dabei tiefer, dann läuft er leer.
+fn saw(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let (mut body, mut chips) = (Filter::default(), Filter::default());
+    let mut phase = 0.0;
+    let wobble = rng.range(5.0, 8.0);
+    let mut sound: Vec<f32> = times(1.5)
+        .map(|t| {
+            let bite = ((t - 0.22) / 0.12).clamp(0.0, 1.0) * ((1.15 - t) / 0.1).clamp(0.0, 1.0);
+            let rise = (t / 0.16).min(1.0);
+            let pitch = 62.0 + 78.0 * rise - 34.0 * bite + 3.0 * sine(t, wobble)
+                - 40.0 * (t - 1.15).max(0.0);
+            phase += pitch / RATE;
+            // Jeder Zündtakt ein kurzer, harter Stoß, jeder zweite etwas schwächer
+            let beat = phase.fract();
+            let weak = if phase as u32 % 2 == 0 { 1.0 } else { 0.72 };
+            let stroke = (1.0 - beat).powi(5) * weak - 0.16;
+            let engine = body.step(stroke, 900.0 + 500.0 * rise, 1.4).low;
+            let wood =
+                chips.step(rng.white(), 2600.0, 1.1).band * bite * (0.6 + 0.4 * stroke.max(0.0));
+            (engine * 1.3 + wood * 0.4) * (t / 0.05).min(1.0)
+        })
+        .collect();
+    fade_out(&mut sound, 0.35);
+    sound
+}
+
 /// Lichtbogen beim Schweißen: unruhiges Prasseln, dazwischen setzt er kurz aus.
 fn weld(seed: u32) -> Vec<f32> {
     let mut rng = Rng::new(seed);
@@ -576,6 +603,8 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("zap", zap()),
         ("jamming", jamming()),
         ("bell", bell()),
+        ("saw_1", saw(81)),
+        ("saw_2", saw(84)),
         ("weld_1", weld(76)),
         ("weld_2", weld(77)),
         ("weld_3", weld(78)),

@@ -20,8 +20,8 @@ use rts_sim::rules::{
 };
 use rts_sim::survey::{is_lopsided, survey};
 use rts_sim::world::{
-    Barrier, CLAIM_TICKS, Depot, Disclosure, FALL_TICKS, Goal, Habit, Hold, Order, PipelineProblem,
-    Refusal, SMOKE_RELOAD, Stage, Structure, Task, Terms, Unit, View,
+    Barrier, CLAIM_TICKS, Depot, Disclosure, FALL_TICKS, FELLING, Goal, Habit, Hold, Order,
+    PipelineProblem, Refusal, SMOKE_RELOAD, Stage, Structure, Task, Terms, Unit, View,
 };
 use rts_sim::{
     Angle, Area, Bonus, Change, Command, Difficulty, EntityId, Event, Focus, Fx, Game, Map,
@@ -754,8 +754,8 @@ impl RtsSimulation {
                     // Ausbauten zur Wahl: `id`, `name`, `cost`, `seconds`, `power`, `care_…` wie oben, dazu
                     // `perks`, siehe `Perks` im Kern
                     "annexes" => &structure.annexes.iter().map(annex_to_dict).collect::<Array<_>>(),
-                    // `building`, `pipeline`, `trench`, `barrier`, `minefield` oder `decoy`. Pipelines verlegt
-                    // der Förderturm, Gräben und Sperren zieht ein Pionier als Linie.
+                    // `building`, `pipeline`, `trench`, `barrier`, `minefield`, `decoy` oder `clearing`. Pipelines
+                    // verlegt der Förderturm, Gräben, Sperren und Schneisen zieht ein Pionier als Linie.
                     "form" => identifier(&structure.form),
                     "is_line" => structure.form.is_line(),
                     // So viele Trupps können es besetzen.
@@ -856,9 +856,30 @@ impl RtsSimulation {
                     "health" => structure.hit_points as f32 / kind.hit_points as f32,
                     "built" => structure.built as f32 / kind.build_ticks as f32,
                     "mines" => structure.mines.left,
+                    "trees" => structure.trees,
                 }
             })
             .collect()
+    }
+
+    /// Zellen, auf denen früher Wald stand, soweit der Betrachter davon weiß. Es werden nur mehr.
+    #[func]
+    fn clearings(&self) -> PackedVector2Array {
+        let Some(game) = &self.game else {
+            return PackedVector2Array::new();
+        };
+        let viewer = u8::try_from(self.viewer).ok().map(PlayerId);
+        let viewer = viewer.filter(|p| game.world().player(*p).is_some());
+        let cells = game.world().clearings(viewer).iter();
+        cells
+            .map(|(x, y)| Vector2::new(*x as f32, *y as f32))
+            .collect()
+    }
+
+    /// Sekunden, die ein Pionier für ein Waldfeld braucht.
+    #[func]
+    fn felling_time() -> f32 {
+        FELLING as f32 / TICKS_PER_SECOND as f32
     }
 
     /// Je Trupp des Spielers, der irgendwo mitfährt oder etwas besetzt hält, zwei Zahlen: Kennung des
@@ -877,11 +898,14 @@ impl RtsSimulation {
 
     /// Was entsteht, wenn ein Spieler von `from` nach `to` einen Graben oder Sperren zieht. `pieces`
     /// enthält je Stück fünf Zahlen: x und z beider Enden und 1, wenn es sich bauen lässt, sonst 0.
-    /// `cost` ist der Preis aller möglichen Stücke, `problem` nennt den Grund, wenn keines geht.
+    /// `cost` ist der Preis aller möglichen Stücke, `trees` die Zahl der Waldfelder, die dafür zu roden sind,
+    /// `problem` nennt den Grund, wenn keines geht.
     #[func]
     fn line_plan(&self, player: u8, kind: u32, from: Vector2, to: Vector2) -> VarDictionary {
         let (Some(game), Some(from), Some(to)) = (&self.game, to_vec2(from), to_vec2(to)) else {
-            return vdict! { "pieces" => &PackedFloat32Array::new(), "cost" => 0, "problem" => "Hier nicht" };
+            return vdict! {
+                "pieces" => &PackedFloat32Array::new(), "cost" => 0, "trees" => 0, "problem" => "Hier nicht"
+            };
         };
         let types = &game.world().rules().structures;
         let kind = kind as usize;
@@ -900,6 +924,7 @@ impl RtsSimulation {
         vdict! {
             "pieces" => &pieces.collect::<PackedFloat32Array>(),
             "cost" => plan.cost,
+            "trees" => plan.trees,
             "problem" => problem.as_str(),
         }
     }
@@ -1302,12 +1327,13 @@ impl RtsSimulation {
 
     /// Prüft einen Bauplatz und rückt ihn bei Bedarf um ein paar Meter zurecht. `facing` zählt wie in
     /// [`Self::structures`]. `position` ist die Mitte des Gebäudes, `rotation` seine Drehung und
-    /// `problem` der Grund, warum es hier nicht geht, oder leer.
+    /// `problem` der Grund, warum es hier nicht geht, oder leer. `trees` ist die Zahl der Waldfelder, die erst
+    /// zu roden sind.
     #[func]
     fn placement(&self, player: u8, kind: u32, at: Vector2, facing: u32) -> VarDictionary {
         let facing = to_facing(facing);
         let (Some(game), Some(at)) = (&self.game, to_vec2(at)) else {
-            return vdict! { "position" => at, "rotation" => 0.0, "problem" => "Hier nicht" };
+            return vdict! { "position" => at, "rotation" => 0.0, "problem" => "Hier nicht", "trees" => 0 };
         };
         let kind = kind as usize;
         let site = game
@@ -1325,6 +1351,7 @@ impl RtsSimulation {
             "position" => point(shown),
             "rotation" => model_rotation(facing),
             "problem" => problem.as_str(),
+            "trees" => site.map_or(0, |area| game.world().trees_in(area)),
         }
     }
 
@@ -1485,15 +1512,11 @@ impl RtsSimulation {
             return VarDictionary::new();
         };
         let map = game.world().map();
-        let is_trench = match game.view(self.viewer) {
-            Some(view) => view.has_trench(at),
-            None => map.has_trench(at),
+        let (is_trench, terrain) = match game.view(self.viewer) {
+            Some(view) => (view.has_trench(at), view.terrain_at(at)),
+            None => (map.has_trench(at), map.terrain_at(at)),
         };
-        let terrain = if is_trench {
-            Terrain::Trench
-        } else {
-            map.terrain_at(at)
-        };
+        let terrain = if is_trench { Terrain::Trench } else { terrain };
         let unit = usize::try_from(kind).ok().and_then(|k| rules.units.get(k));
         let ground = rules.grounds.iter().find(|g| g.terrain == terrain);
         let Some(ground) = ground.filter(|_| !unit.is_some_and(|u| u.flies())) else {
@@ -2072,6 +2095,8 @@ fn structure_to_dict(
         "rotation" => model_rotation(structure.facing),
         "health" => structure.hit_points as f32 / kind.hit_points as f32,
         "built" => share(structure.built, kind.build_ticks),
+        // Waldfelder, die Pioniere vorher noch roden
+        "trees" => structure.trees,
         // Fortschritt der vordersten Aufträge, 0 bei denen, die noch warten
         "progress" => &progress.collect::<PackedFloat32Array>(),
         "queue" => &indices(structure.queue.iter().copied()),
@@ -2155,7 +2180,7 @@ fn explain(refusal: Refusal, types: &[StructureType], kind: usize) -> String {
         Refusal::NearDepot => "Zu nah am Nachschublager".into(),
         Refusal::NearLandmark => "Zu nah an einem zivilen Gebäude".into(),
         Refusal::Terrain => "Fels oder Wasser im Weg".into(),
-        Refusal::Forest => "Wald im Weg".into(),
+        Refusal::NoForest => "Hier steht kein Wald".into(),
         Refusal::Town => "Häuser im Weg".into(),
         Refusal::NearBuilding => "Zu nah an einem Gebäude".into(),
         Refusal::BlocksGate => "Versperrt eine Zufahrt".into(),

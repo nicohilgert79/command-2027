@@ -41,7 +41,8 @@ pub enum Refusal {
     NearLandmark,
     /// Fels oder Wasser im Weg.
     Terrain,
-    Forest,
+    /// Hier gibt es nichts zu roden.
+    NoForest,
     Town,
     NearBuilding,
     /// Steht vor dem Tor eines anderen Gebäudes.
@@ -173,7 +174,7 @@ impl<'a> Layout<'a> {
     pub(super) fn check_line(&self, form: Form, leg: Leg) -> Result<(), Refusal> {
         let map = &self.world.map;
         let area = leg.area();
-        let cells: Vec<Cell> = if form == Form::Trench {
+        let cells: Vec<Cell> = if matches!(form, Form::Trench | Form::Clearing) {
             leg.cells().collect()
         } else {
             area.cells().collect()
@@ -188,6 +189,14 @@ impl<'a> Layout<'a> {
         let sight = self.world.sight_of(self.player);
         if !self.knows_all && !cells.iter().all(|c| sight.has_explored(Area::cell(*c))) {
             return Err(Refusal::Unexplored);
+        }
+        if form == Form::Clearing {
+            let trees = self.world.trees_on(leg.swathe());
+            return if trees > 0 {
+                Ok(())
+            } else {
+                Err(Refusal::NoForest)
+            };
         }
         let mut oil = map.oil_fields().iter();
         if oil.any(|field| touches(Area::around(*field, FIELD_SIZE))) {
@@ -208,7 +217,6 @@ impl<'a> Layout<'a> {
         for cell in &cells {
             match map.terrain_of(*cell) {
                 Terrain::Rock | Terrain::Water => return Err(Refusal::Terrain),
-                Terrain::Forest => return Err(Refusal::Forest),
                 Terrain::Town => return Err(Refusal::Town),
                 _ => {}
             }
@@ -297,13 +305,8 @@ impl<'a> Layout<'a> {
         if !around.cells().all(|c| map.terrain_of(c).is_passable()) {
             return Err(Refusal::Terrain);
         }
-        for (terrain, refusal) in [
-            (Terrain::Forest, Refusal::Forest),
-            (Terrain::Town, Refusal::Town),
-        ] {
-            if area.cells().any(|c| map.terrain_of(c) == terrain) {
-                return Err(refusal);
-            }
+        if area.cells().any(|c| map.terrain_of(c) == Terrain::Town) {
+            return Err(Refusal::Town);
         }
         let mut standing = self.standing();
         if standing.any(|s| s.area.overlaps(around)) {
@@ -486,8 +489,8 @@ impl World {
     }
 
     /// Alle Bauplätze im Umkreis von `cells` Zellen um einen Ort, ob das Gebäude gerade zu bezahlen ist oder
-    /// nicht. Wo rundherum noch eine Fahrspur bleibt, ist besser. Gibt es solche Plätze, stehen nur sie in
-    /// der Liste.
+    /// nicht. Wo rundherum noch eine Fahrspur bleibt, ist besser, und nur wenn es sonst keinen gibt, kommt der
+    /// Wald in Frage. In der Liste stehen nur die besten.
     pub(super) fn sites_around(
         &self,
         player: PlayerId,
@@ -507,14 +510,19 @@ impl World {
             let way = Vec2::from_metres(x * CELL_SIZE, y * CELL_SIZE);
             Area::around(near + way, size)
         });
-        let (roomy, narrow): (Vec<Area>, Vec<Area>) = sites.partition(|a| layout.is_roomy(*a));
         let fits = |a: &Area| layout.check(kind, *a, facing).is_ok();
-        let roomy: Vec<Area> = roomy.into_iter().filter(fits).collect();
-        if roomy.is_empty() {
-            narrow.into_iter().filter(fits).collect()
-        } else {
-            roomy
+        let (wooded, clear): (Vec<Area>, Vec<Area>) = sites.partition(|a| self.trees_in(*a) > 0);
+        for sites in [clear, wooded] {
+            let (roomy, narrow): (Vec<Area>, Vec<Area>) =
+                sites.into_iter().partition(|a| layout.is_roomy(*a));
+            for sites in [roomy, narrow] {
+                let sites: Vec<Area> = sites.into_iter().filter(fits).collect();
+                if !sites.is_empty() {
+                    return sites;
+                }
+            }
         }
+        Vec::new()
     }
 
     /// Hat der Spieler, was er für dieses Gebäude braucht? Liefert dessen Größe.

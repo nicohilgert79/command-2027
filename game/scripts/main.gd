@@ -118,6 +118,7 @@ func _ready() -> void:
 	_hud.pause_requested.connect(_toggle_pause)
 	_hud.idle_requested.connect(_next_idle)
 	_hud.jump_requested.connect(_jump)
+	_world.woods_changed.connect(func() -> void: _hud.minimap.redraw(_battlefield.overview))
 	_hud.strike_requested.connect(_commander.aim)
 	_hud.handbook.closed.connect(_close_handbook)
 	_connect_menu()

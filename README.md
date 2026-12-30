@@ -119,13 +119,19 @@ Flugabwehrfahrzeuge etwa jeden dritten, gegen vier fast jeden zweiten.
 | Gelände | Vorteil | Nachteil |
 |---|---|---|
 | Ortschaft | Trupps nehmen 40 % weniger Schaden von direktem Feuer und 25 % weniger aus der Luft und von Artillerie | bremst Fahrzeuge, Räder am meisten; die Häuser stehen im Weg, und Bauplätze gibt es keine |
-| Wald | tarnt, bis jemand schießt oder auf 28 m herankommt; 40 % weniger Schaden aus der Luft, Trupps auch 30 % weniger von direktem Feuer | bremst, Räder am meisten; Artillerie trifft Trupps härter |
+| Wald | tarnt, bis jemand schießt oder auf 28 m herankommt; 40 % weniger Schaden aus der Luft, Trupps auch 30 % weniger von direktem Feuer | bremst, Räder am meisten; Artillerie trifft Trupps härter; wer dort baut, muss erst roden |
 | Anhöhe | 20 % mehr Sicht, 8 % mehr Reichweite | bremst |
 | Straße | schneller, vor allem auf Rädern | |
 | Sand, Schnee, Schlamm | Artillerie wirkt schwächer | bremst vor allem Räder |
 
 Zeigst du mit der Maus auf besonderen Boden, steht über der Übersichtskarte, was er für die ausgewählte Einheit
 bedeutet. Fluggeräte spüren vom Gelände nichts.
+
+**Rodung:** Im Wald fällen Pioniere erst die Bäume, bevor sie bauen, ein Feld von vier mal vier Metern in 0,8 Sekunden. Für ein
+Kraftwerk mitten im Wald braucht ein einzelner so 20 Sekunden länger, mehrere teilen sich die Arbeit. Neben dem Mauszeiger
+steht die Dauer. Gerodetes bleibt frei, auch wenn du den Bau abbrichst, und Tarnung und Deckung sind dort weg.
+Eine **Schneise** ist nur Rodung: Zieh sie im Reiter „Stellungen“ durch den Wald, dann kommen Fahrzeuge schnell hindurch.
+Sie kostet nichts als Zeit. Der Computer rodet nur, wenn er sonst keinen Platz findet.
 
 **Häuser** halten Fahrzeuge auf. Durch Wohnhäuser brechen Kettenfahrzeuge hindurch, wenn der Umweg zu groß wäre: Das
 dauert zweieinhalb Sekunden und lässt das Haus einstürzen. An Wohnblocks, Rathaus und Tankstelle ist Schluss, bis sie
@@ -156,6 +162,7 @@ Rehe, Rentiere, Kamele und Vogelschwärme flüchten vor allem, was sich ihnen n�
 | **Panzersperre** (50 je Stück) | Fahrzeuge müssen außen herum, Trupps gehen hindurch. Ganz verschließen lässt sich ein Weg nicht |
 | **Bunker** (800) | Platz für einen Trupp, der herausschießt und dabei ein Viertel weiter reicht. Fällt der Bunker, kommt er mit halber Kraft heraus |
 | **Minenfeld** (450) | Sechs Minen, die nur gegnerische Fahrzeuge auslösen. Sie bleiben verborgen, bis eine hochgeht, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Pioniere räumen fremde Felder |
+| **Schneise** (kostenlos) | Mit gedrückter Maustaste durch einen Wald ziehen. Pioniere fällen eine drei Felder breite Gasse. Ziehst du sie ab, bleibt der Rest stehen |
 | **Panzerattrappe** (120) | Aufblasbar und aus der Ferne nicht vom eigenen Kampfpanzer zu unterscheiden, auch für den Computer. Fällt beim ersten Treffer zusammen, aus der Nähe ist sie durchschaut |
 
 Schützenpanzer nehmen einen Trupp mit: Trupp wählen, Rechtsklick auf das Fahrzeug. Wer darin sitzt, sieht und

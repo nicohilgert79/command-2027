@@ -55,7 +55,8 @@ const ORDERS: Array[Dictionary] = [
 	{title = "Bauen und bestellen", lines = [
 		["Pionier wählen", "Unten ein Gebäude anklicken, dann den Platz. Umschalt: mehrere nacheinander"],
 		[&"rotate", "Gebäude vor dem Absetzen drehen, oder mit gedrückter Maustaste ziehen"],
-		["Graben, Panzersperre", "Mit gedrückter Maustaste ziehen. Grün entsteht, rot geht nicht"],
+		["Graben, Panzersperre, Schneise", "Mit gedrückter Maustaste ziehen. Grün entsteht, rot geht nicht"],
+		["Bauplatz im Wald", "Pioniere fällen zuerst die Bäume. Neben dem Mauszeiger steht, wie lange das dauert"],
 		[[&"project_1", &"project_2"], "Forschung im gewählten Gebäude beginnen oder abbrechen"],
 		["Umschalt + Klick", "Fünf Einheiten auf einmal bestellen"],
 		["Rechtsklick auf das Bild", "Einen Auftrag streichen"],
@@ -342,7 +343,7 @@ static func _duration(seconds: float) -> String:
 func _show_structure(kind: int) -> void:
 	var type := structure_types[kind]
 	var per := " je Stück" if type.is_line else ""
-	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost) + per], ["Bauzeit", "%d s%s" % [type.seconds, per]]]
+	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost) + per if type.cost else "nichts"], ["Bauzeit", Briefing.build_time(type)]]
 	if type.stands:
 		facts.append(["Stellplätze", str(type.stands)])
 	if type.pads:

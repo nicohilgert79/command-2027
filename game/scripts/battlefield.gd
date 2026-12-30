@@ -216,18 +216,31 @@ func _is_free_beyond(at: Vector2, floats: bool, reach: float) -> bool:
 	return wet == 0 or floats and wet == 5
 
 
-## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht.
-func level(centre: Vector2, extent: Vector2) -> Vector3:
+## Bereitet den Bauplatz eines Gebäudes vor und liefert die Stelle, an der es steht. Bei `is_wooded` müssen
+## Pioniere dort erst roden, danach ist `clear_site` an der Reihe.
+func level(centre: Vector2, extent: Vector2, is_wooded := false) -> Vector3:
 	var area := Rect2i(((centre - extent / 2.0) * WORN / CELL).round(), (extent * WORN / CELL).round())
 	_built.fill_rect(area, Color(1, 1, 0))
 	_built_changed = true
-	forest.clear(centre, extent + Vector2.ONE * 1.5)
+	forest.clear(centre, extent + Vector2.ONE * 1.5, is_wooded)
 	props.clear(centre, extent + Vector2.ONE * 3.0)
 	town.clear(centre, extent + Vector2.ONE * 3.0)
 	wildlife.block(centre, extent)
 	var height := terrain.flatten(centre, extent)
 	town.settle(centre, extent)
+	forest.settle(centre, extent + Vector2.ONE * 12.0, terrain)
 	return Vector3(centre.x, height, centre.y)
+
+
+## Die letzten Bäume sind gefallen, jetzt kommen die Stümpfe heraus.
+func clear_site(centre: Vector2, extent: Vector2) -> void:
+	forest.clear(centre, extent + Vector2.ONE * 1.5)
+
+
+## In diesen Zellen haben Pioniere den Wald gerodet. Auf der Übersichtskarte ist er dann auch weg.
+func fell(cell: Vector2i, at_once: bool) -> int:
+	overview.set_pixelv(cell, look.overview)
+	return forest.fell(cell, at_once)
 
 
 ## Dasselbe für ein Haus, bevor es Bewuchs gibt.

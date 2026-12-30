@@ -955,6 +955,9 @@ func _draw() -> void:
 		if _spot.problem:
 			_draw_text(beside, _spot.problem, Color(1.0, 0.55, 0.45))
 		_draw_text(beside + Vector2(0, 20), hint, Color(0.85, 0.9, 0.82, 0.75))
+		var trees: int = (_line if _draws_line() else _spot).trees
+		if trees and not _spot.problem:
+			_draw_text(beside + Vector2(0, 40), Briefing.of_felling(trees), Color(0.72, 0.88, 0.5, 0.95))
 	for warning in _warnings:
 		var pulse := 0.6 + 0.4 * sin(warning.left * 9.0)
 		_draw_circle_on_ground(warning.at, warning.radius, Color(warning.color, pulse * minf(warning.left, 1.0)))
@@ -1257,7 +1260,9 @@ func _draw_structure(structure: StructureView) -> void:
 	if _needs_bar(structure) and (structure.selected or structure.is_complete()):
 		_draw_bar(top, 90.0, structure.health, health_color(structure.health))
 	if not structure.is_complete():
-		_draw_bar(top, 90.0, structure.state.built, Color(0.95, 0.75, 0.25))
+		# Grün, solange erst noch gerodet wird
+		var fells := structure.is_wooded()
+		_draw_bar(top, 90.0, structure.felled() if fells else structure.state.built, Color(0.5, 0.78, 0.35) if fells else Color(0.95, 0.75, 0.25))
 	var crew: Array = world.crews.get(structure.id, [])
 	if crew or structure.selected and structure.is_complete() and structure.type.garrison:
 		_draw_crew(camera.camera.unproject_position(top) + Vector2(0.0, -18.0), crew, structure.type.garrison)

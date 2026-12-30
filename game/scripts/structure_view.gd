@@ -34,6 +34,10 @@ var _movers: Array[MeshInstance3D] = []
 var _moves: Array[Dictionary] = []
 var _travel: Array[float] = []
 var _pad: MeshInstance3D
+## Absperrung, solange auf dem Bauplatz noch Wald steht, seine Fläche und die Zahl der Waldfelder zu Beginn
+var _stakes: MeshInstance3D
+var _plot := Vector2.ZERO
+var _most_trees := 0
 var _model := {}
 var _breakage: Breakage
 ## Wo es zuletzt eingeschlagen hat, dort entsteht das nächste Loch.
@@ -83,6 +87,7 @@ func setup(model: Dictionary) -> void:
 		_lamps.append(lamp)
 	_scaffold = _part(model.scaffold)
 	add_child(_scaffold)
+	_plot = model.size
 	_add_marker(StructureFactory.frame(model.size))
 
 
@@ -138,10 +143,33 @@ func apply(value: Dictionary) -> void:
 	# Kamine rauchen erst, wenn das Gebäude steht.
 	_body.set_meta("working", is_complete())
 	_show_lights()
-	_scaffold.visible = state.built < 1.0
+	_show_felling()
+	_scaffold.visible = state.built < 1.0 and not is_wooded()
 	_show_annex()
 	if _gun and not _fixed:
 		_gun.rotation.y = lerp_angle(_gun.rotation.y, state.gun - rotation.y, 0.4)
+
+
+## Müssen hier erst noch Bäume weichen? Dann stecken nur Pflöcke den Platz ab.
+func is_wooded() -> bool:
+	return state.get("trees", 0) > 0
+
+
+## Wie weit die Rodung ist, von 0 bis 1
+func felled() -> float:
+	return 1.0 - state.trees / maxf(_most_trees, 1.0)
+
+
+func _show_felling() -> void:
+	_most_trees = maxi(_most_trees, state.get("trees", 0))
+	_pad.visible = not is_wooded()
+	_body.visible = not is_wooded()
+	if is_wooded() and not _stakes:
+		_stakes = _part(StructureFactory.site_stakes(_plot).finish(StructureFactory.pipe_materials()))
+		add_child(_stakes)
+	elif _stakes and not is_wooded():
+		_stakes.queue_free()
+		_stakes = null
 
 
 func _process(delta: float) -> void:

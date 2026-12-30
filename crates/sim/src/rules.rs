@@ -675,6 +675,8 @@ pub enum Form {
     Minefield,
     /// Wird, sobald sie steht, zu einer Einheit, die nur so aussieht.
     Decoy,
+    /// Schneise im Wald: Rodung, ohne dass danach etwas gebaut wird
+    Clearing,
 }
 
 impl Form {
@@ -686,18 +688,18 @@ impl Form {
     pub fn lies_flat(self) -> bool {
         matches!(
             self,
-            Self::Pipeline | Self::Trench | Self::Minefield | Self::Decoy
+            Self::Pipeline | Self::Trench | Self::Minefield | Self::Decoy | Self::Clearing
         )
     }
 
     /// Kann man es angreifen? Minen trifft nur, was in der Nähe hochgeht.
     pub fn is_target(self) -> bool {
-        !matches!(self, Self::Trench | Self::Minefield)
+        !matches!(self, Self::Trench | Self::Minefield | Self::Clearing)
     }
 
     /// Zieht man es als Linie über die Karte?
     pub fn is_line(self) -> bool {
-        matches!(self, Self::Trench | Self::Barrier)
+        matches!(self, Self::Trench | Self::Barrier | Self::Clearing)
     }
 }
 
@@ -1446,10 +1448,13 @@ impl StructureFile {
                 ("size", self.size.0.min(self.size.1).into()),
                 ("hit_points", self.hit_points.into()),
                 ("sight_m", self.sight_m.into()),
-                ("cost", self.cost.into()),
                 ("build_s", self.build_s.into()),
             ],
         )?;
+        // Eine Schneise kostet nur Zeit.
+        if self.form != Form::Clearing {
+            require_positive(&owner, &[("cost", self.cost.into())])?;
+        }
         let find = |id: &String| {
             let index = ids.iter().position(|other| other == id);
             index

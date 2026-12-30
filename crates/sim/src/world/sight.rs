@@ -11,7 +11,7 @@ use super::{
     progress, recon,
 };
 use crate::cells::CellSet;
-use crate::map::{Area, CELL_SIZE, Costs, Facing, Map, Terrain};
+use crate::map::{Area, CELL_SIZE, Cell, Costs, Facing, Map, Terrain, cell_at};
 use crate::num::{Angle, Fx, Vec2};
 use crate::rules::{Form, Rules};
 
@@ -41,6 +41,9 @@ pub(super) struct Sight {
     pub(super) landmarks: Vec<Landmark>,
     /// Ebenso alle Häuser
     pub(super) houses: Vec<House>,
+    /// Gerodete Zellen, die er gesehen hat, und solche, von denen er noch nichts weiß
+    pub(super) clearings: Vec<Cell>,
+    pub(super) unnoticed: Vec<Cell>,
     /// Geschütze, die ein Radar beim Schießen geortet hat.
     pub(super) traces: Vec<Trace>,
     /// Fremde Einheiten, deren Standort auch ohne Sicht bekannt ist, nach Kennung sortiert.
@@ -63,6 +66,8 @@ impl Sight {
             depots: Vec::new(),
             landmarks: Vec::new(),
             houses: Vec::new(),
+            clearings: Vec::new(),
+            unnoticed: Vec::new(),
             traces: Vec::new(),
             located: Vec::new(),
         }
@@ -255,6 +260,10 @@ impl World {
             // Was gerade einsehbar ist, wird durch den wahren Stand ersetzt. Dabei verschwindet
             // auch, was es nicht mehr gibt.
             let visible = &sight.visible;
+            let noticed = |c: &mut Cell| visible.touches(Area::cell(*c));
+            sight
+                .clearings
+                .extend(sight.unnoticed.extract_if(.., noticed));
             sight.structures.retain(|s| !visible.touches(s.area));
             let foreign = structures.iter().filter(|s| !is_ours(s.owner));
             let known = foreign.filter(|s| s.is_known_to_any(ours));
@@ -330,9 +339,14 @@ impl<'a> View<'a> {
         self.world.map.starts()
     }
 
-    /// Art des Bodens, sie ist wie die ganze Landschaft von Anfang an bekannt.
+    /// Art des Bodens, sie ist wie die ganze Landschaft von Anfang an bekannt. Wo jemand unbemerkt gerodet
+    /// hat, glaubt der Spieler noch an Wald.
     pub fn terrain_at(self, pos: Vec2) -> Terrain {
-        self.world.map.terrain_at(pos)
+        let terrain = self.world.map.terrain_at(pos);
+        if terrain == Terrain::Ground && self.sight.unnoticed.contains(&cell_at(pos)) {
+            return Terrain::Forest;
+        }
+        terrain
     }
 
     pub fn centre(self) -> Vec2 {

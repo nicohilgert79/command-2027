@@ -614,8 +614,16 @@ func patch(view: StructureView, delta: float) -> void:
 	_weld_at(at, 9)
 
 
-## Ein Pionier gräbt und schiebt: Erde spritzt am Löffel auf, der Motor läuft unter Last.
-func toil(vehicle: VehicleView, delta: float) -> void:
+## Ein Baum kracht zu Boden, Laub und Staub stieben auf.
+func timber(at: Vector3) -> void:
+	sounds.play("timber", at)
+	for i in 5:
+		_puff(_smoke, at + _any(1.8) + Vector3.UP * 0.8, _any(1.4) + Vector3.UP * 0.5, Vector2(1.0, 3.4), randf_range(1.0, 2.0), 1.4, 0.2, _dust_color(0.3))
+
+
+## Ein Pionier gräbt und schiebt: Erde spritzt am Löffel auf, der Motor läuft unter Last. Wo Wald steht, sägt er
+## erst, dann fliegen Späne.
+func toil(vehicle: VehicleView, delta: float, fells := false) -> void:
 	vehicle.pull = maxf(vehicle.pull, 1.4)
 	vehicle.grit -= delta
 	if vehicle.grit > 0.0:
@@ -623,6 +631,11 @@ func toil(vehicle: VehicleView, delta: float) -> void:
 	vehicle.grit = randf_range(0.25, 0.7)
 	var at := vehicle.tool_tip()
 	at.y = battlefield.terrain.at(at.x, at.z) + 0.3
+	if fells:
+		_scatter_shards(at + Vector3.UP * 0.5, 9, 4.5, Color(0.52, 0.38, 0.2), 0.1, 0.0)
+		if randf() < 0.45:
+			sounds.play("saw", at)
+		return
 	_scatter_shards(at, 6, 3.5, Color(0.13, 0.085, 0.05), 0.16, 0.0)
 	_puff(_smoke, at, Vector3.UP * 0.8 + _any(0.6), Vector2(0.8, randf_range(2.2, 3.6)), randf_range(1.0, 2.0), 1.4, 0.2, _dust_color(0.3))
 	if randf() < 0.2:

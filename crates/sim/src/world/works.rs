@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Feldbefestigungen: Gräben und Panzersperren, die ein Pionier als Linie über die Karte zieht.
+//! Feldbefestigungen und Schneisen: Was ein Pionier als Linie über die Karte zieht.
 //!
 //! Jede Linie zerfällt in kurze Stücke, die einzeln entstehen. Sie folgen den Zellen der Karte, damit
 //! Trupps im Graben genau darin gehen. Wo ein Stück nicht hinpasst, bleibt eine Lücke.
 
+use std::collections::BTreeSet;
+
 use super::site::Layout;
+use super::timber::HALF_SWATHE;
 use super::{EntityId, Leg, PlayerId, Refusal, Structure, World};
 use crate::map::{Area, Cell, Facing, cell_at, cell_centre};
 use crate::num::{Fx, Vec2};
@@ -21,6 +24,8 @@ pub struct LinePlan {
     pub pieces: Vec<LinePiece>,
     /// Preis aller Stücke, die sich bauen lassen.
     pub cost: u32,
+    /// So viele Waldfelder sind dafür zu roden.
+    pub trees: u32,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -72,15 +77,21 @@ impl World {
                 .unwrap_or(cell)
         };
         let cells = track(snap(from), snap(to));
-        let pieces = if is_trench {
+        let is_clearing = structure.form == Form::Clearing;
+        let pieces = if is_trench || is_clearing {
             runs(&cells)
         } else {
             posts(&cells)
         };
         let mut supplies = self.players[usize::from(player.0)].supplies;
         let mut plan = LinePlan::default();
+        let mut felled: BTreeSet<Cell> = BTreeSet::new();
         for leg in pieces {
-            let area = leg.area();
+            let area = if is_clearing {
+                leg.area().grown(HALF_SWATHE)
+            } else {
+                leg.area()
+            };
             let mut check = layout.check_line(structure.form, leg);
             if check.is_ok() && supplies < structure.cost {
                 check = Err(Refusal::Unaffordable);
@@ -91,6 +102,11 @@ impl World {
                 if !structure.form.lies_flat() {
                     layout.add_barrier(area);
                 }
+                felled.extend(match structure.form {
+                    Form::Clearing => leg.swathe(),
+                    Form::Trench => leg.cells().collect(),
+                    _ => area.cells().collect(),
+                });
             }
             plan.pieces.push(LinePiece {
                 leg,
@@ -98,6 +114,11 @@ impl World {
                 area,
             });
         }
+        // Wo eine Schneise über freies Feld führt, gibt es dort nichts zu tun.
+        if is_clearing && plan.problem().is_none() {
+            plan.pieces.retain(|p| p.problem != Some(Refusal::NoForest));
+        }
+        plan.trees = self.trees_on(felled);
         Ok(plan)
     }
 
@@ -130,6 +151,7 @@ impl World {
             *self.supplies_of(player) -= self.rules.structures[kind].cost;
             let index = self.found(player, kind, piece.area, Facing::default());
             self.structures[index].leg = Some(piece.leg);
+            self.count_trees(index);
             if form == Form::Barrier {
                 self.map.set_barred(piece.area, true);
             }
@@ -191,6 +213,15 @@ impl Leg {
         track(cell_at(self.from), cell_at(self.to)).into_iter()
     }
 
+    /// Zellen einer Schneise mit dieser Mittellinie
+    pub(super) fn swathe(self) -> Vec<Cell> {
+        let around = self
+            .cells()
+            .flat_map(|c| Area::cell(c).grown(HALF_SWATHE).cells());
+        let cells: BTreeSet<Cell> = around.collect();
+        cells.into_iter().collect()
+    }
+
     /// Der längste Teil außerhalb der Fläche, wenn er mehr als eine Zelle umfasst
     fn outside(self, area: Area) -> Option<Self> {
         let cells: Vec<Cell> = self.cells().collect();
@@ -227,6 +258,11 @@ fn runs(cells: &[Cell]) -> Vec<Leg> {
     let step = |i: usize| (cells[i].0 - cells[i - 1].0, cells[i].1 - cells[i - 1].1);
     let mut legs = Vec::new();
     let mut start = 0;
+    // Ein einzelner Klick rodet um diesen Punkt.
+    if let [only] = cells {
+        let at = cell_centre(*only);
+        legs.push(Leg { from: at, to: at });
+    }
     for i in 1..cells.len() {
         let ends = i + 1 == cells.len() || i - start == PIECE_STEPS || step(i + 1) != step(i);
         if ends {

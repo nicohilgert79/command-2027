@@ -203,6 +203,13 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
   teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht.
   `Unload` setzt alle ab, `Alight` nur einen. Die Brücke nennt in `crews` nur Besatzungen, die der Betrachter kennt, daraus zeichnet `Commander` die
   Felder über dem Haus.
+- **Rodung** (`world/timber.rs`): Jede Baustelle zählt in `trees` die Waldfelder unter ihrer Grundfläche. Solange dort noch
+  welche stehen, zählt die Arbeit der Pioniere aufs Fällen und nicht auf `built`. Alle `FELLING` Ticks wird die Zelle, die dem
+  Pionier am nächsten liegt, zu offenem Boden. Tarnung, Deckung und Tempo folgen daraus von selbst. Eine Schneise
+  (`Form::Clearing`) ist eine Linie wie ein Graben, die nach dem Fällen verschwindet, ebenso, wenn ihr Spieler keinen Pionier
+  mehr auf irgendeiner Baustelle hat. Der Computer nimmt Plätze im Wald nur, wenn `sites_around` keinen anderen findet.
+- **Gerodetes im Nebel:** `Sight::unnoticed` merkt sich je Seite, was sie noch nicht gesehen hat. Dort nennt `View::terrain_at` weiter
+  Wald, und im Bild stehen die Bäume, bis jemand hinsieht. Die Brücke liefert mit `clearings` nur, was der Betrachter weiß.
 - **Graben und Bunker:** Ein Graben, der an einem Bunker beginnt, gehört zu dessen Eingang: Trupps gehen durch ihn hinein
   und kommen darin wieder heraus. Im Bild reicht er unter die Anschüttung (`WorkView.links_to`, `FieldWorks.passage`).
 - **Häuser** (`world/house.rs`): `Map::build_houses` teilt Ortschaften in Grundstücke und sperrt deren Zellen je nach
@@ -424,7 +431,7 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
 - **Bewuchs:** `Flora` baut 21 Arten, `Landscapes.LOOKS` verteilt sie: Wälder, Unterholz, Ufer, Streuwuchs, Alleen
   und Sonnenblumenfelder. Außerhalb der Wälder steht nur Vereinzeltes, damit nichts nach Deckung aussieht, was
   keine ist. Startplätze, Lager und Ölfelder bleiben frei. `Forest` kennt jedes Gewächs auf der Karte: Fahrzeuge
-  walzen es nieder, Explosionen knicken es um, Bauplätze werden gerodet, und über Einheiten wird das Laub
+  walzen es nieder, Explosionen knicken es um, Pioniere fällen es und lassen Stümpfe zurück, und über Einheiten wird das Laub
   durchsichtig. Für die Regeln zählt nur die Zelle, umgefallene Bäume ändern nichts.
 - **Kleinkram:** `Props` stellt Autos, Strommasten, Heuballen, Toilettenhäuschen und anderes auf (Zahlen in
   `Landscapes.LOOKS`), `PropFactory` baut die Modelle, `Prop` bewegt ein einzelnes Stück. Für die Simulation gibt es

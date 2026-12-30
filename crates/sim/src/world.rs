@@ -27,6 +27,7 @@ mod smoke;
 mod supply;
 mod teams;
 mod terms;
+mod timber;
 mod traffic;
 mod wings;
 mod works;
@@ -60,6 +61,7 @@ pub use smoke::{CLOUD_RADIUS, CLOUD_TICKS, Cloud, SMOKE_RELOAD};
 pub use supply::{BOX_VALUE, DEPOT_SIZE, Depot};
 pub use teams::{MOST_PLAYERS, Teams};
 pub use terms::{Disclosure, Goal, Terms};
+pub use timber::FELLING;
 pub use wings::{STANDS, Stage, Wing};
 pub use works::{LinePiece, LinePlan};
 
@@ -822,6 +824,7 @@ impl World {
         self.trigger_mines();
         self.drop_supplies();
         self.work();
+        self.drop_clearings();
         self.raise_decoys();
         self.clear_mines();
         self.haul();

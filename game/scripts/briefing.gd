@@ -46,6 +46,7 @@ const STRUCTURES: Dictionary[String, String] = {
 	"bunker": "Ein Trupp besetzt ihn mit einem Rechtsklick, schießt heraus und dabei weiter als sonst. Fällt der Bunker, kommt der Trupp angeschlagen heraus.",
 	"decoy_tank": "Ein aufblasbarer Panzer, der aus der Ferne echt aussieht. Der Gegner schießt darauf, bis er ganz nahe herankommt. Der erste Treffer lässt die Luft heraus. Baust du später an der Stelle, räumt der Pionier sie weg.",
 	"minefield": "Der Gegner sieht die Minen nicht, bis ein Fahrzeug darauffährt, ein Pionier davorsteht oder eine Aufklärungsdrohne sie entdeckt. Trupps lösen sie nicht aus. Pioniere räumen fremde Felder.",
+	"clearing": "Mit gedrückter Maustaste durch einen Wald ziehen. Pioniere fällen eine Gasse, durch die Fahrzeuge schnell vorankommen. Kostet nur Zeit. Der Wald wächst nicht nach, auch die Tarnung ist dort weg.",
 	"pipeline": "Verbindet einen Förderturm mit dem Nachschubzentrum.",
 }
 ## Je Ausbau, was er ist und wann er sich lohnt.
@@ -82,6 +83,11 @@ const FACTIONS: Array[Dictionary] = [
 	{flag = preload("res://assets/icons/flag_russia.svg"), text = "Günstig, schnell gebaut, streut aber stärker."},
 	{flag = preload("res://assets/icons/flag_ukraine.svg"), text = "Beginnt mit altem Gerät und rüstet auf westliches um."},
 ]
+
+
+## Was ein Bauplatz im Wald an Zeit kostet. Mehrere Pioniere teilen sich die Arbeit.
+static func of_felling(trees: int) -> String:
+	return "%s roden: %d s für einen Pionier" % ["1 Waldfeld" if trees == 1 else "%d Waldfelder" % trees, roundi(trees * RtsSimulation.felling_time())]
 
 
 ## Hinweis zu einer Einheit in BBCode.
@@ -125,7 +131,7 @@ static func of_strike(weapon: Dictionary) -> String:
 
 ## Hinweis zu einem Gebäude in BBCode.
 static func of_structure(type: Dictionary) -> String:
-	var facts := "%d s%s" % [type.seconds, " je Stück" if type.is_line else ""]
+	var facts := build_time(type)
 	if type.power:
 		facts += " · %s %d Strom" % ["erzeugt" if type.power > 0 else "braucht", absi(type.power)]
 	if type.mine_count:
@@ -142,6 +148,13 @@ static func of_structure(type: Dictionary) -> String:
 	if type.airdrop:
 		text += "\n\n[color=#9fd08a]Ertrag:[/color] %s Nachschub alle %s min" % [Hud.format_number(type.airdrop), clock(type.airdrop_seconds)]
 	return text
+
+
+## Bauzeit eines Bauwerks. Bei Linien gilt sie je Stück, bei Schneisen je Waldfeld.
+static func build_time(type: Dictionary) -> String:
+	if type.form == "clearing":
+		return "%s s je Waldfeld" % ("%.1f" % RtsSimulation.felling_time()).replace(".", ",")
+	return "%d s%s" % [type.seconds, " je Stück" if type.is_line else ""]
 
 
 ## Hinweis zu einer Forschung in BBCode, mit dem Gerät dieser Nation.

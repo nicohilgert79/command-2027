@@ -34,6 +34,11 @@ func _ready() -> void:
 	_ground.gui_input.connect(_on_input)
 
 
+## Die Landschaft hat sich geändert, etwa durch Rodung.
+func redraw(overview: Image) -> void:
+	(_ground.texture as ImageTexture).update(overview)
+
+
 ## `overview` hat einen Bildpunkt je Zelle, `size` ist die Karte in Metern.
 func reset(overview: Image, size: Vector2, light: Texture2D) -> void:
 	_size = size

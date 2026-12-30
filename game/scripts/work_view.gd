@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name WorkView
 extends EntityView
-## Stück einer Feldbefestigung: Graben, Panzersperre oder Minenfeld. Bis es fertig ist, stecken nur
+## Stück einer Feldbefestigung: Graben, Panzersperre oder Minenfeld, dazu Schneisen. Bis es fertig ist, stecken nur
 ## Pflöcke mit Absperrband den Platz ab.
 
 ## Letzter Stand aus `RtsSimulation.works`.
@@ -25,11 +25,26 @@ func setup(value: Dictionary, battlefield: Battlefield, faction: int) -> void:
 	to = value.to
 	position = battlefield.ground((from.x + to.x) / 2.0, (from.y + to.y) / 2.0)
 	add_child(_body)
-	_stakes = _part(StructureFactory.pipe_stakes(_outline()).finish(StructureFactory.pipe_materials()))
+	_stakes = _part(StructureFactory.pipe_stakes(_outline(), type.size.x / 2.0 if is_clearing() else 0.9).finish(StructureFactory.pipe_materials()))
 	add_child(_stakes)
-	battlefield.clear_strip(from, to, type.size.x if is_minefield() or is_decoy() else 5.0)
+	if value.trees == 0:
+		_clear_strip()
 	if is_decoy():
 		_body.mesh = FieldWorks.folded_decoy(type.size).finish(_materials)
+
+
+func _clear_strip() -> void:
+	if not is_clearing():
+		_battlefield.clear_strip(from, to, type.size.x if is_minefield() or is_decoy() else 5.0)
+
+
+## Nur Rodung, von der nichts stehen bleibt
+func is_clearing() -> bool:
+	return type.form == "clearing"
+
+
+func is_wooded() -> bool:
+	return state.get("trees", 0) > 0
 
 
 func is_trench() -> bool:
@@ -49,9 +64,11 @@ func is_decoy() -> bool:
 func apply(value: Dictionary) -> bool:
 	var had_mines: int = state.get("mines", -1)
 	var was_complete: bool = state.get("built", 0.0) >= 1.0
+	if is_wooded() and value.trees == 0:
+		_clear_strip()
 	state = value
 	health = state.health
-	_body.visible = is_complete() or is_decoy()
+	_body.visible = is_complete() and not is_clearing() or is_decoy() and not is_wooded()
 	if is_decoy():
 		_body.scale = Vector3(1.0, 0.25 + state.built * 1.6, 1.0)
 	_stakes.visible = not is_complete()
@@ -102,7 +119,7 @@ func links_to(bunkers: Array[Rect2]) -> Array[PackedVector2Array]:
 func _outline() -> PackedVector3Array:
 	var line := PackedVector3Array()
 	var ends := [from, to]
-	if is_minefield() or is_decoy():
+	if is_minefield() or is_decoy() or from == to:
 		ends = [from - Vector2(type.size.x / 2.0, 0.0), from + Vector2(type.size.x / 2.0, 0.0)]
 	var steps := maxi(ceili((ends[0] as Vector2).distance_to(ends[1]) / 3.0), 1)
 	for i in steps + 1:

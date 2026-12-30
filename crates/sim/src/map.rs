@@ -29,7 +29,7 @@ pub enum Terrain {
     Ground,
     Rock,
     Water,
-    /// Befahrbar, aber nicht bebaubar.
+    /// Befahrbar. Wer dort baut, muss erst roden.
     Forest,
     Hill,
     Road,
@@ -348,6 +348,8 @@ pub struct Map {
     barred: Vec<bool>,
     /// Zellen mit einem Graben
     trenches: Vec<bool>,
+    /// Zellen, auf denen Wald stand, bis ihn jemand rodete
+    clearings: Vec<Cell>,
     /// Zellen mit Minen: ein Bit je Spieler, der sie fürchten muss und davon weiß
     dangers: Vec<u8>,
     /// Zellen mit einem Haus. Es steht mitten auf seinem Grundstück, darum bleibt rundherum keine Zelle
@@ -451,6 +453,7 @@ impl Map {
             occupied: vec![None; terrain.len()],
             barred: vec![false; terrain.len()],
             trenches: vec![false; terrain.len()],
+            clearings: Vec::new(),
             dangers: vec![0; terrain.len()],
             walls: vec![None; terrain.len()],
             bulk: Bulk::new(width as i32, height as i32),
@@ -560,6 +563,19 @@ impl Map {
             self.barred[index] = barred;
         }
         self.update_blocked(area.grown(1));
+    }
+
+    /// Fällt den Wald auf dieser Zelle.
+    pub(crate) fn clear_forest(&mut self, cell: Cell) {
+        if self.terrain_of(cell) == Terrain::Forest {
+            let index = self.index(cell);
+            self.terrain[index] = Terrain::Ground;
+            self.clearings.push(cell);
+        }
+    }
+
+    pub(crate) fn clearings(&self) -> &[Cell] {
+        &self.clearings
     }
 
     /// Stellt ein Haus auf die Fläche oder räumt es weg.
@@ -997,7 +1013,7 @@ impl Map {
         ways
     }
 
-    /// Kann auf dieser Zelle ein Gebäude stehen?
+    /// Kann auf dieser Zelle ein Gebäude stehen, ohne dass jemand rodet?
     pub(crate) fn is_building_ground(&self, cell: Cell) -> bool {
         let index = self.index(cell);
         self.is_free(cell) && self.terrain[index] != Terrain::Forest && self.walls[index].is_none()

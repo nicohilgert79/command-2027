@@ -147,6 +147,7 @@ impl World {
             let site = self.structures.last_mut().expect("gerade angefügt");
             site.feeds = Some(well);
             site.leg = Some(leg);
+            self.count_trees(self.structures.len() - 1);
         }
         let engineer = plan.engineer.and_then(|id| self.unit_index(id));
         if let Some(engineer) = engineer {

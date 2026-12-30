@@ -33,7 +33,7 @@ static var _coats: Dictionary[int, Dictionary] = {}
 ## `smoke`, `sparks` und `movers` aus `BuildingSite`. Auf bewaffneten Gebäuden steht der Turm der
 ## Einheit `carrier`, mit denselben Angaben wie in `VehicleFactory.build`.
 static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dictionary:
-	var is_field_work := id in ["trench", "barrier", "minefield"]
+	var is_field_work := id in ["trench", "barrier", "minefield", "clearing"]
 	var paints := FieldWorks.materials(Landscapes.LOOKS.temperate, faction) if is_field_work else coats(faction)
 	var site := BuildingSite.new(size, faction, paints)
 	match id:
@@ -59,6 +59,8 @@ static func build(id: String, size: Vector2, faction: int, carrier := "") -> Dic
 			site.kit = FieldWorks.barrier(faction, 3)
 		"minefield":
 			site.kit = FieldWorks.minefield(size, 6, func(at: Vector2) -> Vector3: return Vector3(at.x, 0.05, at.y))
+		"clearing":
+			site.kit = FieldWorks.clearing()
 		"pipeline":
 			site.kit = pipe_run([Vector3(-6.0, 0.15, 1.6), Vector3(0.0, 0.15, 0.0), Vector3(6.0, 0.15, -1.6)], 0.34, 0.62)
 	var height := site.height()
@@ -153,15 +155,29 @@ static func pipe_run(line: PackedVector3Array, radius: float, gap: float) -> Mes
 
 
 ## Pflöcke und Absperrband, solange die Rohre noch fehlen.
-static func pipe_stakes(line: PackedVector3Array) -> MeshKit:
+static func pipe_stakes(line: PackedVector3Array, reach := 0.9) -> MeshKit:
 	var kit := MeshKit.new()
-	var side := (line[-1] - line[0]).cross(Vector3.UP).normalized() * 0.9
+	var side := (line[-1] - line[0]).cross(Vector3.UP).normalized() * reach
 	for flank: float in [-1.0, 1.0]:
 		var tape := PackedVector3Array()
 		for point in line:
 			tape.append(point + side * flank + Vector3.UP * 0.8)
 			kit.tube(&"stripe", 0.05, 1.0, point + side * flank + Vector3.UP * 0.4, Vector3.UP, -1.0, 6)
 		kit.pipe(&"red", 0.03, tape, 4)
+	return kit
+
+
+## Absperrung rund um einen Bauplatz im Wald
+static func site_stakes(size: Vector2) -> MeshKit:
+	var kit := MeshKit.new()
+	var half := size / 2.0
+	var corners: Array[Vector3] = [Vector3(-half.x, 0.0, -half.y), Vector3(half.x, 0.0, -half.y), Vector3(half.x, 0.0, half.y), Vector3(-half.x, 0.0, half.y)]
+	for i in 4:
+		var next := corners[(i + 1) % 4]
+		var steps := ceili(corners[i].distance_to(next) / 4.0)
+		for step in steps:
+			kit.tube(&"stripe", 0.06, 1.1, corners[i].lerp(next, float(step) / steps) + Vector3.UP * 0.45, Vector3.UP, -1.0, 6)
+		kit.pipe(&"red", 0.04, [corners[i] + Vector3.UP * 0.9, next + Vector3.UP * 0.9], 4)
 	return kit
 
 

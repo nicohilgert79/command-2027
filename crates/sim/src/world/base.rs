@@ -64,6 +64,10 @@ pub struct Structure {
     pub annex: Option<Extension>,
     /// Laufende Forschung
     pub study: Option<Study>,
+    /// Waldfelder, die für diese Baustelle noch zu roden sind
+    pub trees: u32,
+    /// Ticks Arbeit am nächsten davon
+    pub(super) felling: u32,
 }
 
 /// Strom eines Spielers. Baustellen erzeugen und verbrauchen noch nichts.
@@ -270,8 +274,12 @@ impl World {
             zone: Zone::default(),
             annex: None,
             study: None,
+            trees: 0,
+            felling: 0,
         });
-        self.structures.len() - 1
+        let index = self.structures.len() - 1;
+        self.count_trees(index);
+        index
     }
 
     pub(super) fn flies(&self, unit: &Unit) -> bool {
@@ -280,6 +288,7 @@ impl World {
 
     /// Stellt ein Gebäude ohne Bauzeit fertig, nur für die Startaufstellung.
     pub(super) fn finish_structure(&mut self, index: usize) {
+        self.clear_site(index);
         let structure = &mut self.structures[index];
         let kind = &self.rules.structures[structure.kind];
         structure.built = kind.build_ticks;
@@ -303,14 +312,18 @@ impl World {
             let Some(index) = self.structure_index(structure) else {
                 continue;
             };
-            let site = &mut self.structures[index];
+            let site = &self.structures[index];
             if self.teams.are_foes(site.owner, self.units[i].owner) {
                 continue;
             }
             let form = site.form;
             let place = Place::Area(site.area);
-            let is_done = self.units[i].has_reached(&self.rules, &self.map, place, REACH)
-                && site.work(&self.rules);
+            if !self.units[i].has_reached(&self.rules, &self.map, place, REACH)
+                || self.fell(index, self.units[i].pos)
+            {
+                continue;
+            }
+            let is_done = self.structures[index].work(&self.rules);
             if is_done && form == Form::Trench {
                 self.mark_trenches();
             } else if is_done && form.is_building() {
@@ -395,7 +408,7 @@ impl World {
             Form::Barrier => self.map.set_barred(structure.area, false),
             Form::Trench => self.mark_trenches(),
             Form::Minefield => self.mark_mines(),
-            Form::Pipeline | Form::Decoy => {}
+            Form::Pipeline | Form::Decoy | Form::Clearing => {}
         }
         self.remove_loose_pipes();
         *self.supplies_of(player) += structure.refund(&self.rules) + wings;
