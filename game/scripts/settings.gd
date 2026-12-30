@@ -215,6 +215,11 @@ static func _set_level(area: StringName, share: float) -> void:
 	AudioServer.set_bus_volume_linear(bus, _levels[area] * share * share)
 
 
+## Im gewöhnlichen Vollbild blendet macOS am Rand Menüleiste und Dock ein, genau dort, wo die Maus die Karte schiebt.
+static func fullscreen_mode() -> Window.Mode:
+	return Window.MODE_EXCLUSIVE_FULLSCREEN if OS.get_name() == "macOS" else Window.MODE_FULLSCREEN
+
+
 ## Das Spiel startet laut Projekteinstellung im Vollbild, damit kein Fenster aufblitzt.
 func _apply_mode(window: Window) -> void:
 	var is_fullscreen := window.mode in [Window.MODE_FULLSCREEN, Window.MODE_EXCLUSIVE_FULLSCREEN]
@@ -225,7 +230,7 @@ func _apply_mode(window: Window) -> void:
 			is_fullscreen = false
 		window.current_screen = screen
 	if fullscreen and not is_fullscreen:
-		window.mode = Window.MODE_FULLSCREEN
+		window.mode = fullscreen_mode()
 	elif is_fullscreen and not fullscreen:
 		window.mode = Window.MODE_WINDOWED
 		# Ohne eigene Größe bliebe das Fenster so groß wie der Bildschirm.

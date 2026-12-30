@@ -682,6 +682,10 @@ impl Gun {
         }
     }
 
+    pub(super) fn is_aiming(&self) -> bool {
+        self.spot.is_some() || self.target.is_some()
+    }
+
     pub(super) fn is_loaded(&self) -> bool {
         self.reload == 0
     }

@@ -10,7 +10,7 @@ use super::{Contact, EntityId, PlayerId, REACH, Structure, TICKS_PER_SECOND, Uni
 use super::{Place, base, find, pads, progress, ruin, supply};
 use crate::map::{Gait, Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
-use crate::rules::{Mobility, Rules, UnitType, WeaponType};
+use crate::rules::{Mobility, Role, Rules, UnitType, WeaponType};
 use crate::upgrades::Bonus;
 
 /// Abstand, ab dem ein Zwischenpunkt als erreicht gilt.
@@ -637,6 +637,11 @@ impl Unit {
 
     fn brake(&mut self, kind: &UnitType) {
         self.speed = (self.speed - kind.acceleration * 3).max(Fx::ZERO);
+        let hovers = self.speed == 0 && !self.is_low();
+        if kind.role == Role::AttackHelicopter && hovers && self.gun.is_aiming() {
+            // Seine Waffen hängen fest am Rumpf, also folgt ihnen im Schwebeflug die Nase.
+            self.heading.turn_towards(self.gun.direction, kind.turn);
+        }
     }
 
     /// Steht die Einheit in Reichweite von `place` und nicht mehr in einem Gebäude?

@@ -10,8 +10,8 @@ use rts_sim::ground::Footing;
 use rts_sim::map::{Facing, Terrain};
 use rts_sim::rules::{Armor, Mobility, Role, RuleFiles};
 use rts_sim::scenario::Squad;
-use rts_sim::world::Refusal;
-use rts_sim::{Command, EntityId, Fx, Map, PlayerId, Rules, Vec2, World};
+use rts_sim::world::{Event, Refusal};
+use rts_sim::{Angle, Command, EntityId, Fx, Map, PlayerId, Rules, Vec2, World};
 
 /// Karte aus offenem Boden, auf der die Spalten 20 bis 39 aus `middle` bestehen. Die Startplätze
 /// liegen links und rechts davon.
@@ -209,6 +209,65 @@ fn towns_shelter_squads_but_not_vehicles() {
         .map(|role| ['h', '.'].map(|ground| crossing_between(70, 170, ground, role)));
     // Ein Panzer muss durch die Wände, ein Trupp geht zwischen den Häusern hindurch.
     assert!(tank[0] * squad[1] > squad[0] * tank[1]);
+}
+
+/// Ein Hubschrauber schwebt, und eine Kompanie Panzer hält seitlich von ihm.
+fn hovering_beside_tanks() -> (World, EntityId, Vec<EntityId>) {
+    let squad = |role, count| Squad { role, count };
+    let mut scenario = scenario();
+    scenario.army = vec![
+        squad(Role::MainBattleTank, 6),
+        squad(Role::AttackHelicopter, 1),
+    ];
+    let mut world = World::new(Arc::new(rules()), striped('.'), &scenario).unwrap();
+    let helicopter = with_role(&world, 0, Role::AttackHelicopter)[0];
+    let tanks = with_role(&world, 1, Role::MainBattleTank);
+    send(&mut world, 0, &[helicopter], (110, 40));
+    send(&mut world, 1, &tanks, (130, 85));
+    arrives(&mut world, helicopter, (110, 40));
+    let aims = |w: &World| w.unit(helicopter).unwrap().gun.target.is_some();
+    run_until(&mut world, 1800, aims);
+    for _ in 0..60 {
+        world.step(&[]);
+    }
+    (world, helicopter, tanks)
+}
+
+fn send(world: &mut World, player: u8, units: &[EntityId], (x, y): (i32, i32)) {
+    let (units, to) = (units.to_vec(), Vec2::from_metres(x, y));
+    let attack = false;
+    world.step(&[by(player, Command::Move { units, to, attack })]);
+}
+
+#[test]
+fn helicopters_face_what_they_shoot_at() {
+    let (mut world, helicopter, tanks) = hovering_beside_tanks();
+    let mut shots = 0;
+    for tick in 0..900 {
+        if tick == 400 {
+            send(&mut world, 1, &tanks, (70, 60));
+        }
+        world.step(&[]);
+        let is_own =
+            |e: &Event| matches!(e, Event::Fired { shooter, .. } if *shooter == helicopter);
+        if world.events().iter().any(is_own) {
+            let unit = world.unit(helicopter).unwrap();
+            let mut nose = unit.heading;
+            let off = nose.turn_towards(unit.gun.direction, 0);
+            assert!(off < Angle::from_degrees(6).0, "Tick {tick}: {off}");
+            shots += 1;
+        }
+    }
+    assert!(shots >= 4, "nur {shots} Schüsse");
+}
+
+#[test]
+fn helicopters_leave_a_fight_when_told_to() {
+    let (mut world, helicopter, _) = hovering_beside_tanks();
+    // Fort vom Ziel: Die Nase muss herum, obwohl er noch darauf schießen könnte.
+    send(&mut world, 0, &[helicopter], (110, 10));
+    let ticks = arrives(&mut world, helicopter, (110, 10));
+    assert!(ticks < 150, "{ticks} Ticks für 30 m");
 }
 
 #[test]

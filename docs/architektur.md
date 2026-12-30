@@ -101,6 +101,8 @@ kennt das Spiel nicht, er muss also bei einer neuen Version nicht mit erneuert w
 daran. In Godot führt `Online` die Runde und verbindet sich nach einem Abbruch von selbst neu. `Lobby` ist zugleich der
 gemeinsame Raum: Die Seite des Gastgebers ist maßgeblich und verteilt ihren Zustand als JSON, ein Gast schickt nur Wünsche.
 Alles, was so ankommt, geht durch `Online.clean_seats`. Speichern gibt es unterwegs nicht, die Aufzeichnung am Ende schon.
+Die Teilnehmerliste kommt alle zwei Sekunden mit neuen Laufzeiten. `Lobby` baut ihre Zeilen darum nur neu auf, wenn sich etwas
+geändert hat, und wartet damit, solange eine Auswahlliste offen ist.
 
 Gegen Gegner, die ihr Spiel verändern, um die ganze Karte zu sehen, schützt dieses Verfahren nicht, denn jeder Rechner kennt
 die ganze Partie. Das gilt für jedes Spiel dieser Bauart.
@@ -302,6 +304,8 @@ Schuss je Einsatz, Zeit in der Luft, Zeit zum Beladen.
   nicht die Wegsuche. Hubschrauber sinken senkrecht, Drohnen kommen von vorne herein und starten durch, wenn sie den Platz
   verfehlen. `assign_pads` verteilt die Plätze nach Entfernung und schickt eine fertige Maschine weg, wenn andere warten.
   Die Orte stehen zweimal: `PADS` im Kern und in `BuildingParts`.
+- **Nase zum Ziel:** Die Waffen eines Hubschraubers hängen fest am Rumpf. Schwebt er, dreht ihn `Unit::brake` deshalb zu dem,
+  was er beschießt. Solange er fliegt oder erst zum Weg schwenkt, gehört die Nase der Lenkung, sonst hingen beide aneinander fest.
 - **Wer am Boden steht**, ist ein Bodenziel (`World::is_aloft`), das gilt für Flugzeuge wie Hubschrauber. Mit dem Flugplatz geht
   er verloren, außer ein Hangar (`Perks::cover`) schützt ihn. `Perks::service` verkürzt Beladen und Instandsetzung.
 - **Täuschkörper** (`world/flares.rs`): Die Forschung legt fest, welche Rolle wie viele Salven hat. `lure_missiles` sieht nach

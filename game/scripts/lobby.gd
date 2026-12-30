@@ -49,6 +49,10 @@ var _received: MapCard
 var _before: Array = []
 var _cards: Array[MapCard] = []
 var _card: MapCard
+## Was die Zeilen gerade zeigen, siehe `_state`
+var _shown := ""
+## Die Zeilen sind veraltet, aber es ist noch eine Liste offen.
+var _is_stale := false
 var _group := ButtonGroup.new()
 var _filter := 0
 var _list := HFlowContainer.new()
@@ -142,7 +146,7 @@ func seat_people() -> void:
 			seat = _find(func(other: Dictionary) -> bool: return other.who >= 0)
 		if seat:
 			seat.merge({who = HUMAN, person = person.id, name = person.name}, true)
-	_refresh()
+	_refresh_if_changed()
 
 
 func _find(wanted: Callable) -> Dictionary:
@@ -180,7 +184,7 @@ func follow(state: Dictionary) -> void:
 		if state.rules[key] is float:
 			values[str(key)] = int(state.rules[key])
 	rules.take(values)
-	_refresh()
+	_refresh_if_changed()
 
 
 ## Die Karte des Gastgebers ist da.
@@ -229,6 +233,8 @@ func list_maps(wanted := "") -> void:
 
 ## Zeichnet je Bild höchstens eine Übersicht, damit die Seite sofort aufgeht.
 func _process(_delta: float) -> void:
+	if _is_stale and not _has_open_list():
+		_refresh()
 	if online:
 		_show_room()
 	for card in _cards:
@@ -438,7 +444,31 @@ func _seat() -> void:
 		})
 
 
+## Der Gastgeber hört alle zwei Sekunden, wer da ist. Meist hat sich dabei nur die Laufzeit geändert.
+func _refresh_if_changed() -> void:
+	if _state() != _shown:
+		_refresh()
+
+
+## Alles, wovon die Zeilen abhängen
+func _state() -> String:
+	var people := online.network.people().map(func(person: Dictionary) -> Array: return [person.id, person.name]) if online else []
+	return JSON.stringify([seats, rules.values, people, _card.map if _card else ""])
+
+
+func _has_open_list() -> bool:
+	return _table.get_children().any(func(cell: Node) -> bool:
+		return (cell is OptionButton or cell is MenuButton) and cell.get_popup().visible)
+
+
+## Baut die Zeilen neu auf. Ist gerade eine Liste offen, wartet das, sonst ginge sie mitten in der Auswahl zu.
 func _refresh() -> void:
+	if _card and online and online.is_host():
+		online.share_lobby({seats = seats, rules = rules.values})
+	_is_stale = _has_open_list()
+	if _is_stale:
+		return
+	_shown = _state()
 	for cell in _table.get_children():
 		_table.remove_child(cell)
 		cell.queue_free()
@@ -461,8 +491,6 @@ func _refresh() -> void:
 		var is_ready: bool = own.get("ready", false)
 		_start.text = "Bereit – warte auf den Gastgeber" if is_ready else "Ich bin bereit"
 		_start.disabled = own_index < 0
-	elif online:
-		online.share_lobby({seats = seats, rules = rules.values})
 	_preview.queue_redraw()
 
 
@@ -485,6 +513,7 @@ func _find_problem() -> String:
 
 
 func _add_row(index: int) -> void:
+	# Nur zum Anzeigen. Bis jemand wählt, kann der Gastgeber die Plätze schon neu geschickt haben.
 	var seat := seats[index]
 	var is_mine := index == _own_seat()
 	var swatch := Button.new()
@@ -504,7 +533,7 @@ func _add_row(index: int) -> void:
 		if id == REMOVE:
 			online.network.remove(seat.person)
 		else:
-			seat.who = id)
+			seats[index].who = id)
 	who.disabled = _is_guest() or online != null and is_mine
 	if seat.get("person", -1) >= 0:
 		who.add_item("%s%s" % [seat.name, "  ✓" if seat.ready else ""])
@@ -529,7 +558,7 @@ func _add_row(index: int) -> void:
 	var is_free: bool = seat.who == FREE
 	_add_strategy(seat)
 
-	var nation := _choice(138, func(id: int) -> void: seat.faction = id)
+	var nation := _choice(138, func(id: int) -> void: seats[index].faction = id)
 	nation.add_item("Zufällig")
 	nation.set_item_metadata(0, -1)
 	for faction in _factions.size():
@@ -537,7 +566,7 @@ func _add_row(index: int) -> void:
 		nation.set_item_metadata(faction + 1, faction)
 	_pick(nation, seat.faction)
 
-	var team := _choice(70, func(id: int) -> void: seat.team = id)
+	var team := _choice(70, func(id: int) -> void: seats[index].team = id)
 	for number in 5:
 		team.add_item(str(number) if number else "–")
 		team.set_item_metadata(number, number)

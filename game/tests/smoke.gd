@@ -2155,6 +2155,12 @@ func _partner() -> Partner:
 	return partner
 
 
+## Auswahl in einer Zeile des Raums, von links: Spieler, Nation, Team, Start
+func _seat_choice(lobby: Lobby, row: int, column: int) -> OptionButton:
+	var cells := lobby._table.get_children().slice(6 + row * 6, 12 + row * 6)
+	return cells.filter(func(cell: Node) -> bool: return cell is OptionButton)[column]
+
+
 ## Wartet, bis etwas eintritt, höchstens aber `seconds`. Hier läuft die echte Uhr, denn das Netz kennt keine andere.
 func _until(done: Callable, seconds := 40.0) -> bool:
 	var end := Time.get_ticks_msec() + roundi(seconds * 1000.0)
@@ -2202,6 +2208,19 @@ func _test_online() -> void:
 	partner.network.wish("{\"faction\": \"Unsinn\", \"start\": 99, \"team\": -7, \"ready\": true}")
 	_check(await _until(func() -> bool: return lobby.seats[1].ready), "und meldet sich bereit")
 	_check(lobby.seats[1].team == 0 and lobby.seats[1].faction == -1, "Unsinn richtet nichts an")
+
+	var nation := _seat_choice(lobby, 0, 1)
+	var told := partner.heard("shared").size()
+	var greeted := partner.heard("people").size()
+	nation.show_popup()
+	_check(await _until(func() -> bool: return partner.heard("people").size() > greeted + 1) and nation.get_popup().visible, "eine offene Liste bleibt offen, auch wenn sich der Gast meldet")
+	_check(partner.heard("shared").size() == told, "ohne Änderung bekommt er keine neue Aufstellung")
+	partner.network.wish(JSON.stringify({faction = 3, team = 0, start = 3, color = 5, ready = true}))
+	_check(await _until(func() -> bool: return partner.lobby.seats[1].faction == 3) and is_instance_valid(nation) and nation.get_popup().visible, "auch eine Änderung schließt sie nicht")
+	nation.get_popup().hide()
+	await process_frame
+	await process_frame
+	_check(_seat_choice(lobby, 1, 1).get_selected_metadata() == 3, "danach zeigt die Zeile den neuen Stand")
 	lobby.seats[2].who = Lobby.MEDIUM
 	lobby.seats[0].team = 1
 	lobby.seats[1].team = 1
@@ -2328,6 +2347,14 @@ func _test_guest() -> void:
 	_check(await _until(func() -> bool: return lobby.seats.size() == 3 and lobby._own_seat() == 1), "der Gast sieht die Aufstellung und seinen Platz")
 	_check("Vier Ecken" in lobby._caption.text and not lobby._maps.visible and lobby.rules.locked, "samt der fremden Karte, aber ohne Auswahl")
 	_check(lobby.rules.values.truce == 1, "und den Regeln")
+	var nation := _seat_choice(lobby, 1, 1)
+	nation.show_popup()
+	lobby.seats[0].team = 3  # damit ankommt, was der Gastgeber gleich schickt
+	share.call(me, false)
+	_check(await _until(func() -> bool: return lobby.seats[0].team == 0) and is_instance_valid(nation) and nation.get_popup().visible, "seine offene Liste bleibt offen, wenn der Gastgeber etwas schickt")
+	nation.item_selected.emit(5)
+	_check(await _until(func() -> bool: return partner.heard("wish").any(func(notice: Dictionary) -> bool: return JSON.parse_string(notice.text).faction == 4)), "und was er darin wählt, kommt an")
+	nation.get_popup().hide()
 	lobby._start.pressed.emit()
 	_check(await _until(func() -> bool: return partner.heard("wish").any(func(notice: Dictionary) -> bool: return JSON.parse_string(notice.text).ready)), "er meldet sich bereit")
 	share.call(me, true)
