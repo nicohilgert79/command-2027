@@ -49,7 +49,8 @@ const UPPER_ARM := 0.29
 const FOREARM := 0.27
 ## Griff der Waffe im Anschlag über den Füßen: stehend, kniend und liegend. Entspricht den Zahlen im
 ## Shader, dazu die Höhe der Hüfte.
-const GRIPS: Array[PackedVector3Array] = [
+## Als `PackedVector3Array` lesen, in einer Konstanten legt Godot hier nur einfache Arrays an.
+const GRIPS: Array[Array] = [
 	[Vector3(0.26, 1.344, 0.08), Vector3(0.28, 0.96, 0.08), Vector3(0.4, 0.32, 0.08)],
 	[Vector3(0.28, 1.444, 0.16), Vector3(0.28, 1.07, 0.16), Vector3(0.4, 0.35, 0.16)],
 	[Vector3(0.36, 1.194, 0.0), Vector3(0.36, 0.82, 0.0), Vector3(0.35, 0.27, 0.0)],

@@ -603,7 +603,7 @@ func muzzle_position() -> Vector3:
 	if _model.has("launch"):
 		from = _model.launch
 	else:
-		var grips := SoldierFactory.GRIPS[soldier.hold]
+		var grips: PackedVector3Array = SoldierFactory.GRIPS[soldier.hold]
 		var low := int(minf(soldier.posture, 1.0))
 		from = grips[low].lerp(grips[low + 1], soldier.posture - low) + SoldierFactory.muzzle(soldier.role)
 	return Vector3(at.x, _terrain.at(at.x, at.y), at.y) + (from * soldier.size).rotated(Vector3.UP, _bearing)

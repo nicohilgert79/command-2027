@@ -195,7 +195,8 @@ fn a_match_is_found_in_the_local_network() {
     let mut finder = Finder::new(&[Ipv4Addr::LOCALHOST]).unwrap();
     let found = wait("Partie finden", || {
         let mut found = finder.poll().into_iter();
-        found.find(|f| f.address.port() == server.port())
+        // Der erste Ruf kann noch ohne die Karte beantwortet sein.
+        found.find(|f| f.address.port() == server.port() && !f.banner.map.is_empty())
     });
     let banner = found.banner;
     assert_eq!(
