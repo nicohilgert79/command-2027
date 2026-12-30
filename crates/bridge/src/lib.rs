@@ -1265,6 +1265,14 @@ impl RtsSimulation {
         player.map_or(0, |p| p.supplies.into())
     }
 
+    /// Wie viel Prozent noch in den Lagern auf der eigenen Seite der Karte sind, soweit der Spieler es weiß. -1,
+    /// wenn es dort nie welche gab.
+    #[func]
+    fn home_stock(&self, player: u8) -> i32 {
+        let view = self.game.as_ref().and_then(|g| g.view(player.into()));
+        view.and_then(|v| v.home_stock()).map_or(-1, |s| s as i32)
+    }
+
     /// Punkte eines Spielers für Erweiterungen.
     #[func]
     fn points(&self, player: u8) -> i64 {

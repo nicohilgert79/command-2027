@@ -450,6 +450,34 @@ impl<'a> View<'a> {
         &self.sight.depots
     }
 
+    /// Wie viel Prozent noch in den Lagern sind, die näher am eigenen Startplatz liegen als an jedem anderen.
+    /// Wo noch niemand war, gelten sie als voll. `None`, wenn es dort nie welche gab.
+    pub fn home_stock(self) -> Option<u32> {
+        let mine = self.world.player(self.player)?.start;
+        let starts = self.world.players.iter().map(|p| p.start);
+        let others: Vec<Vec2> = starts.filter(|start| *start != mine).collect();
+        let is_near = |at: Vec2| {
+            let way = (at - mine).length_sq_raw();
+            others
+                .iter()
+                .all(|other| way < (at - *other).length_sq_raw())
+        };
+        // Leere Lager verschwinden, auf der Karte stehen sie weiter.
+        let share = |at: Vec2| {
+            let known = self.depots().iter();
+            match known.min_by_key(|d| (d.area.centre() - at).length_sq_raw()) {
+                Some(depot) if depot.area.is_within(at, Fx::ONE) => {
+                    depot.boxes * 100 / depot.initial_boxes
+                }
+                _ if self.has_explored(at) => 0,
+                _ => 100,
+            }
+        };
+        let places = self.world.map.depots().iter().map(|(at, _)| *at);
+        let shares: Vec<u32> = places.filter(|at| is_near(*at)).map(share).collect();
+        shares.iter().sum::<u32>().checked_div(shares.len() as u32)
+    }
+
     /// Alle zivilen Gebäude mit dem Besitzer, der zuletzt zu sehen war
     pub fn landmarks(self) -> &'a [Landmark] {
         &self.sight.landmarks

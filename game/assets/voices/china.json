@@ -604,6 +604,74 @@
 						"Wird gebaut."
 					]
 				],
+				"mine": [
+					[
+						"我们开始布雷。",
+						"Wir legen Minen."
+					],
+					[
+						"正在布设雷场。",
+						"Minenfeld wird angelegt."
+					],
+					[
+						"地雷布好了，大家保持距离。",
+						"Minen liegen, haltet Abstand."
+					]
+				],
+				"trench": [
+					[
+						"我们开始挖战壕。",
+						"Wir heben den Graben aus."
+					],
+					[
+						"战壕正在挖。",
+						"Graben wird gezogen."
+					],
+					[
+						"拿起铲子，开挖。",
+						"Spaten raus, wir graben."
+					]
+				],
+				"barrier": [
+					[
+						"正在设置路障。",
+						"Sperren werden gesetzt."
+					],
+					[
+						"坦克别想从这里过去。",
+						"Hier kommt kein Panzer mehr durch."
+					]
+				],
+				"decoy": [
+					[
+						"我们来搭一个假目标。",
+						"Wir stellen die Attrappe auf."
+					],
+					[
+						"假坦克马上就好，跟真的一样。",
+						"Attrappe kommt. Sieht aus wie echt."
+					]
+				],
+				"clear": [
+					[
+						"我们开出一条路来。",
+						"Wir schlagen eine Schneise."
+					],
+					[
+						"开动电锯，清理道路。",
+						"Sägen an, wir machen den Weg frei."
+					]
+				],
+				"rebuild": [
+					[
+						"这里我们重新建起来。",
+						"Das bauen wir wieder auf."
+					],
+					[
+						"重建工作正在进行。",
+						"Wiederaufbau läuft."
+					]
+				],
 				"repair": [
 					[
 						"这个我们能修好。",

@@ -29,6 +29,12 @@ const MENU_SHIFT := 0.17
 const GREETING := "Baue eine Basis, sichere dir Nachschub und zerstöre alles, was dem Gegner gehört."
 const RULE_FILES: Array[String] = ["units", "weapons", "damage", "structures", "upgrades", "terrain", "ranks", "landmarks", "houses", "projects"]
 
+## Bei so viel Prozent Rest in den Lagern auf der eigenen Seite kommt eine Warnung, mit Text und Lagemeldung.
+const STOCK_CALLS: Array[Array] = [
+	[25, "Deine Lager gehen zur Neige. Öl, Abwurfzonen und fernere Lager bringen weiter Nachschub.", "depots_low"],
+	[0, "Deine Lager sind leer. Nachschub bringen jetzt nur noch Öl, Abwurfzonen und fernere Lager.", "depots_empty"],
+]
+
 ## Startwert für den Zufall und die Spielweise des Gegners, bei -1 jedes Mal ein anderer.
 var match_seed := -1
 
@@ -37,6 +43,8 @@ var _scenario := FileAccess.get_file_as_string("res://data/skirmish.ron")
 var _running := false
 var _next_alarm := 0
 var _power_short := false
+## So viele der Marken aus `STOCK_CALLS` sind schon unterschritten.
+var _stock_calls := 0
 ## Schläge, die gerade nachladen
 var _loading := {}
 var _settings := Settings.new()
@@ -548,6 +556,7 @@ func _build(seats: Array[Dictionary], own: int) -> void:
 	_next_alarm = 0
 	_was_truce = _simulation.truce_left() > 0.0
 	_announced_left = -1
+	_stock_calls = _count_stock_calls(_simulation.home_stock(_me))
 	_next_save = _simulation.tick() + AUTOSAVE_INTERVAL
 	_battlefield.build(cells)
 	Landscapes.light(_battlefield.look, ($Environment as WorldEnvironment).environment, $Sun)
@@ -1003,6 +1012,18 @@ func _watch_clock() -> void:
 			_sounds.signal_with("alarm")
 
 
+func _watch_stock(stock: int) -> void:
+	var calls := _count_stock_calls(stock)
+	if calls > _stock_calls and not _watching:
+		_hud.notify(STOCK_CALLS[calls - 1][1])
+		_tell(STOCK_CALLS[calls - 1][2], "lost")
+	_stock_calls = calls
+
+
+func _count_stock_calls(stock: int) -> int:
+	return STOCK_CALLS.filter(func(call_: Array) -> bool: return stock >= 0 and stock <= call_[0]).size()
+
+
 func _toggle_pause() -> void:
 	if _seek < 0 and not _world.structure_types.is_empty() and not _is_over and not _hud.results.visible and (_running or _hud.menu.can_resume):
 		_set_running(not _running)
@@ -1085,6 +1106,7 @@ func _update_interface() -> void:
 	_hud.show_supplies(supplies)
 	_hud.show_time(_seconds(), ceili(_simulation.truce_left()), ceili(_simulation.time_left()))
 	_watch_clock()
+	_watch_stock(_simulation.home_stock(_me))
 	_hud.show_units(_commander.unit_count(_me), 0 if _watching else _simulation.idle_workers(_me).size())
 	var power := _simulation.power(_me)
 	_hud.show_power(power)

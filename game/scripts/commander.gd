@@ -33,6 +33,8 @@ const CURSORS: Dictionary[Act, Array] = {
 	Act.DENY: [CURSOR_FORBIDDEN, "deny", Vector2(24, 24)],
 }
 
+## Was Pioniere zu einem Feldwerk sagen, je nach `form`. Alles andere ist ein Gebäude mit Fundament.
+const WORKS: Dictionary[String, String] = {"minefield": "mine", "trench": "trench", "barrier": "barrier", "decoy": "decoy", "clearing": "clear"}
 const DRAG_THRESHOLD := 8.0
 ## So lange ist zu sehen, was jemand zeigt.
 const HINT_SECONDS := 8.0
@@ -665,7 +667,7 @@ func _build(again: bool) -> void:
 		simulation.order_fortify(player, engineers, placing, from, _spot.position)
 	else:
 		simulation.order_build(player, engineers, placing, _spot.position, _facing)
-	_respond("place", "build", _filter(selection(), func(v: VehicleView) -> bool: return v.type.builds))
+	_respond("place", WORKS.get(world.structure_types[placing].form, "build"), _filter(selection(), func(v: VehicleView) -> bool: return v.type.builds))
 	if not again:
 		placing = -1
 

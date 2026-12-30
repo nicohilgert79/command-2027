@@ -66,6 +66,28 @@ fn engineer_erects_a_building_that_starts_the_economy() {
 }
 
 #[test]
+fn depots_on_the_own_side_run_dry() {
+    let mut world = world_with(|s| s.depot_boxes = 12);
+    let stock = |w: &World| w.view(ME).unwrap().home_stock().unwrap();
+    assert_eq!(stock(&world), 100, "auch was noch niemand gesehen hat");
+    supply_centre(&mut world);
+    let near = world.view(ME).unwrap().depots()[0].id;
+    let mut last = 100;
+    run_until(&mut world, 3 * 60 * 30, |w| {
+        assert!(stock(w) <= last, "es wird nie mehr");
+        last = stock(w);
+        w.view(ME).unwrap().depots().iter().all(|d| d.id != near)
+    });
+    assert!(last < 100, "das leere Lager zählt noch mit");
+    let foe = world.view(PlayerId(1)).unwrap();
+    assert_eq!(
+        foe.home_stock(),
+        Some(100),
+        "das betrifft nur die eigene Seite"
+    );
+}
+
+#[test]
 fn engineer_works_through_all_sites() {
     let mut world = peaceful();
     let first = near_base(&world, 9, 0);

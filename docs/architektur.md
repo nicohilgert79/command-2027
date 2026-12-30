@@ -494,6 +494,9 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   `Commander.acted` nennt den Anlass und wer antwortet, `Main._react` nimmt einen Ton, wenn es keine Aufnahme gibt.
   Eine neue Sprache braucht deshalb nur eine Satzliste und Aufnahmen, keinen Code. Beim Schreiben zählt das Geschlecht der
   Stimme: Im Russischen und Ukrainischen heißt „verstanden“ bei einer Frau anders als bei einem Mann.
+  Was Pioniere beim Bauen sagen, richtet sich nach der `form` des Werks (`Commander.WORKS`): Minen haben kein Fundament.
+- **Lagerwarnung:** `View::home_stock` rechnet aus, wie viel Prozent noch in den Lagern liegen, die näher am eigenen
+  Startplatz sind als an jedem anderen. Bei 25 und 0 Prozent warnt `Main._watch_stock` mit Text und Stimme.
 - **Aufnahmen** macht `art/voices.py` mit ElevenLabs: Stimmen entwerfen, sprechen lassen, zur Kontrolle zurück in
   Text wandeln, Funkklang darüberlegen. Der Schlüssel liegt außerhalb des Projekts, die Rohfassungen in
   `hoerproben/` (nicht eingecheckt). Der Tarif hat weniger Stimmplätze als das Spiel Rollen, darum löscht `drop` eine

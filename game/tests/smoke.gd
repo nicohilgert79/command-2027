@@ -268,6 +268,15 @@ func _test_voices() -> void:
 	_check(spoken.call().begins_with("europe/engineers/"), "Pioniere haben eine eigene Stimme: %s" % spoken.call())
 	_commander._confirm(Commander.Act.REPAIR, engineers)
 	_check(spoken.call().contains("repair"), "wer repariert, sagt das auch: %s" % spoken.call())
+	for form: String in ["minefield", "trench", "barrier", "decoy", "clearing"]:
+		var kind := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.form == form)
+		_check(kind >= 0 and speech._book("europe").crews.engineers.lines.has(Commander.WORKS[form]), "für %s gibt es eigene Sätze" % form)
+	speech._process(5.0)
+	var mines := _world.structure_types.find_custom(func(t: Dictionary) -> bool: return t.form == "minefield")
+	_commander.placing = mines
+	_commander._spot = {problem = "", position = Vector2(engineers[0].position.x, engineers[0].position.z), trees = 0}
+	_commander._build(false)
+	_check(spoken.call().contains("engineers/mine"), "wer Minen legt, spricht nicht vom Fundament: %s" % spoken.call())
 	for type in _world.unit_types:
 		if type.category == "cargo_plane":
 			continue
@@ -308,6 +317,17 @@ func _test_voices() -> void:
 	speech._staff.stop()
 	speech._process(20.0)
 	_check(speech._queue.is_empty() and not speech._staff.playing, "was zu lange wartet, entfällt")
+	_check(_simulation.home_stock(0) == 100 and _main._stock_calls == 0, "anfangs sind die eigenen Lager voll")
+	var calls: Array[String] = []
+	for stock in [60, 26, 25, 10, 0, 0]:
+		speech._staff.stop()
+		speech._queue.clear()
+		speech._process(20.0)
+		_main._watch_stock(stock)
+		speech._process(0.1)
+		calls.append(reported.call())
+	_check(calls[1] == "" and calls[2].begins_with("depots_low") and calls[3] == "" and calls[4].begins_with("depots_empty") and calls[5] == "", "gehen sie zur Neige, sagt das jemand einmal: %s" % [calls])
+	_main._stock_calls = 0
 
 	_main._hud.show_subtitle("Probe", 1.0)
 	_check(_main._hud._subtitle.text == "„Probe“" and _main._hud._subtitle.modulate.a == 1.0, "Untertitel")

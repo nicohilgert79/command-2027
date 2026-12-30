@@ -253,6 +253,32 @@
 					"Fundament kommt.",
 					"Wird gebaut."
 				],
+				"mine": [
+					"Wir legen Minen.",
+					"Minenfeld wird angelegt.",
+					"Minen kommen, Abstand halten."
+				],
+				"trench": [
+					"Wir heben den Graben aus.",
+					"Graben wird gezogen.",
+					"Spaten raus, wir graben."
+				],
+				"barrier": [
+					"Sperren werden gesetzt.",
+					"Hier kommt kein Panzer mehr durch."
+				],
+				"decoy": [
+					"Wir stellen die Attrappe auf.",
+					"Attrappe kommt. Sieht aus wie echt."
+				],
+				"clear": [
+					"Wir schlagen eine Schneise.",
+					"Sägen an, wir machen den Weg frei."
+				],
+				"rebuild": [
+					"Das bauen wir wieder auf.",
+					"Wiederaufbau läuft."
+				],
 				"repair": [
 					"Das kriegen wir wieder hin.",
 					"Reparatur läuft."

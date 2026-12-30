@@ -30,6 +30,13 @@
 				"power_back": [
 					"Stromversorgung wiederhergestellt."
 				],
+				"depots_low": [
+					"Unsere Lager gehen zur Neige.",
+					"Der Nachschub in unseren Lagern wird knapp."
+				],
+				"depots_empty": [
+					"Unsere Lager sind leer. Wir brauchen andere Quellen."
+				],
 				"built": [
 					"Bau abgeschlossen.",
 					"Gebäude fertiggestellt."
@@ -57,6 +64,12 @@
 				],
 				"capture_lost": [
 					"Der Gegner hat uns ein Gebäude abgenommen."
+				],
+				"capture_ruined": [
+					"Ein besetztes Gebäude ist zerstört."
+				],
+				"fire": [
+					"Achtung, die Raffinerie brennt."
 				],
 				"enemy_captured": [
 					"Der Gegner hat ein Gebäude besetzt."

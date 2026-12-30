@@ -604,6 +604,74 @@
 						"Wird gebaut."
 					]
 				],
+				"mine": [
+					[
+						"Laying mines.",
+						"Wir legen Minen."
+					],
+					[
+						"Minefield's going in.",
+						"Minenfeld wird angelegt."
+					],
+					[
+						"Mines going down, keep your distance.",
+						"Minen kommen, Abstand halten."
+					]
+				],
+				"trench": [
+					[
+						"Digging the trench.",
+						"Wir heben den Graben aus."
+					],
+					[
+						"Trench is on its way.",
+						"Graben wird gezogen."
+					],
+					[
+						"Grab your shovels, we're digging in.",
+						"Spaten raus, wir graben."
+					]
+				],
+				"barrier": [
+					[
+						"Setting up the barriers.",
+						"Sperren werden gesetzt."
+					],
+					[
+						"No tank is getting through here.",
+						"Hier kommt kein Panzer mehr durch."
+					]
+				],
+				"decoy": [
+					[
+						"Setting up the decoy.",
+						"Wir stellen die Attrappe auf."
+					],
+					[
+						"Decoy's coming up. Looks just like the real thing.",
+						"Attrappe kommt. Sieht aus wie echt."
+					]
+				],
+				"clear": [
+					[
+						"Cutting a lane through the woods.",
+						"Wir schlagen eine Schneise."
+					],
+					[
+						"Chainsaws on, we're clearing the way.",
+						"Sägen an, wir machen den Weg frei."
+					]
+				],
+				"rebuild": [
+					[
+						"We'll build that right back up.",
+						"Das bauen wir wieder auf."
+					],
+					[
+						"Rebuilding now.",
+						"Wiederaufbau läuft."
+					]
+				],
 				"repair": [
 					[
 						"We'll patch that right up.",

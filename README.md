@@ -49,7 +49,8 @@ ausscheidet, schaut seinem Team weiter zu.
    und Flugabwehrstellungen schießen nicht.
 5. Die Basis mit **Panzerabwehr-** und **Flugabwehrstellungen** sichern, Trupps in Gräben und Bunkern
    unterbringen.
-6. Neue Einnahmen erschließen, denn die Lager gehen zur Neige.
+6. Neue Einnahmen erschließen, denn die Lager gehen zur Neige. Ist auf deiner Seite nur noch ein Viertel übrig,
+   meldet sich der Gefechtsstand.
 
 | Einnahmequelle | Ertrag | Schwachstelle |
 |---|---|---|

@@ -622,6 +622,74 @@
 						"Wird gebaut."
 					]
 				],
+				"mine": [
+					[
+						"Ставим мины.",
+						"Wir legen Minen."
+					],
+					[
+						"Минное поле готовим.",
+						"Minenfeld wird angelegt."
+					],
+					[
+						"Минируем, держитесь подальше.",
+						"Minen kommen, Abstand halten."
+					]
+				],
+				"trench": [
+					[
+						"Роем траншею.",
+						"Wir heben den Graben aus."
+					],
+					[
+						"Траншея будет.",
+						"Graben wird gezogen."
+					],
+					[
+						"Лопаты в руки, копаем.",
+						"Spaten raus, wir graben."
+					]
+				],
+				"barrier": [
+					[
+						"Ставим заграждения.",
+						"Sperren werden gesetzt."
+					],
+					[
+						"Здесь ни один танк не пройдёт.",
+						"Hier kommt kein Panzer mehr durch."
+					]
+				],
+				"decoy": [
+					[
+						"Ставим макет.",
+						"Wir stellen die Attrappe auf."
+					],
+					[
+						"Макет будет как настоящий.",
+						"Attrappe kommt. Sieht aus wie echt."
+					]
+				],
+				"clear": [
+					[
+						"Прорубаем просеку.",
+						"Wir schlagen eine Schneise."
+					],
+					[
+						"Пилы в дело, расчищаем дорогу.",
+						"Sägen an, wir machen den Weg frei."
+					]
+				],
+				"rebuild": [
+					[
+						"Это мы отстроим заново.",
+						"Das bauen wir wieder auf."
+					],
+					[
+						"Восстановление идёт.",
+						"Wiederaufbau läuft."
+					]
+				],
 				"repair": [
 					[
 						"Это мы починим.",
