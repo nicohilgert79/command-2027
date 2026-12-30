@@ -39,7 +39,7 @@ use adapt::Ledger;
 use assault::Column;
 use counter::{Merits, Sightings};
 pub use level::Difficulty;
-use level::Style;
+use level::{Provision, Style};
 use raid::Raid;
 use recon::{Orders, Threats};
 use strategy::Expansion;
@@ -90,7 +90,7 @@ const SITE_SEARCH: i32 = 16;
 const CENTRE_SEARCH: i32 = 16;
 /// Nach so vielen Ticks sucht er dort noch einmal nach einem Bauplatz.
 const SURVEY: u32 = 15 * TICKS_PER_SECOND;
-/// Einen Fliegerhorst braucht niemand zu Fuß zu erreichen, er darf weiter draußen liegen.
+/// Einen Fliegerhorst und eine Abwurfzone braucht niemand zu Fuß zu erreichen, sie dürfen weiter draußen liegen.
 const BASE_SEARCH: i32 = 26;
 /// Ein Lager mit weniger Kisten lohnt kein neues Zentrum. Sind alle versorgten Lager zusammen so
 /// leer, wird es Zeit für das nächste.
@@ -110,6 +110,9 @@ const ARMY_PER_CENTRE: usize = 15;
 /// Je Förderturm braucht er so viel Truppe, damit er ihn halten kann, je Abwurfzone deutlich mehr.
 const ARMY_PER_WELL: usize = 3;
 const ARMY_PER_ZONE: usize = 10;
+/// Sind die Lager auf seiner Seite nur noch zu so viel Prozent voll, sorgt er auch mit dieser kleinen Truppe vor.
+const NEARLY_EMPTY: u32 = 30;
+const LEAST_GUARD: usize = 3;
 /// Teurere Pipelines lohnen sich nicht.
 const LONGEST_PIPELINE: u32 = 1200;
 /// So weit soll eine Stellung zum Gegner hin freies Schussfeld haben, und so viele Meter ist der Bauplatz
@@ -975,6 +978,7 @@ impl<'a> Turn<'a> {
         if centres > 0 && !is_building && (boxes < POOR_DEPOT || wants_more) {
             self.build_centre()?;
         }
+        self.provide_income()?;
         let is_engineer = |r: Role| r == Role::Engineer;
         let engineers = self.with_role(Role::Engineer).count() + self.queued(is_engineer);
         if engineers < self.style.engineers && self.supplies > RICH * 2 {
@@ -1078,6 +1082,14 @@ impl<'a> Turn<'a> {
             && self.free_fields().is_empty()
     }
 
+    /// Nächstes freies Ölfeld, das sich gefahrlos erreichen lässt
+    fn open_field(&self) -> Option<Vec2> {
+        self.free_fields().into_iter().find(|at| {
+            let area = Area::around(*at, FIELD_SIZE);
+            !self.is_dangerous(*at) && is_reachable(self.view, self.home, area)
+        })
+    }
+
     /// Förderturm auf dem nächsten freien Ölfeld.
     fn drill(&mut self) -> Option<()> {
         let is_well = |t: &StructureType| t.well.is_some();
@@ -1086,11 +1098,7 @@ impl<'a> Turn<'a> {
         if count >= self.style.wells || strength < ARMY_PER_WELL * count + FIRST_EXPANSION {
             return Some(());
         }
-        let field = self.free_fields().into_iter().find(|at| {
-            let area = Area::around(*at, FIELD_SIZE);
-            !self.is_dangerous(*at) && is_reachable(self.view, self.home, area)
-        });
-        match field {
+        match self.open_field() {
             Some(field) => self.build_with_power(is_well, field, EXPANSION_RESERVE / 2),
             None => Some(()),
         }
@@ -1129,6 +1137,59 @@ impl<'a> Turn<'a> {
             self.build_with_power(is_zone, self.home, EXPANSION_RESERVE)?;
         }
         Some(())
+    }
+
+    /// Gehen die Lager auf seiner Seite zur Neige, kommt jetzt, was danach noch Nachschub bringt: Öl, und wenn es
+    /// davon nicht mehr gibt, Versorgungsflüge. Darauf spart er, solange noch genug hereinkommt.
+    fn provide_income(&mut self) -> Option<()> {
+        let Some(Provision { from, guard }) = self.style.provides else {
+            return Some(());
+        };
+        let left = self.view.home_stock().unwrap_or(100);
+        let guard = if left <= NEARLY_EMPTY {
+            LEAST_GUARD
+        } else {
+            guard
+        };
+        if left > from
+            || self.strength(self.army().into_iter()) < guard
+            || self.engineers.is_empty()
+            || self.intruder().is_some()
+        {
+            return Some(());
+        }
+        let is_well = |t: &StructureType| t.well.is_some();
+        let is_zone = |t: &StructureType| t.airdrop.is_some();
+        let lifts = |t: &StructureType| t.produces.contains(&Role::AttackHelicopter);
+        if self.structures(is_well).len() < self.style.wells
+            && let Some(field) = self.open_field()
+        {
+            return self.save_for(is_well, field);
+        }
+        // Ohne Heeresflugplatz gibt es keine Abwurfzone.
+        if self.structures(lifts).is_empty() {
+            return self.save_for(lifts, self.home);
+        }
+        let zones = self.structures(is_zone);
+        if zones.len() < self.style.zones && zones.iter().all(|z| z.is_complete(self.rules)) {
+            return self.save_for(is_zone, self.home);
+        }
+        Some(())
+    }
+
+    /// Baut das Gebäude, sobald der Nachschub dafür reicht. Bis dahin wartet alles Unwichtigere (`None`).
+    fn save_for(&mut self, wanted: impl Fn(&StructureType) -> bool, near: Vec2) -> Option<()> {
+        let Some((kind, structure)) = self.structure_kind(&wanted) else {
+            return Some(());
+        };
+        let site = self.view.placement(kind, self.home, Facing::default());
+        if matches!(site, Err(Refusal::Requires(_))) {
+            return Some(());
+        }
+        if self.supplies < structure.cost {
+            return (!self.has_income()).then_some(());
+        }
+        self.build_with_power(wanted, near, 0)
     }
 
     /// Stehen dort bewaffnete Gegner?
@@ -1461,7 +1522,7 @@ impl<'a> Turn<'a> {
             structure.takes_supplies && !self.structures(|t| t.takes_supplies).is_empty();
         let reach = if is_extra {
             CENTRE_SEARCH
-        } else if structure.stands > 0 {
+        } else if structure.stands > 0 || structure.airdrop.is_some() {
             BASE_SEARCH
         } else {
             SITE_SEARCH
@@ -1612,8 +1673,11 @@ impl<'a> Turn<'a> {
     }
 
     /// Nächstes sichtbares Fahrzeug des Gegners, das einem eigenen Gebäude zu nahe kommt. Ein Haus, in
-    /// dem er sich verschanzt hat, zählt genauso.
+    /// dem er sich verschanzt hat, zählt genauso. Solange Frieden herrscht, darf jeder überall stehen.
     fn intruder(&self) -> Option<Vec2> {
+        if self.view.is_truce() {
+            return None;
+        }
         // Abgelegene Fördertürme muss er selbst nicht verteidigen, sonst käme er nie zum Angriff.
         let own = self.structures(|t| t.well.is_none());
         let units = self.enemy_units().map(|u| (u.id, u.pos));

@@ -580,8 +580,15 @@ wann er angreift und welche Kniffe er kennt. Nur „Übermacht“ bekommt mehr N
 Was im Folgenden für „Schwer“ gilt, gilt auch für „Elite“ und „Übermacht“. „Rekrut“ kennt nichts davon.
 
 Je nach Stufe betreibt er bis zu einen, zwei oder vier Fördertürme, schließt sie an, flickt ihre Pipelines
-und baut auf „Mittel“ und „Schwer“ Abwurfzonen. Fremde
-Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
+und baut ab „Mittel“ bis zu vier Abwurfzonen. Fremde Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
+
+Für die Zeit nach den Lagern sorgt er ab „Mittel“ vor (`provide_income`): Sind die Lager auf seiner Seite nur noch zu 75 Prozent
+voll (`View::home_stock`), auf „Schwer“ zu 60, spart er nacheinander auf Fördertürme, den Heeresflugplatz und die Abwurfzonen,
+solange kein Gegner in der Basis steht und die Truppe eine Mindeststärke hat. Vorher kam das erst nach allen anderen Ausbauten an
+die Reihe, also nie, und er wurde in langen Partien immer schwächer. Gegen einen Gegner, der nur seine Basis hält, nahm er auf
+„Mittel“ nach 30 Minuten noch 1.000 Nachschub je Minute ein, jetzt sind es 3.700. Gegen sein früheres Selbst gewinnt er trotzdem nur
+jede zweite Partie, denn die meisten sind entschieden, bevor die Lager leer sind. Wer noch früher vorsorgt, verliert den ersten
+großen Kampf: ab 85 Prozent gewann er nur noch 35 von 100.
 
 Seine Truppe wartet 45 m vor der Basis auf den nächsten Angriff, aber nicht unbedingt auf der geraden Linie zum Gegner:
 `pick_gathering_place` vergleicht fünf Richtungen bis 60 Grad zur Seite und nimmt die, in der die wenigsten eigenen

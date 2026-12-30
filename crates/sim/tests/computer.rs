@@ -403,6 +403,52 @@ fn lost_buildings_and_engineers_are_replaced() {
     });
 }
 
+/// Sind die Lager auf seiner Seite leer, leben die stärkeren Computer von Öl und Versorgungsflügen.
+#[test]
+fn medium_replaces_empty_depots() {
+    oil_and_flights_replace_empty_depots(Difficulty::Medium);
+}
+
+#[test]
+fn hard_replaces_empty_depots() {
+    oil_and_flights_replace_empty_depots(Difficulty::Hard);
+}
+
+fn oil_and_flights_replace_empty_depots(difficulty: Difficulty) {
+    // Friedlich, damit nur die Wirtschaft zählt
+    let mut world = world_with(|s| {
+        s.terms.truce = 60 * 60;
+        s.depot_boxes = 240;
+    });
+    let mut computers = [computer(0, difficulty), computer(1, difficulty)];
+    let income = |w: &World| -> u32 {
+        let players = [0, 1].map(|p| w.player(PlayerId(p)).unwrap());
+        players
+            .map(|p| p.record.ledger.income().iter().sum::<u32>())
+            .iter()
+            .sum()
+    };
+    let took = play_until(&mut world, &mut computers, 30 * MINUTE, |w| {
+        let is_ready = |p: u8| {
+            let view = w.view(PlayerId(p)).unwrap();
+            view.home_stock().is_some_and(|left| left <= 10) && count(w, p, "drop_zone") >= 2
+        };
+        is_ready(0) && is_ready(1)
+    });
+    println!("{difficulty:?}: nach {} Minuten", took / MINUTE);
+    let before = income(&world);
+    for _ in 0..5 * MINUTE {
+        let commands = computers.iter_mut().flat_map(|c| c.commands(&world));
+        let commands: Vec<_> = commands.collect();
+        world.step(&commands);
+    }
+    let each = (income(&world) - before) / 10;
+    assert!(
+        each > 1500,
+        "{difficulty:?}: nur {each} Nachschub je Minute"
+    );
+}
+
 #[test]
 fn next_depot_is_opened_up_before_the_economy_dries_out() {
     // Friedlich, damit nur die Wirtschaft zählt

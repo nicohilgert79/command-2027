@@ -177,7 +177,7 @@
         bulk: ["##...", ".....", ".....", ".....", "....."],
         requires: "airfield",
         airdrop: (supplies: 1500, every_s: 120),
-        limit: 2,
+        limit: 4,
     ),
     (
         id: "research_centre", name: "Forschungszentrum",

@@ -58,6 +58,7 @@ impl Difficulty {
                 landmarks: 0,
                 has_early_barracks: false,
                 zones: 0,
+                provides: None,
                 army: 6,
                 first_wave: 3,
                 wave_growth: 0,
@@ -97,6 +98,7 @@ impl Difficulty {
                 landmarks: 1,
                 has_early_barracks: true,
                 zones: 0,
+                provides: None,
                 army: 7,
                 first_wave: 4,
                 wave_growth: 1,
@@ -135,7 +137,8 @@ impl Difficulty {
                 wells: 2,
                 landmarks: 2,
                 has_early_barracks: true,
-                zones: 1,
+                zones: 4,
+                provides: Some(Provision { from: 75, guard: 5 }),
                 army: 18,
                 first_wave: 6,
                 wave_growth: 2,
@@ -174,7 +177,12 @@ impl Difficulty {
                 wells: 4,
                 landmarks: usize::MAX,
                 has_early_barracks: false,
-                zones: 2,
+                zones: 4,
+                // Früher fehlten ihm beim ersten Angriff die Panzer.
+                provides: Some(Provision {
+                    from: 60,
+                    guard: 10,
+                }),
                 army: 45,
                 // Lieber spät und mit Übermacht: Kleinere Wellen verpuffen an der Verteidigung.
                 first_wave: 18,
@@ -221,6 +229,15 @@ impl Difficulty {
     }
 }
 
+/// Vorsorge für die Zeit, wenn die Lager leer sind
+#[derive(Clone, Copy, Debug, Serialize, Deserialize)]
+pub(super) struct Provision {
+    /// Beginnt, sobald die Lager auf seiner Seite nur noch zu so viel Prozent voll sind.
+    pub(super) from: u32,
+    /// So stark muss die Truppe dafür sein, in Panzern gerechnet.
+    pub(super) guard: usize,
+}
+
 /// Spielweise eines Computergegners. Sie folgt aus der Stufe, die Haltung ([`Stance`]) verschiebt sie.
 #[derive(Clone, Copy, Debug, Serialize, Deserialize)]
 pub(super) struct Style {
@@ -245,6 +262,8 @@ pub(super) struct Style {
     pub(super) has_early_barracks: bool,
     /// Abwurfzonen für Versorgungsflüge.
     pub(super) zones: usize,
+    /// Wann er für die Zeit nach den Lagern vorsorgt, `None` für nie
+    pub(super) provides: Option<Provision>,
     /// Größte Stärke der Truppe, in Panzern gerechnet, ebenso wie die der Angriffe.
     pub(super) army: usize,
     pub(super) first_wave: usize,

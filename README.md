@@ -57,7 +57,7 @@ ausscheidet, schaut seinem Team weiter zu.
 | Transporter und Lager | 300 je Fahrt | Lager werden leer, Lastwagen sind leichte Beute |
 | **Ölförderturm** auf einem Ölfeld | 600 in der Minute, versiegt nie | die meisten Felder liegen weit vor der Basis |
 | Turm mit **Pipeline** zum Nachschubzentrum | 1.000 in der Minute | jedes zerstörte Stück unterbricht sie, Pioniere flicken sie |
-| **Abwurfzone** (nach dem Heeresflugplatz, höchstens zwei) | 1.500 alle zwei Minuten | das Transportflugzeug lässt sich abschießen |
+| **Abwurfzone** (nach dem Heeresflugplatz, höchstens vier) | 1.500 alle zwei Minuten | das Transportflugzeug lässt sich abschießen |
 
 Ölfelder sind dunkle Flecken mit roten Fähnchen, auf der Übersichtskarte schwarze Punkte. Die Pipeline bestellst du
 beim fertigen Förderturm, den Weg sucht sie sich selbst. Fahrzeuge fahren darüber hinweg. Bei Strommangel fördern Türme
@@ -269,6 +269,7 @@ Der Computer sieht nicht mehr als du und lernt deine Truppe nur kennen, indem er
 | Elite | sammelt seinen Angriff vor deiner Basis, bündelt das Feuer, bricht rechtzeitig ab und baut, was gegen deine Truppe hilft |
 | Übermacht +30 % | spielt wie „Elite“ und bekommt als einziger 30 % mehr Nachschub |
 
+Ab „Mittel“ sorgt er vor, bevor die Lager leer sind: mit Fördertürmen und bis zu vier Abwurfzonen.
 Jede Stufe schlägt die vorige in mehr als acht von zehn Partien. Für jeden Computer kannst du auch die Spielweise wählen oder
 auslosen lassen: eine Haltung (offensiv, ausgewogen, defensiv oder Störangriffe auf deinen Nachschub) und einen
 Schwerpunkt (Panzer, Infanterie, Luft, Artillerie oder Drohnen). Ab „Mittel“ ändert er beides, wenn sein Angriff
