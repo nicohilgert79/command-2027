@@ -1799,8 +1799,17 @@ func _test_intro() -> void:
 	_check(music.playing and music.volume_linear > 0.99, "mit ihm beginnt die Titelmusik")
 	var shots: Array[Director.Shot] = []
 	var blind := 0
+	var rests := 0
+	var crowd := -1
 	for i in 4000:
+		var was_showing := intro._stage == Intro.Stage.SHOWING
+		var letters := maxf(intro._year.modulate.a, intro._text.modulate.a)
 		_main._process(0.05)
+		if was_showing != (intro._stage == Intro.Stage.SHOWING) and intro.visible:
+			# Vor jedem Schnitt war zuletzt ein Bild ohne Schrift zu sehen.
+			rests += int(letters > 0.0)
+			if crowd < 0:
+				crowd = intro._count_crowded(1, intro._find_base()) + intro._count_crowded(0, intro._find_base())
 		if intro._stage == Intro.Stage.SHOWING and intro.visible:
 			if intro._scene == shots.size():
 				shots.append(battle.director._shot)
@@ -1809,6 +1818,8 @@ func _test_intro() -> void:
 		if not intro.visible:
 			break
 	_check(shots.size() == Intro.SCENES.size() and blind == 0, "alle Einstellungen laufen, und die Kamera bleibt über dem Boden: %s" % [shots])
+	_check(rests == 0, "vor jedem Schnitt ist die Schrift ganz verschwunden (%d Reste)" % rests)
+	_check(crowd in range(5), "in der ersten Einstellung staut sich niemand (%d dicht an dicht)" % crowd)
 	_check(not intro.visible and hud.visible and hud.menu.is_home(), "danach steht das Hauptmenü da")
 	_check(battle.is_playing() and _world.vehicles.size() > 0 and not hud.minimap.visible, "dahinter geht das Gefecht ohne Übersichtskarte weiter")
 	var tick := _simulation.tick()
