@@ -913,11 +913,17 @@ impl Map {
         };
         let mut cost = vec![UNSEEN; self.terrain.len()];
         let mut parent = vec![start; self.terrain.len()];
-        // Der Zellindex am Ende macht die Reihenfolge bei Gleichstand eindeutig. Aus der unteren Hälfte
-        // der Karte zählt er rückwärts, damit keine Seite bevorzugt wird.
-        let last = self.terrain.len() - 1;
-        let is_low = self.index(start) > last / 2;
-        let rank = |index: usize| if is_low { last - index } else { index };
+        // Der Zellindex am Ende macht die Reihenfolge bei Gleichstand eindeutig. Aus der rechten und der unteren
+        // Hälfte der Karte zählt er rückwärts, damit keine Seite bevorzugt wird.
+        let width = self.width as usize;
+        let is_right = start.0 > self.width / 2;
+        let is_low = start.1 > self.height / 2;
+        let turn =
+            |i: usize, count: usize, is_turned: bool| if is_turned { count - 1 - i } else { i };
+        let rank = |index: usize| {
+            let (x, y) = (index % width, index / width);
+            turn(y, self.height as usize, is_low) * width + turn(x, width, is_right)
+        };
         let mut open = BinaryHeap::new();
         let mut best = (estimate(start), start);
         cost[self.index(start)] = 0;
@@ -1099,6 +1105,14 @@ impl Map {
             .map(|(x, y)| self.clamp(centre + Vec2::from_metres(x * spacing, y * spacing)))
             .take(count)
             .collect()
+    }
+
+    /// Teilt die Karte in acht Achtel um die Mitte, abwechselnd richtig herum und gespiegelt. Wer bei gleich guten
+    /// Möglichkeiten in dem einen rechts und in dem anderen links anfängt, behandelt gedrehte und gespiegelte
+    /// Startplätze gleich.
+    pub fn is_mirrored(&self, at: Vec2) -> bool {
+        let way = at - self.centre();
+        (way.x > 0) ^ (way.y > 0) ^ (way.x.abs() > way.y.abs())
     }
 
     /// Standplätze für `count` Fahrzeuge rund um einen Punkt, alle von dort aus erreichbar.

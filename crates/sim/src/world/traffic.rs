@@ -2,8 +2,9 @@
 //! Verkehr: vorausschauen, ausweichen, bremsen, Platz machen.
 //!
 //! Jedes Fahrzeug probiert in jedem Tick einige Richtungen und Geschwindigkeiten durch und schätzt,
-//! wie nahe es dabei den anderen in den nächsten anderthalb Sekunden käme. Alle weichen lieber nach
-//! rechts aus, deshalb kommen Entgegenkommende aneinander vorbei.
+//! wie nahe es dabei den anderen in den nächsten anderthalb Sekunden käme. Alle weichen lieber zur
+//! selben Seite aus, deshalb kommen Entgegenkommende aneinander vorbei. Welche das ist, spiegelt sich
+//! mit der Karte ([`Map::is_mirrored`]), sonst wären gespiegelte Startplätze nicht gleich viel wert.
 
 use serde::{Deserialize, Serialize};
 
@@ -37,7 +38,7 @@ const SPARE: Fx = Fx::const_from_int(1);
 /// So lange wartet, wer Platz gemacht hat, bevor er zurückkehrt.
 const ASIDE_TICKS: u32 = 2 * TICKS_PER_SECOND;
 
-/// Abweichung vom geraden Weg: Kosinus, Sinus und Kosten. Positiv ist rechts.
+/// Abweichung vom geraden Weg: Kosinus, Sinus und Kosten. Positiv ist die Seite, zu der alle lieber ausweichen.
 const SWERVES: [(Fx, Fx, i32); 9] = [
     (Fx::ONE, Fx::ZERO, 0),
     (Fx::lit("0.940"), Fx::lit("0.342"), 12),
@@ -310,7 +311,9 @@ impl<'a> Road<'a> {
         } else {
             SWERVES.len()
         };
+        let hand = if self.map.is_mirrored(me.pos) { -1 } else { 1 };
         for (index, (cos, sin, detour)) in SWERVES.into_iter().take(choices).enumerate() {
+            let sin = sin * hand;
             let direction = aim * cos + aim.perp() * sin;
             let side = sin.signum().to_num::<i32>();
             let mut base = detour + self.blocked(me.pos, direction, distance, gait);

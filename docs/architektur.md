@@ -131,11 +131,12 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 
 ## Fahren und Befehle
 
-- **Vorausschauen** (`world/traffic.rs`): Jede Einheit am Boden probiert je Tick neun Richtungen und drei
-  Geschwindigkeiten durch und schätzt, wie nahe sie dabei den anderen in den nächsten anderthalb Sekunden käme.
-  Die billigste gewinnt. Rechts ausweichen kostet weniger als links, deshalb fahren Entgegenkommende rechts aneinander
-  vorbei. Ein Fahrzeug zählt dabei als zwei Kreise hintereinander, ein Trupp als einer.
-  Je länger jemand schon steht, desto enger fährt er vorbei.
+- **Vorausschauen** (`world/traffic.rs`): Jede Einheit am Boden probiert je Tick neun Richtungen und drei Geschwindigkeiten
+  durch und schätzt, wie nahe sie dabei den anderen in den nächsten anderthalb Sekunden käme. Die billigste gewinnt. Zur einen
+  Seite ausweichen kostet weniger als zur anderen, deshalb kommen Entgegenkommende aneinander vorbei. Welche Seite das ist,
+  wechselt von Achtel zu Achtel der Karte (`Map::is_mirrored`), sonst wären gespiegelte Startplätze nicht gleich viel wert. Ein
+  Fahrzeug zählt dabei als zwei Kreise hintereinander, ein Trupp als einer. Je länger jemand schon steht, desto enger fährt er
+  vorbei.
 - **Engstellen:** Ist die Fahrbahn für zwei zu schmal, lässt der weiter Entfernte den anderen zuerst durch, höchstens
   eine Sekunde lang.
 - **Nachrücken:** Beim Angriffsmarsch fahren Schützen bis auf 80 % ihrer Reichweite an ihr Ziel heran. Bliebe die
@@ -546,10 +547,14 @@ Bild ab. Nach dem Ende einer Partie zeigt das Spiel die ganze Karte.
   acht Plätzen mit 480 Partien: Eine Fassung von „Rangierbahnhof“ sah nach 160 ausgeglichen aus und war es nach 480 nicht.
 - **Drei Plätze** gehen im Raster nicht durch Drehen auf. `Board.third` setzt Lager und Öl, `Board.fold` spiegelt das Gelände von
   rechts nach links.
-- **Gespiegelte Plätze** sind nur gleich viel wert, wenn auch der Computer keine Seite bevorzugt. Er wich beim Graben immer zuerst
-  zur selben Seite aus, und auf „Talsperre“ gewannen deshalb zwei Plätze 143 und die beiden gespiegelten 95 Partien. Seit er die Seite
-  auslost, liegen alle vier gleichauf. Liegt der nächste Gegner genau schräg, zeigen die Tore zur Kartenmitte. Vorher zeigten sie
-  immer nach Norden oder Süden, und auf „Oase“ gewannen oben und unten 304 Partien, links und rechts 206.
+- **Gespiegelte Plätze** sind nur gleich viel wert, wenn auch der Computer keine Seite bevorzugt. Er wich beim Graben immer
+  zuerst zur selben Seite aus, und auf „Talsperre“ gewannen deshalb zwei Plätze 143 und die beiden gespiegelten 95 Partien.
+  Seit er die Seite auslost, liegen alle vier gleichauf. Liegt der nächste Gegner genau schräg, zeigen die Tore zur
+  Kartenmitte. Vorher zeigten sie immer nach Norden oder Süden, und auf „Oase“ gewannen oben und unten 304 Partien, links und
+  rechts 206. Dasselbe gilt für das Fahren: Solange alle immer rechts auswichen, kamen die Transporter in der einen Basis
+  besser an der eigenen Truppe vorbei als in der gespiegelten. Auf „Vorstadtring“ nahmen zwei Plätze deshalb in den ersten vier
+  Minuten ein Fünftel weniger ein als ihre Spiegelbilder. Auch die Wegsuche entscheidet einen Gleichstand jetzt in jedem
+  Viertel der Karte gespiegelt.
 - **Fremde Karten** sind nur Text. `Landscapes.is_sound` weist alles ab, was keine Karte ist, ein Test füttert die Prüfung mit Müll.
 
 ## Pakete

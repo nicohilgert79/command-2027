@@ -39,22 +39,19 @@ fn is_idle(world: &World, id: EntityId) -> bool {
         .is_some_and(|u| matches!(u.order, Order::Idle))
 }
 
-#[test]
-fn oncoming_tanks_pass_each_other_on_the_right() {
+/// Zwei Panzer fahren auf dieser Höhe aufeinander zu. Liefert, wie weit der nach Osten fahrende dabei südlich
+/// vom anderen vorbeikommt.
+fn meet(y: i32) -> f64 {
     let (mut world, ids) = field_with(&[
-        (Role::MainBattleTank, 40, 100),
-        (Role::MainBattleTank, 140, 100),
+        (Role::MainBattleTank, 40, y),
+        (Role::MainBattleTank, 140, y),
     ]);
-    world.step(&[
-        go(&ids[..1], metres(140, 100)),
-        go(&ids[1..], metres(40, 100)),
-    ]);
+    world.step(&[go(&ids[..1], metres(140, y)), go(&ids[1..], metres(40, y))]);
     let (mut nearest, mut side) = (f64::MAX, 0.0);
     let took = run_until(&mut world, 30 * 30, |w| {
         let gap = closest(w);
         if gap < nearest {
             nearest = gap;
-            // Wer nach Osten fährt, muss südlich (rechts) vorbeikommen.
             side = (w.units()[0].pos.y - w.units()[1].pos.y).to_num::<f64>();
         }
         ids.iter().all(|id| is_idle(w, *id))
@@ -62,12 +59,19 @@ fn oncoming_tanks_pass_each_other_on_the_right() {
     // 100 m bei gut 10 m/s: Das Ausweichen darf kaum Zeit kosten.
     assert!(took < 14 * 30, "{took} Ticks");
     assert!(nearest > 3.7, "sie kamen sich auf {nearest} m nahe");
-    assert!(side > 0.0, "sie wichen nach links aus");
-    assert!(
-        world.units()[0]
-            .pos
-            .is_within(metres(140, 100), Fx::from_num(3))
-    );
+    let first = world.units()[0].pos;
+    assert!(first.is_within(metres(140, y), Fx::from_num(3)));
+    side
+}
+
+/// Beide weichen zur selben Seite aus. Welche das ist, spiegelt sich mit der Karte, sonst wäre ein gespiegelter
+/// Startplatz besser als der andere.
+#[test]
+fn oncoming_tanks_pass_each_other_on_a_side_that_mirrors_with_the_map() {
+    let (world, _) = field_with(&[]);
+    let height = (world.map().centre().y * 2).to_num::<i32>();
+    let (above, below) = (meet(100), meet(height - 100));
+    assert!(above * below < 0.0, "oben {above} m, unten {below} m");
 }
 
 #[test]

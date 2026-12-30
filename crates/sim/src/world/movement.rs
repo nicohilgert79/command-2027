@@ -548,7 +548,8 @@ impl World {
                 let mut push = normal * amount;
                 if share_a == share_b && a.speed > 0 {
                     // Wer sich frontal begegnet, weicht zur gleichen Seite aus.
-                    push += normal.perp() * (amount / 4);
+                    let hand = if self.map.is_mirrored(a.pos) { -1 } else { 1 };
+                    push += normal.perp() * (amount / 4 * hand);
                 }
                 slide(kind_a, &self.map, &mut a.pos, -push * Fx::from_num(share_a));
                 slide(kind_b, &self.map, &mut b.pos, push * Fx::from_num(share_b));
@@ -777,7 +778,9 @@ impl Unit {
             // Beim Ausweichen vom Weg abgekommen, und jetzt ist eine Ecke dazwischen
             *path = kind.find_path(map, self.owner, self.pos, path[0]);
         }
-        let arriving = matches!(path[..], [to] if to.is_within(self.pos, LAST_METRES));
+        // Geduld braucht nur, wer einen Platz in einer Gruppe hat. Ein Transporter am Lager verlöre damit Zeit.
+        let last_metres = precision.map_or(CROWDED_RADIUS, |_| LAST_METRES);
+        let arriving = matches!(path[..], [to] if to.is_within(self.pos, last_metres));
         self.helm.watch_progress(self.pos, self.speed, arriving);
         if self.helm.stalled >= STALLED_REPATH && !path.is_empty() {
             *path = kind.find_path(map, self.owner, self.pos, path[0]);
@@ -794,7 +797,9 @@ impl Unit {
         let distance = delta.length();
         let last_leg = path.len() == 1;
         // Wer noch im Gebäude steht, drückt weiter, bis das Tor frei ist.
-        let is_held_up = self.stuck >= STUCK_ARRIVED
+        // Wer in den Graben soll, gibt nicht schon davor auf.
+        let is_outside_trench = Road::is_in_trench(map, kind, next) && !map.has_trench(self.pos);
+        let is_held_up = !is_outside_trench && self.stuck >= STUCK_ARRIVED
             || self.helm.stalled >= STALLED_ARRIVED
             || self.helm.arriving >= LONGEST_ARRIVAL;
         let crowded = precision.is_some()
@@ -826,7 +831,7 @@ impl Unit {
 
         let aim = delta / distance;
         let must_ask = || self.helm.stalled > PATIENCE || road.is_taken(next, self.id);
-        let is_far = !last_leg || distance > LAST_METRES || distance > CROWDED_RADIUS && must_ask();
+        let is_far = !last_leg || distance > last_metres || distance > CROWDED_RADIUS && must_ask();
         let course = road.steer(self, kind, aim, distance, is_far);
         let mut top = percent(percent(kind.speed, self.pace), course.pace);
         if last_leg {
