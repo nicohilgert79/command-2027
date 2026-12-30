@@ -33,9 +33,9 @@ const STRUCTURES: Dictionary[String, String] = {
 	"power_plant": "Erzeugt Strom. Fehlt welcher, arbeiten alle Werke langsamer.",
 	"vehicle_factory": "Stellt Panzer, Spähwagen, Haubitzen, Flugabwehr, Radare und Störsender her.",
 	"barracks": "Bildet Schützengruppen, Panzerabwehrtrupps und Trupps mit Drohnen aus. Als Ausbau gibt es ein Lazarett oder einen Übungsplatz.",
-	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit.",
+	"airfield": "Stellt Kampfhubschrauber und Drohnen bereit. Auf drei Landeplätzen werden Hubschrauber und Kampfdrohnen instand gesetzt, nur dort und nicht in der Luft. Am Boden halten sie wenig aus. Geht er verloren, sind sie es auch.",
 	"airbase": "Heimat für Jagdflugzeuge und Jagdbomber. Sie fliegen von hier zum Ziel und kehren zum Beladen zurück. Geht er verloren, sind auch die Flugzeuge darauf verloren.",
-	"workshop": "Setzt Fahrzeuge und Fluggeräte in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Ruht bei Strommangel.",
+	"workshop": "Setzt Fahrzeuge in der Nähe instand, sobald sie zehn Sekunden nicht getroffen wurden. Hubschrauber und Kampfdrohnen landen dafür auf dem Heeresflugplatz. Ruht bei Strommangel.",
 	"research_centre": "Ohne Forschungszentrum bleibt es bei der ersten Stufe jedes Entwicklungswegs. Geht es verloren, behältst du, was du schon erforscht hast.",
 	"anti_tank_post": "Hält Fahrzeuge aller Art auf. Braucht keinen Strom.",
 	"air_defence_post": "Schützt vor allem, was fliegt. Schweigt bei Strommangel.",
@@ -57,6 +57,10 @@ const ANNEXES: Dictionary[String, String] = {
 	"second_unit": "Drei Gasmotoren in Containern. Günstiger als ein weiteres Kraftwerk und ohne neuen Bauplatz.",
 	"backup": "Dieselaggregate und Batterien. Fällt ein Kraftwerk aus, bleiben Flugabwehr, Radare und Werkstätten in Betrieb. Die Werke laufen trotzdem langsamer.",
 	"assembly_line": "Eine zweite Fertigungsstraße über dem Hallendach. Lohnt sich, wenn mehr Nachschub hereinkommt, als ein Werk verbauen kann.",
+	"pad_hangar": "Splitterschutzwände zwischen den Landeplätzen und ein Schutzbau aus Beton. Trifft es den Flugplatz, kommen die Maschinen davon.",
+	"pad_service": "Kran, Tankanlage und Ersatzteile gleich neben den Landeplätzen.",
+	"hangar": "Schutzbauten aus Beton über den Stellplätzen. Trifft es den Horst, kommen die Flugzeuge davon.",
+	"service_hall": "Portalkran über den Stellplätzen, dazu Tankleitungen und ein Lager für Bewaffnung.",
 	"armour_shop": "Hier bekommt jedes neue Fahrzeug zusätzliche Panzerplatten. Was schon draußen ist, bleibt, wie es war.",
 	"hospital": "Ein Feldlazarett auf dem Verbindungsbau. Gefallene Soldaten eines Trupps kehren zurück, bei Strommangel ruht es.",
 	"training_ground": "Kletterturm, Seile und Scheibenstand. Ausgebildete Trupps laden schneller nach und treffen besser.",
@@ -128,6 +132,8 @@ static func of_structure(type: Dictionary) -> String:
 		facts += " · %d Minen" % type.mine_count
 	if type.stands:
 		facts += " · %d Stellplätze" % type.stands
+	if type.pads:
+		facts += " · %d Landeplätze" % type.pads
 	if type.limit:
 		facts += " · höchstens %d" % type.limit
 	var text := "[b]%s[/b]\n[color=#a9b5a6]%s[/color]\n\n%s" % [type.name, facts, STRUCTURES[type.id]]
@@ -177,6 +183,10 @@ static func of_perks(annex: Dictionary) -> PackedStringArray:
 		gains.append("zeigt Fluggeräte im Umkreis von %d m" % annex.air_watch)
 	if annex.strike_haste:
 		gains.append("Schläge laden %d %% schneller" % annex.strike_haste)
+	if annex.cover:
+		gains.append("Maschinen am Boden nehmen %d %% weniger Schaden und überstehen angeschlagen, wenn der Platz zerstört wird" % annex.cover)
+	if annex.service:
+		gains.append("Maschinen am Boden sind %d %% schneller beladen und instand gesetzt" % annex.service)
 	if annex.care_radius > 0.0:
 		var help := of_care(annex)
 		gains.append(help.left(1).to_lower() + help.substr(1))

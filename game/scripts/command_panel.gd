@@ -56,6 +56,7 @@ const PROJECT_ICONS: Dictionary[String, Texture2D] = {
 	"vests": preload("res://assets/icons/vests.svg"),
 	"night_vision": preload("res://assets/icons/night_vision.svg"),
 	"armoured_cab": preload("res://assets/icons/armoured_cab.svg"),
+	"countermeasures": preload("res://assets/icons/countermeasures.svg"),
 }
 
 var unit_types: Array[Dictionary] = []
@@ -69,6 +70,8 @@ var ranks: Array[Dictionary] = []
 var portraits: Portraits
 ## Trupps an Bord, aus `WorldView.crews`
 var crews: Dictionary[int, Array] = {}
+## Täuschkörper der ausgewählten Einheiten, aus `RtsSimulation.flares_of`
+var flares: Dictionary[int, Vector2i] = {}
 ## Dieser Befehl wartet gerade auf ein Ziel.
 var mission := Commander.Mission.NONE
 ## Bei zu wenig Strom arbeiten die Gebäude langsamer.
@@ -232,8 +235,8 @@ func _show_units(units: Array[VehicleView]) -> void:
 ## Was Aufklärer mit ihrem Gerät gerade tun
 func _condition(units: Array[VehicleView]) -> String:
 	var type := units[0].type
-	if type.payload:
-		return _describe_sortie(units)
+	if type.payload or type.needs_pad:
+		return "\n".join(PackedStringArray([_describe_sortie(units) if type.payload else _describe_landing(units), _describe_flares(units)])).strip_edges()
 	if type.drones:
 		return _describe_drones(units)
 	if units.any(func(v: VehicleView) -> bool: return v.jammed):
@@ -257,6 +260,26 @@ func _describe_drones(units: Array[VehicleView]) -> String:
 	if units.any(func(v: VehicleView) -> bool: return v.piloting):
 		return "Steuert eine Drohne · " + state
 	return state
+
+
+## Ob die ausgewählten Hubschrauber oder Drohnen am Boden stehen und dort versorgt werden
+func _describe_landing(units: Array[VehicleView]) -> String:
+	var landed := units.filter(func(v: VehicleView) -> bool: return (v as AircraftView).parked)
+	if units.size() > 1:
+		return "%d von %d gelandet" % [landed.size(), units.size()] if landed else ""
+	if not landed:
+		return "" if units[0].health >= 1.0 else "Instandsetzung nur auf dem Heeresflugplatz"
+	if units[0].health >= 1.0:
+		return "Gelandet, startklar"
+	return "Gelandet, Strommangel: Die Arbeit ruht" if not backed_up else "Gelandet, wird instand gesetzt"
+
+
+## Vorrat an Täuschkörpern, leer ohne die Forschung
+func _describe_flares(units: Array[VehicleView]) -> String:
+	var sum := Vector2i.ZERO
+	for unit in units:
+		sum += flares.get(unit.id, Vector2i.ZERO)
+	return "Täuschkörper: %d von %d Salven" % [sum.x, sum.y] if sum.y else ""
 
 
 ## Wo die ausgewählten Flugzeuge sind und wie viel sie noch unter den Flügeln haben
@@ -380,10 +403,14 @@ func _status(structure: StructureView) -> String:
 	if type.stands:
 		lines.append("%d von %d Stellplätzen belegt" % [type.stands - structure.state.free_stands, type.stands])
 		lines.append("Belädt, betankt und repariert Flugzeuge" if not power_short else "Strommangel: Niemand wird beladen")
+	if type.pads:
+		lines.append("%d von %d Landeplätzen belegt" % [type.pads - structure.state.free_pads, type.pads])
 	if type.garrison:
 		var manned := _crew_of(structure.id).size()
 		lines.append("Besetzt: %d von %d" % [manned, type.garrison] if manned else "Unbesetzt. Rechtsklick mit einem Trupp besetzt ihn.")
 	var care := structure.care()
+	if type.pads:
+		lines.append("Repariert, wer hier landet" if backed_up else "Strommangel: Die Arbeit ruht")
 	if care:
 		lines.append(Briefing.of_care(care))
 	if structure.has_annex() and not care:
@@ -404,7 +431,7 @@ func _offered_projects(structure: StructureView) -> Array:
 	if not structure.is_complete():
 		return []
 	return range(project_types.size()).filter(func(i: int) -> bool:
-		return project_types[i].structure == structure.kind and i < project_states.size() and project_states[i] != "foreign")
+		return structure.kind in project_types[i].structures and i < project_states.size() and project_states[i] != "foreign")
 
 
 func _add_project(index: int) -> void:

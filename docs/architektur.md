@@ -200,8 +200,8 @@ wenn das Gebäude schon zerstört oder der Nachschub schon ausgegeben ist.
 - **Panzersperren** sperren Zellen nur für Fahrzeuge (`Gait`). Dieselbe Prüfung wie bei Gebäuden verhindert, dass
   sie Teile der Karte voneinander trennen.
 - **Besatzungen** (`world/berth.rs`): Ein Trupp an Bord bleibt eine Einheit mit einem `Berth`, nimmt aber an nichts
-  teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht. `Unload` setzt alle ab,
-  `Alight` nur einen. Die Brücke nennt in `crews` nur Besatzungen, die der Betrachter kennt, daraus zeichnet `Commander` die
+  teil. Aus einem Bunker schießt er, aus einem Schützenpanzer nicht. Fremde Besatzungen verrät die Sicht nicht.
+  `Unload` setzt alle ab, `Alight` nur einen. Die Brücke nennt in `crews` nur Besatzungen, die der Betrachter kennt, daraus zeichnet `Commander` die
   Felder über dem Haus.
 - **Graben und Bunker:** Ein Graben, der an einem Bunker beginnt, gehört zu dessen Eingang: Trupps gehen durch ihn hinein
   und kommen darin wieder heraus. Im Bild reicht er unter die Anschüttung (`WorkView.links_to`, `FieldWorks.passage`).
@@ -268,8 +268,19 @@ Schuss je Einsatz, Zeit in der Luft, Zeit zum Beladen.
   dem Beladen weiter. Wer seinen Horst verliert, sucht einen freien Platz auf einem anderen und stürzt sonst ab.
 - **Im Bild:** `JetFactory` baut die zehn Flugzeuge aus Maßen in echten Metern, `JetView` rechnet Höhe, Kurvenlage,
   Fahrwerk und Nachbrenner aus der Bewegung am Boden. `BuildingParts.flight_line` legt die Bahnen aller Horste an.
-- **Steigen und Sinken:** Die Simulation sagt nur, auf welchem Stück der Bahn ein Flugzeug ist. `JetView.climb` folgt
-  dieser Höhe mit begrenzter Geschwindigkeit, auch wenn sie springt, weil es durchstartet oder seinen Horst verliert.
+- **Steigen und Sinken:** Die Simulation nennt nur den Anteil der Flughöhe. `AircraftView.climb` folgt ihm mit begrenzter
+  Geschwindigkeit, auch wenn er springt, weil ein Flugzeug durchstartet oder seinen Horst verliert.
+- **Landeplätze** (`world/pads.rs`): Hubschrauber und größere Drohnen (`UnitType::needs_pad`) haben statt eines `Wing` nur ein
+  `Hover`: ihre Höhe in Ticks und den Platz, der ihnen gehört. Solange sie nicht ganz oben sind, führt sie `use_pads`,
+  nicht die Wegsuche. Hubschrauber sinken senkrecht, Drohnen kommen von vorne herein und starten durch, wenn sie den Platz
+  verfehlen. `assign_pads` verteilt die Plätze nach Entfernung und schickt eine fertige Maschine weg, wenn andere warten.
+  Die Orte stehen zweimal: `PADS` im Kern und in `BuildingParts`.
+- **Wer am Boden steht**, ist ein Bodenziel (`World::is_aloft`), das gilt für Flugzeuge wie Hubschrauber. Mit dem Flugplatz geht
+  er verloren, außer ein Hangar (`Perks::cover`) schützt ihn. `Perks::service` verkürzt Beladen und Instandsetzung.
+- **Täuschkörper** (`world/flares.rs`): Die Forschung legt fest, welche Rolle wie viele Salven hat. `lure_missiles` sieht nach
+  Raketen, die in weniger als 24 Ticks treffen, und stößt eine Salve aus. Sie brennt 40 Ticks. Jede Rakete, die ihr
+  begegnet, wird einmal ausgelost: `lure` in `weapons.ron` nennt die Wahrscheinlichkeit, mit der sie danebengeht. Infrarotsucher
+  fallen am häufigsten darauf herein, funkgelenkte Raketen am seltensten.
 
 ## Waffen
 
@@ -535,12 +546,14 @@ Pipelines beschießen seine Truppen nur, wenn sonst nichts zu tun ist.
 
 Auf „Mittel“ und „Schwer“ baut er eine Werkstatt an seinem Sammelplatz und zieht angeschlagene Einheiten aus dem
 Gefecht dorthin oder zum Lazarett zurück (`computer/care.rs`). Welche Ausbauten er kauft, richtet sich nach seiner Lage
-(`computer/annex.rs`): ein Fließband nur mit reichlich Nachschub, einen Gefechtsstand nur mit Schlägen. Fehlt Strom,
+(`computer/annex.rs`): ein Fließband nur mit reichlich Nachschub, einen Gefechtsstand nur mit Schlägen, einen Hangar nur,
+wenn der Flugplatz schon beschossen wurde, sonst dort die Wartungshalle. Fehlt Strom,
 bekommt zuerst ein Kraftwerk einen zweiten Block. Auf das Forschungszentrum spart er, sobald eine erste Truppe steht.
 Solange es fehlt, kauft er erste Stufen anderer Wege.
 
 Geforscht wird nur auf „Mittel“ und „Schwer“ (`computer/develop.rs`): zuerst, was den meisten Einheiten hilft, die er gerade
-hat, und Schutzgitter erst, wenn ihm Drohnen begegnet sind. Wer sich angeschlagen zurückzieht, nebelt sich ein. Mitten im Angriff
+hat, und Schutzgitter erst, wenn ihm Drohnen begegnet sind. Täuschkörper zählen dreifach, weil sie eine teure Maschine ganz
+retten; dafür geht er auch an seine Rücklage. Wer sich angeschlagen zurückzieht, nebelt sich ein. Mitten im Angriff
 nahm der Nebel vor allem den eigenen Leuten die Sicht. Attrappen stellt er
 neben die Gasse durch seine Stellung und ersetzt zerstörte.
 

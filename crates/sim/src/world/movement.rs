@@ -5,7 +5,7 @@ use serde::{Deserialize, Serialize};
 
 use super::traffic::{self, Helm, Road, Shape};
 use super::{Contact, EntityId, PlayerId, REACH, Structure, TICKS_PER_SECOND, Unit, World};
-use super::{Place, base, find, progress, supply};
+use super::{Place, base, find, pads, progress, supply};
 use crate::map::{Gait, Map, PARKING_DISTANCE};
 use crate::num::{Angle, Fx, Vec2, percent};
 use crate::rules::{Mobility, Rules, UnitType, WeaponType};
@@ -111,6 +111,11 @@ pub enum Order {
     /// Einer eigenen Einheit folgen.
     Escort {
         unit: EntityId,
+        route: Route,
+    },
+    /// Auf einem Heeresflugplatz landen. Danach gilt die Einheit als untätig.
+    Land {
+        base: EntityId,
         route: Route,
     },
     /// In ein eigenes Fahrzeug oder Gebäude steigen.
@@ -247,6 +252,8 @@ impl World {
     pub(super) fn drive(&mut self, contacts: &[Contact]) {
         let before: Vec<Vec2> = self.units.iter().map(|u| u.pos).collect();
         self.follow_orders(contacts);
+        self.assign_pads();
+        self.use_pads();
         self.fly_wings(contacts);
         self.separate();
         self.measure_movement(&before);
@@ -271,7 +278,7 @@ impl World {
         let worked_on: Vec<EntityId> = units.iter().filter_map(Unit::workplace).collect();
         let road = Road::new(map, rules, *teams, units);
         for (index, unit) in units.iter_mut().enumerate() {
-            if !unit.is_outside() || unit.wing.is_some() || !unit.is_real() {
+            if !unit.is_outside() || unit.wing.is_some() || !unit.is_real() || unit.is_low() {
                 continue;
             }
             let kind = &rules.units[unit.kind];
@@ -356,6 +363,23 @@ impl World {
                     match goal {
                         Some(_) => Order::Escort { unit: ward, route },
                         None => Order::Idle,
+                    }
+                }
+                Order::Land { base, mut route } => {
+                    let home = structures.iter().find(|s| s.id == base);
+                    let pad = unit.hover.and_then(|h| h.pad).filter(|p| p.base == base);
+                    let (goal, range) = match (home, pad) {
+                        (Some(home), Some(pad)) => {
+                            let entry = home.entry(kind, pad.stand);
+                            (Some(Place::Point(entry)), ARRIVAL_RADIUS)
+                        }
+                        (home, _) => (home.map(|s| Place::Area(s.area)), pads::HOLDING),
+                    };
+                    unit.approach(kind, &road, &mut route, goal, range, std::iter::empty());
+                    if goal.is_some() {
+                        Order::Land { base, route }
+                    } else {
+                        Order::Idle
                     }
                 }
                 Order::Board { carrier, mut route } => {
@@ -447,7 +471,7 @@ impl World {
                 }
                 let (kind_a, kind_b) = (&self.rules.units[a.kind], &self.rules.units[b.kind]);
                 let is_high = traffic::is_high(kind_a) || traffic::is_high(kind_b);
-                if kind_a.flies() != kind_b.flies() || is_high {
+                if kind_a.flies() != kind_b.flies() || is_high || a.is_low() || b.is_low() {
                     continue;
                 }
                 let is_in_trench = |u: &Unit, kind| Road::is_in_trench(&self.map, kind, u.pos);
@@ -550,6 +574,7 @@ impl Unit {
             Order::Attack { route, .. }
             | Order::Bombard { route, .. }
             | Order::Escort { route, .. }
+            | Order::Land { route, .. }
             | Order::Board { route, .. }
             | Order::Work { route, .. }
             | Order::Supply { route, .. } => &route.path,

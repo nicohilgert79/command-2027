@@ -21,7 +21,7 @@ const AHEAD: Fx = Fx::const_from_int(4);
 /// Aussicht in Prozent, dass eine Lenkwaffe ihr Ziel im Nebel verliert
 const LOSS_OF_LOCK: u32 = 75;
 /// So weit fliegt sie dann mindestens und höchstens vorbei.
-const DRIFT: (Fx, Fx) = (Fx::const_from_int(7), Fx::const_from_int(16));
+pub(super) const DRIFT: (Fx, Fx) = (Fx::const_from_int(7), Fx::const_from_int(16));
 
 #[derive(Clone, Debug, Hash, Serialize, Deserialize)]
 pub struct Cloud {

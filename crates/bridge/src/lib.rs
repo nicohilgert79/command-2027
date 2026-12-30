@@ -550,6 +550,8 @@ impl RtsSimulation {
                     "category" => identifier(&unit.role).as_str(),
                     "mobility" => identifier(&unit.mobility).as_str(),
                     "flies" => unit.flies(),
+                    // Landet auf dem Heeresflugplatz
+                    "needs_pad" => unit.needs_pad(),
                     "infantry" => unit.mobility == Mobility::Foot,
                     "builds" => unit.role == Role::Engineer,
                     "hauls" => unit.role == Role::SupplyTruck,
@@ -746,7 +748,7 @@ impl RtsSimulation {
                     // Umkreis in Metern ab dem Rand, in dem es Einheiten hilft, sonst 0
                     "care_radius" => structure.care.map_or(0.0, |c| c.radius.to_num::<f32>()),
                     "care_percent" => structure.care.map_or(0, |c| c.repair),
-                    // `vehicles` oder `squads`
+                    // `vehicles`, `squads` oder `aircraft`. Wer fliegt, muss dafür landen, dann ist der Umkreis 0.
                     "care_patients" => care_patients(structure.care),
                     "is_research_centre" => structure.is_research_centre,
                     // Ausbauten zur Wahl: `id`, `name`, `cost`, `seconds`, `power`, `care_…` wie oben, dazu
@@ -760,6 +762,8 @@ impl RtsSimulation {
                     "garrison" => structure.garrison,
                     // Stellplätze für Flugzeuge
                     "stands" => structure.stands,
+                    // Landeplätze für Hubschrauber und größere Drohnen
+                    "pads" => structure.pads,
                     // Name der Mine je Fraktion, sonst leer
                     "mines" => &mine_names(rules, structure),
                     "mine_count" => structure.mines.map_or(0, |m| m.count),
@@ -1112,7 +1116,7 @@ impl RtsSimulation {
         player.map_or(0, |p| p.points.into())
     }
 
-    /// Forschung, die Gebäude gegen Nachschub betreiben. `structure` ist ein Index in
+    /// Forschung, die Gebäude gegen Nachschub betreiben. `structures` sind Indizes in
     /// [`Self::structure_types`], `gear` je Fraktion `name`, `armament` und `source` des Geräts. Ein
     /// leerer Name heißt, dass diese Nation es nicht hat.
     #[func]
@@ -1133,7 +1137,7 @@ impl RtsSimulation {
                     "id" => project.id.as_str(),
                     "name" => project.name.as_str(),
                     "text" => project.text.as_str(),
-                    "structure" => project.structure as i64,
+                    "structures" => &indices(project.structures.iter().copied()),
                     "cost" => project.cost,
                     "seconds" => project.ticks / TICKS_PER_SECOND,
                     "gear" => &gear.into_iter().collect::<Array<_>>(),
@@ -1387,7 +1391,7 @@ impl RtsSimulation {
     /// Sie hat ab Werk eine Zusatzpanzerung.
     #[constant]
     const PLATED: i32 = 256;
-    /// Das Flugzeug steht auf seinem Platz im Fliegerhorst.
+    /// Das Fluggerät steht auf seinem Platz im Fliegerhorst oder auf einem Landeplatz.
     #[constant]
     const PARKED: i32 = 512;
     /// Es ist eine Attrappe, und der Betrachter weiß das.
@@ -1444,6 +1448,18 @@ impl RtsSimulation {
             ]);
         }
         values.into()
+    }
+
+    /// Täuschkörper einer eigenen Einheit: Salven, die sie noch hat, und wie viele sie fasst. 0 ohne
+    /// Forschung.
+    #[func]
+    fn flares_of(&self, unit: u32) -> Vector2i {
+        let world = self.game.as_ref().map(|g| g.world());
+        let unit = world.and_then(|w| Some((w, w.unit(EntityId(unit))?)));
+        let own = unit.filter(|(_, u)| i32::from(u.owner.0) == self.viewer);
+        own.map_or(Vector2i::ZERO, |(world, unit)| {
+            Vector2i::new(unit.flares.left as i32, world.flare_capacity(unit) as i32)
+        })
     }
 
     /// Wer gerade an einem Gebäude baut oder es ausbessert: je sichtbarer Einheit ihre Kennung und die
@@ -1708,6 +1724,14 @@ impl RtsSimulation {
         self.order(player, Command::Retreat { units });
     }
 
+    /// Hubschrauber und größere Drohnen landen auf diesem Heeresflugplatz.
+    #[func]
+    fn order_land(&mut self, player: u8, units: PackedInt32Array, structure: u32) {
+        let units = id_list(&units);
+        let structure = EntityId(structure);
+        self.order(player, Command::Land { units, structure });
+    }
+
     /// Was eigene Einheiten vorhaben, für Linien im Gelände. Je Punkt vier Zahlen: Kennung der
     /// Einheit, x, z und [`Self::ON_THE_WAY`], [`Self::ON_PATROL`] oder [`Self::ON_ESCORT`]. Der
     /// erste Punkt ist das Ziel des laufenden Wegs.
@@ -1739,6 +1763,7 @@ impl RtsSimulation {
                 Order::Idle => {}
                 Order::Escort { unit, .. } => add(place_of(unit), Self::ON_ESCORT),
                 Order::Attack { target, .. } => add(place_of(target), mode),
+                Order::Land { base, .. } => add(place_of(base), mode),
                 Order::Bombard { at, .. } => add(Some(at), mode),
                 _ => add(Some(unit.destination()), mode),
             }
@@ -2007,7 +2032,7 @@ fn notices(world: &World, view: View, known: &[EntityId], event: &Event) -> bool
         Event::Completed { structure } | Event::Extended { structure } => is_own(*structure),
         Event::Produced { owner, .. } | Event::Promoted { owner, .. } => *owner == view.id(),
         Event::Researched { player, .. } | Event::Developed { player, .. } => *player == view.id(),
-        Event::Smoked { unit } => world
+        Event::Smoked { unit } | Event::Flared { unit } => world
             .unit(*unit)
             .is_some_and(|u| u.owner == view.id() || view.sees(u.pos)),
         Event::Donated { from, to, .. } => [*from, *to].contains(&view.id()),
@@ -2066,6 +2091,7 @@ fn structure_to_dict(
         "refund" => if is_own { world.refund_for(structure) } else { 0 },
         // Freie Stellplätze, bestellte Flugzeuge haben ihren schon
         "free_stands" => if is_own { world.free_stands(structure) } else { 0 },
+        "free_pads" => if is_own { world.free_pads(structure) } else { 0 },
         "alarm" => if is_own { structure.alarm(world.tick()) as f32 / TICKS_PER_SECOND as f32 } else { 0.0 },
         "has_rally" => structure.rally.is_some(),
         "rally" => point(structure.rally.unwrap_or(structure.area.centre())),
@@ -2074,7 +2100,7 @@ fn structure_to_dict(
 
 fn is_parked(unit: &Unit) -> bool {
     let wing = unit.wing.as_ref();
-    wing.is_some_and(|w| w.stage == Stage::Parked)
+    wing.is_some_and(|w| w.stage == Stage::Parked) || unit.hover.is_some_and(|h| h.height == 0)
 }
 
 /// Ladung von 0 bis 1: Kisten eines Transporters, Bewaffnung eines Flugzeugs oder Drohnen eines Trupps
@@ -2204,6 +2230,8 @@ fn annex_to_dict(annex: &Annex) -> VarDictionary {
         "sight" => perks.sight_m,
         "air_watch" => perks.air_watch_m,
         "strike_haste" => perks.strike_haste,
+        "cover" => perks.cover,
+        "service" => perks.service,
     }
 }
 
@@ -2449,6 +2477,10 @@ fn event_to_dict(world: &World, event: &Event) -> VarDictionary {
         },
         Event::Smoked { unit } => vdict! {
             "type" => "smoked",
+            "unit" => unit.0,
+        },
+        Event::Flared { unit } => vdict! {
+            "type" => "flared",
             "unit" => unit.0,
         },
         Event::Donated { from, to, supplies } => vdict! {

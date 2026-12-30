@@ -11,6 +11,10 @@ const SQUADS_FOR_HOSPITAL: usize = 3;
 const ARMY_FOR_ANNEX: usize = 9;
 /// Für jeden weiteren Ausbau muss sie um so viel größer sein.
 const NEXT_ANNEX: usize = 3;
+/// Ab so vielen Maschinen lohnt sich der Ausbau eines Flugplatzes. Mit dem Schwerpunkt Luft genügt eine weniger.
+const WINGS_FOR_ANNEX: usize = 3;
+/// Unter diesem Zustand in Prozent gilt ein Flugplatz als beschossen.
+const SHELLED: i32 = 80;
 /// Eine zweite Laderampe zahlt sich nur an einem Lager mit so vielen Kisten aus.
 const FULL_DEPOT: u32 = 120;
 
@@ -92,6 +96,25 @@ impl<'a> Turn<'a> {
             } else {
                 (4, find(&|a| a.perks.sight_m > 0)?)
             });
+        }
+        if kind.stands + kind.pads > 0 {
+            // Wer schon auf dem Boden getroffen wurde, baut Hangars, alle anderen laden lieber schneller.
+            let is_hit = host.hit_points * 100 < kind.hit_points * SHELLED;
+            let helps = |a: &Annex| {
+                if is_hit {
+                    a.perks.cover > 0
+                } else {
+                    a.perks.service > 0
+                }
+            };
+            let guests = |u: &&&Unit| {
+                let unit = &self.rules.units[u.kind];
+                unit.is_jet() && kind.stands > 0 || unit.needs_pad() && kind.pads > 0
+            };
+            let flies_first = self.focus == Focus::Air;
+            let wings = self.units.iter().filter(guests).count() + usize::from(flies_first);
+            let rank = if flies_first { 1 } else { 3 };
+            return Some((rank, find(&helps)?)).filter(|_| wings >= WINGS_FOR_ANNEX);
         }
         // Notstrom lohnt sich, sobald Stellungen am Netz hängen. Ein Kraftwerk damit genügt.
         let is_backed_up = self

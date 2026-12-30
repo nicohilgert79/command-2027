@@ -469,6 +469,9 @@ impl World {
         } else {
             self.spawn(owner, kind, centre, heading);
         }
+        if self.rules.units[kind].needs_pad() {
+            self.set_on_pad(self.units.len() - 1, index);
+        }
         self.equip(self.units.len() - 1, index);
         let unit = self.units.last_mut().expect("gerade angefügt");
         self.events.push(Event::Produced {

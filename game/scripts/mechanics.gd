@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 class_name Mechanics
 extends MultiMeshInstance3D
-## Zwei Monteure einer Werkstatt. Sie laufen aus der Halle zu einem beschädigten Fahrzeug, arbeiten kniend daran
+## Zwei Monteure einer Werkstatt oder eines Flugplatzes. Sie laufen aus der Halle zu einer beschädigten Maschine, arbeiten kniend daran
 ## und gehen danach zurück. Nur Zierde: Die Reparatur selbst rechnet die Simulation.
 
 const COUNT := 2
@@ -123,7 +123,8 @@ func _act(i: int, man: Mechanic, delta: float) -> void:
 ## Richtung zum Ziel, die nicht durch ein Gebäude führt. Bis der Weg wieder frei ist, bleibt er auf einer Seite,
 ## sonst liefe er vor einer Wand hin und her.
 func _around(man: Mechanic, way: Vector2) -> Vector2:
-	if _is_free(man.place, way):
+	# Zwischen Halle und Landeplätzen steht nichts, auch wenn die ganze Fläche als Gebäude zählt.
+	if _is_free(man.place, way) or station and station.type.pads:
 		man.side = 0.0
 		return way
 	var sides: Array[float] = [1.0, -1.0]
@@ -154,11 +155,17 @@ func _post(i: int) -> Vector2:
 
 
 func _gate(i: int) -> Vector2:
+	if station.type.pads:
+		return _in_station(Vector3(BuildingParts.HALL_DOOR.x + i * 1.6, 0.0, BuildingParts.HALL_DOOR.z))
 	return _in_station(Vector3(i * 1.6 - 0.8, 0.0, station.type.size.y / 2.0 + 0.8))
 
 
 func _door(i: int) -> Vector2:
-	return _in_station(Vector3(i * 1.6 - 0.8, 0.0, -station.type.size.y * 0.16)) if station else _men[i].place
+	if not station:
+		return _men[i].place
+	if station.type.pads:
+		return _in_station(Vector3(BuildingParts.HALL_DOOR.x + i * 1.6, 0.0, BuildingParts.HALL_DOOR.z - 4.5))
+	return _in_station(Vector3(i * 1.6 - 0.8, 0.0, -station.type.size.y * 0.16))
 
 
 func _in_station(spot: Vector3) -> Vector2:
@@ -168,6 +175,8 @@ func _in_station(spot: Vector3) -> Vector2:
 
 func _write(i: int, man: Mechanic) -> void:
 	var at := Vector3(man.place.x, _terrain.at(man.place.x, man.place.y), man.place.y)
+	if station and station.type.pads:
+		at.y = maxf(at.y, station.position.y + 0.21)
 	var size := man.size if man.task != Task.DONE else Vector3.ZERO
 	multimesh.set_instance_transform(i, Transform3D(Basis(Vector3.UP, man.facing) * Basis.from_scale(size), at - position))
 	multimesh.set_instance_custom_data(i, Color(man.phase, man.stride, man.posture, man.hands))

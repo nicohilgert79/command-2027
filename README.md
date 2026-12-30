@@ -104,6 +104,15 @@ freien Platz auf einem anderen Horst.
 
 Ein Bewegungsbefehl lässt sie dort kreisen, bis der Treibstoff knapp wird. Auf Patrouille fliegen sie nach jedem Beladen
 wieder los. Jäger auf dem Horst starten von selbst, wenn sich ein fremdes Fluggerät nähert, außer bei „Position halten“.
+**Hubschrauber und Kampfdrohnen** landen auf dem **Heeresflugplatz**. Er hat drei Landeplätze, und nur dort werden sie instand
+gesetzt, nicht in der Luft und nicht von der Werkstatt. Ein Rechtsklick auf den Flugplatz oder F6 lässt sie landen; sind
+alle Plätze belegt, warten sie daneben, bis eine fertige Maschine Platz macht. Am Boden trifft sie jede Waffe, und mit
+dem Flugplatz gehen auch sie verloren. Kleine Aufklärungsdrohnen landen nicht und werden nicht repariert.
+
+**Täuschkörper** sind eine Forschung am Heeresflugplatz oder am Fliegerhorst. Danach stößt jeder Hubschrauber und jedes Flugzeug von
+selbst Fackeln und Düppel aus, wenn eine Rakete nahe ist. Eine Salve lenkt etwa jede zweite Rakete ab, und
+gegen Kanonen hilft sie nicht. Drei Salven sind an Bord, neue gibt es am Boden.
+
 Eine einzelne Flugabwehr beschädigt Jagdbomber nur. Von zweien, die zusammen angreifen, verlieren sie gegen zwei
 Flugabwehrfahrzeuge etwa jeden dritten, gegen vier fast jeden zweiten.
 
@@ -170,7 +179,7 @@ Fernwaffen passen zu beiden:
 
 Die erste Stufe jedes Wegs steht sofort offen, für die zweite und dritte brauchst du ein **Forschungszentrum**.
 
-**Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge und Fluggeräte im Umkreis von 40 m instand. In der Nähe eines
+**Instandsetzung:** Eine **Werkstatt** setzt Fahrzeuge im Umkreis von 40 m instand, Fluggeräte müssen dafür landen. In der Nähe eines
 **Lazaretts** kehren gefallene Soldaten zu ihrem Trupp zurück. Beides ruht bei Strommangel und zehn Sekunden lang nach
 jedem Treffer. Solange eine Werkstatt arbeitet, brennt in ihrer Halle Licht, der Kran fährt, und Monteure laufen zum Fahrzeug.
 Die Bergepanzer der Entwicklung brauchen keine Werkstatt, sie wirken überall.
@@ -185,6 +194,7 @@ schon gebaute Einheiten, und keine Forschung schließt eine andere aus.
 | Kaserne | Schutzwesten (700) | Trupps nehmen 15 % weniger Schaden |
 | Kaserne | Nachtsichtgeräte (800) | Trupps sehen 15 % weiter und treffen genauer |
 | Nachschubzentrum | Gepanzerte Fahrerhäuser (600) | Transporter nehmen 30 % weniger Schaden |
+| Heeresflugplatz oder Fliegerhorst | Täuschkörper (900) | Hubschrauber und Flugzeuge lenken anfliegende Raketen ab, drei Salven je Maschine |
 
 Jede Nation setzt dafür ihr eigenes Gerät ein, das der Hinweis am Knopf nennt. Wo es keinen Beleg gibt, fehlt die
 Forschung: den USA die Drohnenschutzgitter, der Ukraine die gepanzerten Fahrerhäuser.
@@ -199,6 +209,8 @@ und ist von weitem zu erkennen.
 | Kraftwerk | Zweiter Block: 7 Strom mehr | Notstromaggregate: Stellungen, Radare und Werkstätten laufen auch bei Strommangel |
 | Fahrzeugwerk | Fließband: zwei Fahrzeuge zugleich | Panzerungswerkstatt: neue Fahrzeuge nehmen 12 % weniger Schaden |
 | Kaserne | Lazarett | Übungsplatz: neue Trupps sind schon „Erfahren“ |
+| Heeresflugplatz | Hangar: Maschinen am Boden nehmen 65 % weniger Schaden und überstehen angeschlagen, wenn der Platz zerstört wird | Wartungshalle: 60 % schneller instand gesetzt und nachgeladen |
+| Fliegerhorst | Hangar: wie beim Heeresflugplatz | Wartungshalle: 40 % schneller beladen und instand gesetzt |
 
 **Zivile Gebäude:** Auf jeder Karte stehen Gebäude, die niemandem gehören. Ein Trupp, der zehn Sekunden lang
 ungestört danebensteht, besetzt sie: anwählen und mit rechts auf das Gebäude klicken. Fahrzeuge können das nicht, sie
@@ -301,7 +313,7 @@ Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und de
 | Rechtsklick | bewegen, angreifen, Nachschub holen, weiterbauen oder reparieren. Was geschieht, zeigt vorher der Mauszeiger |
 | Strg + Klick | die Auswahl beschießt diesen Punkt, auch wenn dort niemand zu sehen ist, bis sie einen neuen Befehl bekommt |
 | Rechtsklick auf Haus, Bunker oder Schützenpanzer | gewählte Trupps besetzen es oder steigen ein |
-| Rechtsklick auf den Fliegerhorst | gewählte Flugzeuge kehren zurück |
+| Rechtsklick auf Fliegerhorst oder Heeresflugplatz | gewählte Flugzeuge kehren zurück, Hubschrauber und Kampfdrohnen landen |
 | P | Trupps steigen aus |
 | Linksklick und ziehen bei Graben und Panzersperre | Länge und Richtung festlegen; Umschalt behält das Werkzeug |
 | Rechtsklick bei gewähltem Gebäude | Sammelpunkt setzen |
@@ -321,7 +333,7 @@ Die Tabelle nennt die Tasten ab Werk. Alle Tasten außer Esc, Enter, Entf und de
 | F2, F3 | Position halten, Feuer einstellen – beides gilt, bis man es wieder abschaltet |
 | F4, dann Linksklick | Patrouille, mit Umschalt über mehrere Punkte |
 | F5, dann Linksklick auf eine eigene Einheit | begleiten |
-| F6 | Rückzug zur Werkstatt oder zum Lazarett, Flugzeuge auf ihren Horst |
+| F6 | Rückzug zur Werkstatt oder zum Lazarett, Fluggeräte auf ihren Flugplatz |
 | X, T, F7 | Halt, alle Kampfeinheiten außer Flugzeugen auswählen, alle Flugzeuge auswählen |
 | Tab | nächsten untätigen Pionier oder Transporter auswählen |
 | Strg+1–9, 1–9 | Gruppe merken, Gruppe wählen; zweimal kurz hintereinander springt zu ihr. Die Nummer steht über jeder Einheit |

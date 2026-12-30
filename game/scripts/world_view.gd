@@ -180,6 +180,9 @@ func show_event(event: Dictionary) -> void:
 			if vehicles.has(event.unit):
 				var hidden := vehicles[event.unit]
 				effects.launch_smoke(hidden.position, hidden.muzzle_direction())
+		"flared":
+			if vehicles.get(event.unit) is AircraftView:
+				effects.decoys(vehicles[event.unit] as AircraftView)
 		"delivered":
 			var source := deliverer(event.by)
 			if source:
@@ -325,11 +328,14 @@ func _sync_vehicles(ids: PackedInt32Array, poses: PackedFloat32Array, delta: flo
 		var is_aboard := flags & RtsSimulation.ABOARD != 0
 		if vehicle.aboard != is_aboard:
 			vehicle.aboard = is_aboard
-		if vehicle is JetView:
-			var jet := vehicle as JetView
-			jet.parked = flags & RtsSimulation.PARKED != 0
-			jet.climb(poses[at + 7], delta)
-			jet.apron = _apron_height(poses[at], poses[at + 1]) if jet.lift < 0.3 else NAN
+		if vehicle is AircraftView and vehicle is not TransportView:
+			var craft := vehicle as AircraftView
+			craft.parked = flags & RtsSimulation.PARKED != 0
+			craft.climb(poses[at + 7], delta)
+			if craft.lift < 0.3:
+				_set_on_apron(craft, Vector2(poses[at], poses[at + 1]))
+			else:
+				craft.apron = NAN
 		vehicle.apply_pose(battlefield.terrain, poses[at], poses[at + 1], poses[at + 2], poses[at + 3], delta)
 		vehicle.mending = maxf(vehicle.mending - delta, 0.0)
 		if poses[at + 4] > vehicle.health and delta > 0.0:
@@ -372,15 +378,25 @@ func _sync_workplaces(pairs: PackedInt32Array, delta: float) -> void:
 			effects.toil(vehicle, delta)
 
 
-## Höhe der Platte des Fliegerhorsts an diesem Ort, NAN wenn dort keiner steht
-func _apron_height(x: float, z: float) -> float:
+## Sagt einer tief fliegenden Maschine, ob sie über der Platte eines Flugplatzes ist, wie hoch die liegt und über
+## welchem Platz sie steht.
+func _set_on_apron(craft: AircraftView, at: Vector2) -> void:
+	craft.apron = NAN
+	var structure := _airfield_at(at)
+	if structure:
+		craft.apron = structure.position.y + (0.21 if structure.type.pads else 0.15)
+		craft.bay = roundi((structure.transform.affine_inverse() * Vector3(at.x, 0.0, at.y)).x / BuildingParts.PADS[-1].x) + 1
+
+
+## Fliegerhorst oder Heeresflugplatz, auf dessen Fläche dieser Ort liegt, sonst `null`
+func _airfield_at(at: Vector2) -> StructureView:
 	for structure: StructureView in structures.values():
-		if structure.type.stands > 0:
-			var gap := Vector2(absf(structure.position.x - x), absf(structure.position.z - z))
+		if structure.type.stands > 0 or structure.type.pads > 0:
+			var gap := (Vector2(structure.position.x, structure.position.z) - at).abs()
 			var half: Vector2 = structure.state.size / 2.0
 			if gap.x < half.x and gap.y < half.y:
-				return structure.position.y + 0.15
-	return NAN
+				return structure
+	return null
 
 
 ## Eine Einheit gewinnt Trefferpunkte zurück, das geschieht einmal in der Sekunde.
@@ -388,9 +404,9 @@ func _mend(vehicle: VehicleView) -> void:
 	vehicle.mending = 1.5
 	if vehicle is SquadView:
 		(vehicle as SquadView).refuge = _hospital_near(vehicle)
-	elif not vehicle.type.flies:
+	elif not vehicle is JetView:
 		effects.weld(vehicle)
-		var workshop := _workshop_near(vehicle)
+		var workshop := _airfield_at(Vector2(vehicle.position.x, vehicle.position.z)) if vehicle.type.flies else _workshop_near(vehicle)
 		if workshop:
 			workshop.serving = 1.5
 			if not mechanics.has(vehicle.id) and mechanics.values().filter(func(m: Mechanics) -> bool: return m.station == workshop).size() < MOST_TEAMS:

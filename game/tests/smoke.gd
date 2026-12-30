@@ -6,7 +6,7 @@ extends SceneTree
 ## sie sich nebeneinander ausführen.
 
 const CELL := Battlefield.CELL
-const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
+const PARTS: Array[String] = ["base", "oil", "opponent", "arms", "development", "care", "landscapes", "landscapes_2", "scenery", "results", "sounds", "voices", "damage", "props", "props_2", "town", "houses", "nations", "works", "recon", "soldiers", "pilots", "landmarks", "animals", "animals_2", "wings", "pads", "skirmish", "saves", "ruse", "editor", "settings", "terms", "online", "guest", "relay"]
 ## Spielstände, eigene Karten und die Aufstellung der Tests landen nicht bei denen des Spielers.
 var _folder := "user://test_%d" % OS.get_process_id()
 ## Hier steht die Basis des Gegners.
@@ -113,6 +113,8 @@ func _run() -> void:
 				await _test_animals(_maps_of(part))
 			"wings":
 				await _test_wings()
+			"pads":
+				await _test_pads()
 			"skirmish":
 				await _test_skirmish()
 			"saves":
@@ -569,17 +571,30 @@ func _test_nations() -> void:
 			for annex: Dictionary in type.annexes:
 				var mesh: ArrayMesh = AnnexFactory.build(annex.id, type.size, faction).mesh
 				var box := mesh.get_aabb()
-				var gate := mesh.generate_triangle_mesh().intersect_segment(Vector3(0.0, 1.8, 1.0), Vector3(0.0, 1.8, half.y))
-				if maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y or (type.has_gate and not gate.is_empty()):
+				var solid := mesh.generate_triangle_mesh()
+				var ways: Array[Vector3] = []
+				if type.stands:
+					# Die Bahnen müssen in voller Breite der Flügel frei bleiben.
+					for stand in BuildingParts.STANDS:
+						for wing: float in [-3.8, -1.5, 0.0, 1.5, 3.8]:
+							ways.append_array([Vector3(stand.x + wing, 1.2, half.y), Vector3(stand.x + wing, 3.2, half.y)])
+				elif type.pads:
+					for pad in BuildingParts.PADS:
+						ways.append_array([Vector3(pad.x - 3.4, 1.2, half.y), Vector3(pad.x, 1.2, half.y), Vector3(pad.x + 3.4, 1.2, half.y)])
+				elif type.has_gate:
+					ways.append(Vector3(0.0, 1.8, half.y))
+				var is_blocked := ways.any(func(way: Vector3) -> bool:
+					return not solid.intersect_segment(Vector3(way.x, way.y, -half.y if type.stands else 1.0), way).is_empty())
+				if maxf(-box.position.x, box.end.x) > half.x or maxf(-box.position.z, box.end.z) > half.y or is_blocked:
 					misplaced.append(annex.id)
 		_check(misplaced.is_empty(), "%s: jeder Ausbau passt auf die Fläche und lässt das Tor frei %s" % [NAMES[faction], misplaced])
 		var covered := 0
-		for pad in BuildingParts.HELIPADS:
+		for pad in BuildingParts.PADS:
 			for i in 9:
 				var out := Vector2.from_angle(i * TAU / 8.0) * (0.0 if i == 8 else 4.0)
-				var at := Vector3(pad.x * sizes.airfield.x + out.x, 0.4, pad.y * sizes.airfield.y + out.y)
+				var at := Vector3(pad.x + out.x, 0.4, pad.y + out.y)
 				covered += int(not solids.airfield.intersect_ray(at, Vector3.UP).is_empty())
-		_check(covered == 0, "%s: beide Landeplätze sind frei" % NAMES[faction])
+		_check(covered == 0, "%s: alle drei Landeplätze sind frei" % NAMES[faction])
 	_check(shapes.size() == NAMES.size() * 5, "die fünf großen Gebäude sehen überall anders aus")
 
 	# Bewegung nur mit Strom, manches nur während der Fertigung
@@ -2327,6 +2342,135 @@ func _test_flight_levels() -> void:
 	_check(highest > 0.98 and landed == jets.size(), "alle erreichen ihre Flughöhe und stehen am Ende wieder auf dem Beton")
 	_check(worst < 0.75, "in keinem Bild springt ein Flugzeug in der Höhe (höchstens %.2f m)" % worst)
 
+
+
+## Heeresflugplatz: Hubschrauber und Kampfdrohnen landen dort, werden nur am Boden instand gesetzt und werfen nach
+## der Forschung Täuschkörper ab.
+func _test_pads() -> void:
+	const FRAME := 1.0 / 60.0
+	var original: String = _main._scenario
+	_main._scenario = original.replace("supplies: 8000", "supplies: 60000").replace("army: [", "army: [(role: CombatDrone, count: 1), ")
+	_main.start(1, 3, -1)
+	_main._scenario = original
+	await process_frame
+	var home := _structure("headquarters").position
+	await _build("power_plant", home + Vector3(-8.0, 0.0, -4.0) * CELL)
+	await _build("supply_centre", _free_spot("supply_centre", home))
+	await _build("vehicle_factory", _free_spot("vehicle_factory", home))
+	await _build("airfield", _free_spot("airfield", home))
+	var base := _structure("airfield")
+	_check(base != null and base.is_complete(), "der Heeresflugplatz steht")
+	if not base:
+		return
+	_choose(base)
+	await process_frame
+	_check("0 von 3 Landeplätzen" in _panel._details.text and "Repariert, wer hier landet" in _panel._details.text, "die Leiste nennt die Landeplätze")
+	for kind in _world.unit_types.size():
+		var type := _world.unit_types[kind]
+		if type.category == "attack_helicopter" and type.faction == _main._factions[0]:
+			_simulation.order_produce(0, base.id, kind)
+	for i in 200:
+		_advance(5)
+		if _own("needs_pad").size() == 2:
+			break
+	var craft := _own("needs_pad")
+	var fresh := _with_role("attack_helicopter", 0) as AircraftView
+	_check(fresh.lift < 0.3 and _world._airfield_at(Vector2(fresh.position.x, fresh.position.z)) == base, "ein neuer Hubschrauber steht auf einem Landeplatz und startet dort")
+	_simulation.order_land(0, PackedInt32Array(craft.map(func(v: VehicleView) -> int: return v.id)), base.id)
+	_advance(120)
+	craft = _own("needs_pad")
+	_check(craft.size() == 2 and craft.all(func(v: VehicleView) -> bool: return (v as AircraftView).parked), "Hubschrauber und Drohne sind gelandet")
+	_check(base.state.free_pads == 1, "ein Landeplatz bleibt frei")
+	for view: AircraftView in craft:
+		var foot := view.position.y - view._rest - base.position.y
+		_check(absf(foot - 0.21) < 0.1, "%s steht auf dem Boden (%.2f m)" % [view.type.name, foot])
+	_commander._select([craft[0]], false)
+	await process_frame
+	_check("Gelandet, startklar" in _panel._details.text, "die Leiste meldet, dass sie startklar ist")
+
+	# Hinaus, zurück, unterwegs umentschieden: In keinem Bild springt die Höhe.
+	var ids := PackedInt32Array(craft.map(func(v: VehicleView) -> int: return v.id))
+	var out := Vector2(base.position.x, base.position.z).lerp(_battlefield_middle(), 0.3)
+	var before := {}
+	var worst := 0.0
+	var highest := 0.0
+	var spun := false
+	for step in 60 * 60:
+		match step:
+			0, 24 * 60, 30 * 60: _simulation.order_move(0, ids, out, false)
+			12 * 60, 27 * 60: _simulation.order_land(0, ids, base.id)
+			33 * 60:
+				_commander._select(_own("needs_pad"), false)
+				_commander.camera.look_at_point(Vector3(base.position.x, 0.0, base.position.z), 0.0)
+				var spot := _commander.camera.camera.unproject_position(base.position + base.transform.basis * Vector3(-6.0, 0.2, 9.0))
+				_check(_commander._act_at(spot, false) == Commander.Act.ENTER, "der Mauszeiger zeigt das Landen an")
+				_commander._order_at(spot, false)
+		_main._process(FRAME)
+		for id in ids:
+			var view: AircraftView = _world.vehicles.get(id)
+			if view:
+				view._process(FRAME)
+				if before.has(id):
+					worst = maxf(worst, absf(view.position.y - before[id]))
+				before[id] = view.position.y
+				highest = maxf(highest, view.lift)
+				spun = spun or view.is_turning() and view.lift > 0.5
+	craft = _own("needs_pad")
+	_check(highest > 0.98 and spun, "sie erreichen ihre Flughöhe mit laufenden Rotoren")
+	_check(worst < 0.5, "in keinem Bild springt ihre Höhe (höchstens %.2f m)" % worst)
+	_check(craft.size() == 2 and craft.all(func(v: VehicleView) -> bool: return (v as AircraftView).parked and (v as AircraftView).lift < 0.01), "ein Rechtsklick auf den Flugplatz lässt sie landen")
+	_check(craft.all(func(v: VehicleView) -> bool: return not (v as AircraftView).is_turning()), "am Boden stehen die Rotoren still")
+	var tank: Array[VehicleView] = [_with_role("main_battle_tank", 0)]
+	var on_ground: bool = _commander._can_hit(tank, craft[0])
+	(craft[0] as AircraftView).parked = false
+	_check(on_ground and not _commander._can_hit(tank, craft[0]), "am Boden trifft sie auch ein Panzer, in der Luft nicht")
+	(craft[0] as AircraftView).parked = true
+
+	# Monteure laufen aus der Halle zum Hubschrauber.
+	craft[0].mending = 60.0
+	var team := Mechanics.new(base, craft[0], _main._battlefield.terrain, _world.skyline)
+	_world.add_child(team)
+	var arrived := false
+	for i in 900:
+		team.advance(1.0 / 30.0)
+		if team.are_working():
+			arrived = true
+			craft[0].mending = 0.0
+		if team.is_done():
+			break
+	_check(arrived and team.is_done(), "Monteure kommen zum Landeplatz und gehen wieder")
+	team.free()
+
+	# Forschung: volle Vorräte für alle, die Leiste zählt sie.
+	_choose(base)
+	await process_frame
+	var study: int = _panel.project_types.find_custom(func(type: Dictionary) -> bool: return type.id == "countermeasures")
+	_check(_simulation.flares_of(ids[0]) == Vector2i.ZERO, "ohne Forschung gibt es keine Täuschkörper")
+	_simulation.order_develop(0, base.id, study)
+	for i in 100:
+		_advance(5)
+		if _simulation.project_states(0)[study] == "done":
+			break
+	var helicopter := _with_role("attack_helicopter", 0) as AircraftView
+	_check(_simulation.flares_of(helicopter.id) == Vector2i(3, 3), "nach der Forschung hat der Hubschrauber drei Salven")
+	_commander._select([helicopter], false)
+	await process_frame
+	await process_frame
+	_check("Täuschkörper: 3 von 3 Salven" in _panel._details.text, "die Leiste zählt die Täuschkörper")
+	var fires := _world.effects._sources.size()
+	_world.effects.decoys(helicopter)
+	_check(_world.effects._sources.size() == fires + 8, "acht Fackeln fallen")
+
+	# Der Ausbau wächst neben den Landeplätzen.
+	_simulation.order_extend(0, base.id, 0)
+	for i in 100:
+		_advance(5)
+		if base.has_annex():
+			break
+	_check(base.has_annex() and base._annex.visible, "der Hangar steht")
+	_simulation.order_sell(0, base.id)
+	_advance(120)
+	_check(_own("needs_pad").size() == 2 and _own("needs_pad").all(func(v: VehicleView) -> bool: return not (v as AircraftView).parked), "wird der Flugplatz verkauft, steigen sie auf")
 
 
 ## Freier Platz für ein Gebäude in der Nähe

@@ -947,6 +947,10 @@ func _update_interface() -> void:
 	_hud.panel.mission = _commander.mission
 	_hud.panel.project_states = _simulation.project_states(_me)
 	_hud.panel.faction = _factions[_me]
+	_hud.panel.flares.clear()
+	for vehicle in _commander.selection():
+		if vehicle.type.flies:
+			_hud.panel.flares[vehicle.id] = _simulation.flares_of(vehicle.id)
 	_hud.panel.show_selection(_commander.selection(), structure, _pipeline_plan(structure), _commander.selected_house())
 	_show_ground()
 	_hud.panel.update_actions(supplies, func(kind: int) -> bool: return _world.has_structure(_me, kind))
@@ -1032,7 +1036,7 @@ func _report_project(index: int) -> void:
 	var project := _hud.panel.project_types[index]
 	_tell("researched", "done")
 	for structure: StructureView in _world.structures.values():
-		if structure.player == _me and structure.kind == project.structure:
+		if structure.player == _me and structure.kind in project.structures:
 			_hud.report(CommandPanel.PROJECT_ICONS[project.id], "%s erforscht" % project.name, Vector2(structure.position.x, structure.position.z))
 			return
 

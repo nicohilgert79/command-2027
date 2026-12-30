@@ -63,6 +63,8 @@ pub struct Projectile {
     pub(super) is_jammed: bool,
     /// Ihr Ziel hat sich schon einmal eingenebelt.
     pub(super) has_met_smoke: bool,
+    /// Ihr Ziel hat schon einmal Täuschkörper ausgestoßen.
+    pub(super) has_met_flares: bool,
 }
 
 impl Projectile {
@@ -443,7 +445,10 @@ impl World {
                 }
                 let bonus = progress::bonus_of(rules, &self.players, &self.map, unit);
                 let cage = if is_drone { bonus.cage } else { 0 };
-                let protection = 100 - (100 - bonus.armor) * (100 - cage) / 100;
+                let apron = self.apron_of(unit);
+                let cover = apron.map_or(0, |s| s.perks(rules).cover);
+                let open = (100 - bonus.armor) * (100 - cage) / 100;
+                let protection = 100 - open * (100 - cover) / 100;
                 let shelter = kind.footing(&self.map, unit.pos).shelter.against(threat);
                 let armor = wings::armor_of(kind, unit);
                 let damage = damage(armor, protection, shelter, gap);
@@ -791,6 +796,7 @@ impl Gun {
             is_piloted: shooter.is_pilot,
             is_jammed: false,
             has_met_smoke: false,
+            has_met_flares: false,
         })
     }
 }

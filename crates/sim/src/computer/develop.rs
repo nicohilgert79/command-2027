@@ -13,6 +13,11 @@ const ARMY_FOR_PROJECT: usize = 8;
 const NEXT_PROJECT: usize = 2;
 /// So viel müssen die Einheiten, denen sie hilft, zusammen wert sein, gemessen am Preis der Forschung.
 const WORTHWHILE_PROJECT: u32 = 2;
+/// Ab diesem Vielfachen wartet er nicht, bis reichlich Nachschub da ist.
+const URGENT_PROJECT: u32 = 7;
+/// Täuschkörper retten teure Maschinen ganz, statt nur einen Teil des Schadens abzuhalten. Ihr Nutzen zählt darum
+/// so viel mal.
+const RESCUE: u32 = 3;
 /// Mit weniger Trefferpunkten (in Prozent) nebelt sich ein, wer gerade beschossen wird.
 const SMOKE_BELOW: i32 = 60;
 /// Attrappen stehen so weit vor dem Sammelplatz und so weit neben der Gasse für die eigenen Fahrzeuge.
@@ -40,11 +45,17 @@ impl<'a> Turn<'a> {
                 (worth >= project.cost * WORTHWHILE_PROJECT).then_some((worth, index, host.id))
             })
             .max_by_key(|(worth, index, _)| (*worth, std::cmp::Reverse(*index)));
-        let Some((_, project, structure)) = best else {
+        let Some((worth, project, structure)) = best else {
             return Some(());
         };
         let cost = self.rules.projects[project].cost;
-        if self.supplies < cost + EXPANSION_RESERVE {
+        // Was sich vielfach auszahlt, darf an die Rücklage gehen.
+        let reserve = if worth >= cost * URGENT_PROJECT {
+            EXPANSION_RESERVE / 4
+        } else {
+            EXPANSION_RESERVE
+        };
+        if self.supplies < cost + reserve {
             return Some(());
         }
         if self.pay(cost)? {
@@ -63,7 +74,13 @@ impl<'a> Turn<'a> {
                 || boosts.any(|(_, bonus)| bonus.cage == 0 || self.threats.drones)
         };
         let units = self.units.iter().filter(helps);
-        units.map(|u| self.rules.units[u.kind].cost).sum()
+        let helped: u32 = units.map(|u| self.rules.units[u.kind].cost).sum();
+        let flying = self.units.iter().filter(|u| {
+            let role = self.role(u);
+            project.flares.iter().any(|(r, _)| *r == role)
+        });
+        let saved: u32 = flying.map(|u| self.rules.units[u.kind].cost).sum();
+        helped + saved * RESCUE
     }
 
     /// Wer auf dem Rückzug beschossen wird, nebelt sich ein. Wer weiterkämpft, sähe im Rauch selbst nichts.

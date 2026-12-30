@@ -707,6 +707,29 @@ func launch_smoke(at: Vector3, way: Vector3) -> void:
 		_puff(_smoke, at + ahead * 2.0 + Vector3.UP * randf_range(0.6, 2.2), out * randf_range(2.0, 8.0), Vector2(2.4, randf_range(6.0, 9.0)), randf_range(2.4, 4.0), 1.4, 0.1, Color(0.84, 0.85, 0.86, 0.6))
 
 
+## Täuschkörper: Fackeln fallen brennend zu beiden Seiten, dazwischen glitzert eine Wolke aus Düppeln.
+func decoys(craft: AircraftView) -> void:
+	var frame := craft.global_transform
+	var ahead := craft.velocity()
+	var foot := frame.origin - frame.basis.x * 1.5
+	sounds.play("flares", foot)
+	_light(foot, 6.0, 30.0, 0.7)
+	for i in 8:
+		var start := _now + (i >> 1) * 0.13
+		var side := frame.basis.z * (1.0 if i % 2 else -1.0)
+		var speed := ahead * 0.7 + side * randf_range(6.0, 10.0) - frame.basis.x * randf_range(1.0, 5.0) + Vector3.UP * randf_range(-1.0, 2.5)
+		_add_source(self, Vector3.ZERO, 1.7 + (i >> 1) * 0.13, 0.025, func(_spot: Vector3) -> void:
+			var age := _now - start
+			if age < 0.0:
+				return
+			var at := foot + speed * (1.0 - exp(-1.3 * age)) / 1.3 + Vector3.DOWN * 2.6 * age * age
+			_puff(_flash, at, Vector3.ZERO, Vector2(1.1, 0.5), 0.09, 0.0, 0.0, Color(1.0, 0.86, 0.62, 1.0))
+			_puff(_smoke, at, _any(0.3), Vector2(0.25, randf_range(1.0, 1.6)), randf_range(1.2, 2.4), 1.0, 0.1, Color(0.88, 0.88, 0.9, 0.34)))
+	for i in 46:
+		var spot := foot + _any(2.4) - ahead * randf() * 0.3
+		_puff(_flash, spot, ahead * 0.25 + _any(3.0) + Vector3.DOWN, Vector2(0.09, 0.05), randf_range(0.5, 1.6), 1.6, 0.0, Color(0.92, 0.95, 1.0, 0.9))
+
+
 ## Hält die Nebelwände aus `RtsSimulation.clouds` dicht, bis sie verziehen.
 func show_clouds(values: PackedFloat32Array, delta: float) -> void:
 	for i in range(0, values.size(), 3):

@@ -1,13 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Instandsetzung: Werkstatt und Lazarett helfen Einheiten in ihrer Nähe, Bergepanzer überall.
+//! Instandsetzung: Werkstatt und Lazarett helfen Einheiten in ihrer Nähe, der Heeresflugplatz allen, die
+//! darauf gelandet sind, Bergepanzer überall.
 
+use super::pads::service_of;
 use super::progress::bonus_of;
-use super::{PlayerId, Structure, TICKS_PER_SECOND, World, Wound};
+use super::{EntityId, PlayerId, Structure, TICKS_PER_SECOND, Unit, World, Wound};
 use crate::map::Area;
-use crate::rules::{Care, Rules};
+use crate::rules::{Care, Patients, Rules};
 
 /// Gebäude, das gerade eigene Einheiten in seiner Nähe versorgt.
 struct Station {
+    id: EntityId,
     owner: PlayerId,
     area: Area,
     care: Care,
@@ -20,7 +23,18 @@ impl Structure {
             return None;
         }
         let annexed = self.annex(rules).and_then(|annex| annex.care);
-        rules.structures[self.kind].care.or(annexed)
+        let mut care = rules.structures[self.kind].care.or(annexed)?;
+        care.repair += care.repair * service_of(rules, Some(self)) as i32 / 100;
+        Some(care)
+    }
+}
+
+impl Station {
+    fn reaches(&self, unit: &Unit) -> bool {
+        match self.care.patients {
+            Patients::Aircraft => unit.is_on_pad_of(self.id),
+            _ => self.area.is_within(unit.pos, self.care.radius),
+        }
     }
 }
 
@@ -31,6 +45,7 @@ impl World {
         let structures = structures.filter(|s| powered[usize::from(s.owner.0)]);
         let structures = structures.filter_map(|s| {
             Some(Station {
+                id: s.id,
                 owner: s.owner,
                 area: s.area,
                 care: s.care(&self.rules)?,
@@ -38,6 +53,7 @@ impl World {
         });
         let landmarks = self.landmarks.iter().filter_map(|l| {
             Some(Station {
+                id: l.id,
                 owner: l.holder?,
                 area: l.area,
                 care: self.rules.landmarks[l.kind].care?,
@@ -72,7 +88,7 @@ impl World {
             let near = stations.iter().filter(|s| {
                 teams.are_allied(s.owner, unit.owner)
                     && s.care.patients.include(kind)
-                    && s.area.is_within(unit.pos, s.care.radius)
+                    && s.reaches(unit)
             });
             let station = near.map(|s| s.care.repair).max().unwrap_or(0);
             let repair = bonus_of(rules, players, map, unit).repair + station;

@@ -27,7 +27,7 @@ impl World {
             return false;
         }
         let host = self.structure(structure);
-        let host = host.filter(|s| s.owner == player && s.kind == project_type.structure);
+        let host = host.filter(|s| s.owner == player && project_type.structures.contains(&s.kind));
         let mut own = self.structures.iter().filter(|s| s.owner == player);
         host.is_some_and(|s| s.is_complete(&self.rules) && s.study.is_none())
             && !own.any(|s| s.study.is_some_and(|study| study.project == project))
@@ -82,6 +82,11 @@ impl World {
             for (role, bonus) in &project.boosts {
                 let sum = &mut player.bonuses[*role as usize];
                 *sum = *sum + *bonus;
+            }
+            for unit in self.units.iter_mut().filter(|u| u.owner == owner) {
+                let role = self.rules.units[unit.kind].role;
+                let kits = project.flares.iter().filter(|(r, _)| *r == role);
+                unit.flares.left += kits.map(|(_, salvos)| *salvos).sum::<u32>();
             }
             self.events.push(Event::Developed {
                 player: owner,

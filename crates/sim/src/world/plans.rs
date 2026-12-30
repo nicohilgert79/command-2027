@@ -172,6 +172,12 @@ impl World {
                 self.units[index].order = Order::Idle;
                 continue;
             }
+            if kind.needs_pad()
+                && let Some(base) = self.nearest_pads(unit)
+            {
+                self.units[index].land_on(base);
+                continue;
+            }
             let own = self
                 .structures
                 .iter()
@@ -225,6 +231,7 @@ impl Unit {
             && self.gun.target.is_none()
             && self.is_outside()
             && self.is_real()
+            && !self.is_low()
             && !self.habits.holds
             && !self.habits.holds_fire
             && !self.plan.repeats

@@ -1,12 +1,13 @@
 // Forschung an Gebäuden. Jede kostet Nachschub, dauert `time_s` Sekunden und läuft neben der
 // Produktion. Punkte braucht sie nicht, und keine schließt eine andere aus.
 //
-// `boosts` verbessert Rollen um Prozentwerte, `conceals` tarnt Rollen im Stand. Die Wirkung ist für
-// alle Nationen gleich, das Gerät dahinter nicht: `gear` nennt es je Nation mit Beleg. Fehlt eine
-// Nation dort, gibt es dafür keinen Beleg bei ihrer Truppe, und sie kann diese Forschung nicht betreiben.
+// `structures` sind die Gebäude, in denen man sie beginnen kann. `boosts` verbessert Rollen um Prozentwerte,
+// `conceals` tarnt Rollen im Stand, `flares` gibt ihnen so viele Salven Täuschkörper mit. Die Wirkung ist für
+// alle Nationen gleich, das Gerät dahinter nicht: `gear` nennt es je Nation mit Beleg. Fehlt eine Nation dort,
+// gibt es dafür keinen Beleg bei ihrer Truppe, und sie kann diese Forschung nicht betreiben.
 [
     (
-        id: "camouflage", name: "Tarnausstattung", structure: "vehicle_factory",
+        id: "camouflage", name: "Tarnausstattung", structures: ["vehicle_factory"],
         text: "Haubitzen, Flugabwehr, Radare und Störsender sind im Stand erst aus der Nähe zu sehen, bis sie schießen.",
         cost: 900, time_s: 40,
         conceals: [Artillery, AirDefence, CounterBatteryRadar, Jammer],
@@ -42,7 +43,7 @@
         },
     ),
     (
-        id: "drone_cage", name: "Drohnenschutzgitter", structure: "vehicle_factory",
+        id: "drone_cage", name: "Drohnenschutzgitter", structures: ["vehicle_factory"],
         text: "Gitter über dem Turm: Drohnen richten an Kampf- und Schützenpanzern weniger Schaden an.",
         cost: 800, time_s: 35,
         boosts: [([MainBattleTank, InfantryFightingVehicle], (cage: 40))],
@@ -71,7 +72,7 @@
         },
     ),
     (
-        id: "vests", name: "Schutzwesten", structure: "barracks",
+        id: "vests", name: "Schutzwesten", structures: ["barracks"],
         text: "Alle Trupps halten mehr aus.",
         cost: 700, time_s: 30,
         boosts: [([Infantry, AntiTankTeam, DroneTeam, AttackDroneTeam], (armor: 15))],
@@ -104,7 +105,7 @@
         },
     ),
     (
-        id: "night_vision", name: "Nachtsichtgeräte", structure: "barracks",
+        id: "night_vision", name: "Nachtsichtgeräte", structures: ["barracks"],
         text: "Alle Trupps sehen weiter und treffen besser.",
         cost: 800, time_s: 35,
         boosts: [([Infantry, AntiTankTeam, DroneTeam, AttackDroneTeam], (sight: 15, accuracy: 15))],
@@ -137,7 +138,7 @@
         },
     ),
     (
-        id: "armoured_cab", name: "Gepanzerte Fahrerhäuser", structure: "supply_centre",
+        id: "armoured_cab", name: "Gepanzerte Fahrerhäuser", structures: ["supply_centre"],
         text: "Transporter halten mehr aus.",
         cost: 600, time_s: 30,
         boosts: [([SupplyTruck], (armor: 30))],
@@ -163,6 +164,44 @@
                 source: "https://defence24.pl/sily-zbrojne/rosyjskie-opancerzone-ciezarowki-coraz-liczniejsze",
             )),
             // Ukraine: Belegt ist eine Panzerkabine nur an der Haubitze Bohdana, nicht an Transportern.
+        },
+    ),
+    (
+        id: "countermeasures", name: "Täuschkörper", structures: ["airfield", "airbase"],
+        text: "Flugzeuge und Hubschrauber stoßen Fackeln und Düppel aus, sobald eine Rakete nahe ist. Jede hat drei Salven, neue gibt es am Boden.",
+        cost: 900, time_s: 40,
+        flares: [([AttackHelicopter, Fighter, StrikeAircraft], 3)],
+        gear: {
+            // Belegt an F-15 und AH-64, für die F-35A fehlt ein Beleg.
+            Usa: (name: "AN/ALE-47", reality: (
+                status: InService,
+                armament: "Werfer für Fackeln und Düppel",
+                source: "https://www.baesystems.com/en-us/product/eagle-passive-active-warning-survivability-system-epawss",
+            )),
+            // Belegt an Eurofighter und Tornado. Der Tiger führt SAPHIR-M.
+            Europe: (name: "Saab BOL", reality: (
+                status: InService,
+                armament: "Werfer für Düppel und Fackeln in der Raketenschiene",
+                source: "https://www.saab.com/newsroom/press-releases/2006/saab-wins-order-for-bol-countermeasures-dispensing-system-for-eurofighter",
+            )),
+            // Die Werfer sind belegt, eine Typbezeichnung dafür nicht.
+            China: (name: "Düppel- und Fackelwerfer", reality: (
+                status: InService,
+                armament: "Werfer an Z-10 und J-16",
+                source: "https://www.armyrecognition.com/military-products/air/helicopters/attack-helicopters/wz-10-z-10-caic",
+            )),
+            // Belegt am Ka-52, für Su-35S und Su-34 ist kein Werfertyp belegt.
+            Russia: (name: "UV-26", reality: (
+                status: InService,
+                armament: "Werfer für Fackeln und Düppel, 26 mm",
+                source: "https://theaviationist.com/2020/07/08/lets-talk-about-the-vitebsk-l370-the-russian-new-generation-directional-ir-countermeasure-dircm-system/",
+            )),
+            // Belegt an Mi-24 und Su-25M1K.
+            Ukraine: (name: "Adros KUV 26-50", reality: (
+                status: InService,
+                armament: "Werfer für Fackeln, 26 und 50 mm",
+                source: "https://fakty.com.ua/ua/ukraine/20180607-yak-vyglyadaye-modernizovanyj-shturmovyk-su-25m1k-dlya-zsu/",
+            )),
         },
     ),
 ]

@@ -403,7 +403,7 @@ static func _rotor(model: Dictionary, materials: Dictionary[StringName, Material
 		kit.wing(&"dark", [Vector3(0.95, 0.03, -chord / 2.0), Vector3(reach * 0.92, -0.06, -chord / 2.0), Vector3(reach * 0.92, -0.06, chord / 2.0), Vector3(0.95, 0.03, chord / 2.0)], 0.045)
 		kit.wing(&"dark", [Vector3(reach * 0.92, -0.06, -chord / 2.0), Vector3(reach, -0.1, -chord * 0.1), Vector3(reach, -0.1, chord / 2.0), Vector3(reach * 0.92, -0.06, chord / 2.0)], 0.04)
 	kit.place()
-	model.rotors.append({mesh = kit.finish(materials), at = at, axis = Vector3.UP, rate = 3.7, reach = reach})
+	model.rotors.append({mesh = kit.finish(materials), at = at, axis = Vector3.UP, rate = 3.7, reach = reach, blades = blades})
 
 
 static func _tail_rotor(model: Dictionary, materials: Dictionary[StringName, Material], at: Vector3, reach: float, blades: int) -> void:

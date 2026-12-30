@@ -17,7 +17,7 @@ use crate::map::{CELL_SIZE, Costs, Gait, Terrain, Wall};
 use crate::num::{Angle, Fx};
 use crate::projects::{self, Project};
 use crate::upgrades::{self, Path, Rank, Upgrade};
-use crate::world::{FIELD_SIZE, STANDS, TICKS_PER_SECOND};
+use crate::world::{FIELD_SIZE, PADS, STANDS, TICKS_PER_SECOND};
 
 #[derive(Debug)]
 pub struct DataError(pub String);
@@ -355,6 +355,8 @@ struct StructureFile {
     #[serde(default)]
     stands: u32,
     #[serde(default)]
+    pads: u32,
+    #[serde(default)]
     annexes: Vec<AnnexFile>,
     #[serde(default)]
     is_research_centre: bool,
@@ -366,6 +368,8 @@ struct StructureFile {
 #[serde(deny_unknown_fields)]
 struct CareFile {
     patients: Patients,
+    /// Entfällt, wenn sie dafür landen müssen.
+    #[serde(default)]
     radius_m: u32,
     percent_per_min: i32,
 }
@@ -491,6 +495,9 @@ struct WeaponFile {
     /// Ferngelenkt, deshalb durch Störsender abzulenken.
     #[serde(default)]
     is_drone: bool,
+    /// Aussicht in Prozent, dass Täuschkörper eine Flugabwehrrakete ablenken
+    #[serde(default)]
+    lure: u32,
 }
 
 #[derive(Clone, Debug)]
@@ -572,6 +579,16 @@ impl UnitType {
         self.sortie.is_some()
     }
 
+    /// Landet auf dem Heeresflugplatz. Kleine Aufklärungsdrohnen fängt der Trupp mit der Hand oder im Netz.
+    pub fn needs_pad(&self) -> bool {
+        matches!(self.role, Role::AttackHelicopter | Role::CombatDrone)
+    }
+
+    /// Kann nicht auf der Stelle schweben und braucht zum Landen einen Anflug.
+    pub fn glides(&self) -> bool {
+        self.role == Role::CombatDrone
+    }
+
     pub fn gait(&self) -> Gait {
         match self.mobility {
             Mobility::Foot => Gait::Walking,
@@ -622,6 +639,8 @@ pub struct StructureType {
     pub care: Option<Care>,
     /// Stellplätze für Flugzeuge. Mehr kann es nicht versorgen und auch nicht bauen.
     pub stands: u32,
+    /// Landeplätze für Hubschrauber und größere Drohnen
+    pub pads: u32,
     /// Ausbauten, von denen der Spieler einen dazukaufen kann.
     pub annexes: Vec<Annex>,
     /// Ohne so ein Gebäude bleibt es bei der ersten Stufe jedes Entwicklungswegs.
@@ -682,17 +701,23 @@ impl Form {
     }
 }
 
-/// Wem Werkstatt und Lazarett helfen.
+/// Wem Werkstatt, Lazarett und Heeresflugplatz helfen.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, Deserialize)]
 pub enum Patients {
-    /// Alles mit Motor, auch Hubschrauber und Drohnen
+    /// Alles, was fährt
     Vehicles,
     Squads,
+    /// Hubschrauber und größere Drohnen, sobald sie auf einem Landeplatz stehen
+    Aircraft,
 }
 
 impl Patients {
     pub fn include(self, unit: &UnitType) -> bool {
-        (self == Self::Squads) == (unit.mobility == Mobility::Foot)
+        match self {
+            Self::Vehicles => !unit.flies() && unit.mobility != Mobility::Foot,
+            Self::Squads => unit.mobility == Mobility::Foot,
+            Self::Aircraft => unit.needs_pad(),
+        }
     }
 }
 
@@ -700,7 +725,7 @@ impl Patients {
 #[derive(Clone, Copy, Debug)]
 pub struct Care {
     pub patients: Patients,
-    /// Umkreis in Metern, gemessen ab dem Rand des Gebäudes.
+    /// Umkreis in Metern, gemessen ab dem Rand des Gebäudes, 0 für [`Patients::Aircraft`].
     pub radius: Fx,
     /// Trefferpunkte in Prozent, die eine Einheit in einer Minute zurückgewinnt.
     pub repair: i32,
@@ -744,6 +769,11 @@ pub struct Perks {
     pub air_watch_m: u32,
     /// Schläge laden so viel Prozent schneller nach.
     pub strike_haste: i32,
+    /// Maschinen am Boden nehmen so viel Prozent weniger Schaden und überstehen angeschlagen, wenn der
+    /// Platz zerstört wird.
+    pub cover: i32,
+    /// Maschinen am Boden sind so viel Prozent schneller beladen und instand gesetzt.
+    pub service: i32,
 }
 
 /// Förderung eines Ölturms in Nachschub je Minute.
@@ -841,6 +871,9 @@ pub struct WeaponType {
     pub interception: u32,
     /// Ferngelenkt, deshalb durch Störsender abzulenken.
     pub is_drone: bool,
+    /// Aussicht in Prozent, dass Täuschkörper sie von ihrem Ziel ablenken. Wärmesucher folgen einer
+    /// Fackel leicht, Kommandolenkung kaum. 0 heißt: Sie folgt keinem Ziel in der Luft.
+    pub lure: u32,
 }
 
 impl WeaponType {
@@ -1149,6 +1182,13 @@ impl WeaponFile {
                 self.id
             )));
         }
+        let is_missile = self.targets == Targets::Air && self.flight == Flight::Guided;
+        if is_missile != (self.lure > 0) || self.lure > 90 {
+            return Err(DataError(format!(
+                "weapons.ron, {}: lure gehört zu Flugabwehrraketen und ist höchstens 90",
+                self.id
+            )));
+        }
         Ok(WeaponType {
             id: self.id,
             name: self.name,
@@ -1168,6 +1208,7 @@ impl WeaponFile {
             burst_interval: ticks_from_ms(self.burst_interval_ms),
             interception: self.interception,
             is_drone: self.is_drone,
+            lure: self.lure,
         })
     }
 }
@@ -1297,11 +1338,12 @@ impl UnitFile {
 
 impl CareFile {
     fn check(self, owner: &str) -> Result<Care, DataError> {
-        let fields = [
-            ("radius_m", self.radius_m.into()),
-            ("percent_per_min", self.percent_per_min.into()),
-        ];
-        require_positive(owner, &fields)?;
+        require_positive(owner, &[("percent_per_min", self.percent_per_min.into())])?;
+        if (self.radius_m == 0) != (self.patients == Patients::Aircraft) {
+            return Err(DataError(format!(
+                "{owner}: radius_m braucht jede Pflege, außer für Fluggeräte"
+            )));
+        }
         Ok(Care {
             patients: self.patients,
             radius: Fx::from_num(self.radius_m),
@@ -1378,7 +1420,8 @@ impl AnnexFile {
         let fields = [("cost", self.cost.into()), ("build_s", self.build_s.into())];
         require_positive(&owner, &fields)?;
         let perks = self.perks;
-        if perks.lines >= LINES || perks.plating.max(perks.hardening) >= 100 {
+        let shares = [perks.plating, perks.hardening, perks.cover];
+        if perks.lines >= LINES || shares.iter().any(|share| *share >= 100) {
             return Err(DataError(format!("{owner}: perks sind zu hoch")));
         }
         Ok(Annex {
@@ -1433,6 +1476,18 @@ impl StructureFile {
                 STANDS.len()
             )));
         }
+        if self.pads as usize > PADS.len() {
+            return Err(DataError(format!(
+                "{owner}: pads ist höchstens {}",
+                PADS.len()
+            )));
+        }
+        let tends_aircraft = (self.care.as_ref()).is_some_and(|c| c.patients == Patients::Aircraft);
+        if tends_aircraft != (self.pads > 0) {
+            return Err(DataError(format!(
+                "{owner}: Zu Landeplätzen gehört Pflege für Fluggeräte und umgekehrt"
+            )));
+        }
         let mines = self.mines.map(|mines| mines.check(&owner, weapons));
         let mines = mines.transpose()?;
         if mines.is_some() != (self.form == Form::Minefield) {
@@ -1471,6 +1526,7 @@ impl StructureFile {
             }),
             care,
             stands: self.stands,
+            pads: self.pads,
             annexes,
             is_research_centre: self.is_research_centre,
             limit: self.limit,

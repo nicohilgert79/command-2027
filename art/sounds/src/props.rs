@@ -285,6 +285,29 @@ fn smoke_salvo(seed: u32) -> Vec<f32> {
     sound
 }
 
+/// Täuschkörper: acht helle, trockene Ausstöße in Paaren, jeder zischt beim Zünden, dann verweht das Brennen.
+fn decoys(seed: u32) -> Vec<f32> {
+    let mut rng = Rng::new(seed);
+    let mut sound = vec![0.0; samples(2.2)];
+    for i in 0..8 {
+        let at = (i / 2) as f32 * 0.13 + rng.range(0.0, 0.03);
+        let pitch = rng.range(210.0, 290.0);
+        let pop: Vec<f32> = times(0.2)
+            .map(|t| {
+                sine(t, pitch * (1.0 - 1.6 * t)) * hit(t, 0.001, 0.028)
+                    + rng.white() * 0.5 * hit(t, 0.0006, 0.012)
+            })
+            .collect();
+        add(&mut sound, &pop, at, rng.range(0.7, 1.0));
+        let flash = sweep(&mut rng, 0.7, 5600.0, 1900.0, 0.01, 0.16);
+        add(&mut sound, &flash, at + 0.02, 0.45);
+    }
+    let burning = sweep(&mut rng, 1.8, 3600.0, 900.0, 0.12, 0.5);
+    add(&mut sound, &burning, 0.25, 0.4);
+    fade_out(&mut sound, 0.6);
+    sound
+}
+
 /// Aus einer Attrappe entweicht die Luft: ein Riss, dann ein Pfeifen, das müde wird.
 fn deflate() -> Vec<f32> {
     let mut rng = Rng::new(97);
@@ -541,6 +564,8 @@ pub fn once() -> Vec<(String, Vec<f32>)> {
         ("bonk", bonk()),
         ("smoke_1", smoke_salvo(94)),
         ("smoke_2", smoke_salvo(95)),
+        ("flares_1", decoys(98)),
+        ("flares_2", decoys(99)),
         ("deflate", deflate()),
         ("clank_1", clank(69)),
         ("clank_2", clank(70)),

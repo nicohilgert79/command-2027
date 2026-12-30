@@ -8,7 +8,7 @@
 // `care`, `power` und `perks`. `group` bestimmt den Reiter im
 // Baumenü. `form` unterscheidet, was kein Gebäude ist: Pipelines, Gräben, Panzersperren und
 // Minenfelder. `garrison` ist die Zahl der Trupps, die es besetzen können, `stands` die der Flugzeuge,
-// die darauf Platz haben. `bulk` zeigt Zeile für Zeile, wo das Gebäude hoch genug ist, um flache Schüsse
+// die darauf Platz haben, `pads` die der Landeplätze für Hubschrauber und größere Drohnen. `bulk` zeigt Zeile für Zeile, wo das Gebäude hoch genug ist, um flache Schüsse
 // aufzuhalten (`#`) und wo sie darüber hinweggehen (`.`), das Tor unten. Ohne Angabe ist es überall hoch.
 [
     (
@@ -101,10 +101,22 @@
     (
         id: "airfield", name: "Heeresflugplatz",
         group: Military,
-        size: (7, 6), hit_points: 1900, sight_m: 92, cost: 2200, build_s: 26, power: -4,
-        bulk: ["######.", "####.##", "####...", ".......", ".......", "......."],
+        size: (9, 6), hit_points: 1900, sight_m: 92, cost: 2200, build_s: 26, power: -4,
+        bulk: [".######..", ".####.##.", ".####....", ".........", ".........", "........."],
         requires: "vehicle_factory",
         produces: [AttackHelicopter, ReconDrone, CombatDrone],
+        pads: 3,
+        care: (patients: Aircraft, percent_per_min: 200),
+        annexes: [
+            (
+                id: "pad_hangar", name: "Hangar", cost: 900, build_s: 18,
+                perks: (cover: 65),
+            ),
+            (
+                id: "pad_service", name: "Wartungshalle", cost: 900, build_s: 18, power: -1,
+                perks: (service: 60),
+            ),
+        ],
     ),
     (
         id: "airbase", name: "Fliegerhorst",
@@ -115,6 +127,16 @@
         produces: [Fighter, StrikeAircraft],
         stands: 4,
         limit: 2,
+        annexes: [
+            (
+                id: "hangar", name: "Hangar", cost: 1000, build_s: 20,
+                perks: (cover: 65),
+            ),
+            (
+                id: "service_hall", name: "Wartungshalle", cost: 1000, build_s: 20, power: -1,
+                perks: (service: 40),
+            ),
+        ],
     ),
     (
         id: "workshop", name: "Werkstatt",

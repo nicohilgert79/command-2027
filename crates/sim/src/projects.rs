@@ -26,13 +26,15 @@ pub struct Project {
     pub id: String,
     pub name: String,
     pub text: String,
-    /// Gebäude, in dem daran gearbeitet wird, als Index in [`crate::Rules::structures`]
-    pub structure: usize,
+    /// Gebäude, in denen daran gearbeitet werden kann, als Index in [`crate::Rules::structures`]
+    pub structures: Vec<usize>,
     pub cost: u32,
     pub ticks: u32,
     pub boosts: Vec<(Role, Bonus)>,
     /// Im Stand sind sie danach getarnt.
     pub conceals: Vec<Role>,
+    /// Sie stoßen Täuschkörper aus, und so viele Salven haben sie dabei.
+    pub flares: Vec<(Role, u32)>,
     gear: Vec<Option<Gear>>,
 }
 
@@ -49,13 +51,15 @@ struct ProjectFile {
     id: String,
     name: String,
     text: String,
-    structure: String,
+    structures: Vec<String>,
     cost: u32,
     time_s: u32,
     #[serde(default)]
     boosts: Vec<(Vec<Role>, Bonus)>,
     #[serde(default)]
     conceals: Vec<Role>,
+    #[serde(default)]
+    flares: Vec<(Vec<Role>, u32)>,
     gear: BTreeMap<Faction, Gear>,
 }
 
@@ -78,10 +82,18 @@ impl ProjectFile {
     fn check(self, structures: &[StructureType]) -> Result<Project, DataError> {
         let owner = format!("projects.ron, {}", self.id);
         let error = |message: String| DataError(format!("{owner}: {message}"));
-        let structure = structures.iter().position(|s| s.id == self.structure);
-        let structure = structure
-            .filter(|s| structures[*s].form.is_building())
-            .ok_or_else(|| error(format!("Gebäude „{}“ gibt es nicht", self.structure)))?;
+        let find = |id: &String| {
+            let hosts = structures.iter();
+            let index = hosts
+                .clone()
+                .position(|s| s.id == *id && s.form.is_building());
+            index.ok_or_else(|| error(format!("Gebäude „{id}“ gibt es nicht")))
+        };
+        let structures = self.structures.iter().map(find);
+        let structures = structures.collect::<Result<Vec<usize>, _>>()?;
+        if structures.is_empty() {
+            return Err(error("structures ist leer".into()));
+        }
         if self.cost == 0 || self.time_s == 0 {
             return Err(error("cost und time_s müssen größer als 0 sein".into()));
         }
@@ -96,7 +108,11 @@ impl ProjectFile {
         if boosts.iter().any(|(_, bonus)| bonus.range > 0) {
             return Err(error("range gibt es nicht durch Forschung".into()));
         }
-        if boosts.is_empty() && self.conceals.is_empty() {
+        let flares = self.flares.into_iter();
+        let flares: Vec<(Role, u32)> = flares
+            .flat_map(|(roles, salvos)| roles.into_iter().map(move |role| (role, salvos)))
+            .collect();
+        if boosts.is_empty() && self.conceals.is_empty() && flares.iter().all(|(_, n)| *n == 0) {
             return Err(error("bewirkt nichts".into()));
         }
         let mut gear = Vec::new();
@@ -115,11 +131,12 @@ impl ProjectFile {
             id: self.id,
             name: self.name,
             text: self.text,
-            structure,
+            structures,
             cost: self.cost,
             ticks: self.time_s * TICKS_PER_SECOND,
             boosts,
             conceals: self.conceals,
+            flares,
             gear,
         })
     }

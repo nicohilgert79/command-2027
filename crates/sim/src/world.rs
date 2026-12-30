@@ -10,11 +10,13 @@ mod combat;
 mod decoy;
 mod develop;
 mod fire_field;
+mod flares;
 mod house;
 mod landmark;
 mod mines;
 mod movement;
 mod oil;
+mod pads;
 mod pilots;
 mod plans;
 mod progress;
@@ -42,11 +44,13 @@ pub use berth::Berth;
 pub use combat::{Gun, Projectile};
 pub use decoy::Decoy;
 pub use develop::Study;
+pub use flares::Flares;
 pub use house::House;
 pub use landmark::{CLAIM_RADIUS, CLAIM_TICKS, Claim, Landmark};
 pub use mines::Mines;
 pub use movement::{Order, Route};
 pub use oil::{FIELD_SIZE, Leg, Pipeline, PipelinePlan, PipelineProblem, Well};
+pub use pads::{CLIMB, Hover, PADS, Pad};
 pub use pilots::Drones;
 pub use plans::{Habit, Habits, Plan, Task};
 pub use progress::{Barrier, Hold, Record, Strike, Wound};
@@ -142,7 +146,12 @@ pub enum Command {
         units: Vec<EntityId>,
         target: EntityId,
     },
-    /// Zur nächsten Werkstatt oder zum nächsten Lazarett, sonst zur Kommandozentrale.
+    /// Hubschrauber und größere Drohnen landen auf diesem Heeresflugplatz.
+    Land {
+        units: Vec<EntityId>,
+        structure: EntityId,
+    },
+    /// Zur nächsten Werkstatt, zum nächsten Lazarett oder Landeplatz, sonst zur Kommandozentrale.
     Retreat {
         units: Vec<EntityId>,
     },
@@ -277,6 +286,7 @@ impl Command {
             | Self::Work { units, .. }
             | Self::Supply { units, .. }
             | Self::Escort { units, .. }
+            | Self::Land { units, .. }
             | Self::Retreat { units } => Some(units),
             _ => None,
         }
@@ -349,6 +359,8 @@ pub enum Event {
     Developed { player: PlayerId, project: usize },
     /// Eine Einheit hat sich eingenebelt.
     Smoked { unit: EntityId },
+    /// Ein Fluggerät hat Täuschkörper ausgestoßen.
+    Flared { unit: EntityId },
     /// Ein Verbündeter hat Nachschub geschenkt.
     Donated {
         from: PlayerId,
@@ -442,6 +454,9 @@ pub struct Unit {
     pub aboard: Option<Berth>,
     /// Nur bei Flugzeugen, die einen Fliegerhorst brauchen.
     pub wing: Option<Wing>,
+    /// Nur bei Hubschraubern und größeren Drohnen
+    pub hover: Option<Hover>,
+    pub flares: Flares,
     /// Sieht nur aus wie eine Einheit ihrer Art.
     pub decoy: Option<Decoy>,
     /// Ticks, bis die Nebelwerfer wieder geladen sind
@@ -673,6 +688,8 @@ impl World {
             jammed: false,
             aboard: None,
             wing: None,
+            hover: self.rules.units[kind].needs_pad().then_some(Hover::ALOFT),
+            flares: Flares::full(self.salvos_for(owner, kind)),
             decoy: None,
             smoke_reload: 0,
             smoked: false,
@@ -811,6 +828,7 @@ impl World {
         let running = self.running();
         self.produce(&running);
         self.service_wings(&running);
+        self.load_flares(&running);
         self.grow_annexes(&running);
         self.advance_studies(&running);
         self.pump(&running);
@@ -823,9 +841,10 @@ impl World {
         self.divert_drones();
         self.drift_smoke();
         self.blind_missiles();
+        self.lure_missiles();
         self.fly();
         self.ready_drones();
-        self.lose_parked_wings();
+        self.lose_parked();
         self.remove_destroyed();
         self.dissolve_beaten();
         self.abandon_wrecks();
@@ -940,6 +959,7 @@ impl World {
             Command::Append { units, task } => self.append(player, units, *task),
             Command::Patrol { units, to, more } => self.patrol(player, units, *to, *more),
             Command::Escort { units, target } => self.escort(player, units, *target),
+            Command::Land { units, structure } => self.land(player, units, *structure),
             Command::Retreat { units } => self.retreat(player, units),
             Command::Board { units, carrier } => self.board(player, units, *carrier),
             Command::Unload { carrier } => self.unload(player, *carrier),

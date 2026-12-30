@@ -261,7 +261,7 @@ func stop() -> void:
 	simulation.order_stop(player, _ids(selection()))
 
 
-## Zur nächsten Werkstatt oder zum nächsten Lazarett.
+## Zur nächsten Werkstatt, zum nächsten Lazarett oder Landeplatz.
 func retreat() -> void:
 	simulation.order_retreat(player, _ids(selection()))
 	_respond("order", "retreat", selection())
@@ -499,7 +499,7 @@ func _target_at(at: Vector2) -> EntityView:
 func _can_hit(units: Array[VehicleView], target: EntityView) -> bool:
 	if simulation.truce_left() > 0.0:
 		return false
-	var flies: bool = target is VehicleView and target.type.flies and not (target is JetView and (target as JetView).parked)
+	var flies: bool = target is VehicleView and target.type.flies and not (target is AircraftView and (target as AircraftView).parked)
 	return units.any(func(v: VehicleView) -> bool:
 		return v.type.armed and world.weapon_types[v.type.weapon_index]["hits_air" if flies else "hits_ground"])
 
@@ -541,7 +541,7 @@ func _act_at(at: Vector2, forced: bool) -> Act:
 	if landmark and not Sides.are_allied(landmark.player, player) and not _squads(units).is_empty():
 		return Act.CAPTURE
 	if structure and structure.player == player:
-		if structure.type.stands and not _ids(units, "payload").is_empty():
+		if structure.type.stands and not _ids(units, "payload").is_empty() or structure.type.pads and structure.is_complete() and not _ids(units, "needs_pad").is_empty():
 			return Act.ENTER
 		if structure.type.takes_supplies and not _ids(units, "hauls").is_empty():
 			return Act.SUPPLY
@@ -599,6 +599,9 @@ func _order_at(at: Vector2, later: bool) -> void:
 	if structure and structure.type.stands and structure.player == player:
 		simulation.order_retreat(player, _ids(units, "payload"))
 		others = _without(others, _ids(units, "payload"))
+	if structure and structure.type.pads and structure.player == player and structure.is_complete():
+		simulation.order_land(player, _ids(units, "needs_pad"), structure.id)
+		others = _without(others, _ids(units, "needs_pad"))
 	var depot := _depot_at(at)
 	if depot or structure and structure.type.takes_supplies and structure.player == player:
 		simulation.order_supply(player, _ids(units, "hauls"), depot.id if depot else structure.id)

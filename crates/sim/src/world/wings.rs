@@ -8,6 +8,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use super::pads::{CLIMB, service_of};
 use super::plans::Task;
 use super::sight::Sight;
 use super::{Contact, EntityId, Order, Place, Structure, TICKS_PER_SECOND, Unit, World, find};
@@ -132,30 +133,35 @@ impl Base {
     }
 
     fn lane(&self, stand: u32) -> Lane {
-        let ahead = self.facing.direction();
-        let aside = -ahead.perp();
-        let (sideways, forward) = STANDS[stand as usize % STANDS.len()];
-        Lane {
-            stand: self.centre + aside * sideways + ahead * forward,
-            ahead,
-            aside,
-            heading: self.facing.angle(),
-        }
+        let place = STANDS[stand as usize % STANDS.len()];
+        Lane::of(self.centre, self.facing, place)
     }
 }
 
-/// Bahn eines Stellplatzes.
-#[derive(Clone, Copy, Serialize, Deserialize)]
-struct Lane {
-    stand: Vec2,
-    ahead: Vec2,
-    aside: Vec2,
-    heading: Angle,
+/// Bahn eines Stellplatzes oder Landeplatzes
+#[derive(Clone, Copy)]
+pub(super) struct Lane {
+    pub stand: Vec2,
+    pub ahead: Vec2,
+    pub aside: Vec2,
+    pub heading: Angle,
 }
 
 impl Lane {
+    /// `place` liegt so weit neben und vor der Mitte `centre` des Gebäudes.
+    pub fn of(centre: Vec2, facing: Facing, place: (Fx, Fx)) -> Self {
+        let ahead = facing.direction();
+        let aside = -ahead.perp();
+        Self {
+            stand: centre + aside * place.0 + ahead * place.1,
+            ahead,
+            aside,
+            heading: facing.angle(),
+        }
+    }
+
     /// Ort im System der Bahn: wie weit vor dem Stellplatz und wie weit daneben.
-    fn locate(&self, pos: Vec2) -> (Fx, Fx) {
+    pub fn locate(&self, pos: Vec2) -> (Fx, Fx) {
         let way = pos - self.stand;
         (dot(way, self.ahead), dot(way, self.aside))
     }
@@ -216,13 +222,16 @@ impl World {
         wings.map(|w| w.stand).collect()
     }
 
-    /// Ist die Einheit gerade in der Luft? Geparkte Flugzeuge sind es nicht.
+    /// Ist die Einheit gerade in der Luft? Geparkte Flugzeuge und gelandete Hubschrauber sind es nicht.
     pub fn is_aloft(&self, unit: &Unit) -> bool {
         is_aloft(&self.rules.units[unit.kind], unit)
     }
 
     /// Anteil der Reiseflughöhe von 0 bis 1, nur für die Darstellung.
     pub fn lift_of(&self, unit: &Unit) -> Fx {
+        if let Some(hover) = unit.hover {
+            return Fx::from_num(hover.height) / Fx::from_num(CLIMB);
+        }
         let Some(wing) = &unit.wing else {
             return Fx::ONE;
         };
@@ -318,6 +327,7 @@ impl World {
     /// Belädt, betankt und repariert geparkte Flugzeuge. `running` sagt je Spieler, ob sein Strom
     /// reicht.
     pub(super) fn service_wings(&mut self, running: &[bool]) {
+        let (tick, structures) = (self.tick, &self.structures);
         for unit in &mut self.units {
             let kind = &self.rules.units[unit.kind];
             let (Some(wing), Some(sortie)) = (&mut unit.wing, &kind.sortie) else {
@@ -326,33 +336,21 @@ impl World {
             if wing.stage != Stage::Parked || !running[usize::from(unit.owner.0)] {
                 continue;
             }
-            wing.serviced = (wing.serviced + 1).min(sortie.rearm);
+            let base = structures.iter().find(|s| Some(s.id) == wing.base);
+            let service = service_of(&self.rules, base);
+            // Bruchteile eines Ticks gehen reihum in ganzen auf.
+            let extra = |tick: u32| u64::from(tick) * u64::from(service) / 100;
+            let work = 1 + (extra(tick + 1) - extra(tick)) as u32;
+            wing.serviced = (wing.serviced + work).min(sortie.rearm);
             let share = |whole: u32| {
                 (u64::from(whole) * u64::from(wing.serviced) / u64::from(sortie.rearm)) as u32
             };
             wing.ammo = wing.ammo.max(share(sortie.payload));
             wing.fuel = wing.fuel.max(share(sortie.endurance));
-            if (self.tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
+            if (tick + unit.id.0).is_multiple_of(TICKS_PER_SECOND) {
                 let gain = (kind.hit_points / REPAIR_SECONDS).max(1);
+                let gain = gain + gain * service as i32 / 100;
                 unit.hit_points = (unit.hit_points + gain).min(kind.hit_points);
-            }
-        }
-    }
-
-    /// Mit einem Horst gehen auch die Flugzeuge verloren, die darauf stehen.
-    pub(super) fn lose_parked_wings(&mut self) {
-        let lost = self.structures.iter().filter(|s| s.hit_points <= 0);
-        let lost: Vec<_> = lost
-            .filter(|s| self.rules.structures[s.kind].stands > 0)
-            .map(|s| (s.id, s.wound))
-            .collect();
-        for (base, wound) in lost {
-            for unit in &mut self.units {
-                let is_parked = |w: &Wing| w.stage == Stage::Parked && w.base == Some(base);
-                if unit.wing.as_ref().is_some_and(is_parked) {
-                    unit.hit_points = 0;
-                    unit.wound = wound.or(unit.wound);
-                }
             }
         }
     }
@@ -392,10 +390,12 @@ fn worth_of(rules: &Rules, unit: &Unit, percent: u32) -> u32 {
 /// `kind` ist der eigene Typ der Einheit.
 pub(super) fn is_aloft(kind: &UnitType, unit: &Unit) -> bool {
     let is_parked = |w: &Wing| w.stage == Stage::Parked;
-    kind.flies() && !unit.wing.as_ref().is_some_and(is_parked)
+    kind.flies()
+        && !unit.wing.as_ref().is_some_and(is_parked)
+        && unit.hover.is_none_or(|h| h.is_aloft())
 }
 
-/// Womit man es bei der Einheit zu tun hat: Geparkte Flugzeuge halten nichts aus.
+/// Womit man es bei der Einheit zu tun hat: Am Boden halten Fluggeräte nichts aus.
 pub(super) fn armor_of(kind: &UnitType, unit: &Unit) -> Armor {
     if kind.flies() && !is_aloft(kind, unit) {
         Armor::None
@@ -410,7 +410,7 @@ impl Unit {
     pub(super) fn is_armed_now(&self) -> bool {
         let wing = self.wing.as_ref();
         let is_ready = wing.is_none_or(|w| w.stage == Stage::Aloft && w.ammo > 0);
-        self.is_real() && is_ready && self.can_launch()
+        self.is_real() && is_ready && !self.is_low() && self.can_launch()
     }
 
     fn fly(&mut self, kind: &UnitType, wing: &mut Wing, lane: &Lane, sky: &Sky) {

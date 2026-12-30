@@ -345,6 +345,8 @@ func _show_structure(kind: int) -> void:
 	var facts: Array[Array] = [["Preis", Hud.format_number(type.cost) + per], ["Bauzeit", "%d s%s" % [type.seconds, per]]]
 	if type.stands:
 		facts.append(["Stellplätze", str(type.stands)])
+	if type.pads:
+		facts.append(["Landeplätze", str(type.pads)])
 	if type.garrison:
 		facts.append(["Platz für", "einen Trupp" if type.garrison == 1 else "%d Trupps" % type.garrison])
 	if type.mine_count:
@@ -365,7 +367,7 @@ func _show_structure(kind: int) -> void:
 		_write("[b]Ausbauten[/b]\nPlatz ist für einen davon, die Wahl gilt für immer.")
 	for annex: Dictionary in type.annexes:
 		_write(Briefing.of_annex(annex).replace("[/b]", "[/b]  %s Nachschub" % Hud.format_number(annex.cost)))
-	var projects := project_types.filter(func(project: Dictionary) -> bool: return project.structure == kind)
+	var projects := project_types.filter(func(project: Dictionary) -> bool: return kind in project.structures)
 	if projects:
 		_write("[b]Forschung[/b]\nKostet Nachschub, läuft neben der Produktion und gilt danach für alle Einheiten, auch für die schon gebauten.")
 	for project: Dictionary in projects:

@@ -1,11 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-//! Wie der Computergegner Werkstatt, Lazarett und Forschungszentrum baut und nutzt.
+//! Wie der Computergegner Werkstatt, Lazarett, Landeplätze und Forschungszentrum baut und nutzt.
 
 use super::Turn;
 use crate::map::Area;
 use crate::num::{Fx, Vec2};
 use crate::rules::{Care, Patients, Role, StructureType};
-use crate::world::{Order, Structure, Unit};
+use crate::world::{Command, EntityId, Order, Structure, Unit};
 
 /// Ab dieser Stärke der Truppe lohnt sich eine Werkstatt.
 const ARMY_FOR_WORKSHOP: usize = 7;
@@ -20,6 +20,7 @@ const RESTORED: i32 = 95;
 /// Eigenes Gebäude, das Einheiten versorgt.
 #[derive(Clone, Copy)]
 pub(super) struct Station {
+    id: EntityId,
     area: Area,
     care: Care,
     /// Freier Platz davor.
@@ -70,6 +71,7 @@ impl<'a> Turn<'a> {
         let own = self.structures(|_| true).into_iter();
         let station = |s: &'a Structure| {
             Some(Station {
+                id: s.id,
                 area: s.area,
                 care: s.care(self.rules)?,
                 yard: s.in_front(),
@@ -97,23 +99,35 @@ impl<'a> Turn<'a> {
         health(self, unit) < self.style.retreat && self.haven(stations, unit).is_some()
     }
 
-    /// Schickt diese Einheiten zu ihrer Werkstatt oder ihrem Lazarett.
+    /// Schickt diese Einheiten zu ihrer Werkstatt, ihrem Lazarett oder auf einen Landeplatz.
     pub(super) fn send_to_care(&mut self, stations: &[Station], patients: &[(&'a Unit, Station)]) {
         for station in stations {
             let own = patients.iter().filter(|(_, s)| s.yard == station.yard);
             let away = own.filter(|(unit, _)| !station.reaches(unit) && !station.expects(unit));
-            let units = away.map(|(unit, _)| unit.id).collect();
-            self.order_move(units, station.yard, false);
+            let units: Vec<EntityId> = away.map(|(unit, _)| unit.id).collect();
+            if station.care.patients != Patients::Aircraft {
+                self.order_move(units, station.yard, false);
+            } else if !units.is_empty() {
+                let structure = station.id;
+                self.commands.push(Command::Land { units, structure });
+            }
         }
     }
 }
 
 impl Station {
     fn reaches(&self, unit: &Unit) -> bool {
-        self.area.is_within(unit.pos, self.care.radius)
+        match self.care.patients {
+            Patients::Aircraft => unit.is_on_pad_of(self.id),
+            _ => self.area.is_within(unit.pos, self.care.radius),
+        }
     }
+
     /// Ist die Einheit schon unterwegs hierher?
     fn expects(&self, unit: &Unit) -> bool {
+        if matches!(unit.order, Order::Land { base, .. } if base == self.id) {
+            return true;
+        }
         let Order::Move {
             path,
             attack: false,

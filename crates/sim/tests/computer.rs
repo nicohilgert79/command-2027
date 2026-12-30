@@ -131,7 +131,7 @@ fn raiders_hunt_for_supplies() {
 #[test]
 fn strategies_change_when_they_fail() {
     let changes = |level: Difficulty| {
-        let games = (0..6).map(|seed| {
+        let play = |seed: u64| {
             let mut world = world_with(|s| s.seed = seed);
             let mut computers =
                 [0, 1].map(|p| Opponent::from(level).join(&mut world, PlayerId(p), seed));
@@ -144,8 +144,12 @@ fn strategies_change_when_they_fail() {
                 assert!(history.is_sorted_by(|(a, x), (b, y)| a < b && x != y));
             }
             computers.map(|c| c.history().len() - 1)
-        });
-        games.flatten().sum::<usize>()
+        };
+        std::thread::scope(|scope| {
+            let games: Vec<_> = (0..6).map(|seed| scope.spawn(move || play(seed))).collect();
+            let games = games.into_iter().flat_map(|g| g.join().unwrap());
+            games.sum::<usize>()
+        })
     };
     assert_eq!(changes(Difficulty::Easy), 0);
     assert!(changes(Difficulty::Medium) > 0);
@@ -251,10 +255,7 @@ const MATCHES: usize = 40;
 /// Stärkere mindestens acht von zehn.
 #[test]
 fn harder_opponent_wins_most_matches() {
-    for (weak, strong) in Difficulty::ALL
-        .into_iter()
-        .zip(Difficulty::ALL.into_iter().skip(1))
-    {
+    let measure = |weak: Difficulty, strong: Difficulty| {
         let wins = |number: usize| {
             // Gleiche Fraktion, damit nur der Schwierigkeitsgrad zählt
             let faction = Faction::ALL[number / 2 % Faction::ALL.len()];
@@ -282,7 +283,12 @@ fn harder_opponent_wins_most_matches() {
             won * 100 >= MATCHES * 65,
             "{strong:?} gewinnt nur {won} von {MATCHES} gegen {weak:?}"
         );
-    }
+    };
+    std::thread::scope(|scope| {
+        for pair in Difficulty::ALL.windows(2) {
+            scope.spawn(move || measure(pair[0], pair[1]));
+        }
+    });
 }
 
 #[test]

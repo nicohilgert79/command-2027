@@ -21,9 +21,9 @@ fn projects(first: &str, cost: u32) -> String {
     let gear = gear.join(", ");
     format!(
         r#"[
-        (id: "{first}", name: "Westen", text: "Prüfung", structure: "supply_centre", cost: {cost},
+        (id: "{first}", name: "Westen", text: "Prüfung", structures: ["supply_centre"], cost: {cost},
          time_s: 20, boosts: [([SupplyTruck, Engineer], (armor: 20))], gear: {{{gear}}}),
-        (id: "nets", name: "Netze", text: "Prüfung", structure: "supply_centre", cost: 500,
+        (id: "nets", name: "Netze", text: "Prüfung", structures: ["supply_centre"], cost: 500,
          time_s: 10, conceals: [MainBattleTank], gear: {{{gear}}}),
     ]"#
     )
@@ -129,7 +129,7 @@ fn faulty_projects_are_rejected() {
     let twice = load(&projects("nets", 900)).unwrap_err();
     assert!(twice.contains("doppelt"), "{twice}");
     assert!(load(&projects("vests", 0)).is_err());
-    let lost = load(&good.replace("structure: \"supply_centre\"", "structure: \"circus\""));
+    let lost = load(&good.replace("[\"supply_centre\"]", "[\"circus\"]"));
     assert!(lost.unwrap_err().contains("circus"));
     let idle = load(&good.replace("conceals: [MainBattleTank], ", ""));
     assert!(idle.unwrap_err().contains("bewirkt nichts"));

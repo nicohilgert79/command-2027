@@ -472,6 +472,7 @@ impl Projectile {
             is_piloted: false,
             is_jammed: false,
             has_met_smoke: false,
+            has_met_flares: false,
         }
     }
 }

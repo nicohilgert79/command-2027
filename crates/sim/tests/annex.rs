@@ -83,6 +83,8 @@ fn every_building_with_a_choice_offers_two() {
         "power_plant",
         "vehicle_factory",
         "barracks",
+        "airfield",
+        "airbase",
     ];
     assert_eq!(ids, expected);
     for host in hosts {

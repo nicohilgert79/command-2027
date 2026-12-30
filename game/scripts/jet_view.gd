@@ -9,19 +9,10 @@ const FALL_SECONDS := 2.3
 ## Darunter ist das Fahrwerk ausgefahren.
 const GEAR_BELOW := 0.55
 ## So schnell steigt und sinkt es höchstens, als Anteil der Flughöhe je Sekunde, und so schnell ändert sich das.
-const CLIMB := 0.75
-const SINK := 1.3
-const HEAVE := 2.6
+const JET_CLIMB := 0.75
+const JET_SINK := 1.3
+const JET_HEAVE := 2.6
 
-## Anteil der Flughöhe von 0 bis 1, siehe `climb`
-var lift := 0.0
-## Steht auf seinem Platz im Fliegerhorst.
-var parked := true
-## Höhe der Fläche darunter, solange es auf seinem Horst ist, sonst NAN
-var apron := NAN
-var _rest := 0.0
-## Wie schnell sich `lift` gerade ändert. Vor dem ersten Bild NAN
-var _rate := NAN
 var _gear: MeshInstance3D
 var _stores: Array[MeshInstance3D] = []
 var _flames: Array[MeshInstance3D] = []
@@ -32,6 +23,11 @@ var _bank := 0.0
 var _pitch := 0.0
 var _altitude := NAN
 var _pace := 0.0
+
+
+func _init() -> void:
+	parked = true
+	lift = 0.0
 
 
 func setup(model: Dictionary) -> void:
@@ -76,17 +72,15 @@ func _show_thrust() -> void:
 		_flames[i].scale = Vector3(_thrust * flicker, 0.7 + 0.3 * _thrust, 0.7 + 0.3 * _thrust) * _flame_sizes[i]
 
 
-## Nähert sich der Höhe, die zu seiner Stelle auf der Bahn gehört. Die springt, sobald es seinen Horst verlässt,
-## durchstartet oder ihn verliert, das Flugzeug fliegt dagegen einen Bogen.
+## Auf der Bahn sagt die Simulation genau, wie hoch es ist.
 func climb(wanted: float, delta: float) -> void:
-	if is_nan(_rate) or delta <= 0.0:
-		_rate = 0.0
-		lift = wanted
-		return
-	_rate = move_toward(_rate, clampf((wanted - lift) * 4.0, -SINK, CLIMB), HEAVE * delta)
-	lift = clampf(lift + _rate * delta, 0.0, 1.0)
+	super(wanted, delta)
 	if parked:
 		lift = minf(lift, wanted)
+
+
+func _climbing() -> Vector3:
+	return Vector3(JET_CLIMB, JET_SINK, JET_HEAVE)
 
 
 ## Höhe über dem Boden. Verbände sind leicht gestaffelt.

@@ -11,6 +11,9 @@ const BARRACKS_ROOF := 3.75
 const HEADQUARTERS_ROOF: Array[Vector3] = [
 	Vector3(1.6, 5.0, 5.0), Vector3(6.4, 5.0, 5.3), Vector3(6.6, 7.9, 0.4), Vector3(7.0, 6.0, -0.9), Vector3(4.4, 5.6, 4.6),
 ]
+## Freie Ecke hinten rechts auf einem Heeresflugplatz: Mitte und Fläche
+const AIRFIELD_YARD := Vector3(15.4, 0.2, -6.4)
+const AIRFIELD_YARD_SIZE := Vector2(4.4, 10.4)
 ## Freier Streifen am Kraftwerk, je Nation
 const POWER_YARD: Array[Vector3] = [
 	Vector3(0.0, 0.15, 8.8), Vector3(0.0, 0.15, 8.8), Vector3(0.0, 0.15, 8.9), Vector3(0.0, 0.15, 8.8), Vector3(0.0, 0.9, 1.2),
@@ -55,6 +58,14 @@ static func build(id: String, size: Vector2, faction: int) -> Dictionary:
 			"armour_shop":
 				ground = 5.5
 				_armour_shop(site)
+			"pad_hangar":
+				_pad_hangar(site)
+			"pad_service":
+				_pad_service(site)
+			"hangar":
+				_hangar(site)
+			"service_hall":
+				_service_hall(site)
 		_built[key] = {mesh = site.kit.finish(paints), floor = ground, smoke = site.smoke, movers = site.movers}
 	return _built[key]
 
@@ -400,3 +411,174 @@ static func _armour_shop(site: BuildingSite) -> void:
 		var y := 0.95 - i * 0.45
 		var half := 1.0 if y > 0.0 else lerpf(1.0, 0.25, -y / 1.3)
 		kit.box(&"steel", Vector3(half * 2.0 - 0.1, 0.36, 0.06), frame * Vector3(0.0, y, 0.1), Vector3(-0.55, 0.0, 0.0), 0.02)
+
+
+## Schutz für den Heeresflugplatz: ein Bunker aus Betonbögen und Splitterschutzwände zwischen den Landeplätzen.
+## Vorne ist dafür kein Platz, dort sind die Flügel der Drohnen im Weg.
+static func _pad_hangar(site: BuildingSite) -> void:
+	var kit := site.kit
+	var at := AIRFIELD_YARD
+	const LONG := 9.6
+	const RISE := 4.6
+	var half := AIRFIELD_YARD_SIZE.x / 2.0
+	for part in 5:
+		var ring := Parts.vault(Vector2(at.x, at.y), half, RISE, 0.5)
+		kit.side_profile(&"concrete", ring, LONG / 5.0 - 0.14, at.z + (part - 2) * LONG / 5.0, 0.07)
+	kit.side_profile(&"team", Parts.vault(Vector2(at.x, at.y), half + 0.06, RISE + 0.06, 0.34), 0.08, at.z + LONG / 2.0 + 0.02, 0.01)
+	kit.side_profile(&"dark", Parts.arc(Vector2(at.x, at.y), half - 0.5, RISE - 0.5, 14), 0.1, at.z - LONG / 2.0 + 0.6, 0.01)
+	# Halb offene Stahltore, dahinter Licht und Raketen auf Wagen
+	for side: float in [-1.0, 1.0]:
+		var gate := Vector3(at.x + side * 1.42, at.y, at.z + LONG / 2.0 - 0.35)
+		kit.box(&"roof", Vector3(0.95, 2.9, 0.22), gate + Vector3.UP * 1.5, Vector3(0.0, side * 0.5, 0.0), 0.03)
+		kit.box(&"stripe", Vector3(0.95, 0.22, 0.25), gate + Vector3.UP * 0.6, Vector3(0.0, side * 0.5, 0.0), 0.01)
+	kit.box(&"lamp", Vector3(1.6, 0.08, 0.2), Vector3(at.x, at.y + RISE - 0.8, at.z + 2.0), Vector3.ZERO, 0.01)
+	for i in 3:
+		kit.box(&"steel", Vector3(0.7, 0.5, 1.6), Vector3(at.x + (i - 1) * 0.9, at.y + 0.5, at.z + 1.4), Vector3.ZERO, 0.03)
+		kit.tube(&"green", 0.13, 1.5, Vector3(at.x + (i - 1) * 0.9, at.y + 0.9, at.z + 1.4), Vector3.BACK, -1.0, 10)
+	for side: float in [-1.0, 1.0]:
+		Parts.t_walls(kit, Vector3(side * 6.0, 0.15, -1.6), Vector3(side * 6.0, 0.15, 4.4), 2.3)
+		Parts.sandbags(kit, Vector3(side * 6.7, 0.15, -0.6), Vector3(side * 6.7, 0.15, 3.0), 3)
+		kit.box(&"team", Vector3(0.05, 0.7, 0.7), Vector3(side * 6.0 + 0.16, 1.7, 3.8), Vector3.ZERO, 0.01)
+
+
+## Wartung für den Heeresflugplatz: Werkstattcontainer, darüber ein Drehkran mit einem Rotorkopf am Haken, davor
+## der Tank mit Schläuchen zu den Plätzen.
+static func _pad_service(site: BuildingSite) -> void:
+	var kit := site.kit
+	var at := AIRFIELD_YARD
+	kit.box(&"concrete", Vector3(AIRFIELD_YARD_SIZE.x, 0.14, AIRFIELD_YARD_SIZE.y), at + Vector3.UP * 0.05, Vector3.ZERO, 0.02)
+	for i in 2:
+		var spot := at + Vector3(-0.2, 0.1 + i * 2.5, -2.4 - i * 0.5)
+		kit.box(&"wall" if i == 0 else &"paint", Vector3(3.7, 2.4, 4.6 - i), spot + Vector3.UP * 1.2, Vector3.ZERO, 0.05)
+		for x: float in [-1.85, 1.85]:
+			kit.box(&"metal", Vector3(0.16, 2.45, 0.16), spot + Vector3(x, 1.2, 2.3 - i * 0.5), Vector3.ZERO, 0.02)
+		kit.box(&"lamp", Vector3(1.5, 0.6, 0.05), spot + Vector3(0.7, 1.5, 2.32 - i * 0.5), Vector3.ZERO, 0.01)
+		kit.box(&"metal", Vector3(0.9, 1.9, 0.05), spot + Vector3(-0.9, 1.05, 2.32 - i * 0.5), Vector3.ZERO, 0.02)
+	kit.box(&"team", Vector3(3.74, 0.34, 0.06), at + Vector3(-0.2, 2.35, -0.05), Vector3.ZERO, 0.01)
+	Parts.air_unit(kit, at + Vector3(0.6, 5.1, -3.2), Vector3(1.2, 0.7, 0.9))
+	# Tank mit Schlauchtrommel
+	kit.tube(&"white", 0.95, 3.4, at + Vector3(0.7, 1.35, 3.0), Vector3.BACK, -1.0, 20)
+	for z: float in [-1.0, 1.0]:
+		kit.box(&"concrete", Vector3(1.5, 0.6, 0.3), at + Vector3(0.7, 0.35, 3.0 + z), Vector3.ZERO, 0.02)
+	kit.tube(&"red", 0.97, 0.24, at + Vector3(0.7, 1.35, 3.0), Vector3.BACK, -1.0, 20)
+	kit.tube(&"red", 0.42, 0.4, at + Vector3(-1.4, 0.75, 4.2), Vector3.RIGHT, -1.0, 16)
+	kit.pipe(&"rubber", 0.06, [at + Vector3(-1.4, 0.4, 4.4), at + Vector3(-1.9, 0.1, 5.4), Vector3(13.2, 0.26, 1.4), Vector3(11.0, 0.26, 2.6)], 6)
+	kit.pipe(&"rubber", 0.06, [Vector3(12.9, 0.26, 0.6), Vector3(7.4, 0.26, 0.2), Vector3(5.4, 0.26, 1.6), Vector3(4.6, 0.26, 3.6)], 6)
+	# Drehkran
+	var pole := at + Vector3(-1.5, 0.1, 1.0)
+	kit.tube(&"stripe", 0.26, 6.6, pole + Vector3.UP * 3.3, Vector3.UP, 0.2, 14)
+	kit.box(&"concrete", Vector3(1.1, 0.4, 1.1), pole + Vector3.UP * 0.2, Vector3.ZERO, 0.04)
+	var arm := BuildingSite.part()
+	arm.tube(&"metal", 0.32, 0.5, Vector3.ZERO, Vector3.UP, -1.0, 14)
+	arm.box(&"stripe", Vector3(0.3, 0.36, 4.4), Vector3(0.0, 0.3, 1.9), Vector3.ZERO, 0.03)
+	arm.pipe(&"stripe", 0.07, [Vector3(0.0, 1.3, 0.0), Vector3(0.0, 0.5, 3.6)], 6)
+	arm.pipe(&"stripe", 0.09, [Vector3.ZERO, Vector3(0.0, 1.35, 0.0)], 6)
+	arm.box(&"metal", Vector3(0.5, 0.3, 0.6), Vector3(0.0, 0.05, 3.5), Vector3.ZERO, 0.03)
+	arm.pipe(&"dark", 0.035, [Vector3(0.0, 0.0, 3.5), Vector3(0.0, -1.7, 3.5)], 5)
+	arm.tube(&"steel", 0.3, 0.45, Vector3(0.0, -1.95, 3.5), Vector3.UP, 0.22, 12)
+	for i in 4:
+		var out := Vector3(cos(i * PI / 2.0), 0.0, sin(i * PI / 2.0))
+		arm.pipe(&"steel", 0.07, [Vector3(0.0, -1.95, 3.5), Vector3(0.0, -1.95, 3.5) + out * 0.8], 6)
+	site.sway(arm, pole + Vector3.UP * 6.7, 0.75, 14.0)
+
+
+## Schutz für den Fliegerhorst: Träger aus Beton auf zwei Pfeilern in der Mitte, von denen Rippen über alle vier
+## Stellplätze ragen. Links und rechts der Bahnen ist kein Platz für Stützen, dort rollen die Flügel vorbei.
+static func _hangar(site: BuildingSite) -> void:
+	var kit := site.kit
+	const HIGH := 6.2
+	const FRONT := 8.4
+	const BACK := -6.4
+	const RIBS := 6
+	kit.firm = true
+	for z: float in [FRONT, BACK]:
+		kit.box(&"concrete", Vector3(1.2, HIGH, 1.5), Vector3(0.0, HIGH / 2.0 + 0.1, z), Vector3.ZERO, 0.08)
+		kit.box(&"stripe", Vector3(1.24, 0.5, 1.54), Vector3(0.0, 0.9, z), Vector3.ZERO, 0.03)
+	kit.firm = false
+	kit.box(&"concrete", Vector3(1.6, 0.9, FRONT - BACK + 1.6), Vector3(0.0, HIGH + 0.3, (FRONT + BACK) / 2.0), Vector3.ZERO, 0.08)
+	for i in RIBS:
+		var z := lerpf(BACK, FRONT, i / (RIBS - 1.0))
+		for side: float in [-1.0, 1.0]:
+			# Jede Rippe steigt erst an und neigt sich nach außen wieder herab.
+			for k in 6:
+				var from := _rib(side, k / 6.0, z, HIGH)
+				var to := _rib(side, (k + 1) / 6.0, z, HIGH)
+				var way := to - from
+				var tall := lerpf(0.8, 0.4, k / 5.0)
+				kit.box(&"concrete", Vector3(way.length() + 0.08, tall, 0.75), (from + to) / 2.0, Vector3(0.0, 0.0, atan2(way.y, way.x)), 0.04)
+			kit.box(&"team", Vector3(0.08, 0.5, 0.8), _rib(side, 1.0, z, HIGH) + Vector3(side * 0.03, 0.0, 0.0), Vector3.ZERO, 0.01)
+	# Schwere Platten hinten über den Triebwerken und zwischen den Bahnen. Über den Flugzeugen bleibt es offen, sonst
+	# sähe man sie nicht.
+	for side: float in [-1.0, 1.0]:
+		for i in RIBS - 1:
+			var z := lerpf(BACK, FRONT, (i + 0.5) / (RIBS - 1.0))
+			for k: int in [0, 1, 2, 3, 4, 5] if i == 0 else [0, 3]:
+				var from := _rib(side, k / 6.0, z, HIGH)
+				var to := _rib(side, (k + 1) / 6.0, z, HIGH)
+				var way := to - from
+				kit.box(&"stone", Vector3(way.length() - 0.12, 0.22, (FRONT - BACK) / (RIBS - 1.0) - 0.8), (from + to) / 2.0 + Vector3.UP * 0.3, Vector3(0.0, 0.0, atan2(way.y, way.x)), 0.03)
+		# Zugbänder längs, damit die Rippen zusammenhalten
+		for share: float in [0.45, 0.98]:
+			var low := _rib(side, share, BACK, HIGH)
+			kit.pipe(&"metal", 0.1, [low + Vector3.UP * 0.35, Vector3(low.x, low.y + 0.35, FRONT)], 8)
+		Parts.sandbags(kit, Vector3(side * 8.0, 0.15, -2.6), Vector3(side * 8.0, 0.15, 3.6), 2)
+	for z: float in [BACK + 1.4, 1.0, FRONT - 1.4]:
+		kit.box(&"lamp", Vector3(3.2, 0.08, 0.24), Vector3(0.0, HIGH - 0.2, z), Vector3.ZERO, 0.01)
+
+
+## Punkt auf der Unterseite einer Rippe, `share` läuft von der Mitte nach außen.
+static func _rib(side: float, share: float, z: float, high: float) -> Vector3:
+	return Vector3(side * lerpf(0.6, 13.9, share), high + 0.3 + sin(share * PI * 0.85) * 1.5 - share * 1.3, z)
+
+
+## Wartung für den Fliegerhorst: verglaste Werkstatt auf Stützen über der Mitte. Nach beiden Seiten ragen
+## Kranbahnen über die Stellplätze, daran fahren Haken mit Triebwerk und Bombe.
+static func _service_hall(site: BuildingSite) -> void:
+	var kit := site.kit
+	const DECK := 5.4
+	const HALL := Vector3(5.6, 3.0, 11.0)
+	var middle := Vector3(0.0, DECK, 1.6)
+	kit.firm = true
+	for z: float in [-3.0, 1.6, 6.2]:
+		kit.box(&"steel", Vector3(0.7, DECK, 0.7), Vector3(0.0, DECK / 2.0 + 0.1, z), Vector3.ZERO, 0.04)
+		kit.box(&"stripe", Vector3(0.74, 0.5, 0.74), Vector3(0.0, 0.8, z), Vector3.ZERO, 0.02)
+		for side: float in [-1.0, 1.0]:
+			kit.pipe(&"steel", 0.13, [Vector3(0.0, DECK - 1.7, z), Vector3(side * 2.4, DECK - 0.1, z)], 6)
+	kit.firm = false
+	kit.box(&"metal", Vector3(HALL.x + 0.5, 0.3, HALL.z + 0.5), middle + Vector3.UP * 0.05, Vector3.ZERO, 0.03)
+	kit.box(&"wall", HALL, middle + Vector3.UP * (HALL.y / 2.0 + 0.2), Vector3.ZERO, 0.06)
+	kit.box(&"team", Vector3(HALL.x + 0.06, 0.4, HALL.z + 0.06), middle + Vector3.UP * (HALL.y - 0.05), Vector3.ZERO, 0.01)
+	Parts.flat_roof(kit, middle + Vector3.UP * (HALL.y + 0.2), Vector2(HALL.x, HALL.z))
+	for i in 4:
+		var z := middle.z + (i - 1.5) * 2.5
+		for side: float in [-1.0, 1.0]:
+			kit.box(&"lamp", Vector3(0.06, 1.1, 1.9), Vector3(side * (HALL.x / 2.0 + 0.02), DECK + 1.75, z), Vector3.ZERO, 0.01)
+			kit.box(&"metal", Vector3(0.1, 1.2, 0.1), Vector3(side * (HALL.x / 2.0 + 0.05), DECK + 1.75, z), Vector3.ZERO, 0.01)
+	kit.box(&"lamp", Vector3(3.6, 1.1, 0.06), middle + Vector3(0.0, 1.8, HALL.z / 2.0 + 0.02), Vector3.ZERO, 0.01)
+	Parts.air_unit(kit, middle + Vector3(-1.3, HALL.y + 0.35, -3.4), Vector3(1.6, 0.9, 1.2))
+	Parts.air_unit(kit, middle + Vector3(1.3, HALL.y + 0.35, -3.4), Vector3(1.6, 0.9, 1.2))
+	Parts.roof_fan(site, middle + Vector3(0.0, HALL.y + 0.5, 0.4), 0.8)
+	# Leiter an der mittleren Stütze
+	for i in 11:
+		kit.box(&"metal", Vector3(0.6, 0.05, 0.06), Vector3(0.0, 0.7 + i * 0.42, 6.62), Vector3.ZERO, 0.005)
+	for rail in 2:
+		var z := 0.2 + rail * 3.4
+		kit.box(&"stripe", Vector3(27.4, 0.42, 0.3), Vector3(0.0, DECK + HALL.y + 0.75, z), Vector3.ZERO, 0.03)
+		for side: float in [-1.0, 1.0]:
+			kit.pipe(&"steel", 0.07, [Vector3(side * 0.4, DECK + HALL.y + 2.1, z), Vector3(side * 12.6, DECK + HALL.y + 0.95, z)], 6)
+			kit.box(&"beacon", Vector3(0.24, 0.24, 0.24), Vector3(side * 13.7, DECK + HALL.y + 0.75, z), Vector3.ZERO, 0.04)
+		kit.pipe(&"steel", 0.13, [Vector3(0.0, DECK + HALL.y + 0.2, z), Vector3(0.0, DECK + HALL.y + 2.2, z)], 6)
+	for side: float in [-1.0, 1.0]:
+		var hook := BuildingSite.part()
+		hook.box(&"metal", Vector3(1.0, 0.34, 4.0), Vector3(0.0, 0.0, 0.0), Vector3.ZERO, 0.03)
+		hook.pipe(&"dark", 0.035, [Vector3(0.0, 0.0, 0.0), Vector3(0.0, -2.3, 0.0)], 5)
+		if side < 0.0:
+			# Triebwerk
+			hook.tube(&"steel", 0.42, 2.2, Vector3(0.0, -2.75, 0.0), Vector3.BACK, 0.34, 16)
+			hook.tube(&"dark", 0.36, 0.3, Vector3(0.0, -2.75, 1.2), Vector3.BACK, 0.26, 16)
+		else:
+			hook.tube(&"green", 0.24, 2.0, Vector3(0.0, -2.6, 0.0), Vector3.BACK, -1.0, 14)
+			hook.tube(&"green", 0.24, 0.6, Vector3(0.0, -2.6, 1.3), Vector3.BACK, 0.04, 14)
+			for turn: float in [0.78, -0.78]:
+				hook.box(&"metal", Vector3(0.8, 0.04, 0.4), Vector3(0.0, -2.6, -0.9), Vector3(0.0, 0.0, turn), 0.005)
+		site.shift(hook, Vector3(side * 8.2, DECK + HALL.y + 0.36, 1.9), Vector3(side * 3.6, 0.0, 0.0), 17.0 + side * 2.0)

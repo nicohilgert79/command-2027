@@ -38,6 +38,7 @@ const BATTLE: Dictionary[String, Dictionary] = {
 	"wings": {files = 2, volume = -13.0, reach = 24.0, voices = 2},
 	"bomb": {files = 2, volume = -11.0, reach = 34.0, voices = 4},
 	"smoke": {files = 2, volume = -5.0, reach = 28.0, voices = 3},
+	"flares": {files = 2, volume = -7.0, reach = 30.0, voices = 3},
 	"deflate": {files = 1, volume = -9.0, reach = 22.0, voices = 2},
 	"train_horn": {files = 1, volume = -8.0, reach = 60.0, voices = 2},
 }
@@ -248,7 +249,8 @@ func _share_out() -> void:
 			if not (vehicle as JetView).parked:
 				wanted["jet"].append(vehicle)
 		elif vehicle is AircraftView:
-			wanted["drone" if (vehicle as AircraftView).is_drone else "rotor"].append(vehicle)
+			if (vehicle as AircraftView).is_turning():
+				wanted["drone" if (vehicle as AircraftView).is_drone else "rotor"].append(vehicle)
 		elif not vehicle is SquadView:
 			wanted["engine"].append(vehicle)
 			if vehicle.tracked and vehicle.speed > 1.0:

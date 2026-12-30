@@ -7,7 +7,11 @@ extends RefCounted
 ## Einfahrt in eine Halle, Breite und Höhe
 const GATE := Vector2(5.2, 4.2)
 ## Mitte der beiden Landeplätze als Anteil der Fläche des Flugplatzes
-const HELIPADS: Array[Vector2] = [Vector2(-0.22, 0.2), Vector2(0.24, 0.2)]
+## Landeplätze eines Heeresflugplatzes, seitlich und nach vorne von der Mitte aus wie `PADS` in der Simulation.
+## Der mittlere liegt weiter hinten, damit sich die Flügel großer Drohnen nicht berühren.
+const PADS: Array[Vector2] = [Vector2(-12.0, 7.2), Vector2(0.0, 6.2), Vector2(12.0, 7.2)]
+## Einfahrt der Halle auf einem Heeresflugplatz
+const HALL_DOOR := Vector3(-6.4, 0.0, -1.2)
 
 
 static func floodlight(kit: MeshKit, at: Vector3, facing: float) -> void:
@@ -464,18 +468,18 @@ static func apron(site: BuildingSite, ground := &"tar") -> void:
 	var kit := site.kit
 	var size := site.size
 	kit.box(ground, Vector3(size.x - 0.8, 0.08, size.y - 0.8), Vector3(0.0, 0.17, 0.0), Vector3.ZERO, 0.02)
-	for spot in HELIPADS:
-		var at := Vector3(spot.x * size.x, 0.23, spot.y * size.y)
+	for spot in PADS:
+		var at := Vector3(spot.x, 0.23, spot.y)
 		for i in 28:
 			var turn := i * TAU / 28.0
-			kit.box(&"mark", Vector3(0.26, 0.03, 1.08), at + Vector3(cos(turn), 0.0, sin(turn)) * 4.7, Vector3(0.0, -turn, 0.0), 0.002)
+			kit.box(&"mark", Vector3(0.26, 0.03, 1.0), at + Vector3(cos(turn), 0.0, sin(turn)) * 4.2, Vector3(0.0, -turn, 0.0), 0.002)
 		for side: float in [-1.0, 1.0]:
 			kit.box(&"mark", Vector3(0.42, 0.03, 3.0), at + Vector3(side * 1.05, 0.0, 0.0), Vector3.ZERO, 0.002)
 		kit.box(&"mark", Vector3(1.8, 0.03, 0.42), at, Vector3.ZERO, 0.002)
 		for i in 8:
 			var turn := (i + 0.5) * TAU / 8.0
-			kit.tube(&"stripe", 0.13, 0.12, at + Vector3(cos(turn), 0.05, sin(turn)) * 5.3, Vector3.UP, 0.1, 8)
-			kit.ball(&"lamp", Vector3.ONE * 0.09, at + Vector3(cos(turn) * 5.3, 0.13, sin(turn) * 5.3), 6)
+			kit.tube(&"stripe", 0.13, 0.12, at + Vector3(cos(turn), 0.05, sin(turn)) * 4.6, Vector3.UP, 0.1, 8)
+			kit.ball(&"lamp", Vector3.ONE * 0.09, at + Vector3(cos(turn) * 4.6, 0.13, sin(turn) * 4.6), 6)
 	windsock(site, Vector3(size.x * 0.46, 0.0, size.y * 0.44), 3.6)
 	kit.tube(&"steel", 0.75, 3.0, Vector3(size.x * 0.08, 1.0, -size.y * 0.4), Vector3.RIGHT, -1.0, 16)
 	barrels(kit, Vector3(size.x * 0.13, 0.0, -size.y * 0.3))
